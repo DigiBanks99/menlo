@@ -14,6 +14,9 @@ public sealed class RemovedBudgetRoutesTests : TestFixture
     private const string Category = "6fa459ea-ee8a-3ca4-894e-db77e160355e";
     private const string Item = "9b2e8a4c-1d3f-4e5a-8b6c-7d8e9f0a1b2c";
 
+    // The receipts a member sends for a budget year live under the year, and aren't part of the old budget
+    private const string ReceiptPaths = "/api/budgets/{year}/receipts";
+
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     private static IReadOnlyList<(string Method, string Path)> OldRoutes()
@@ -103,6 +106,7 @@ public sealed class RemovedBudgetRoutesTests : TestFixture
         using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
         List<(string Method, string Path)> budgetOperations = document.RootElement.GetProperty("paths").EnumerateObject()
             .Where(path => path.Name.StartsWith("/api/budgets", StringComparison.Ordinal))
+            .Where(path => !path.Name.StartsWith(ReceiptPaths, StringComparison.Ordinal))
             .SelectMany(path => path.Value.EnumerateObject().Select(operation => (operation.Name, path.Name)))
             .ToList();
 

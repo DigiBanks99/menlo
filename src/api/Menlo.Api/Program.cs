@@ -8,6 +8,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.ForwardedHeaders;
 using Menlo.Api.OpenApi;
+using Menlo.Api.Receipts;
 using Menlo.Api.Ui;
 using Menlo.Application.Common;
 using Scalar.AspNetCore;
@@ -26,6 +27,7 @@ builder
     .AddMenloAi()
     .AddMenloOpenApi()
     .AddMenloBudget()
+    .AddMenloReceipts()
     .AddMenloApplication();
 
 // Outside a publish the UI library's CSS, scripts and fonts are served from the build output, not wwwroot
@@ -63,6 +65,9 @@ RouteGroupBuilder apiGroup = app
 
 // Budget endpoints
 apiGroup.MapBudgetEndpoints();
+
+// Receipt endpoints
+apiGroup.MapReceiptEndpoints();
 
 // Add simple AI health check endpoint
 apiGroup
