@@ -42,6 +42,26 @@ A budget's `categories` are its top-level categories, by name, each with its sub
   - the **add-category form**, under the grid (`BudgetCategoryForm`): a name, and an optional parent chosen from the top-level categories. It posts to `POST /budgets/{year}/categories`, which calls `BudgetHandlers.AddCategoryAsync`, the same handler as the JSON endpoint. A refused name (blank, too long or taken among its siblings) shows on the name, and a refused parent (a subcategory, or not in the budget) on the parent, with a 422 that swaps the form for itself and keeps what was typed. A year with no budget shows the reason on the form. A saved category shows a toast and raises `budget-changed` (`UiEvents.BudgetChanged`), which reloads the budget frame, so the new row appears and the form empties. `GET /budgets/{year}/categories/new?parentId=` returns the form with a parent chosen. Both routes sit behind `Features:Budget`.
   - the **side rail**: a column of icons on the grid's left edge for proposals, triggers, the set-up checklist, the year tools, "Who it is for", and how to read the grid. An icon opens its section in a panel over the grid. The open section is in the URL (`?panel=`), and htmx swaps only the frame. The sections are empty until their Specs fill them.
 
+## Rental units
+
+From [Spec: Rental units and the rental view](https://github.com/DigiBanks99/menlo/issues/742):
+
+- A **rental unit** (`Menlo.Lib.Budget.Entities.RentalUnit`) is a part of the property that the household lets to a tenant. It has an ID and a name. It belongs to the household, not to a budget, so it carries across years. It is audited, and not soft-deleted.
+- Its **name** is a label of 1 to 100 characters, with leading and trailing spaces dropped. Renaming it is an edit, not a dated change, and never changes its identity. Names don't have to be unique.
+
+### Rental unit endpoints
+
+Like the budget endpoints, every signed-in member may use them, they answer 404 while `Features:Budget` is off, and errors are problem details with a `code`.
+
+| Endpoint                        | Answers                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /api/rental-units`        | Body `{ "name": "Garden flat" }`. 201 with `{ id, name }` and a `Location` of `/api/rental-units/{id}`; 400 `RentalUnit.InvalidName` for a blank name or one over 100 characters |
+| `GET /api/rental-units`         | 200 with every rental unit, `[{ id, name }]`, by name                                                |
+| `GET /api/rental-units/{id}`    | 200 with `{ id, name }`, or 404                                                                       |
+| `PATCH /api/rental-units/{id}`  | Body `{ "name": "Cottage" }`. 200 with `{ id, name }`; a name left out keeps the one it has; 400 `RentalUnit.InvalidName`; 404 for an unknown ID |
+
+`RentalUnitHandlers` in `src/api/Menlo.Api/Budget` does the work behind them.
+
 ## Not built yet
 
-- Renaming, moving and removing categories in the page (the JSON endpoints come first), lines, and what the month strip, grid and side rail show of them. CD's default for `Features:Budget` is `false`.
+- Renaming, moving and removing categories in the page (the JSON endpoints come first), lines, rental shares, utility recovery and the rental view, and what the month strip, grid and side rail show of them. CD's default for `Features:Budget` is `false`.
