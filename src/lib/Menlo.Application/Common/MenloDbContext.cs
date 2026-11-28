@@ -3,6 +3,7 @@ using Menlo.Application.Budget;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Application.Receipts;
 using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.ValueObjects;
@@ -23,6 +24,8 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
     public DbSet<ReceiptPhoto> ReceiptPhotos => Set<ReceiptPhoto>();
 
     public DbSet<BudgetAggregate> Budgets => Set<BudgetAggregate>();
+
+    public DbSet<RentalUnit> RentalUnits => Set<RentalUnit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -61,6 +64,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<CategoryId>()
             .HaveConversion<CategoryIdValueConverter>();
+
+        configurationBuilder
+            .Properties<RentalUnitId>()
+            .HaveConversion<RentalUnitIdValueConverter>();
     }
 }
 
