@@ -57,6 +57,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<ReceiptId>()
             .HaveConversion<ReceiptIdValueConverter>();
+
+        configurationBuilder
+            .Properties<CategoryId>()
+            .HaveConversion<CategoryIdValueConverter>();
     }
 }
 
