@@ -15,6 +15,7 @@ public static class BudgetEndpoints
     {
         builder.Services.AddScoped<BudgetHandlers>();
         builder.AddMenloBudgetLines();
+        builder.AddMenloBudgetPlan();
         return builder;
     }
 
@@ -69,6 +70,7 @@ public static class BudgetEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         api.MapBudgetLineEndpoints();
+        api.MapBudgetPlanEndpoints();
 
         return api;
     }
