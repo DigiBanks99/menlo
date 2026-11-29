@@ -1,0 +1,37 @@
+@*
+    Take a photo of a slip: a plain file input for images, with `multiple` and no `capture`, so a phone offers its camera
+    or the photos already on it. It posts the photos as multipart form data and swaps itself for the answer: the form
+    again with what was wrong (422), or with a line saying the slip is being read.
+*@
+<form id="@ReceiptUploadFormModel.Id" class="receipt-upload" method="post" enctype="multipart/form-data"
+      action="@Model.Action" hx-post="@Model.Action" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="receipt-upload-form">
+    <input type="hidden" name="budgetView" value="@Model.BudgetView" />
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="receipt-upload-error">@problem</MnlAlert>
+            }
+            @if (Model.Sent is { } sent)
+            {
+                <MnlAlert Tone="MnlTone.Success" role="status" data-testid="receipt-upload-sent">@sent</MnlAlert>
+            }
+            <MnlFormField Label="Take a photo of a slip" For="receipt-photos" Error="@Model.Errors.For("photos")"
+                          Hint="@($"Up to {ReceiptUploadFormModel.MaxPhotos} photos of one slip.")">
+                <input id="receipt-photos" class="receipt-upload__input" type="file" name="photos" accept="image/*" multiple
+                       aria-invalid="@(Model.Errors.Has("photos") ? "true" : null)"
+                       aria-describedby="@(Model.Errors.Has("photos") ? "receipt-photos-error" : null)"
+                       data-testid="receipt-photos" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Camera" data-testid="receipt-send">Send</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptUploadFormModel Model { get; set; } = null!;
+}

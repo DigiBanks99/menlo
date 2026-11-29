@@ -14,7 +14,7 @@ namespace Menlo.Api.Receipts;
 /// What can be done with a budget year's receipts: send one, list them, get one and its photos, and discard one. The
 /// JSON endpoints and the pages both call these.
 /// </summary>
-public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser currentUser, TimeProvider timeProvider)
+public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser currentUser, TimeProvider timeProvider, ReceiptEvents events)
 {
     /// <summary>
     /// Sends a receipt of 1 to 3 photos for the year. Each photo is checked to be an image and kept as a JPEG, and the
@@ -51,6 +51,7 @@ public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser curren
 
         receipts.Receipts.Add(sent.Value);
         await receipts.SaveChangesAsync(cancellationToken);
+        events.Changed();
 
         return ReceiptDto.From(sent.Value, jpegs.Count);
     }
@@ -73,6 +74,31 @@ public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser curren
                 r.Id.Value, year, r.Status.ToString(), r.TakenBy.Value, r.TakenAt, r.Photos, r.BudgetView))
         ];
     }
+
+    /// <summary>
+    /// Lists every receipt that is not yet saved or discarded, whatever its year, newest first. The side rail and the
+    /// receipts page show these.
+    /// </summary>
+    public async Task<IReadOnlyList<ReceiptSummaryDto>> ListAllAsync(CancellationToken cancellationToken)
+    {
+        var rows = await receipts.Receipts
+            .AsNoTracking()
+            .OrderByDescending(r => r.TakenAt)
+            .Select(r => new { r.Id, r.Year, r.Status, r.TakenBy, r.TakenAt, Photos = r.Photos.Count, r.BudgetView })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(r => new ReceiptSummaryDto(
+                r.Id.Value, r.Year, r.Status.ToString(), r.TakenBy.Value, r.TakenAt, r.Photos, r.BudgetView))
+        ];
+    }
+
+    /// <summary>
+    /// Counts the receipts waiting to be checked: every one not yet saved or discarded, whatever its status or year.
+    /// </summary>
+    public Task<int> CountWaitingToBeCheckedAsync(CancellationToken cancellationToken) =>
+        receipts.Receipts.AsNoTracking().CountAsync(cancellationToken);
 
     /// <summary>
     /// Gets one of the year's receipts with what was read, or null when it isn't one of them.
@@ -123,6 +149,7 @@ public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser curren
 
         receipts.Receipts.Remove(receipt);
         await receipts.SaveChangesAsync(cancellationToken);
+        events.Changed();
         return true;
     }
 }

@@ -4,6 +4,7 @@ using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Design;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Home;
+using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Api.Ui.SignIn;
 using Microsoft.AspNetCore.Authorization;
@@ -33,12 +34,14 @@ internal static class UiEndpoints
             .WithMetadata(UiEndpointMetadata.Instance)
             .RequireAuthorization(MenloPolicies.RequireAuthenticated)
             .DisableAntiforgery()
+            .AddEndpointFilter(ReceiptsNav.CountAsync)
             .ExcludeFromDescription();
 
         ui.MapSignInPage();
         ui.MapHomePage();
         ui.MapAnalyticsPage();
         ui.MapBudgetPage();
+        ui.MapReceiptPages();
 
         if (DesignEndpoints.IsEnabled(app))
         {

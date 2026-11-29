@@ -1,0 +1,14 @@
+.receipt-upload__input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: var(--mnl-space-2);
+    border: 1px dashed var(--mnl-border);
+    border-radius: var(--mnl-radius-md);
+    background: var(--mnl-surface);
+    color: var(--mnl-text);
+    font: inherit;
+}
+
+.receipt-upload__input:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+}

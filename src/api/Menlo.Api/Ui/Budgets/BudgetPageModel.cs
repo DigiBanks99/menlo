@@ -1,4 +1,5 @@
 using Menlo.Api.Budget;
+using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
@@ -87,12 +88,16 @@ public sealed record BudgetPageModel(
     /// <param name="years">The years that have a budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <param name="categories">The budget's top-level categories, each with its subcategories; empty when the year has no budget.</param>
+    /// <param name="receipts">The receipts waiting to be checked, for the Payments section; none when it isn't loaded.</param>
+    /// <param name="receiptCount">How many receipts are waiting, for the Payments icon.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
         IReadOnlyList<int> years,
         DateOnly currentMonth,
-        IReadOnlyList<CategoryDto>? categories = null)
+        IReadOnlyList<CategoryDto>? categories = null,
+        ReceiptListModel? receipts = null,
+        ReceiptCountModel? receiptCount = null)
     {
         categories ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
@@ -113,7 +118,11 @@ public sealed record BudgetPageModel(
             .. BudgetRailSection.All.Select(section => new BudgetRailItem(
                 section,
                 query.Toggle(section.Key),
-                section.Key == query.Panel))
+                section.Key == query.Panel,
+                section.Key == BudgetRailSection.PaymentsKey
+                    ? ReceiptRailModel.For(query.Year, query.Url(), receipts ?? new ReceiptListModel([]))
+                    : null,
+                section.Key == BudgetRailSection.PaymentsKey ? receiptCount ?? new ReceiptCountModel(0) : null))
         ];
 
         return new BudgetPageModel(
@@ -187,9 +196,13 @@ public sealed record BudgetMonthTile(string Name, string FullName, string State,
 /// <param name="Empty">What it says while it has nothing to show.</param>
 public sealed record BudgetRailSection(string Key, string Label, MnlIconName Icon, string Empty)
 {
+    /// <summary>The key of the Payments section: taking a photo of a slip, and the receipts waiting to be checked.</summary>
+    public const string PaymentsKey = "payments";
+
     /// <summary>The sections, in the order the rail shows them.</summary>
     public static IReadOnlyList<BudgetRailSection> All { get; } =
     [
+        new(PaymentsKey, "Payments", MnlIconName.Receipt, "Nothing to show yet."),
         new("proposals", "Proposals", MnlIconName.Lightbulb, "No proposals yet. A proposal tries out changes without touching the plan."),
         new("triggers", "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
         new("checklist", "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
@@ -208,7 +221,14 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
 /// <param name="Section">The section.</param>
 /// <param name="ToggleUrl">The address that opens it, or closes it when it is open.</param>
 /// <param name="IsOpen">Whether it is open.</param>
-public sealed record BudgetRailItem(BudgetRailSection Section, string ToggleUrl, bool IsOpen)
+/// <param name="Receipts">What the Payments section shows when it is open; null for the other sections.</param>
+/// <param name="ReceiptCount">The count on the Payments icon; null for the other sections.</param>
+public sealed record BudgetRailItem(
+    BudgetRailSection Section,
+    string ToggleUrl,
+    bool IsOpen,
+    ReceiptRailModel? Receipts = null,
+    ReceiptCountModel? ReceiptCount = null)
 {
     /// <summary>The value of the icon link's aria-expanded.</summary>
     public string Expanded => IsOpen ? "true" : "false";

@@ -1,0 +1,12 @@
+@*
+    The receipts list, kept up to date: the page's server-sent events connection (see AppPage) pushes the list as the
+    "receipts" event, and the region swaps its inside for it. Discard swaps the same inside with the answer.
+*@
+<div class="receipt-list-region" data-receipt-list="true" sse-swap="receipts" data-testid="receipt-list-region">
+    <ReceiptList Model="Model" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptListModel Model { get; set; } = null!;
+}

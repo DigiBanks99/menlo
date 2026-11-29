@@ -1,0 +1,16 @@
+/* The count beside the heading: a pill that hides itself while there is nothing to count. */
+.receipts-page__count {
+    min-inline-size: 1.5rem;
+    padding-inline: var(--mnl-space-2);
+    border-radius: 999px;
+    background: var(--mnl-accent);
+    color: var(--mnl-bg);
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-bold);
+    line-height: 1.5rem;
+    text-align: center;
+}
+
+.receipts-page__count:not(:has(*)) {
+    display: none;
+}
