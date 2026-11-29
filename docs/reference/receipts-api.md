@@ -47,7 +47,27 @@ It returns `400` with a problem-details body, and keeps nothing, when:
 
 ## Statuses
 
-`Receipt` enforces these moves; the reading worker that makes them is still to come ([Task: The reading worker and the model gate](https://github.com/DigiBanks99/menlo/issues/786)), so for now every receipt stays Waiting. A receipt starts Waiting. Reading it moves it to Reading, then to ReadyToCheck when it read anything usable (a total, date, merchant or line) or CouldntRead when it didn't. If the model is down, or Menlo restarts mid-read, it goes back to Waiting and the read doesn't count. A read that runs out of time counts as an attempt: the first goes back to Waiting, the second ends in CouldntRead.
+`Receipt` enforces these moves, and the reading worker makes them. A receipt starts Waiting. Reading it moves it to Reading, then to ReadyToCheck when it read anything usable (a total, date, merchant or line) or CouldntRead when it didn't. If the model is down, or Menlo restarts mid-read, it goes back to Waiting and the read doesn't count. A read that runs out of time counts as an attempt: the first goes back to Waiting, the second ends in CouldntRead.
+
+## The reading worker
+
+`ReceiptReadingWorker` (`src/api/Menlo.Api/Receipts/`) is a hosted service. Reading is never part of the upload: a read takes minutes, and Cloudflare drops a request after 125 seconds.
+
+- **Only while the budget is on.** It does nothing while `Features:Budget` is off, the same flag as the endpoints. It checks the flag on every pass, so it starts reading once the flag is on.
+- **One receipt at a time, oldest first** (by `takenAt`). It looks for a Waiting receipt every `PollInterval` (5 seconds), and goes straight to the next one after a read.
+- **On start** it puts every receipt left in Reading back to Waiting, without counting an attempt: Menlo is one process, so those were being read when it stopped.
+- **Reading starts at the model gate.** The receipt moves to Reading once its call is through the model gate (see [AI Services](ai-services.md#the-model-gate)), so Reading never shows while it is really waiting behind another model call. The vision timeout starts at the same point.
+- **The read** sends every photo, in order, as the pages of one slip in a single vision call (see [The receipt reader](ai-services.md#the-receipt-reader)).
+- **Model down.** Any failure other than a timeout (the server unreachable, an error status) puts the receipt back to Waiting without counting, and the worker tries again after `RetryInterval` (1 minute).
+- **Timeout.** A read past `Menlo:AI:VisionTimeout` goes back to Waiting the first time, and is tried again at once. The second time it ends in CouldntRead.
+- **Nothing usable**, including a reply that isn't the JSON asked for, ends in CouldntRead with what was read (possibly empty) kept on the receipt.
+- **Discarded mid-read.** A receipt a member discards while it is being read is let go.
+- **Stopping.** While Menlo shuts down, a receipt being read goes back to Waiting.
+
+| Key                                    | Default  | Meaning                                                     |
+| -------------------------------------- | -------- | ----------------------------------------------------------- |
+| `Menlo:Receipts:Reading:PollInterval`  | 5 s      | How long to wait before looking again when nothing is waiting |
+| `Menlo:Receipts:Reading:RetryInterval` | 1 minute | How long to wait before trying again after the model is down |
 
 ## Storage
 
