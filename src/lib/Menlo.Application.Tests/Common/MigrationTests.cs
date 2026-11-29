@@ -230,7 +230,7 @@ public sealed class MigrationTests : IAsyncDisposable
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
             "created_at", "created_by", "direction", "id", "line_type", "modified_at", "modified_by", "name",
-            "rental_unit_id"
+            "rental_unit_id", "takes_payments"
         ]);
 
         void ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit() => lineForeignKeys.ShouldBe(
@@ -302,6 +302,41 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenThePaymentsHangOffTheirBudgetAndMemberAndTheSplitsOffTheirPayment()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> paymentColumns = await ColumnsAsync(ctx, "payments", ct);
+        List<string> paymentForeignKeys = await ForeignKeysAsync(ctx, "payments", ct);
+        List<string> splitColumns = await ColumnsAsync(ctx, "payment_splits", ct);
+        List<string> splitForeignKeys = await ForeignKeysAsync(ctx, "payment_splits", ct);
+
+        ItShouldHaveThePaymentColumns();
+        ItShouldPointToItsBudgetAndMember();
+        ItShouldHaveTheSplitColumns();
+        ItShouldPointToItsPaymentLineAndCategory();
+
+        void ItShouldHaveThePaymentColumns() => paymentColumns.ShouldBe(
+        [
+            "amount", "budget_id", "created_at", "created_by", "date", "id", "kind", "member_id", "modified_at",
+            "modified_by", "note"
+        ]);
+
+        void ItShouldPointToItsBudgetAndMember() => paymentForeignKeys.ShouldBe(
+            ["fk_payments_budgets_budget_id", "fk_payments_users_member_id"]);
+
+        void ItShouldHaveTheSplitColumns() => splitColumns.ShouldBe(["amount", "category_id", "id", "line_id", "payment_id"]);
+
+        void ItShouldPointToItsPaymentLineAndCategory() => splitForeignKeys.ShouldBe(
+        [
+            "fk_payment_splits_categories_category_id", "fk_payment_splits_lines_line_id",
+            "fk_payment_splits_payments_payment_id"
+        ]);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddRentalUnits_ThenOnlyTheRentalUnitsTableIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -360,6 +395,58 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddPayments_ThenThePaymentTablesAndTheTakesPaymentsColumnAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddBudgetPlanMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+        long takesPaymentsColumns = await ctx.Database
+            .SqlQuery<long>($@"SELECT count(*) AS ""Value"" FROM information_schema.columns
+                WHERE table_schema = 'budget' AND table_name = 'lines' AND column_name = 'takes_payments'")
+            .SingleAsync(ct);
+
+        ItShouldHaveDroppedThePaymentTables();
+        ItShouldHaveDroppedTheTakesPaymentsColumn();
+
+        void ItShouldHaveDroppedThePaymentTables() =>
+            tables.ShouldBe(
+                ["beneficiary_tags", "budgets", "categories", "line_changes", "line_payers", "line_planned_amounts", "lines", "rental_units"]);
+
+        void ItShouldHaveDroppedTheTakesPaymentsColumn() => takesPaymentsColumns.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task GivenLinesBeforeAddPayments_WhenUpgrading_ThenEveryLineTakesPayments()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddBudgetPlanMigration, ct);
+        Guid budgetId = Guid.NewGuid();
+        Guid categoryId = Guid.NewGuid();
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Water')", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind)
+            VALUES ({Guid.NewGuid()}, {budgetId}, {categoryId}, 'Municipal water', 'Expense', 'Fixed', false, 'Household')", ct);
+        await ctx.Database.MigrateAsync(ct);
+        long linesNotTakingPayments = await ctx.Database
+            .SqlQuery<long>($@"SELECT count(*) AS ""Value"" FROM budget.lines WHERE takes_payments = false")
+            .SingleAsync(ct);
+
+        ItShouldTakePaymentsOnTheExistingLine();
+
+        void ItShouldTakePaymentsOnTheExistingLine() => linesNotTakingPayments.ShouldBe(0);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgets_ThenTheBudgetSchemaIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -412,6 +499,8 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddBudgetCategoriesMigration = "20261129045631_AddBudgetCategories";
     private const string AddRentalUnitsMigration = "20261129052704_AddRentalUnits";
     private const string AddBudgetLinesMigration = "20261129093749_AddBudgetLines";
+    private const string AddLineRentalUnitMigration = "20261129095403_AddLineRentalUnit";
+    private const string AddBudgetPlanMigration = "20261129150120_AddBudgetPlan";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)

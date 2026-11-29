@@ -26,6 +26,8 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
     public DbSet<BudgetAggregate> Budgets => Set<BudgetAggregate>();
     public DbSet<BeneficiaryTag> BeneficiaryTags => Set<BeneficiaryTag>();
 
+    public DbSet<Payment> Payments => Set<Payment>();
+
     public DbSet<RentalUnit> RentalUnits => Set<RentalUnit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -73,6 +75,14 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<LineId>()
             .HaveConversion<LineIdValueConverter>();
+
+        configurationBuilder
+            .Properties<PaymentId>()
+            .HaveConversion<PaymentIdValueConverter>();
+
+        configurationBuilder
+            .Properties<PaymentSplitId>()
+            .HaveConversion<PaymentSplitIdValueConverter>();
 
         configurationBuilder
             .Properties<BeneficiaryTagId>()

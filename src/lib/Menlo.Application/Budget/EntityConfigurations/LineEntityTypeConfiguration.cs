@@ -65,6 +65,10 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             .HasForeignKey(line => line.RentalUnitId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(line => line.TakesPayments)
+            .HasDefaultValue(true)
+            .IsRequired();
+
         builder.Property(line => line.BeneficiaryKind)
             .HasConversion<string>()
             .HasMaxLength(EnumColumnLength);
