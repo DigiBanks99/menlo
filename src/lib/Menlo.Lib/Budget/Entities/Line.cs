@@ -16,6 +16,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public const int MaxNameLength = 100;
 
     private readonly List<Payer> _payers = [];
+    private readonly List<DatedChange> _changes = [];
+    private readonly List<PlannedAmount> _plannedAmounts = [];
 
     /// <summary>
     /// Private constructor for EF Core hydration.
@@ -121,6 +123,18 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// </summary>
     public Beneficiary Beneficiary => Beneficiary.From(BeneficiaryKind, BeneficiaryMemberId, BeneficiaryTagId);
 
+    /// <summary>
+    /// Gets the line's dated changes: the baseline amounts it was committed with, each from a month onwards. There is
+    /// at most one for a month.
+    /// </summary>
+    public IReadOnlyList<DatedChange> Changes => _changes.AsReadOnly();
+
+    /// <summary>
+    /// Gets the amount the line plans for each month that has been planned. A month that no commit has reached has
+    /// none, which reads as R0.
+    /// </summary>
+    public IReadOnlyList<PlannedAmount> PlannedAmounts => _plannedAmounts.AsReadOnly();
+
     /// <inheritdoc />
     public UserId? CreatedBy { get; private set; }
 
@@ -196,6 +210,49 @@ public sealed class Line : IEntity<LineId>, IAuditable
             BeneficiaryMemberId = beneficiary.MemberId;
             BeneficiaryTagId = beneficiary.TagId;
         }
+    }
+
+    /// <summary>
+    /// Sets the baseline from a month onwards, replacing the change already starting in that month. A change from an
+    /// earlier month leaves later ones in place. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal void SetBaseline(int month, Money amount)
+    {
+        DatedChange? existing = _changes.Find(change => change.Month == month);
+        if (existing is null)
+        {
+            _changes.Add(new DatedChange(month, amount));
+        }
+        else
+        {
+            existing.Amount = amount;
+        }
+    }
+
+    /// <summary>
+    /// Recalculates the planned amounts from the current month to December and stores them. A frozen month is never
+    /// written. Only the budget calls this.
+    /// </summary>
+    internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth)
+    {
+        List<PlannedAmount> written = [];
+        foreach ((int month, Money amount) in PlanCalculator.Calculate(_changes, year, currentMonth))
+        {
+            PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month);
+            if (planned is null)
+            {
+                planned = new PlannedAmount(month, amount);
+                _plannedAmounts.Add(planned);
+            }
+            else
+            {
+                planned.Amount = amount;
+            }
+
+            written.Add(planned);
+        }
+
+        return written;
     }
 
     /// <inheritdoc />
