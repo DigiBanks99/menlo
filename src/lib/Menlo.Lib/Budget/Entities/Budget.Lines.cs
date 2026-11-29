@@ -27,13 +27,16 @@ public sealed partial class Budget
     /// <param name="line">What to add.</param>
     /// <param name="members">The members, among those the line names, who have signed in.</param>
     /// <param name="beneficiaryTags">The beneficiary tags, among those the line names, that exist.</param>
+    /// <param name="rentalUnits">The rental units, among those the line names, that exist.</param>
     /// <returns>The new line, or why it can't be added: its name is blank or too long, its direction or line type is
     /// missing, its payers are wrong, its category isn't in the budget or has subcategories, or a payer, a member
-    /// beneficiary or a tag doesn't exist.</returns>
+    /// beneficiary or a tag doesn't exist, or it is tied to a rental unit that
+    /// doesn't exist or isn't an income line.</returns>
     public Result<Line, BudgetError> AddLine(
         NewLine line,
         IReadOnlySet<UserId> members,
-        IReadOnlySet<BeneficiaryTagId> beneficiaryTags)
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags,
+        IReadOnlySet<RentalUnitId>? rentalUnits = null)
     {
         string? name = line.Name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > Line.MaxNameLength)
@@ -83,7 +86,21 @@ public sealed partial class Budget
             return new BeneficiaryTagNotFoundError(tag);
         }
 
-        Line added = Line.Create(Id, category.Id, name, direction, lineType, line.Payers, beneficiary, line.CanBeCut);
+        if (line.RentalUnitId is { } unit)
+        {
+            if (direction != LineDirection.Income)
+            {
+                return new UtilityRecoveryNotIncomeError(unit);
+            }
+
+            if (rentalUnits is null || !rentalUnits.Contains(unit))
+            {
+                return new RentalUnitNotFoundError(unit);
+            }
+        }
+
+        Line added = Line.Create(
+            Id, category.Id, name, direction, lineType, line.Payers, beneficiary, line.CanBeCut, line.RentalUnitId);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, category.Id, added.Name));
 
