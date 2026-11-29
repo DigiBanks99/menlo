@@ -16,6 +16,7 @@ public static class BudgetEndpoints
         builder.Services.AddScoped<BudgetHandlers>();
         builder.AddMenloBudgetLines();
         builder.AddMenloBudgetPlan();
+        builder.AddMenloPayslips();
         return builder;
     }
 
@@ -71,6 +72,7 @@ public static class BudgetEndpoints
 
         api.MapBudgetLineEndpoints();
         api.MapBudgetPlanEndpoints();
+        api.MapPayslipEndpoints();
 
         return api;
     }

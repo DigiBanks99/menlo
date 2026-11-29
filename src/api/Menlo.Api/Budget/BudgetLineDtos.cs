@@ -13,6 +13,11 @@ namespace Menlo.Api.Budget;
 /// <param name="Beneficiary">Who the line is for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting the line. Off when left out.</param>
 /// <param name="RentalUnitId">The ID of the rental unit an income line is utility recovery for, if it is one.</param>
+/// <param name="PayslipId">The ID of the payslip the line is part of, when it is a payslip line. Then
+/// <paramref name="PayslipKind"/> is needed too, and <paramref name="Payers"/> and <paramref name="Beneficiary"/> may be
+/// left out: they default to the payslip's owner.</param>
+/// <param name="PayslipKind">What the line is on its payslip: <c>earning</c>, <c>companyContribution</c>,
+/// <c>deductionBeforeTax</c>, <c>tax</c> or <c>deductionAfterTax</c>.</param>
 public sealed record AddLineRequest(
     Guid CategoryId,
     string? Name,
@@ -21,7 +26,9 @@ public sealed record AddLineRequest(
     IReadOnlyList<PayerDto>? Payers,
     BeneficiaryDto? Beneficiary,
     bool CanBeCut = false,
-    Guid? RentalUnitId = null);
+    Guid? RentalUnitId = null,
+    Guid? PayslipId = null,
+    PayslipKind? PayslipKind = null);
 
 /// <summary>
 /// A member who pays for a line, and the share they pay.
@@ -50,6 +57,9 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// <param name="Beneficiary">Who it is for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
 /// <param name="RentalUnitId">The rental unit it is utility recovery for, when it is an income line tied to one.</param>
+/// <param name="PayslipId">The ID of the payslip it is part of, or <see langword="null"/>.</param>
+/// <param name="PayslipKind">What it is on its payslip, or <see langword="null"/> when it isn't a payslip line.</param>
+/// <param name="TakesPayments">Whether payments can be split across it. A payslip line takes none.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -59,7 +69,10 @@ public sealed record LineDto(
     IReadOnlyList<PayerDto> Payers,
     BeneficiaryDto Beneficiary,
     bool CanBeCut,
-    Guid? RentalUnitId = null);
+    Guid? RentalUnitId = null,
+    Guid? PayslipId = null,
+    PayslipKind? PayslipKind = null,
+    bool TakesPayments = true);
 
 /// <summary>
 /// The body of <c>PATCH /api/budgets/{year}/lines/{lineId}</c>: what to change about a line. A value left out leaves
@@ -71,13 +84,19 @@ public sealed record LineDto(
 /// <param name="Payers">The line's new payers, replacing the old ones.</param>
 /// <param name="Beneficiary">Who the line is now for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting the line.</param>
+/// <param name="PayslipId">The ID of the payslip to make the line part of. Then <paramref name="PayslipKind"/> is needed
+/// too, and the line takes no payments. A line can move to another payslip but can't leave its payslip.</param>
+/// <param name="PayslipKind">What the line is on its payslip: <c>earning</c>, <c>companyContribution</c>,
+/// <c>deductionBeforeTax</c>, <c>tax</c> or <c>deductionAfterTax</c>.</param>
 public sealed record EditLineRequest(
     Guid? CategoryId = null,
     string? Name = null,
     LineType? LineType = null,
     IReadOnlyList<PayerDto>? Payers = null,
     BeneficiaryDto? Beneficiary = null,
-    bool? CanBeCut = null);
+    bool? CanBeCut = null,
+    Guid? PayslipId = null,
+    PayslipKind? PayslipKind = null);
 
 /// <summary>
 /// A household member: someone who has signed in, who can pay for a line or be its beneficiary.

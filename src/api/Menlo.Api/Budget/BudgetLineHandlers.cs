@@ -35,13 +35,27 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        Result<Beneficiary, BudgetError> beneficiary = Choose(request.Beneficiary);
+        // A payslip line is for, and paid by, the payslip's owner unless told otherwise
+        PayslipId? payslipId = request.PayslipId is { } given ? new PayslipId(given) : null;
+        Payslip? payslip = payslipId is { } id ? budget.Payslips.FirstOrDefault(p => p.Id == id) : null;
+        if (payslipId is { } missing && payslip is null)
+        {
+            return new PayslipNotFoundError(missing);
+        }
+
+        Result<Beneficiary, BudgetError> beneficiary = request.Beneficiary is null && payslip is not null
+            ? Beneficiary.ForMember(payslip.OwnerId)
+            : Choose(request.Beneficiary);
         if (beneficiary.IsFailure)
         {
             return beneficiary.Error;
         }
 
         List<Payer> payers = ToPayers(request.Payers);
+        if (payers.Count == 0 && payslip is not null)
+        {
+            payers.Add(new Payer(payslip.OwnerId, 100));
+        }
         IReadOnlySet<UserId> members = await SignedInAsync(payers, beneficiary.Value, cancellationToken);
         IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary.Value, cancellationToken);
 
@@ -54,7 +68,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 payers,
                 beneficiary.Value,
                 request.CanBeCut,
-                request.RentalUnitId is { } unit ? new RentalUnitId(unit) : null),
+                request.RentalUnitId is { } unit ? new RentalUnitId(unit) : null,
+                true,
+                payslipId,
+                request.PayslipKind),
             members,
             tags,
             await ExistingUnitsAsync(request.RentalUnitId, cancellationToken));
@@ -115,7 +132,9 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.LineType,
                 payers,
                 beneficiary,
-                request.CanBeCut),
+                request.CanBeCut,
+                request.PayslipId is { } payslip ? new PayslipId(payslip) : null,
+                request.PayslipKind),
             members,
             tags);
         if (edited.IsFailure)
@@ -217,7 +236,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             : new HashSet<RentalUnitId>();
     }
 
-    private static LineDto ToDto(Line line) => new(
+    internal static LineDto ToDto(Line line) => new(
         line.Id.Value,
         line.CategoryId.Value,
         line.Name,
@@ -226,5 +245,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         line.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent)).ToList(),
         new BeneficiaryDto(line.Beneficiary.MemberId?.Value, line.Beneficiary.TagId?.Value, line.Beneficiary.Kind == BeneficiaryKind.Household),
         line.CanBeCut,
-        line.RentalUnitId?.Value);
+        line.RentalUnitId?.Value,
+        line.PayslipId?.Value,
+        line.PayslipKind,
+        line.TakesPayments);
 }

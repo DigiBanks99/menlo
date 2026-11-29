@@ -38,7 +38,7 @@ public static class BudgetLineEndpoints
 
         lines.MapPatch("/{lineId:guid}", EditLine)
             .WithName("EditBudgetLine")
-            .WithSummary("Changes a line's name, line type, payers, beneficiary or can-be-cut flag, or moves it to another lowest-level category. Its direction can't change.")
+            .WithSummary("Changes a line's name, line type, payers, beneficiary or can-be-cut flag, moves it to another lowest-level category, or puts it in a payslip with a payslip kind. Its direction can't change.")
             .Produces<LineDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -104,7 +104,7 @@ public static class BudgetLineEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
                 or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or RentalUnitNotFoundError
-                or UtilityRecoveryNotIncomeError =>
+                or UtilityRecoveryNotIncomeError or PayslipNotFoundError =>
                 BudgetEndpoints.Problem(added.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The line can't be added", StatusCodes.Status400BadRequest)
         };
@@ -128,7 +128,7 @@ public static class BudgetLineEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(edited.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(edited.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
-                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
+                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or PayslipNotFoundError =>
                 BudgetEndpoints.Problem(edited.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(edited.Error, "The line can't be changed", StatusCodes.Status400BadRequest)
         };
