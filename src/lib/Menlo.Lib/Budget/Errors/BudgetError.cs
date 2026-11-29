@@ -121,6 +121,20 @@ public sealed class CategoryNotFoundError(CategoryId categoryId)
 }
 
 /// <summary>
+/// Error indicating a category can't be removed because it isn't empty: it still has subcategories (and, in later
+/// Specs, lines or unsorted splits).
+/// </summary>
+/// <param name="categoryId">The category that isn't empty.</param>
+public sealed class CategoryNotEmptyError(CategoryId categoryId)
+    : BudgetError("Budget.CategoryNotEmpty", "The category isn't empty, so it can't be removed. Remove what is in it first.")
+{
+    /// <summary>
+    /// Gets the category that isn't empty.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
 /// Error indicating the year has no budget.
 /// </summary>
 /// <param name="year">The year given.</param>

@@ -217,6 +217,38 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
         return category;
     }
 
+    /// <summary>
+    /// Removes a category from the budget, for good. Only an empty category can go: that means one without
+    /// subcategories or lines, and the unsorted splits that later join the rule are added to
+    /// <see cref="IsEmpty"/>.
+    /// </summary>
+    /// <param name="categoryId">The category to remove.</param>
+    /// <returns>Nothing on success, or why it can't be removed: the budget has no such category, or the category isn't
+    /// empty.</returns>
+    public UnitResult<BudgetError> RemoveCategory(CategoryId categoryId)
+    {
+        Category? category = _categories.Find(c => c.Id == categoryId);
+        if (category is null)
+        {
+            return new CategoryNotFoundError(categoryId);
+        }
+
+        if (!IsEmpty(category))
+        {
+            return new CategoryNotEmptyError(categoryId);
+        }
+
+        _categories.Remove(category);
+        AddDomainEvent(new CategoryRemovedEvent(Id, categoryId));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    // The one place that decides whether a category may be removed. Unsorted splits join it in a later Spec.
+    private bool IsEmpty(Category category) =>
+        !_categories.Exists(other => other.ParentId == category.Id)
+        && !_lines.Exists(line => line.CategoryId == category.Id);
+
     /// <inheritdoc />
     public void AddDomainEvent<TEvent>(TEvent domainEvent) where TEvent : IDomainEvent
     {
