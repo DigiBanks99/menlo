@@ -1,3 +1,4 @@
+using Menlo.Api.Budget;
 using Menlo.Api.Ui.Budgets;
 using Microsoft.AspNetCore.Http;
 
@@ -68,6 +69,39 @@ public sealed class BudgetPageModelTests
             m => m.ShowYearPicker.ShouldBeTrue(),
             m => m.Years.Select(o => o.Label).ShouldBe(["2025", "2026", "2027 (no budget yet)"]),
             m => m.SelectedYear.ShouldBe("2027"));
+    }
+
+    [Test]
+    public void ABudgetHasCategories()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        CategoryDto[] categories =
+        [
+            new(home, "Home", null, [new(water, "Water", home, [])]),
+            new(Guid.NewGuid(), "Insurance", null, [])
+        ];
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories);
+
+        ItShouldListEachCategoryFollowedByItsSubcategories();
+        ItShouldLetOnlyATopLevelCategoryTakeASubcategory();
+        ItShouldOfferTheTopLevelCategoriesAsParents();
+        ItShouldReloadTheFrameAtTheSameAddress();
+
+        void ItShouldListEachCategoryFollowedByItsSubcategories() => model.Rows
+            .Select(r => (r.Name, r.Level))
+            .ShouldBe([("Home", "top"), ("Water", "child"), ("Insurance", "top")]);
+
+        void ItShouldLetOnlyATopLevelCategoryTakeASubcategory() => model.Rows
+            .Select(r => r.AddChildUrl)
+            .ShouldBe([$"/budgets/2026/categories/new?parentId={home}", null, $"/budgets/2026/categories/new?parentId={model.Rows[2].Id}"]);
+
+        void ItShouldOfferTheTopLevelCategoriesAsParents() => model.AddCategory.Parents
+            .Select(p => p.Label)
+            .ShouldBe(["Home", "Insurance"]);
+
+        void ItShouldReloadTheFrameAtTheSameAddress() => model.Url.ShouldBe("/budgets?year=2026");
     }
 
     [Test]
