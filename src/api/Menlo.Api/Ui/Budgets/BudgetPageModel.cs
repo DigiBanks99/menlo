@@ -255,7 +255,16 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// <param name="Level">"top" for a top-level category, "child" for a subcategory. The CSS indents a child.</param>
 /// <param name="AddChildUrl">The address of the form that adds a subcategory under it, or null for a subcategory, which can't have any.</param>
 /// <param name="AddChildLabel">The accessible name of the add-subcategory button.</param>
-public sealed record BudgetCategoryRow(Guid Id, string Name, string Level, string? AddChildUrl, string? AddChildLabel)
+/// <param name="MenuUrl">The address of the panel that renames, moves or removes it.</param>
+/// <param name="MenuLabel">The accessible name of the button that opens that panel.</param>
+public sealed record BudgetCategoryRow(
+    Guid Id,
+    string Name,
+    string Level,
+    string? AddChildUrl,
+    string? AddChildLabel,
+    string MenuUrl,
+    string MenuLabel)
 {
     /// <summary>The rows for a budget's category tree: each top-level category followed by its subcategories.</summary>
     public static IReadOnlyList<BudgetCategoryRow> From(int year, IReadOnlyList<CategoryDto> categories) =>
@@ -267,10 +276,21 @@ public sealed record BudgetCategoryRow(Guid Id, string Name, string Level, strin
                     category.Name,
                     "top",
                     BudgetCategoryFormModel.NewUrl(year, category.Id),
-                    $"Add a subcategory to {category.Name}")
+                    $"Add a subcategory to {category.Name}",
+                    BudgetCategoryPanelModel.Url(year, category.Id),
+                    MenuLabelFor(category.Name))
             }
-            .Concat(category.Children.Select(child => new BudgetCategoryRow(child.Id, child.Name, "child", null, null))))
+            .Concat(category.Children.Select(child => new BudgetCategoryRow(
+                child.Id,
+                child.Name,
+                "child",
+                null,
+                null,
+                BudgetCategoryPanelModel.Url(year, child.Id),
+                MenuLabelFor(child.Name)))))
     ];
+
+    private static string MenuLabelFor(string name) => $"Rename, move or remove {name}";
 }
 
 /// <summary>

@@ -1,0 +1,5 @@
+/* The removal sits apart from the form above it, so it reads as a separate, final action. */
+.budget-category-remove {
+    padding-block-start: var(--mnl-space-4);
+    border-block-start: 1px solid var(--mnl-border-subtle);
+}
