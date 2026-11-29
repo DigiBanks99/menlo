@@ -274,6 +274,10 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("RentalUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rental_unit_id");
+
                     b.HasKey("Id")
                         .HasName("pk_lines");
 
@@ -288,6 +292,9 @@ namespace Menlo.Application.Migrations
 
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_lines_category_id");
+
+                    b.HasIndex("RentalUnitId")
+                        .HasDatabaseName("ix_lines_rental_unit_id");
 
                     b.ToTable("lines", "budget");
                 });
@@ -457,6 +464,12 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_lines_categories_category_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                        .WithMany()
+                        .HasForeignKey("RentalUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_lines_rental_units_rental_unit_id");
 
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
                         {
