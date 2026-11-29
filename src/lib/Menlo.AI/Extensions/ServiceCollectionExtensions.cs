@@ -84,8 +84,11 @@ public static class ServiceCollectionExtensions
                 return client.GetChatClient(settings.VisionModel).AsIChatClient().AsAIAgent();
             });
 
+            // Every model call goes through one gate: llama-server answers one request at a time
+            builder.Services.AddSingleton<IModelGate, ModelGate>();
             builder.Services.AddScoped<IChatService, ChatService>();
             builder.Services.AddScoped<IVisionService, VisionService>();
+            builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
 
             return builder;
         }

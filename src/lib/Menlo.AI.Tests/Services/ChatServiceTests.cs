@@ -17,7 +17,7 @@ public sealed class ChatServiceTests
             .GetResponseAsync(Arg.Any<IEnumerable<ChatMessage>>(), Arg.Any<ChatOptions?>(), Arg.Any<CancellationToken>())
             .Returns(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Sunny in Pretoria")));
         AIAgent agent = _chatClient.AsAIAgent();
-        _chatService = new ChatService(agent, Options.Create(new AiSettings { Endpoint = new Uri("http://llama/v1") }));
+        _chatService = new ChatService(agent, Options.Create(new AiSettings { Endpoint = new Uri("http://llama/v1") }), new ModelGate());
     }
 
     [Test]
