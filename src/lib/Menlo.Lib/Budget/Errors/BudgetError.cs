@@ -326,3 +326,71 @@ public sealed class LineInUseError(LineId lineId, string reason)
 /// <param name="reason">What is wrong with the amounts.</param>
 public sealed class InvalidCommitError(string reason)
     : BudgetError("Budget.InvalidCommit", reason);
+
+/// <summary>
+/// Error indicating a name that can't be a payslip's: it is blank, or longer than
+/// <see cref="Payslip.MaxNameLength"/> characters.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class InvalidPayslipNameError(string? name)
+    : BudgetError("Budget.InvalidPayslipName", $"A payslip needs a name, of at most {Payslip.MaxNameLength} characters.")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string? Name { get; } = name;
+}
+
+/// <summary>
+/// Error indicating the budget has no payslip with the ID given.
+/// </summary>
+/// <param name="payslipId">The ID given.</param>
+public sealed class PayslipNotFoundError(PayslipId payslipId)
+    : BudgetError("Budget.PayslipNotFound", "The budget has no such payslip.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+}
+
+/// <summary>
+/// Error indicating a payslip's owner who hasn't signed in, so isn't a household member.
+/// </summary>
+/// <param name="userId">The owner given.</param>
+public sealed class PayslipOwnerNotAMemberError(UserId userId)
+    : BudgetError("Budget.PayslipOwnerNotAMember", "A payslip belongs to a member who has signed in.")
+{
+    /// <summary>
+    /// Gets the owner given.
+    /// </summary>
+    public UserId UserId { get; } = userId;
+}
+
+/// <summary>
+/// Error indicating a payslip line has no payslip kind, or one that is not a known kind.
+/// </summary>
+public sealed class InvalidPayslipKindError()
+    : BudgetError(
+        "Budget.InvalidPayslipKind",
+        "A payslip line is an earning, a company contribution, a deduction before tax, tax or a deduction after tax.");
+
+/// <summary>
+/// Error indicating a line was given a payslip without a kind, or a kind without a payslip. A line is in a payslip
+/// with a kind, or in neither.
+/// </summary>
+public sealed class InvalidPayslipLineError()
+    : BudgetError("Budget.InvalidPayslipLine", "A line is in a payslip with a payslip kind, or in neither.");
+
+/// <summary>
+/// Error indicating a payslip can't be removed because it still has lines other than its net pay.
+/// </summary>
+/// <param name="payslipId">The payslip given.</param>
+public sealed class PayslipHasLinesError(PayslipId payslipId)
+    : BudgetError("Budget.PayslipHasLines", "A payslip with lines other than its net pay can't be removed.")
+{
+    /// <summary>
+    /// Gets the payslip given.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+}

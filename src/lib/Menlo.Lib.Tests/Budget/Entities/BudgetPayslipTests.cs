@@ -1,0 +1,457 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+using Shouldly;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Lib.Tests.Budget.Entities;
+
+public sealed class BudgetPayslipTests
+{
+    private static readonly UserId Wilma = UserId.NewId();
+    private static readonly UserId Pieter = UserId.NewId();
+
+    [Test]
+    public void APayslipIsAddedWithItsNetPayLine()
+    {
+        BudgetAggregate budget = NewBudget();
+
+        Result<Payslip, BudgetError> result = budget.AddPayslip("  Main job ", Wilma, Members(Wilma));
+
+        ItShouldBeAdded();
+        ItShouldBelongToTheMember();
+        ItShouldMakeItsNetPayAnIncomeLineForThem();
+        ItShouldPutTheNetPayInThePayslipsCategory();
+        ItShouldAnnounceIt();
+
+        void ItShouldBeAdded() => result.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            r => r.Value.Name.ShouldBe("Main job"),
+            r => r.Value.BudgetId.ShouldBe(budget.Id),
+            r => budget.Payslips.ShouldHaveSingleItem().ShouldBeSameAs(r.Value));
+
+        void ItShouldBelongToTheMember() => result.Value.OwnerId.ShouldBe(Wilma);
+
+        void ItShouldMakeItsNetPayAnIncomeLineForThem()
+        {
+            Line netPay = budget.Lines.ShouldHaveSingleItem();
+            netPay.ShouldSatisfyAllConditions(
+                l => l.Id.ShouldBe(result.Value.NetPayLineId),
+                l => l.Name.ShouldBe("Main job net pay"),
+                l => l.Direction.ShouldBe(LineDirection.Income),
+                l => l.LineType.ShouldBe(LineType.Variable),
+                l => l.Payers.ShouldBe([new Payer(Wilma, 100)]),
+                l => l.Beneficiary.ShouldBe(Beneficiary.ForMember(Wilma)),
+                l => l.PayslipId.ShouldBeNull(),
+                l => l.PayslipKind.ShouldBeNull(),
+                l => l.TakesPayments.ShouldBeTrue());
+        }
+
+        void ItShouldPutTheNetPayInThePayslipsCategory()
+        {
+            Category category = budget.Categories.ShouldHaveSingleItem();
+            category.ShouldSatisfyAllConditions(
+                c => c.Name.ShouldBe(BudgetAggregate.PayslipCategoryName),
+                c => c.IsTopLevel.ShouldBeTrue(),
+                c => budget.Lines.Single().CategoryId.ShouldBe(c.Id));
+        }
+
+        void ItShouldAnnounceIt() => budget.DomainEvents.ShouldContain(
+            new PayslipAddedEvent(budget.Id, result.Value.Id, Wilma, "Main job"));
+    }
+
+    [Test]
+    public void AMemberCanHaveSeveralPayslipsInOnePayslipsCategory()
+    {
+        BudgetAggregate budget = NewBudget();
+
+        Payslip first = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Payslip second = budget.AddPayslip("Side job", Wilma, Members(Wilma)).Value;
+
+        ItShouldKeepBoth();
+        ItShouldShareTheCategory();
+
+        void ItShouldKeepBoth() => budget.Payslips.ShouldBe([first, second]);
+
+        void ItShouldShareTheCategory()
+        {
+            budget.Categories.ShouldHaveSingleItem();
+            budget.Lines.Count.ShouldBe(2);
+        }
+    }
+
+    [Test]
+    public void ANetPayCanSitInAChosenCategory()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category salary = budget.AddCategory("Salary", parentId: null).Value;
+
+        Result<Payslip, BudgetError> result = budget.AddPayslip("Main job", Wilma, Members(Wilma), salary.Id);
+
+        ItShouldUseThatCategory();
+
+        void ItShouldUseThatCategory() => result.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            r => budget.Categories.ShouldHaveSingleItem().ShouldBeSameAs(salary),
+            r => budget.Lines.Single().CategoryId.ShouldBe(salary.Id));
+    }
+
+    [Test]
+    public void APayslipIsRefusedForABadNameOrAStrangerOrACategoryThatCantHoldIt()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", parentId: null).Value;
+        budget.AddCategory("Rent", home.Id);
+
+        Result<Payslip, BudgetError> blank = budget.AddPayslip("  ", Wilma, Members(Wilma));
+        Result<Payslip, BudgetError> tooLong = budget.AddPayslip(new string('a', Payslip.MaxNameLength + 1), Wilma, Members(Wilma));
+        Result<Payslip, BudgetError> stranger = budget.AddPayslip("Main job", Pieter, Members(Wilma));
+        Result<Payslip, BudgetError> missing = budget.AddPayslip("Main job", Wilma, Members(Wilma), CategoryId.NewId());
+        Result<Payslip, BudgetError> notLowest = budget.AddPayslip("Main job", Wilma, Members(Wilma), home.Id);
+
+        ItShouldRefuseTheName();
+        ItShouldRefuseAMemberWhoHasNotSignedIn();
+        ItShouldRefuseTheCategory();
+        ItShouldAddNothing();
+
+        void ItShouldRefuseTheName()
+        {
+            blank.Error.ShouldBeOfType<InvalidPayslipNameError>().Code.ShouldBe("Budget.InvalidPayslipName");
+            tooLong.Error.ShouldBeOfType<InvalidPayslipNameError>();
+        }
+
+        void ItShouldRefuseAMemberWhoHasNotSignedIn() =>
+            stranger.Error.ShouldBeOfType<PayslipOwnerNotAMemberError>().UserId.ShouldBe(Pieter);
+
+        void ItShouldRefuseTheCategory()
+        {
+            missing.Error.ShouldBeOfType<CategoryNotFoundError>();
+            notLowest.Error.ShouldBeOfType<CategoryNotLowestLevelError>();
+        }
+
+        void ItShouldAddNothing()
+        {
+            budget.Payslips.ShouldBeEmpty();
+            budget.Lines.ShouldBeEmpty();
+        }
+    }
+
+    [Test]
+    public void ALineIsAddedToAPayslipWithItsKind()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Category salary = budget.AddCategory("Salary", parentId: null).Value;
+
+        Result<Line, BudgetError> result = budget.AddLine(
+            new NewLine(
+                salary.Id,
+                "Basic salary",
+                LineDirection.Income,
+                LineType.Fixed,
+                [],
+                Beneficiary.ForMember(Wilma),
+                PayslipId: payslip.Id,
+                PayslipKind: PayslipKind.Earning),
+            Members(Wilma),
+            new HashSet<BeneficiaryTagId>());
+
+        ItShouldBeAPayslipLine();
+        ItShouldTakeNoPayments();
+        ItShouldDefaultTheWhoPaysToTheOwner();
+
+        void ItShouldBeAPayslipLine() => result.Value.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBe(payslip.Id),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Earning));
+
+        void ItShouldTakeNoPayments() => result.Value.TakesPayments.ShouldBeFalse();
+
+        void ItShouldDefaultTheWhoPaysToTheOwner() => result.Value.Payers.ShouldBe([new Payer(Wilma, 100)]);
+    }
+
+    [Test]
+    [Arguments(PayslipKind.Earning)]
+    [Arguments(PayslipKind.CompanyContribution)]
+    [Arguments(PayslipKind.DeductionBeforeTax)]
+    [Arguments(PayslipKind.Tax)]
+    [Arguments(PayslipKind.DeductionAfterTax)]
+    public void EveryPayslipKindCanBeUsed(PayslipKind kind)
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+
+        Result<Line, BudgetError> result = budget.AddLine(PayslipLine(budget, payslip, kind), Members(Wilma), NoTags);
+
+        ItShouldKeepTheKind();
+
+        void ItShouldKeepTheKind() => result.Value.PayslipKind.ShouldBe(kind);
+    }
+
+    [Test]
+    public void APayslipLineIsRefusedWithoutAKindOrForAPayslipTheBudgetDoesNotHave()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        NewLine line = PayslipLine(budget, payslip, PayslipKind.Tax);
+
+        Result<Line, BudgetError> noKind = budget.AddLine(line with { PayslipKind = null }, Members(Wilma), NoTags);
+        Result<Line, BudgetError> badKind = budget.AddLine(line with { PayslipKind = (PayslipKind)99 }, Members(Wilma), NoTags);
+        Result<Line, BudgetError> kindOnly = budget.AddLine(line with { PayslipId = null }, Members(Wilma), NoTags);
+        Result<Line, BudgetError> unknown = budget.AddLine(line with { PayslipId = PayslipId.NewId() }, Members(Wilma), NoTags);
+
+        ItShouldRefuseAMissingOrUnknownKind();
+        ItShouldRefuseAKindWithoutAPayslip();
+        ItShouldRefuseAnUnknownPayslip();
+
+        void ItShouldRefuseAMissingOrUnknownKind()
+        {
+            noKind.Error.ShouldBeOfType<InvalidPayslipKindError>().Code.ShouldBe("Budget.InvalidPayslipKind");
+            badKind.Error.ShouldBeOfType<InvalidPayslipKindError>();
+        }
+
+        void ItShouldRefuseAKindWithoutAPayslip() =>
+            kindOnly.Error.ShouldBeOfType<InvalidPayslipLineError>().Code.ShouldBe("Budget.InvalidPayslipLine");
+
+        void ItShouldRefuseAnUnknownPayslip() => unknown.Error.ShouldBeOfType<PayslipNotFoundError>();
+    }
+
+    [Test]
+    public void ALineOutsideAPayslipTakesPayments()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+
+        Line line = budget.AddLine(
+            new NewLine(water.Id, "Water", LineDirection.Expense, LineType.Variable, [new Payer(Wilma, 100)], Beneficiary.Household),
+            Members(Wilma),
+            NoTags).Value;
+
+        ItShouldTakePayments();
+
+        void ItShouldTakePayments() => line.TakesPayments.ShouldBeTrue();
+    }
+
+    [Test]
+    public void ANetPayWithoutACategoryGoesInASubcategoryWhenThePayslipsCategoryHasSubcategories()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category payslips = budget.AddCategory(BudgetAggregate.PayslipCategoryName, parentId: null).Value;
+        Category bonuses = budget.AddCategory("Bonuses", payslips.Id).Value;
+
+        Result<Payslip, BudgetError> first = budget.AddPayslip("Main job", Wilma, Members(Wilma));
+        Result<Payslip, BudgetError> second = budget.AddPayslip("Side job", Wilma, Members(Wilma));
+
+        ItShouldAddBoth();
+        ItShouldMakeOneSubcategoryUnderPayslipsForBothNetPays();
+
+        void ItShouldAddBoth() => (first.IsSuccess && second.IsSuccess).ShouldBeTrue();
+
+        void ItShouldMakeOneSubcategoryUnderPayslipsForBothNetPays()
+        {
+            Category made = budget.Categories.Single(c => c.ParentId == payslips.Id && c.Id != bonuses.Id);
+            made.Name.ShouldBe(BudgetAggregate.PayslipCategoryName);
+            budget.Lines.ShouldAllBe(l => l.CategoryId == made.Id);
+            budget.Lines.Count.ShouldBe(2);
+        }
+    }
+
+    [Test]
+    public void APayslipLineIsCreatedWithoutPaymentsAndAnOrdinaryLineWithThem()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+
+        Line payslipLine = budget.AddLine(PayslipLine(budget, payslip, PayslipKind.Earning), Members(Wilma), NoTags).Value;
+        Line ordinary = budget.AddLine(
+            new NewLine(water.Id, "Water", LineDirection.Expense, LineType.Variable, [new Payer(Wilma, 100)], Beneficiary.Household),
+            Members(Wilma),
+            NoTags).Value;
+
+        ItShouldNotTakePaymentsOnAPayslipLine();
+        ItShouldTakePaymentsOnAnOrdinaryLine();
+
+        void ItShouldNotTakePaymentsOnAPayslipLine() => payslipLine.TakesPayments.ShouldBeFalse();
+
+        void ItShouldTakePaymentsOnAnOrdinaryLine() => ordinary.TakesPayments.ShouldBeTrue();
+    }
+
+    [Test]
+    public void ALineIsPutInAPayslipOnEditAndTakesNoPaymentsThen()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Payslip other = budget.AddPayslip("Side job", Wilma, Members(Wilma)).Value;
+        Category salary = budget.AddCategory("Salary", parentId: null).Value;
+        Line line = budget.AddLine(
+            new NewLine(salary.Id, "Basic salary", LineDirection.Income, LineType.Fixed, [new Payer(Wilma, 100)], Beneficiary.ForMember(Wilma)),
+            Members(Wilma),
+            NoTags).Value;
+        bool takesPaymentsBefore = line.TakesPayments;
+
+        Result<Line, BudgetError> joined = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning), Members(Wilma), NoTags);
+        Result<Line, BudgetError> moved = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: other.Id, PayslipKind: PayslipKind.Tax), Members(Wilma), NoTags);
+        Result<Line, BudgetError> renamedOnly = budget.EditLine(line.Id, new LineChanges(Name: "Salary"), Members(Wilma), NoTags);
+
+        ItShouldHaveTakenPaymentsBefore();
+        ItShouldJoinThePayslip();
+        ItShouldMoveToAnotherPayslip();
+        ItShouldKeepThePayslipWhenOtherThingsChange();
+
+        void ItShouldHaveTakenPaymentsBefore() => takesPaymentsBefore.ShouldBeTrue();
+
+        void ItShouldJoinThePayslip() => joined.IsSuccess.ShouldBeTrue();
+
+        void ItShouldMoveToAnotherPayslip() => moved.Value.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBe(other.Id),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Tax),
+            l => l.TakesPayments.ShouldBeFalse());
+
+        void ItShouldKeepThePayslipWhenOtherThingsChange() => renamedOnly.Value.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBe(other.Id),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Tax),
+            l => l.TakesPayments.ShouldBeFalse(),
+            l => l.Name.ShouldBe("Salary"));
+    }
+
+    [Test]
+    public void APayslipEditIsRefusedWithoutAKindForAnUnknownPayslipOrOnTheNetPay()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Category salary = budget.AddCategory("Salary", parentId: null).Value;
+        Line line = budget.AddLine(
+            new NewLine(salary.Id, "Basic salary", LineDirection.Income, LineType.Fixed, [new Payer(Wilma, 100)], Beneficiary.ForMember(Wilma)),
+            Members(Wilma),
+            NoTags).Value;
+
+        Result<Line, BudgetError> noKind = budget.EditLine(line.Id, new LineChanges(PayslipId: payslip.Id), Members(Wilma), NoTags);
+        Result<Line, BudgetError> badKind = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: payslip.Id, PayslipKind: (PayslipKind)99), Members(Wilma), NoTags);
+        Result<Line, BudgetError> kindOnly = budget.EditLine(
+            line.Id, new LineChanges(PayslipKind: PayslipKind.Tax), Members(Wilma), NoTags);
+        Result<Line, BudgetError> unknown = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: PayslipId.NewId(), PayslipKind: PayslipKind.Tax), Members(Wilma), NoTags);
+        Result<Line, BudgetError> netPay = budget.EditLine(
+            payslip.NetPayLineId, new LineChanges(PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning), Members(Wilma), NoTags);
+
+        ItShouldRefuseAMissingOrUnknownKind();
+        ItShouldRefuseAKindWithoutAPayslip();
+        ItShouldRefuseAnUnknownPayslip();
+        ItShouldRefuseToMakeTheNetPayAPayslipLine();
+        ItShouldChangeNothing();
+
+        void ItShouldRefuseAMissingOrUnknownKind()
+        {
+            noKind.Error.ShouldBeOfType<InvalidPayslipKindError>();
+            badKind.Error.ShouldBeOfType<InvalidPayslipKindError>();
+        }
+
+        void ItShouldRefuseAKindWithoutAPayslip() => kindOnly.Error.ShouldBeOfType<InvalidPayslipLineError>();
+
+        void ItShouldRefuseAnUnknownPayslip() => unknown.Error.ShouldBeOfType<PayslipNotFoundError>();
+
+        void ItShouldRefuseToMakeTheNetPayAPayslipLine() => netPay.Error.ShouldBeOfType<InvalidPayslipLineError>();
+
+        void ItShouldChangeNothing()
+        {
+            line.PayslipId.ShouldBeNull();
+            line.TakesPayments.ShouldBeTrue();
+        }
+    }
+
+    [Test]
+    public void APayslipIsRenamed()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+
+        Result<Payslip, BudgetError> renamed = budget.RenamePayslip(payslip.Id, "  Day job ");
+        Result<Payslip, BudgetError> blank = budget.RenamePayslip(payslip.Id, " ");
+        Result<Payslip, BudgetError> unknown = budget.RenamePayslip(PayslipId.NewId(), "Day job");
+
+        ItShouldKeepTheNewName();
+        ItShouldRefuseABlankNameAndAnUnknownPayslip();
+
+        void ItShouldKeepTheNewName() => renamed.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            r => payslip.Name.ShouldBe("Day job"),
+            r => payslip.OwnerId.ShouldBe(Wilma),
+            r => budget.Lines.Single(l => l.Id == payslip.NetPayLineId).Name.ShouldBe("Day job net pay"));
+
+        void ItShouldRefuseABlankNameAndAnUnknownPayslip()
+        {
+            blank.Error.ShouldBeOfType<InvalidPayslipNameError>();
+            unknown.Error.ShouldBeOfType<PayslipNotFoundError>();
+            payslip.Name.ShouldBe("Day job");
+        }
+    }
+
+    [Test]
+    public void APayslipWithOnlyItsNetPayIsRemovedWithIt()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+
+        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id);
+
+        ItShouldRemoveThePayslipAndItsNetPay();
+
+        void ItShouldRemoveThePayslipAndItsNetPay() => removed.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            r => budget.Payslips.ShouldBeEmpty(),
+            r => budget.Lines.ShouldBeEmpty());
+    }
+
+    [Test]
+    public void APayslipWithOtherLinesIsNotRemoved()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        budget.AddLine(PayslipLine(budget, payslip, PayslipKind.Earning), Members(Wilma), NoTags);
+
+        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id);
+        UnitResult<BudgetError> unknown = budget.RemovePayslip(PayslipId.NewId());
+
+        ItShouldRefuse();
+        ItShouldKeepEverything();
+
+        void ItShouldRefuse()
+        {
+            removed.Error.ShouldBeOfType<PayslipHasLinesError>().Code.ShouldBe("Budget.PayslipHasLines");
+            unknown.Error.ShouldBeOfType<PayslipNotFoundError>();
+        }
+
+        void ItShouldKeepEverything()
+        {
+            budget.Payslips.ShouldHaveSingleItem();
+            budget.Lines.Count.ShouldBe(2);
+        }
+    }
+
+    private static IReadOnlySet<BeneficiaryTagId> NoTags { get; } = new HashSet<BeneficiaryTagId>();
+
+    private static IReadOnlySet<UserId> Members(params UserId[] members) => members.ToHashSet();
+
+    private static NewLine PayslipLine(BudgetAggregate budget, Payslip payslip, PayslipKind kind) => new(
+        budget.Categories.First().Id,
+        "Basic salary",
+        LineDirection.Income,
+        LineType.Fixed,
+        [],
+        Beneficiary.ForMember(Wilma),
+        PayslipId: payslip.Id,
+        PayslipKind: kind);
+
+    private static BudgetAggregate NewBudget()
+    {
+        BudgetAggregate budget = BudgetAggregate.Create(2027).Value;
+        budget.ClearDomainEvents();
+        return budget;
+    }
+}

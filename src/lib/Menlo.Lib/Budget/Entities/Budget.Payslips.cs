@@ -1,0 +1,164 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The budget's payslips: each belongs to one member, and its lines are budget lines that carry a payslip kind.
+/// </summary>
+public sealed partial class Budget
+{
+    /// <summary>The name of the top-level category that holds the net pay of payslips added without a category.</summary>
+    public const string PayslipCategoryName = "Payslips";
+
+    private const string NetPaySuffix = " net pay";
+
+    private readonly List<Payslip> _payslips = [];
+
+    /// <summary>
+    /// Gets the budget's payslips, of every member.
+    /// </summary>
+    public IReadOnlyCollection<Payslip> Payslips => _payslips.AsReadOnly();
+
+    /// <summary>
+    /// Adds a payslip for a member, and its net pay: an income line, fixed to the member as payer and beneficiary,
+    /// judged as a variable line. The net pay sits in the category given, or in a top-level category called
+    /// "Payslips", which is made when the budget has none. Whether the owner has signed in is stored elsewhere than
+    /// the budget, so the caller says which members have.
+    /// </summary>
+    /// <param name="name">The payslip's name. Spaces around it are dropped.</param>
+    /// <param name="ownerId">The member the payslip belongs to.</param>
+    /// <param name="members">The members, among those the payslip names, who have signed in.</param>
+    /// <param name="categoryId">The lowest-level category the net pay sits in, or <see langword="null"/> for the
+    /// "Payslips" category. When that has subcategories, the net pay sits in its own "Payslips" subcategory, which is
+    /// made when there is none.</param>
+    /// <returns>The new payslip, or why it can't be added: its name is blank or too long, its owner hasn't signed in,
+    /// or the category given isn't in the budget or has subcategories.</returns>
+    public Result<Payslip, BudgetError> AddPayslip(
+        string? name,
+        UserId ownerId,
+        IReadOnlySet<UserId> members,
+        CategoryId? categoryId = null)
+    {
+        string? trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Payslip.MaxNameLength)
+        {
+            return new InvalidPayslipNameError(name);
+        }
+
+        if (!members.Contains(ownerId))
+        {
+            return new PayslipOwnerNotAMemberError(ownerId);
+        }
+
+        Category category;
+        if (categoryId is { } given)
+        {
+            Category? chosen = _categories.Find(c => c.Id == given);
+            if (chosen is null)
+            {
+                return new CategoryNotFoundError(given);
+            }
+
+            if (_categories.Exists(c => c.ParentId == chosen.Id))
+            {
+                return new CategoryNotLowestLevelError(chosen.Id);
+            }
+
+            category = chosen;
+        }
+        else
+        {
+            category = DefaultPayslipCategory();
+        }
+
+        Result<Line, BudgetError> netPay = AddLine(
+            new NewLine(
+                category.Id,
+                trimmed + NetPaySuffix,
+                LineDirection.Income,
+                LineType.Variable,
+                [new Payer(ownerId, 100)],
+                Beneficiary.ForMember(ownerId)),
+            members,
+            new HashSet<BeneficiaryTagId>());
+        if (netPay.IsFailure)
+        {
+            return netPay.Error;
+        }
+
+        Payslip payslip = Payslip.Create(Id, ownerId, trimmed, netPay.Value.Id);
+        _payslips.Add(payslip);
+        AddDomainEvent(new PayslipAddedEvent(Id, payslip.Id, ownerId, payslip.Name));
+
+        return payslip;
+    }
+
+    // The top-level "Payslips" category, made when there is none. When it has subcategories it is no lowest-level
+    // category, so its own "Payslips" subcategory holds the net pay instead, made when there is none
+    private Category DefaultPayslipCategory()
+    {
+        Category top = _categories.Find(c => c.IsTopLevel && string.Equals(c.Name, PayslipCategoryName, StringComparison.OrdinalIgnoreCase))
+            ?? AddCategory(PayslipCategoryName, parentId: null).Value;
+        if (!_categories.Exists(c => c.ParentId == top.Id))
+        {
+            return top;
+        }
+
+        return _categories.Find(c => c.ParentId == top.Id && string.Equals(c.Name, PayslipCategoryName, StringComparison.OrdinalIgnoreCase))
+            ?? AddCategory(PayslipCategoryName, top.Id).Value;
+    }
+
+    /// <summary>
+    /// Renames a payslip. Its owner stays, and its net pay line is renamed with it.
+    /// </summary>
+    /// <param name="payslipId">The payslip to rename.</param>
+    /// <param name="name">The new name. Spaces around it are dropped.</param>
+    /// <returns>The payslip, or why it can't be renamed: it isn't in the budget, or the name is blank or too long.</returns>
+    public Result<Payslip, BudgetError> RenamePayslip(PayslipId payslipId, string? name)
+    {
+        Payslip? payslip = _payslips.Find(p => p.Id == payslipId);
+        if (payslip is null)
+        {
+            return new PayslipNotFoundError(payslipId);
+        }
+
+        string? trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Payslip.MaxNameLength)
+        {
+            return new InvalidPayslipNameError(name);
+        }
+
+        payslip.Rename(trimmed);
+        _lines.Find(line => line.Id == payslip.NetPayLineId)?.Rename(trimmed + NetPaySuffix);
+
+        return payslip;
+    }
+
+    /// <summary>
+    /// Removes a payslip, with its net pay. A payslip with any other line stays until those lines are gone.
+    /// </summary>
+    /// <param name="payslipId">The payslip to remove.</param>
+    /// <returns>Success, or why it can't be removed: it isn't in the budget, or it has lines other than its net pay.</returns>
+    public UnitResult<BudgetError> RemovePayslip(PayslipId payslipId)
+    {
+        Payslip? payslip = _payslips.Find(p => p.Id == payslipId);
+        if (payslip is null)
+        {
+            return UnitResult.Failure<BudgetError>(new PayslipNotFoundError(payslipId));
+        }
+
+        if (_lines.Exists(line => line.PayslipId == payslipId))
+        {
+            return UnitResult.Failure<BudgetError>(new PayslipHasLinesError(payslipId));
+        }
+
+        _lines.RemoveAll(line => line.Id == payslip.NetPayLineId);
+        _payslips.Remove(payslip);
+
+        return UnitResult.Success<BudgetError>();
+    }
+}
