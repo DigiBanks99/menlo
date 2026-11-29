@@ -172,7 +172,7 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
     [Test]
     [Arguments("{")]
     [Arguments("""{"year":"abc"}""")]
-    public async Task TheBudgetIsSwitchedOffAndAMemberCreatesABudgetFromABodyThatIsNotOne(string body)
+    public async Task TheBudgetIsSwitchedOffAndAMemberPostsABodyThatCannotBeBound(string body)
     {
         await using PostgresTestWebApplicationFactory off = fixture.CreateFactory(new Dictionary<string, string?> { ["Features:Budget"] = "false" });
         using HttpClient client = await off.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
