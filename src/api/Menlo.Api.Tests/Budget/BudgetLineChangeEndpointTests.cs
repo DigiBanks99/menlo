@@ -5,6 +5,7 @@ using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -375,6 +376,63 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
     }
 
     [Test]
+    public async Task AMemberRemovesALineThatHasAPayment()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto water) = await CreateBudgetWithCategoryAsync(client);
+        User wilma = await NewMemberAsync(factory);
+        LineDto line = await AddLineAsync(client, year, water.Id, wilma);
+        await RecordPaymentAsync(factory, year, line.Id, wilma);
+
+        HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/lines/{line.Id}", Cancellation);
+        using JsonDocument problem = await ReadProblemAsync(response);
+        List<Line> stored = await StoredLinesAsync(factory, year);
+
+        ItShouldRefuseBecauseTheLineIsInUse();
+        ItShouldKeepTheLine();
+
+        void ItShouldRefuseBecauseTheLineIsInUse() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Conflict),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.LineInUse"));
+
+        void ItShouldKeepTheLine() => stored.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public async Task AMemberRemovesALineWithAnAmountPlannedInAFrozenMonth()
+    {
+        int year = UnusedYear();
+        await using PostgresTestWebApplicationFactory january = fixture.CreateFactory(
+            BudgetOn, new DateTimeOffset(year, 1, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient early = await january.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (await early.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
+        CategoryDto water = await AddCategoryAsync(early, year, new AddCategoryRequest("Water"));
+        User wilma = await NewMemberAsync(january);
+        LineDto line = await AddLineAsync(early, year, water.Id, wilma);
+        (await early.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits",
+            new CommitRequest(1, [new LineAmountDto(line.Id, 1000m)]),
+            Cancellation)).EnsureSuccessStatusCode();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient later = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+
+        HttpResponseMessage response = await later.DeleteAsync($"/api/budgets/{year}/lines/{line.Id}", Cancellation);
+        using JsonDocument problem = await ReadProblemAsync(response);
+        List<Line> stored = await StoredLinesAsync(may, year);
+
+        ItShouldRefuseBecauseTheLineIsInUse();
+        ItShouldKeepTheLine();
+
+        void ItShouldRefuseBecauseTheLineIsInUse() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Conflict),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.LineInUse"));
+
+        void ItShouldKeepTheLine() => stored.ShouldHaveSingleItem();
+    }
+
+    [Test]
     public async Task TheBudgetIsSwitchedOff()
     {
         await using PostgresTestWebApplicationFactory on = fixture.CreateFactory(BudgetOn);
@@ -462,6 +520,23 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
             externalId: $"external-{Guid.NewGuid():N}",
             email: $"member-{Guid.NewGuid():N}@menlo.app",
             displayName: "Budget Test Member");
+
+    private static async Task RecordPaymentAsync(PostgresTestWebApplicationFactory factory, int year, Guid lineId, User member)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        Menlo.Lib.Budget.Entities.Budget budget = await context.Budgets.SingleAsync(b => b.Year == year, Cancellation);
+        Money amount = Money.Create(120m, "ZAR").Value;
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.ExpensePayment,
+            new DateOnly(year, 3, 14),
+            amount,
+            member.Id,
+            null,
+            [new NewPaymentSplit(new LineId(lineId), null, amount)])).Value;
+        context.Payments.Add(payment);
+        await context.SaveChangesAsync(Cancellation);
+    }
 
     private static async Task<List<Line>> StoredLinesAsync(PostgresTestWebApplicationFactory factory, int year)
     {

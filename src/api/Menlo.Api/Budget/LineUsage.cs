@@ -1,4 +1,8 @@
+using Menlo.Application.Budget;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
 namespace Menlo.Api.Budget;
 
@@ -25,12 +29,26 @@ public interface ILineUsage
 }
 
 /// <summary>
-/// Reports every line as unused, until payments and planned amounts exist to be asked about. Planned amounts come
-/// with committing a category's form, and payments after it; each joins the rule when it exists.
+/// Tells what a line is used for from what is stored: it has payments when any payment split is on it, and a frozen
+/// planned amount when it plans a non-zero amount in a month before the current month.
 /// </summary>
-public sealed class UnusedLines : ILineUsage
+public sealed class StoredLineUsage(IBudgetContext context, TimeProvider time) : ILineUsage
 {
     /// <inheritdoc />
-    public Task<LineUsage> OfAsync(LineId lineId, CancellationToken cancellationToken) =>
-        Task.FromResult(new LineUsage(HasPayments: false, HasFrozenPlannedAmount: false));
+    public async Task<LineUsage> OfAsync(LineId lineId, CancellationToken cancellationToken)
+    {
+        bool hasPayments = await context.Payments
+            .AnyAsync(payment => payment.Splits.Any(split => split.LineId == lineId), cancellationToken);
+
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Lines.Any(line => line.Id == lineId), cancellationToken);
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        bool hasFrozenPlannedAmount = budget?.Lines
+            .FirstOrDefault(line => line.Id == lineId)?.PlannedAmounts
+            .Any(planned => planned.Amount.Amount != 0m
+                && BudgetCalendar.StateOf(budget.Year, planned.Month, currentMonth) == BudgetMonthState.Frozen) ?? false;
+
+        return new LineUsage(hasPayments, hasFrozenPlannedAmount);
+    }
 }
