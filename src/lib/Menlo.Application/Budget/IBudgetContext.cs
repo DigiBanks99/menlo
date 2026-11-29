@@ -16,6 +16,11 @@ public interface IBudgetContext
     DbSet<RentalUnit> RentalUnits { get; }
 
     /// <summary>
+    /// The payments: what the household paid, received or got back, each belonging to the budget of its date's year.
+    /// </summary>
+    DbSet<Payment> Payments { get; }
+
+    /// <summary>
     /// The beneficiary tags: named stand-ins for people who don't sign in, shared by the lines of every budget.
     /// </summary>
     DbSet<BeneficiaryTag> BeneficiaryTags { get; }

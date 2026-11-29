@@ -1,6 +1,7 @@
 using Menlo.Application.Auth;
 using Menlo.Application.Budget;
 using Menlo.Application.Budget.EntityConfigurations;
+using Menlo.Application.Common;
 using Menlo.Application.Tests.Fixtures;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.ValueObjects;
@@ -225,6 +226,239 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         void ItShouldStampTheChange() => renamed.ShouldSatisfyAllConditions(
             t => t.CreatedBy.ShouldBe(TestAuditStampFactory.TestUserId),
             t => t.ModifiedAt.ShouldNotBeNull());
+    }
+
+    [Test]
+    public async Task ALineThatTakesNoPaymentsIsSavedAsSuch()
+    {
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        Category pay = budget.AddCategory("Pay", parentId: null).Value;
+        Line payslip = budget.AddLine(
+            new NewLine(pay.Id, "Payslip", LineDirection.Income, LineType.Fixed, [new Payer(wilma.Id, 100)], Beneficiary.Household, TakesPayments: false),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        Line salary = budget.AddLine(
+            new NewLine(pay.Id, "Salary", LineDirection.Income, LineType.Fixed, [new Payer(wilma.Id, 100)], Beneficiary.Household),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+
+        await SaveAsync(budget);
+        BudgetAggregate? stored = await LoadAsync(budget.Year);
+
+        ItShouldKeepWhetherEachLineTakesPayments();
+
+        void ItShouldKeepWhetherEachLineTakesPayments() => stored.ShouldNotBeNull().Lines
+            .Select(l => (l.Id, l.TakesPayments))
+            .ShouldBe([(payslip.Id, false), (salary.Id, true)], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task APaymentIsSavedWithItsSplits()
+    {
+        (BudgetAggregate budget, Line water, Category transport, User wilma) = await SaveBudgetWithALineAsync();
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.Refund,
+            new DateOnly(budget.Year, 3, 14),
+            Money.Create(1000.50m, "ZAR").Value,
+            wilma.Id,
+            "Municipality",
+            [
+                new NewPaymentSplit(water.Id, null, Money.Create(600.25m, "ZAR").Value),
+                new NewPaymentSplit(null, transport.Id, Money.Create(400.25m, "ZAR").Value)
+            ])).Value;
+
+        await SavePaymentAsync(payment);
+        Payment? stored = await LoadPaymentAsync(payment.Id);
+
+        ItShouldKeepWhatWasGiven();
+        ItShouldLoadTheSplitsWithThePayment();
+        ItShouldStampThePayment();
+
+        void ItShouldKeepWhatWasGiven() => stored.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            p => p.BudgetId.ShouldBe(budget.Id),
+            p => p.Kind.ShouldBe(PaymentKind.Refund),
+            p => p.Date.ShouldBe(new DateOnly(budget.Year, 3, 14)),
+            p => p.Amount.ShouldBe(Money.Create(1000.50m, "ZAR").Value),
+            p => p.MemberId.ShouldBe(wilma.Id),
+            p => p.Note.ShouldBe("Municipality"),
+            p => p.IsNothingThisMonth.ShouldBeFalse());
+
+        void ItShouldLoadTheSplitsWithThePayment() => stored!.Splits
+            .Select(s => (s.LineId, s.CategoryId, s.Amount.Amount))
+            .ShouldBe([(water.Id, (CategoryId?)null, 600.25m), ((LineId?)null, transport.Id, 400.25m)], ignoreOrder: true);
+
+        void ItShouldStampThePayment() => stored!.ShouldSatisfyAllConditions(
+            p => p.CreatedBy.ShouldBe(TestAuditStampFactory.TestUserId),
+            p => p.CreatedAt.ShouldNotBeNull(),
+            p => p.ModifiedAt.ShouldNotBeNull());
+    }
+
+    [Test]
+    public async Task NothingThisMonthIsSavedAsAnR0Payment()
+    {
+        (BudgetAggregate budget, Line water, _, User wilma) = await SaveBudgetWithALineAsync();
+        Payment nothing = Payment.RecordNothingThisMonth(budget, water.Id, 5, wilma.Id, somethingRecorded: false).Value;
+
+        await SavePaymentAsync(nothing);
+        Payment? stored = await LoadPaymentAsync(nothing.Id);
+
+        ItShouldBeR0OnTheFirstOfTheMonth();
+        ItShouldKeepItsOneSplit();
+
+        void ItShouldBeR0OnTheFirstOfTheMonth() => stored.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            p => p.IsNothingThisMonth.ShouldBeTrue(),
+            p => p.Date.ShouldBe(new DateOnly(budget.Year, 5, 1)),
+            p => p.Kind.ShouldBe(PaymentKind.ExpensePayment));
+
+        void ItShouldKeepItsOneSplit() => stored!.Splits.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            s => s.LineId.ShouldBe(water.Id),
+            s => s.Amount.Amount.ShouldBe(0m));
+    }
+
+    [Test]
+    public async Task APaymentIsRemovedForGoodWithItsSplits()
+    {
+        (BudgetAggregate budget, Line water, _, User wilma) = await SaveBudgetWithALineAsync();
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.ExpensePayment,
+            new DateOnly(budget.Year, 3, 14),
+            Money.Create(50m, "ZAR").Value,
+            wilma.Id,
+            null,
+            [new NewPaymentSplit(water.Id, null, Money.Create(50m, "ZAR").Value)])).Value;
+        await SavePaymentAsync(payment);
+
+        using (IServiceScope scope = fixture.Services.CreateScope())
+        {
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            Payment stored = await context.Payments.SingleAsync(p => p.Id == payment.Id, Cancellation);
+            context.Payments.Remove(stored);
+            await context.SaveChangesAsync(Cancellation);
+        }
+
+        using IServiceScope readScope = fixture.Services.CreateScope();
+        MenloDbContext read = readScope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        bool paymentExists = await read.Payments.AnyAsync(p => p.Id == payment.Id, Cancellation);
+        bool splitExists = await read.Set<PaymentSplit>().AnyAsync(s => s.PaymentId == payment.Id, Cancellation);
+
+        ItShouldBeGone();
+
+        void ItShouldBeGone() => (paymentExists, splitExists).ShouldBe((false, false));
+    }
+
+    [Test]
+    public async Task ALineWithSplitsOnItCannotBeRemovedFromTheDatabase()
+    {
+        (BudgetAggregate budget, Line water, _, User wilma) = await SaveBudgetWithALineAsync();
+        await SavePaymentAsync(Payment.Record(budget, new NewPayment(
+            PaymentKind.ExpensePayment,
+            new DateOnly(budget.Year, 3, 14),
+            Money.Create(50m, "ZAR").Value,
+            wilma.Id,
+            null,
+            [new NewPaymentSplit(water.Id, null, Money.Create(50m, "ZAR").Value)])).Value);
+
+        using IServiceScope scope = fixture.Services.CreateScope();
+        MenloDbContext context = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        Exception? exception = await CatchAsync(async () =>
+        {
+            context.Set<Line>().Remove(await context.Set<Line>().SingleAsync(l => l.Id == water.Id, Cancellation));
+            await context.SaveChangesAsync(Cancellation);
+        });
+
+        ItShouldBeRefusedByTheDatabase();
+
+        void ItShouldBeRefusedByTheDatabase() => exception
+            .ShouldBeOfType<DbUpdateException>()
+            .InnerException.ShouldBeOfType<PostgresException>()
+            .SqlState.ShouldBe(PostgresErrorCodes.ForeignKeyViolation);
+    }
+
+    [Test]
+    public async Task APaymentForAMemberWhoIsNotAUserCannotBeSaved()
+    {
+        (BudgetAggregate budget, Line water, _, _) = await SaveBudgetWithALineAsync();
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.ExpensePayment,
+            new DateOnly(budget.Year, 3, 14),
+            Money.Create(50m, "ZAR").Value,
+            UserId.NewId(),
+            null,
+            [new NewPaymentSplit(water.Id, null, Money.Create(50m, "ZAR").Value)])).Value;
+
+        Exception? exception = await CatchAsync(() => SavePaymentAsync(payment));
+
+        ItShouldBeRefusedByTheDatabase();
+
+        void ItShouldBeRefusedByTheDatabase() => exception
+            .ShouldBeOfType<DbUpdateException>()
+            .InnerException.ShouldBeOfType<PostgresException>()
+            .SqlState.ShouldBe(PostgresErrorCodes.ForeignKeyViolation);
+    }
+
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(false, false)]
+    public async Task ASplitWithBothTargetsOrNeitherCannotBeSaved(bool hasLine, bool hasCategory)
+    {
+        (BudgetAggregate budget, Line water, Category transport, User wilma) = await SaveBudgetWithALineAsync();
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.ExpensePayment,
+            new DateOnly(budget.Year, 3, 14),
+            Money.Create(50m, "ZAR").Value,
+            wilma.Id,
+            null,
+            [new NewPaymentSplit(water.Id, null, Money.Create(50m, "ZAR").Value)])).Value;
+        await SavePaymentAsync(payment);
+
+        // The domain never builds such a split, so it is written to the table to see the database refuse it
+        Exception? exception = await CatchAsync(async () =>
+        {
+            using IServiceScope scope = fixture.Services.CreateScope();
+            MenloDbContext context = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+            Guid? lineId = hasLine ? water.Id.Value : null;
+            Guid? categoryId = hasCategory ? transport.Id.Value : null;
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $@"INSERT INTO budget.payment_splits (id, payment_id, line_id, category_id, amount)
+                   VALUES ({Guid.NewGuid()}, {payment.Id.Value}, {lineId}, {categoryId}, 10)",
+                Cancellation);
+        });
+
+        ItShouldBeRefusedByTheCheckConstraint();
+
+        void ItShouldBeRefusedByTheCheckConstraint() => exception
+            .ShouldBeOfType<PostgresException>()
+            .ConstraintName.ShouldBe("ck_payment_splits_one_target");
+    }
+
+    private async Task<(BudgetAggregate Budget, Line Water, Category Transport, User Member)> SaveBudgetWithALineAsync()
+    {
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+        Category transport = budget.AddCategory("Transport", parentId: null).Value;
+        Line line = budget.AddLine(
+            new NewLine(water.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma.Id, 100)], Beneficiary.Household),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        await SaveAsync(budget);
+        return (budget, line, transport, wilma);
+    }
+
+    private async Task SavePaymentAsync(Payment payment)
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        context.Payments.Add(payment);
+        await context.SaveChangesAsync(Cancellation);
+    }
+
+    private async Task<Payment?> LoadPaymentAsync(PaymentId id)
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        return await context.Payments.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, Cancellation);
     }
 
     private async Task<User> SaveUserAsync()

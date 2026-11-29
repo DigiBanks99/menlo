@@ -61,7 +61,7 @@ public sealed class UserEntityTypeConfiguration : IEntityTypeConfiguration<User>
         // Typed IDs → uuid: automatic central value converter
         // DateTimeOffset → timestamptz: Npgsql default, no config needed
         // Decimal money values need explicit type:
-        // builder.Property(x => x.Amount).HasColumnType("numeric(18,4)");
+        // builder.Property(x => x.Amount).HasColumnType("numeric(18,2)");
     }
 }
 ```
@@ -75,7 +75,7 @@ modelBuilder.ApplyConfigurationsFromAssembly(typeof(MenloDbContext).Assembly);
 
 | C# type | PostgreSQL column type | How it's configured |
 |---|---|---|
-| `decimal` / `Money` value object | `numeric(18,4)` | **Explicit**: `HasColumnType("numeric(18,4)")` |
+| `decimal` / `Money` value object | `numeric(18,2)` | **Explicit**: `HasColumnType("numeric(18,2)")` |
 | `DateTimeOffset` | `timestamptz` | **Automatic**: Npgsql default — no config needed |
 | Strongly typed ID (e.g., `UserId`, `BudgetId`) | `uuid` | **Automatic**: central value converter scans for GuidValueObject types |
 | `string` (unconstrained) | `text` | **Automatic**: Npgsql default |

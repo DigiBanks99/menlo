@@ -284,6 +284,12 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("rental_unit_id");
 
+                    b.Property<bool>("TakesPayments")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("takes_payments");
+
                     b.HasKey("Id")
                         .HasName("pk_lines");
 
@@ -303,6 +309,107 @@ namespace Menlo.Application.Migrations
                         .HasDatabaseName("ix_lines_rental_unit_id");
 
                     b.ToTable("lines", "budget");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payments");
+
+                    b.HasIndex("MemberId")
+                        .HasDatabaseName("ix_payments_member_id");
+
+                    b.HasIndex("BudgetId", "Date")
+                        .HasDatabaseName("ix_payments_budget_id_date");
+
+                    b.ToTable("payments", "budget");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.PaymentSplit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<Guid?>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_splits");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_payment_splits_category_id");
+
+                    b.HasIndex("LineId")
+                        .HasDatabaseName("ix_payment_splits_line_id");
+
+                    b.HasIndex("PaymentId")
+                        .HasDatabaseName("ix_payment_splits_payment_id");
+
+                    b.ToTable("payment_splits", "budget", t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_splits_one_target", "(line_id IS NULL) <> (category_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.RentalUnit", b =>
@@ -568,6 +675,45 @@ namespace Menlo.Application.Migrations
                     b.Navigation("PlannedAmounts");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany()
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_payments_budgets_budget_id");
+
+                    b.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payments_users_member_id");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.PaymentSplit", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_splits_categories_category_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Line", null)
+                        .WithMany()
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_payment_splits_lines_line_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Payment", null)
+                        .WithMany("Splits")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_payment_splits_payments_payment_id");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.ReceiptPhoto", b =>
                 {
                     b.HasOne("Menlo.Lib.Receipts.Entities.Receipt", null)
@@ -583,6 +729,11 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Categories");
 
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>
+                {
+                    b.Navigation("Splits");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>
