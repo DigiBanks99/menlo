@@ -1,0 +1,131 @@
+using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
+using Menlo.Application.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// What can be done with a budget's payslips. The JSON endpoints call these, and so will the budget page.
+/// </summary>
+public sealed class PayslipHandlers(IBudgetContext context, IUserContext users)
+{
+    /// <summary>
+    /// Adds a payslip for a member to a year's budget, with its net pay.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="request">The new payslip.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The new payslip, or why it can't be added: the year has no budget, the name is wrong, the owner hasn't
+    /// signed in, or the category isn't in the budget or has subcategories.</returns>
+    public async Task<Result<PayslipDto, BudgetError>> AddAsync(
+        int year,
+        CreatePayslipRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UserId owner = new(request.OwnerId);
+        bool signedIn = await users.Users.AsNoTracking().AnyAsync(user => user.Id == owner, cancellationToken);
+        HashSet<UserId> members = signedIn ? [owner] : [];
+
+        Result<Payslip, BudgetError> added = budget.AddPayslip(
+            request.Name,
+            owner,
+            members,
+            request.CategoryId is { } category ? new CategoryId(category) : null);
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(budget, added.Value);
+    }
+
+    /// <summary>
+    /// Renames a payslip of a year's budget.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="payslipId">The payslip's ID.</param>
+    /// <param name="request">What to change.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The payslip, or why it can't be changed: the year has no budget or the payslip isn't in it, or the name
+    /// is wrong.</returns>
+    public async Task<Result<PayslipDto, BudgetError>> UpdateAsync(
+        int year,
+        Guid payslipId,
+        UpdatePayslipRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        PayslipId id = new(payslipId);
+        Payslip? payslip = budget.Payslips.FirstOrDefault(p => p.Id == id);
+        if (payslip is null)
+        {
+            return new PayslipNotFoundError(id);
+        }
+
+        if (request.Name is not null)
+        {
+            Result<Payslip, BudgetError> renamed = budget.RenamePayslip(id, request.Name);
+            if (renamed.IsFailure)
+            {
+                return renamed.Error;
+            }
+
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(budget, payslip);
+    }
+
+    /// <summary>
+    /// Removes a payslip, with its net pay, from a year's budget.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="payslipId">The payslip's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it can't be removed: the year has no budget or the payslip isn't in it, or it has lines
+    /// other than its net pay.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveAsync(
+        int year,
+        Guid payslipId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return UnitResult.Failure<BudgetError>(new BudgetNotFoundError(year));
+        }
+
+        UnitResult<BudgetError> removed = budget.RemovePayslip(new PayslipId(payslipId));
+        if (removed.IsSuccess)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return removed;
+    }
+
+    private static PayslipDto ToDto(BudgetAggregate budget, Payslip payslip) => new(
+        payslip.Id.Value,
+        payslip.OwnerId.Value,
+        payslip.Name,
+        BudgetLineHandlers.ToDto(budget.Lines.Single(line => line.Id == payslip.NetPayLineId)));
+}

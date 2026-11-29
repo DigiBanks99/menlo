@@ -103,7 +103,7 @@ public sealed partial class Budget
         // A payslip line takes no payments: its plan stands in as its actual
         Line added = Line.Create(
             Id, category.Id, name, direction, lineType, payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
-            takesPayments: payslip is null, line.PayslipId, line.PayslipKind);
+            takesPayments: line.TakesPayments && payslip is null, line.PayslipId, line.PayslipKind);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, category.Id, added.Name));
 
