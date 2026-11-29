@@ -3,7 +3,8 @@
     An icon opens its section in a panel over the grid; the open section is in the URL (?panel=), so the icons are
     plain links that htmx turns into a swap of this frame alone. The sections are empty until their Specs fill them.
 *@
-<div id="@BudgetRegion.Id" class="budget-frame" data-rail="@Model.RailState" data-testid="budget-frame">
+<div id="@BudgetRegion.Id" class="budget-frame" data-rail="@Model.RailState" data-testid="budget-frame"
+     @attributes="BudgetRegion.Reload(Model.Url)">
     <nav class="budget-rail" aria-label="Budget tools" data-testid="budget-rail">
         @foreach (BudgetRailItem item in Model.Rail)
         {

@@ -50,6 +50,24 @@
     box-shadow: inset -1px 0 0 var(--mnl-border);
 }
 
+.budget-grid__label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mnl-space-2);
+}
+
+/* A subcategory sits under its parent, indented */
+.budget-grid__table tr[data-level="child"] .budget-grid__label {
+    padding-inline-start: var(--mnl-space-5);
+    font-weight: var(--mnl-weight-regular);
+}
+
+.budget-grid__table tr[data-level="top"] .budget-grid__name {
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-grid__table td[data-month="frozen"],
 .budget-grid__table th[data-month="frozen"] {
     background: var(--mnl-surface-muted);
     color: var(--mnl-subtext);
@@ -60,6 +78,7 @@
     box-shadow: inset 0 calc(-1 * var(--mnl-space-1)) 0 var(--mnl-accent);
 }
 
+.budget-grid__table td[data-month="year"],
 .budget-grid__table th[data-month="year"] {
     border-inline-start: 1px solid var(--mnl-border);
 }

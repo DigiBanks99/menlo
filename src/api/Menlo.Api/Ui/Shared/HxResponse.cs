@@ -66,9 +66,11 @@ internal sealed class HxResponse
 /// <summary>
 /// Names of the events that fragments listen for. Raise one after changing the data it names.
 /// </summary>
-/// <remarks>Empty until a page has data that other regions show: add its name with that page.</remarks>
+/// <remarks>Add the name of an event with the page whose regions listen for it.</remarks>
 internal static class UiEvents
 {
+    /// <summary>A budget's categories changed: the budget page's frame reloads.</summary>
+    public const string BudgetChanged = "budget-changed";
 }
 
 /// <summary>

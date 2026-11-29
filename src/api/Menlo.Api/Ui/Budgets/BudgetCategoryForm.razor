@@ -1,0 +1,36 @@
+@*
+    The inline form that adds a category, under the grid. A top-level category has no parent; a subcategory is added
+    under one of the top-level categories. It posts to the budget page's endpoint, which answers 422 with this form
+    again, and its errors, when the name or parent is refused.
+*@
+<form id="@BudgetCategoryFormModel.Id" class="budget-category-form" method="post"
+      action="@Model.Action" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-category-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-category-form-error">@problem</MnlAlert>
+            }
+            <div class="budget-category-form__fields">
+                <MnlFormField Label="Category name" For="category-name" Error="@Model.Errors.For("name")">
+                    <MnlInput Name="name" Id="category-name" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              autocomplete="off" maxlength="100" data-testid="category-name" />
+                </MnlFormField>
+                <MnlFormField Label="Under" For="category-parent" Error="@Model.Errors.For("parentId")">
+                    <MnlSelect Name="parentId" Id="category-parent" Value="@Model.ParentId" Options="Model.Parents"
+                               Placeholder="No parent (top level)" Invalid="@Model.Errors.Has("parentId")"
+                               data-testid="category-parent" />
+                </MnlFormField>
+            </div>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="category-add">Add category</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetCategoryFormModel Model { get; set; } = null!;
+}

@@ -1,0 +1,11 @@
+/* The name and the parent sit side by side while there is room, and stack on a phone. */
+.budget-category-form {
+    padding: var(--mnl-space-3);
+    border-block-start: 1px solid var(--mnl-border-subtle);
+}
+
+.budget-category-form__fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: var(--mnl-space-3);
+}
