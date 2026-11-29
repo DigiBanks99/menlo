@@ -11,9 +11,8 @@ This directory contains the CI/CD workflows for the Menlo Home Management applic
 Comprehensive CI pipeline that runs on every push and pull request:
 
 - **Change Detection**: Intelligently detects which parts of the codebase changed
-- **Backend Testing**: .NET tests with PostgreSQL, security scanning with CodeQL
+- **Backend Testing**: every .NET test in one job, the PostgreSQL-backed ones included (Testcontainers), plus security scanning with CodeQL
 - **UI Testing**: Component, page and browser tests run in the .NET test job
-- **Integration Testing**: End-to-end testing across the full stack
 - **Documentation**: Markdown linting and link checking
 - **Container Image**: Builds the arm64 `menlo-api` image on every PR (no push) and pushes `sha-<full commit sha>` on `main` for CD to deploy
 - **Quality Gate**: Required status check that blocks merging (including Dependabot auto-merge) unless every job succeeded or was skipped by change detection
