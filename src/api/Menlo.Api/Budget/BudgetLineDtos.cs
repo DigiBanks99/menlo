@@ -12,6 +12,7 @@ namespace Menlo.Api.Budget;
 /// <param name="Payers">The members who pay for it, with shares that are whole percentages adding to 100.</param>
 /// <param name="Beneficiary">Who the line is for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting the line. Off when left out.</param>
+/// <param name="RentalUnitId">The ID of the rental unit an income line is utility recovery for, if it is one.</param>
 public sealed record AddLineRequest(
     Guid CategoryId,
     string? Name,
@@ -19,7 +20,8 @@ public sealed record AddLineRequest(
     LineType? LineType,
     IReadOnlyList<PayerDto>? Payers,
     BeneficiaryDto? Beneficiary,
-    bool CanBeCut = false);
+    bool CanBeCut = false,
+    Guid? RentalUnitId = null);
 
 /// <summary>
 /// A member who pays for a line, and the share they pay.
@@ -47,6 +49,7 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// <param name="Payers">Who pays for it, with their shares.</param>
 /// <param name="Beneficiary">Who it is for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
+/// <param name="RentalUnitId">The rental unit it is utility recovery for, when it is an income line tied to one.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -55,7 +58,8 @@ public sealed record LineDto(
     LineType LineType,
     IReadOnlyList<PayerDto> Payers,
     BeneficiaryDto Beneficiary,
-    bool CanBeCut);
+    bool CanBeCut,
+    Guid? RentalUnitId = null);
 
 /// <summary>
 /// A household member: someone who has signed in, who can pay for a line or be its beneficiary.

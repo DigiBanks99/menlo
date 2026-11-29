@@ -84,7 +84,8 @@ public static class BudgetLineEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
-                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
+                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or RentalUnitNotFoundError
+                or UtilityRecoveryNotIncomeError =>
                 BudgetEndpoints.Problem(added.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The line can't be added", StatusCodes.Status400BadRequest)
         };
