@@ -1,6 +1,10 @@
 using Menlo.AI.Interfaces;
+using Menlo.Api.Budget;
 using Menlo.Api.Receipts;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using System.ClientModel.Primitives;
@@ -31,6 +35,20 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
     private const string Nothing = """
         { "total": null, "date": null, "merchant": null, "isRefund": null, "lines": [], "unreadLines": null, "sawMoreThanOneTotal": null }
         """;
+
+    private const string JustATotal = """
+        { "total": 10, "date": null, "merchant": null, "isRefund": null, "lines": [], "unreadLines": null, "sawMoreThanOneTotal": null }
+        """;
+
+    private const string SlipWithItems = """
+        { "total": 80, "date": "2026-11-27", "merchant": "Pick n Pay", "isRefund": false,
+          "lines": [ { "description": "Bread", "amount": 20 }, { "description": "Milk", "amount": 30 },
+                     { "description": "Exercise book", "amount": 25 }, { "description": "Mystery", "amount": 5 } ],
+          "unreadLines": 0, "sawMoreThanOneTotal": false }
+        """;
+
+    // The database is shared, so each budget takes a year no other test uses
+    private static int _lastYear = Random.Shared.Next(5100, 9000);
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
@@ -236,6 +254,144 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
     }
 
     [Test]
+    public async Task TheItemsAreMappedOntoTheYearsLines()
+    {
+        // Lines sort by path, so the model is offered L1 Home / Food / Groceries, L2 Home / Utilities / Water, and the
+        // categories C1 Home / Food, C2 Home / Utilities, C3 Work
+        ScriptedModel model = new(_ => ScriptedModel.Says(SlipWithItems))
+        {
+            Maps = _ => ScriptedModel.Says("""
+                { "items": [
+                    { "item": 1, "line": "L1", "category": "none" },
+                    { "item": 2, "line": "L1", "category": "none" },
+                    { "item": 3, "line": "unsorted", "category": "C2" },
+                    { "item": 4, "line": "unsorted", "category": "none" } ] }
+                """)
+        };
+        await using TestWebApplicationFactory factory = CreateFactory(model);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: CancellationToken);
+        BudgetYear budget = await CreateBudgetAsync(client, factory);
+
+        ReceiptDto sent = await SendAsync(client, budget.Year, TestPhotos.Jpeg());
+        ReceiptDto read = await WaitForStatusAsync(client, sent.Id, "ReadyToCheck", budget.Year);
+        string prompt = model.MappingPrompts.Single();
+        IReadOnlyList<ProposedSplitDto> splits = read.Reading.ShouldNotBeNull().ProposedSplits;
+
+        ItShouldGroupTheItemsIntoSplits();
+        ItShouldOfferOnlyExpenseLinesAndTheLowestCategories();
+        ItShouldKeepTheReadingAsItWas();
+
+        void ItShouldGroupTheItemsIntoSplits() => splits.Select(s => (s.LineId, s.CategoryId, s.Amount, s.Items.Count)).ShouldBe(
+        [
+            ((Guid?)budget.Groceries, (Guid?)null, new ReceiptMoneyDto(50m, "ZAR"), 2),
+            ((Guid?)null, (Guid?)budget.Utilities, new ReceiptMoneyDto(25m, "ZAR"), 1),
+            ((Guid?)null, (Guid?)null, new ReceiptMoneyDto(5m, "ZAR"), 1)
+        ]);
+
+        void ItShouldOfferOnlyExpenseLinesAndTheLowestCategories() => prompt.ShouldSatisfyAllConditions(
+            p => p.ShouldContain("L1: Home / Food / Groceries"),
+            p => p.ShouldContain("L2: Home / Utilities / Water"),
+            p => p.ShouldNotContain("Salary"),
+            p => p.ShouldContain("C1: Home / Food"),
+            p => p.ShouldContain("C3: Work"),
+            p => p.ShouldNotContain("C4"));
+
+        void ItShouldKeepTheReadingAsItWas() => read.Reading!.ShouldSatisfyAllConditions(
+            r => r.Merchant.ShouldBe("Pick n Pay"),
+            r => r.Lines.Count.ShouldBe(4));
+    }
+
+    [Test]
+    public async Task TheMappingFails()
+    {
+        ScriptedModel model = new(_ => ScriptedModel.Says(SlipWithItems))
+        {
+            Maps = _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))
+        };
+        await using TestWebApplicationFactory factory = CreateFactory(model);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: CancellationToken);
+        BudgetYear budget = await CreateBudgetAsync(client, factory);
+
+        ReceiptDto sent = await SendAsync(client, budget.Year, TestPhotos.Jpeg());
+        ReceiptDto read = await WaitForStatusAsync(client, sent.Id, "ReadyToCheck", budget.Year);
+
+        ItShouldLeaveEveryItemUnsorted();
+        ItShouldNotTryTheReadAgain();
+
+        void ItShouldLeaveEveryItemUnsorted() => read.Reading.ShouldNotBeNull().ProposedSplits.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            s => s.LineId.ShouldBeNull(),
+            s => s.CategoryId.ShouldBeNull(),
+            s => s.Amount.ShouldBe(new ReceiptMoneyDto(80m, "ZAR")),
+            s => s.Items.Count.ShouldBe(4));
+
+        void ItShouldNotTryTheReadAgain() => (model.Requests.Count, read.Attempts).ShouldBe((1, 0));
+    }
+
+    [Test]
+    public async Task TheMappingTimesOut()
+    {
+        ScriptedModel model = new(_ => ScriptedModel.Says(SlipWithItems))
+        {
+            MapsCancellably = async (_, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return ScriptedModel.Says("{}").Result;
+            }
+        };
+        await using TestWebApplicationFactory factory = CreateFactory(model);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: CancellationToken);
+        BudgetYear budget = await CreateBudgetAsync(client, factory);
+
+        ReceiptDto sent = await SendAsync(client, budget.Year, TestPhotos.Jpeg());
+        ReceiptDto read = await WaitForStatusAsync(client, sent.Id, "ReadyToCheck", budget.Year);
+
+        ItShouldLeaveEveryItemUnsorted();
+
+        void ItShouldLeaveEveryItemUnsorted() => read.Reading.ShouldNotBeNull().ProposedSplits
+            .ShouldHaveSingleItem().Items.Count.ShouldBe(4);
+    }
+
+    [Test]
+    public async Task TheYearHasNoBudget()
+    {
+        ScriptedModel model = new(_ => ScriptedModel.Says(SlipWithItems));
+        await using TestWebApplicationFactory factory = CreateFactory(model);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: CancellationToken);
+
+        ReceiptDto sent = await SendAsync(client, TestPhotos.Jpeg());
+        ReceiptDto read = await WaitForStatusAsync(client, sent.Id, "ReadyToCheck");
+
+        ItShouldNotAskTheModelToMap();
+        ItShouldLeaveEveryItemUnsorted();
+
+        void ItShouldNotAskTheModelToMap() => model.MappingPrompts.ShouldBeEmpty();
+
+        void ItShouldLeaveEveryItemUnsorted() => read.Reading.ShouldNotBeNull().ProposedSplits
+            .ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+                s => s.LineId.ShouldBeNull(),
+                s => s.Amount.ShouldBe(new ReceiptMoneyDto(80m, "ZAR")));
+    }
+
+    [Test]
+    public async Task ASlipWithNoItemsIsNotMapped()
+    {
+        ScriptedModel model = new(_ => ScriptedModel.Says(JustATotal));
+        await using TestWebApplicationFactory factory = CreateFactory(model);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: CancellationToken);
+        BudgetYear budget = await CreateBudgetAsync(client, factory);
+
+        ReceiptDto sent = await SendAsync(client, budget.Year, TestPhotos.Jpeg());
+        ReceiptDto read = await WaitForStatusAsync(client, sent.Id, "ReadyToCheck", budget.Year);
+
+        ItShouldNotAskTheModelToMap();
+        ItShouldProposeNoSplits();
+
+        void ItShouldNotAskTheModelToMap() => model.MappingPrompts.ShouldBeEmpty();
+
+        void ItShouldProposeNoSplits() => read.Reading.ShouldNotBeNull().ProposedSplits.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task TheReplyIsNotJson()
     {
         ScriptedModel model = new(_ => ScriptedModel.Says("Sorry, I cannot read that."));
@@ -308,7 +464,9 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
         void ItShouldLeaveTheReceiptWaiting() => row.ShouldBe(new ReceiptStatusRow("Waiting", 0));
     }
 
-    private static async Task<ReceiptDto> SendAsync(HttpClient client, params byte[][] photos)
+    private static Task<ReceiptDto> SendAsync(HttpClient client, params byte[][] photos) => SendAsync(client, 2026, photos);
+
+    private static async Task<ReceiptDto> SendAsync(HttpClient client, int year, params byte[][] photos)
     {
         MultipartFormDataContent form = [];
         for (int index = 0; index < photos.Length; index++)
@@ -318,20 +476,20 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
             form.Add(photo, "photos", $"photo-{index + 1}.jpg");
         }
 
-        HttpResponseMessage response = await client.PostAsync(Receipts, form, CancellationToken);
+        HttpResponseMessage response = await client.PostAsync($"/api/budgets/{year}/receipts", form, CancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         return (await response.Content.ReadFromJsonAsync<ReceiptDto>(CancellationToken))!;
     }
 
-    private static async Task<ReceiptDto> GetAsync(HttpClient client, Guid id) =>
-        (await client.GetFromJsonAsync<ReceiptDto>($"{Receipts}/{id}", CancellationToken))!;
+    private static async Task<ReceiptDto> GetAsync(HttpClient client, Guid id, int year = 2026) =>
+        (await client.GetFromJsonAsync<ReceiptDto>($"/api/budgets/{year}/receipts/{id}", CancellationToken))!;
 
-    private static async Task<ReceiptDto> WaitForStatusAsync(HttpClient client, Guid id, string status)
+    private static async Task<ReceiptDto> WaitForStatusAsync(HttpClient client, Guid id, string status, int year = 2026)
     {
         ReceiptDto? receipt = null;
         await WaitUntilAsync(async () =>
         {
-            receipt = await GetAsync(client, id);
+            receipt = await GetAsync(client, id, year);
             return receipt.Status == status;
         }, $"receipt {id} to reach {status}, last seen {receipt?.Status}");
         return receipt!;
@@ -364,6 +522,45 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
         update.Parameters.AddWithValue("status", status);
         update.Parameters.AddWithValue("id", id);
         await update.ExecuteNonQueryAsync(CancellationToken);
+    }
+
+    private sealed record BudgetYear(int Year, Guid Groceries, Guid Utilities);
+
+    // Expense lines in Home / Food and Home / Utilities, and an income line in Work
+    private static async Task<BudgetYear> CreateBudgetAsync(HttpClient client, TestWebApplicationFactory factory)
+    {
+        int year = Interlocked.Increment(ref _lastYear);
+        User member = await UserApiTestData.ProvisionUserAsync(
+            factory.Services, $"external-{Guid.NewGuid():N}", $"member-{Guid.NewGuid():N}@menlo.app", "Receipt Test Member");
+
+        (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), CancellationToken)).EnsureSuccessStatusCode();
+        CategoryDto home = await AddCategoryAsync(client, year, new AddCategoryRequest("Home"));
+        CategoryDto food = await AddCategoryAsync(client, year, new AddCategoryRequest("Food", home.Id));
+        CategoryDto utilities = await AddCategoryAsync(client, year, new AddCategoryRequest("Utilities", home.Id));
+        CategoryDto work = await AddCategoryAsync(client, year, new AddCategoryRequest("Work"));
+
+        Guid groceries = await AddLineAsync(client, year, member, food.Id, "Groceries", LineDirection.Expense);
+        await AddLineAsync(client, year, member, utilities.Id, "Water", LineDirection.Expense);
+        await AddLineAsync(client, year, member, work.Id, "Salary", LineDirection.Income);
+        return new BudgetYear(year, groceries, utilities.Id);
+    }
+
+    private static async Task<CategoryDto> AddCategoryAsync(HttpClient client, int year, AddCategoryRequest request)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync($"/api/budgets/{year}/categories", request, CancellationToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<CategoryDto>(CancellationToken))!;
+    }
+
+    private static async Task<Guid> AddLineAsync(
+        HttpClient client, int year, User payer, Guid categoryId, string name, LineDirection direction)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(categoryId, name, direction, LineType.Variable, [new PayerDto(payer.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            CancellationToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<LineDto>(CancellationToken))!.Id;
     }
 
     private sealed record ReceiptStatusRow(string Status, int Attempts);
@@ -412,6 +609,7 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
             {
                 ["Features:Budget"] = budgetEnabled ? "true" : "false",
                 ["Menlo:AI:VisionTimeout"] = "00:00:00.5",
+                ["Menlo:AI:MappingTimeout"] = "00:00:00.5",
                 ["Menlo:Receipts:Reading:PollInterval"] = "00:00:00.05",
                 ["Menlo:Receipts:Reading:RetryInterval"] = "00:00:00.2"
             }

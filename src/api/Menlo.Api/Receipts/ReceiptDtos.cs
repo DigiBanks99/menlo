@@ -68,7 +68,8 @@ public sealed record ReceiptReadingDto(
     bool? IsRefund,
     IReadOnlyList<ReceiptLineDto> Lines,
     int? UnreadLines,
-    bool? SawMoreThanOneTotal)
+    bool? SawMoreThanOneTotal,
+    IReadOnlyList<ProposedSplitDto> ProposedSplits)
 {
     internal static ReceiptReadingDto? From(ReceiptReading? reading) => reading is null
         ? null
@@ -79,7 +80,25 @@ public sealed record ReceiptReadingDto(
             reading.IsRefund,
             [.. reading.Lines.Select(line => new ReceiptLineDto(line.Description, ReceiptMoneyDto.From(line.Amount)))],
             reading.UnreadLines,
-            reading.SawMoreThanOneTotal);
+            reading.SawMoreThanOneTotal,
+            [.. reading.Splits.Select(ProposedSplitDto.From)]);
+}
+
+/// <summary>
+/// A split the agent proposes: some of the read items on a budget line, or unsorted on a category. A member can change
+/// it when checking the receipt.
+/// </summary>
+/// <param name="LineId">The budget line, or null for an unsorted split.</param>
+/// <param name="CategoryId">The category of an unsorted split, or null when none is named.</param>
+/// <param name="Amount">The sum of its items.</param>
+/// <param name="Items">The read items in it.</param>
+public sealed record ProposedSplitDto(Guid? LineId, Guid? CategoryId, ReceiptMoneyDto Amount, IReadOnlyList<ReceiptLineDto> Items)
+{
+    internal static ProposedSplitDto From(ProposedSplit split) => new(
+        split.LineId?.Value,
+        split.CategoryId?.Value,
+        ReceiptMoneyDto.From(split.Amount)!,
+        [.. split.Items.Select(line => new ReceiptLineDto(line.Description, ReceiptMoneyDto.From(line.Amount)))]);
 }
 
 /// <summary>
