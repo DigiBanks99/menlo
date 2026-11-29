@@ -81,6 +81,79 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberBuildsTheCategoriesOfAYear()
+    {
+        int year = UnusedYear();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        ILocator rows = page.GetByTestId("budget-category-row");
+
+        await page.GotoAsync("/budgets");
+        await page.GetByTestId("budget-create").ClickAsync();
+        await Expect(page.GetByTestId("budget-grid-empty")).ToBeVisibleAsync();
+
+        await AddCategory("Home");
+        await ItShouldShowTheCategory();
+
+        await page.GetByTestId("budget-category-add-child").ClickAsync();
+        await ItShouldChooseHomeAsTheParent();
+        await AddCategory("Electricity");
+        await ItShouldShowTheSubcategoryIndentedUnderHome();
+
+        await AddCategory("home");
+        await ItShouldRefuseANameThatIsTaken();
+
+        await AddCategory("Home Insurance");
+        await ItShouldKeepTheCategoriesAfterAReload();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task AddCategory(string name)
+        {
+            await page.GetByTestId("category-name").FillAsync(name);
+            await page.GetByTestId("category-add").ClickAsync();
+        }
+
+        async Task ItShouldShowTheCategory()
+        {
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First).ToContainTextAsync("Home");
+            await Expect(page.GetByTestId("budget-grid-empty")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("category-name")).ToHaveValueAsync(string.Empty);
+        }
+
+        async Task ItShouldChooseHomeAsTheParent() =>
+            await Expect(page.GetByTestId("category-parent").Locator("option:checked")).ToHaveTextAsync("Home");
+
+        async Task ItShouldShowTheSubcategoryIndentedUnderHome()
+        {
+            await Expect(rows).ToHaveCountAsync(2);
+            await Expect(rows.Nth(1)).ToHaveAttributeAsync("data-level", "child");
+            await Expect(rows.Nth(1)).ToContainTextAsync("Electricity");
+            float top = await rows.Nth(0).GetByTestId("budget-category-name").EvaluateAsync<float>("name => name.getBoundingClientRect().left");
+            float child = await rows.Nth(1).GetByTestId("budget-category-name").EvaluateAsync<float>("name => name.getBoundingClientRect().left");
+            child.ShouldBeGreaterThan(top);
+        }
+
+        async Task ItShouldRefuseANameThatIsTaken()
+        {
+            await Expect(page.GetByTestId("error-category-name")).ToContainTextAsync("There is already a category called \"home\" here.");
+            await Expect(page.GetByTestId("category-name")).ToHaveValueAsync("home");
+            await Expect(rows).ToHaveCountAsync(2);
+        }
+
+        async Task ItShouldKeepTheCategoriesAfterAReload()
+        {
+            await Expect(rows).ToHaveCountAsync(3);
+            await page.ReloadAsync();
+            await Expect(rows).ToHaveCountAsync(3);
+            await Expect(page.GetByTestId("budget-category-name")).ToHaveTextAsync(["Home", "Electricity", "Home Insurance"]);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberOpensAYearsBudgetOnAPhone()
     {
         int year = UnusedYear();
