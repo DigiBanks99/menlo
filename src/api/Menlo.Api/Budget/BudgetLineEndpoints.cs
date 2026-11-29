@@ -15,7 +15,7 @@ public static class BudgetLineEndpoints
     public static IHostApplicationBuilder AddMenloBudgetLines(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<BudgetLineHandlers>();
-        builder.Services.TryAddScoped<ILineUsage, UnusedLines>();
+        builder.Services.TryAddScoped<ILineUsage, StoredLineUsage>();
         builder.Services.AddScoped<MemberHandlers>();
         builder.Services.AddScoped<BeneficiaryTagHandlers>();
         return builder;
