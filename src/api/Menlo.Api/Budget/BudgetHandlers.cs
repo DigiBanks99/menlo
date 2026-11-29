@@ -110,6 +110,51 @@ public sealed class BudgetHandlers(IBudgetContext context)
         return ToDto(added.Value, children: []);
     }
 
+    /// <summary>
+    /// Renames a category in a year's budget, moves it, or both. It keeps its ID.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="categoryId">The category to change.</param>
+    /// <param name="name">The new name, or <see langword="null"/> to keep it.</param>
+    /// <param name="move">Whether to move the category.</param>
+    /// <param name="parentId">The top-level category to move it under, or <see langword="null"/> for the top level.
+    /// Ignored unless <paramref name="move"/>.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The changed category with its subcategories, or why it can't change: the year has no budget, the
+    /// budget has no such category, the name is blank, too long or taken among its new siblings, or the move would
+    /// break the two-level rule.</returns>
+    public async Task<Result<CategoryDto, BudgetError>> UpdateCategoryAsync(
+        int year,
+        Guid categoryId,
+        string? name,
+        bool move,
+        Guid? parentId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Category, BudgetError> updated = budget.UpdateCategory(
+            new CategoryId(categoryId),
+            name,
+            move,
+            parentId is { } id ? new CategoryId(id) : null);
+        if (updated.IsFailure)
+        {
+            return updated.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        List<CategoryDto> children = ByName(budget.Categories.Where(c => c.ParentId == updated.Value.Id))
+            .Select(c => ToDto(c, []))
+            .ToList();
+        return ToDto(updated.Value, children);
+    }
+
     private static BudgetDto ToDto(BudgetAggregate budget)
     {
         ILookup<CategoryId?, Category> byParent = budget.Categories.ToLookup(category => category.ParentId);

@@ -50,6 +50,16 @@ public static class BudgetEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        budgets
+            .MapPatch("/{year:int}/categories/{categoryId:guid}", UpdateCategory)
+            .WithName("UpdateBudgetCategory")
+            .WithSummary("Renames a category, moves it under a top-level category or to the top level, or both. The category keeps its ID.")
+            .Produces<CategoryDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         api.MapBudgetLineEndpoints();
 
         return api;
@@ -95,6 +105,32 @@ public static class BudgetEndpoints
             CategoryTooDeepError or CategoryNotFoundError =>
                 Problem(added.Error, "The category can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => Problem(added.Error, "The category can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> UpdateCategory(
+        int year,
+        Guid categoryId,
+        UpdateCategoryRequest request,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<CategoryDto, BudgetError> updated = await handlers.UpdateCategoryAsync(
+            year, categoryId, request.Name, request.HasParentId, request.ParentId, cancellationToken);
+        if (updated.IsSuccess)
+        {
+            return Results.Ok(updated.Value);
+        }
+
+        return updated.Error switch
+        {
+            BudgetNotFoundError => Problem(updated.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            CategoryNotFoundError { CategoryId.Value: var missing } when missing == categoryId =>
+                Problem(updated.Error, "The budget has no such category", StatusCodes.Status404NotFound),
+            CategoryNameTakenError => Problem(updated.Error, "The name is taken", StatusCodes.Status409Conflict),
+            CategoryTooDeepError or CategoryNotFoundError or CategoryOwnParentError or CategoryHasChildrenError =>
+                Problem(updated.Error, "The category can't go there", StatusCodes.Status422UnprocessableEntity),
+            _ => Problem(updated.Error, "The category can't be changed", StatusCodes.Status400BadRequest)
         };
     }
 
