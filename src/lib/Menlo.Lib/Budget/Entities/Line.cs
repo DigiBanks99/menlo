@@ -28,6 +28,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         LineDirection direction,
         LineType lineType,
         bool canBeCut,
+        RentalUnitId? rentalUnitId,
         BeneficiaryKind beneficiaryKind,
         UserId? beneficiaryMemberId,
         BeneficiaryTagId? beneficiaryTagId,
@@ -43,6 +44,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         Direction = direction;
         LineType = lineType;
         CanBeCut = canBeCut;
+        RentalUnitId = rentalUnitId;
         BeneficiaryKind = beneficiaryKind;
         BeneficiaryMemberId = beneficiaryMemberId;
         BeneficiaryTagId = beneficiaryTagId;
@@ -86,6 +88,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// Gets whether the agent may suggest cutting this line. Off by default.
     /// </summary>
     public bool CanBeCut { get; private set; }
+
+    /// <summary>
+    /// Gets the rental unit the line is utility recovery for: an income line that records what a tenant pays back
+    /// towards the unit's utilities, net, as received. It is empty for every other line.
+    /// </summary>
+    public RentalUnitId? RentalUnitId { get; private set; }
 
     /// <summary>
     /// Gets the members who pay for the line, with the share each pays. The shares are whole percentages that add to
@@ -136,7 +144,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
         LineType lineType,
         IEnumerable<Payer> payers,
         Beneficiary beneficiary,
-        bool canBeCut)
+        bool canBeCut,
+        RentalUnitId? rentalUnitId = null)
     {
         Line line = new(
             id: LineId.NewId(),
@@ -146,6 +155,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             direction: direction,
             lineType: lineType,
             canBeCut: canBeCut,
+            rentalUnitId: rentalUnitId,
             beneficiaryKind: beneficiary.Kind,
             beneficiaryMemberId: beneficiary.MemberId,
             beneficiaryTagId: beneficiary.TagId,

@@ -404,6 +404,69 @@ public sealed class BudgetLineTests
     }
 
     [Test]
+    public void AnIncomeLineIsUtilityRecoveryForARentalUnit()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category recovery = budget.AddCategory("Recovery", parentId: null).Value;
+        RentalUnitId unit = RentalUnitId.NewId();
+
+        Result<Line, BudgetError> result = budget.AddLine(
+            Valid(recovery.Id) with { Name = "Utility recovery", Direction = LineDirection.Income, RentalUnitId = unit },
+            Members(Wilma),
+            NoTags,
+            new HashSet<RentalUnitId> { unit });
+        Result<Line, BudgetError> plain = budget.AddLine(
+            Valid(recovery.Id) with { Direction = LineDirection.Income }, Members(Wilma), NoTags);
+
+        ItShouldBeTiedToTheUnit();
+        ItShouldLeaveOtherLinesWithoutAUnit();
+
+        void ItShouldBeTiedToTheUnit() => result.Value.RentalUnitId.ShouldBe(unit);
+
+        void ItShouldLeaveOtherLinesWithoutAUnit() => plain.Value.RentalUnitId.ShouldBeNull();
+    }
+
+    [Test]
+    public void AnExpenseLineCannotBeUtilityRecovery()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+        RentalUnitId unit = RentalUnitId.NewId();
+
+        Result<Line, BudgetError> result = budget.AddLine(
+            Valid(water.Id) with { RentalUnitId = unit },
+            Members(Wilma),
+            NoTags,
+            new HashSet<RentalUnitId> { unit });
+
+        ItShouldBeRefused();
+        ItShouldAddNothing();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<UtilityRecoveryNotIncomeError>().ShouldSatisfyAllConditions(
+            e => e.RentalUnitId.ShouldBe(unit),
+            e => e.Code.ShouldBe("Budget.UtilityRecoveryNotIncome"));
+
+        void ItShouldAddNothing() => budget.Lines.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AnIncomeLineCannotBeUtilityRecoveryForAUnitThatDoesNotExist()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category recovery = budget.AddCategory("Recovery", parentId: null).Value;
+        RentalUnitId unit = RentalUnitId.NewId();
+
+        Result<Line, BudgetError> unknown = budget.AddLine(
+            Valid(recovery.Id) with { Direction = LineDirection.Income, RentalUnitId = unit }, Members(Wilma), NoTags);
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => unknown.Error.ShouldBeOfType<RentalUnitNotFoundError>().ShouldSatisfyAllConditions(
+            e => e.RentalUnitId.ShouldBe(unit),
+            e => e.Code.ShouldBe("RentalUnit.NotFound"));
+    }
+
+    [Test]
     public void ABeneficiaryIsChosen()
     {
         BeneficiaryTagId tag = BeneficiaryTagId.NewId();

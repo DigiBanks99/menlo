@@ -12,6 +12,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// <param name="Payers">The members who pay for it, with the share each pays.</param>
 /// <param name="Beneficiary">Who the line is for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
+/// <param name="RentalUnitId">The rental unit an income line is utility recovery for, if it is one.</param>
 public sealed record NewLine(
     CategoryId CategoryId,
     string? Name,
@@ -19,4 +20,5 @@ public sealed record NewLine(
     LineType? LineType,
     IReadOnlyList<Payer> Payers,
     Beneficiary Beneficiary,
-    bool CanBeCut = false);
+    bool CanBeCut = false,
+    RentalUnitId? RentalUnitId = null);
