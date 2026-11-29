@@ -145,6 +145,7 @@ jobs:
       - name: Check Chrome is installed for the browser tests
         run: google-chrome --version
 
+      # Runs every test, the PostgreSQL-backed ones included (they start their own database with Testcontainers)
       - name: Run tests
         env:
           # Azure AD test configuration
@@ -247,66 +248,6 @@ jobs:
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
 
-  integration-tests:
-    name: Integration Tests
-    runs-on: ubuntu-latest
-    needs: [backend-tests]
-    if: |
-      always() &&
-      (needs.backend-tests.result == 'success' || needs.backend-tests.result == 'skipped')
-
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: menlo_test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      - name: Restore dependencies
-        run: dotnet restore
-
-      - name: Build solution
-        run: dotnet build --no-restore --configuration Release
-
-      - name: Run integration tests
-        # TUnit category filter. Exit code 8 means no test matched, which is ignored: no test carries
-        # [Category("Integration")] yet.
-        run: |
-          dotnet test \
-            --no-build \
-            --configuration Release \
-            --verbosity normal \
-            --report-trx \
-            --output detailed \
-            --ignore-exit-code 8 \
-            --treenode-filter "/*/*/*/*[Category=Integration]"
-        env:
-          ConnectionStrings__menlo: "Host=localhost;Port=5432;Database=menlo_test;Username=postgres;Password=postgres"
-
-      - name: Upload integration test results
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: integration-test-results
-          path: "**/*.trx"
-
   docs-validation:
     name: Documentation Validation
     runs-on: ubuntu-latest
@@ -393,7 +334,7 @@ jobs:
     # Keep the job name in sync with the ruleset, and keep `if: always()` so path-filtered skips still report.
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [detect-changes, backend-tests, backend-security, integration-tests, docs-validation, container-image]
+    needs: [detect-changes, backend-tests, backend-security, docs-validation, container-image]
     if: always()
 
     steps:
