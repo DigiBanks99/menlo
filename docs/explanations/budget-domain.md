@@ -26,6 +26,31 @@ A budget's `categories` are its top-level categories, by name, each with its sub
 
 `BudgetHandlers` in `src/api/Menlo.Api/Budget` does the work behind them, and the budget page calls the same handlers.
 
+## Lines, payers and beneficiary tags
+
+From [Spec: Lines and their monthly amounts](https://github.com/DigiBanks99/menlo/issues/680), as far as [Task: Add a budget line](https://github.com/DigiBanks99/menlo/issues/681) built it. Monthly amounts come with later Tasks.
+
+- A **line** (`Menlo.Lib.Budget.Entities.Line`) is added through `Budget.AddLine` and is part of its budget. It has an ID, a name, a **category**, a **direction** (`income` or `expense`), a **line type** (`fixed`, `variable`, `provision` or `event`), **payers**, a **beneficiary** and **can be cut**, which is off unless asked for. It is audited, not soft-deleted, and stored in `budget.lines`; a budget always loads with its lines. A name is trimmed, from 1 to 100 characters. Two lines may share a name.
+- A line sits in a **lowest-level category**: one without subcategories. A category that has subcategories, or that the budget doesn't have, refuses it.
+- **Payers** are household members, each once, with a whole-percentage share from 1 to 100. The shares add to 100, and there is at least one payer. They are stored in `budget.line_payers`.
+- A **household member** is someone who has signed in, so has a `User` record; Menlo keeps no member list of its own. A payer, or a member beneficiary, who has no `User` record is refused, and the database's foreign keys to `shared.users` back that up. Whether they exist is stored outside the budget, so the handler tells `Budget.AddLine` which of the people and tag a line names exist.
+- A **beneficiary** (`Beneficiary`) is exactly one of a member, the household, or a beneficiary tag. It is stored on the line as its kind plus a member ID or a tag ID, filled only for its kind.
+- A **beneficiary tag** (`BeneficiaryTag`) is a named stand-in for someone who doesn't sign in, typed once and reused by lines in every budget, so it is its own aggregate and not part of a budget. A name is trimmed, from 1 to 100 characters, and unique among tags, ignoring case. Renaming it keeps its ID, so every line that uses it follows. It is audited, not soft-deleted, and stored in `budget.beneficiary_tags`.
+
+### Line endpoints
+
+The same rules as the budget endpoints: every signed-in member may use them, they answer 404 while `Features:Budget` is off, and errors are problem details with a `code`.
+
+| Endpoint | Answers |
+| -------- | ------- |
+| `POST /api/budgets/{year}/lines` | Body `{ categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary: { memberId \| tagId \| household }, canBeCut }`, with `direction` and `lineType` as text and `canBeCut` optional. 201 with the line, in the same shape, and a `Location` of `/api/budgets/{year}/lines/{id}`. 400 `Budget.InvalidLineName`, `Budget.InvalidLineDirection`, `Budget.InvalidLineType`, `Budget.InvalidPayers` (none, repeated, a share outside 1 to 100, or shares that don't add to 100) or `Budget.InvalidBeneficiary` (none or more than one given); 404 `Budget.NotFound` if the year has no budget; 422 `Budget.CategoryNotFound`, `Budget.CategoryNotLowestLevel`, `Budget.PayerNotAMember`, `Budget.BeneficiaryNotAMember` or `Budget.BeneficiaryTagNotFound` |
+| `GET /api/members` | 200 with the members who have signed in, by name, as `[{ id, displayName }]`, for the payer picker. It shows no email addresses |
+| `GET /api/beneficiary-tags` | 200 with `[{ id, name }]`, by name |
+| `POST /api/beneficiary-tags` | Body `{ "name": "..." }`. 201 with `{ id, name }` and a `Location` of `/api/beneficiary-tags/{id}`; 400 `Budget.InvalidBeneficiaryTagName`; 409 `Budget.BeneficiaryTagNameTaken` |
+| `PATCH /api/beneficiary-tags/{id}` | Body `{ "name": "..." }`. 200 with `{ id, name }`; 400 `Budget.InvalidBeneficiaryTagName`; 404 `Budget.BeneficiaryTagNotFound`; 409 `Budget.BeneficiaryTagNameTaken` when another tag has the name. A tag may change the case of its own name |
+
+`BudgetLineHandlers`, `MemberHandlers` and `BeneficiaryTagHandlers` in `src/api/Menlo.Api/Budget` do the work behind them, so the budget page can call the same handlers.
+
 ### The current month
 
 `BudgetCalendar` in `Menlo.Lib.Budget` works out the **current month** by South African time (Africa/Johannesburg), from the app's `TimeProvider`, so a month freezes at local midnight on the 1st. It also says where a month of a year stands: **frozen** (before the current month), current, or ahead. Tests pin the clock with `TestWebApplicationFactory.Now`.
@@ -64,4 +89,4 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 
 ## Not built yet
 
-- Renaming, moving and removing categories in the page (the JSON endpoints come first), lines, rental shares, utility recovery and the rental view, and what the month strip, grid and side rail show of them. CD's default for `Features:Budget` is `false`.
+- Lines in the page (adding one has its JSON endpoint; editing, moving and removing them don't yet), monthly amounts, rental shares, utility recovery and the rental view, renaming, moving and removing categories in the page (the JSON endpoints come first), and what the month strip, grid and side rail show of them. CD's default for `Features:Budget` is `false`.
