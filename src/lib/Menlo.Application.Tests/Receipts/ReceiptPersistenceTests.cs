@@ -1,5 +1,6 @@
 using Menlo.Application.Receipts;
 using Menlo.Application.Tests.Fixtures;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
@@ -17,6 +18,9 @@ public sealed class ReceiptPersistenceTests(PersistenceFixture fixture)
     private static readonly UserId Member = UserId.NewId();
     private static readonly DateTimeOffset SentAt = new(2026, 11, 28, 7, 30, 0, TimeSpan.Zero);
 
+    private static readonly LineId Groceries = LineId.NewId();
+    private static readonly CategoryId School = CategoryId.NewId();
+
     private static readonly ReceiptReading Reading = new(
         Total: Money.Create(250.50m, "ZAR").Value,
         Date: new DateOnly(2026, 11, 27),
@@ -24,7 +28,19 @@ public sealed class ReceiptPersistenceTests(PersistenceFixture fixture)
         IsRefund: false,
         Lines: [new ReceiptLine("Bread", Money.Create(20.50m, "ZAR").Value), new ReceiptLine(null, Money.Create(230m, "ZAR").Value)],
         UnreadLines: 1,
-        SawMoreThanOneTotal: null);
+        SawMoreThanOneTotal: null)
+    {
+        Splits =
+        [
+            new ProposedSplit(Groceries, null, Money.Create(20.50m, "ZAR").Value, [new ReceiptLine("Bread", Money.Create(20.50m, "ZAR").Value)]),
+            new ProposedSplit(null, School, Money.Create(230m, "ZAR").Value, [new ReceiptLine(null, Money.Create(230m, "ZAR").Value)]),
+            new ProposedSplit(null, null, Money.Create(1m, "ZAR").Value, [])
+        ]
+    };
+
+    // The items of a split are a list, which compares by reference, so compare them by what they hold
+    private static (LineId?, CategoryId?, Money, string) Describe(ProposedSplit split) =>
+        (split.LineId, split.CategoryId, split.Amount, string.Join(';', split.Items.Select(item => $"{item.Description}={item.Amount?.Amount}")));
 
     [Test]
     public async Task AReadReceiptIsSaved()
@@ -72,7 +88,8 @@ public sealed class ReceiptPersistenceTests(PersistenceFixture fixture)
                 r => r.IsRefund.ShouldBe(false),
                 r => r.Lines.ShouldBe(Reading.Lines),
                 r => r.UnreadLines.ShouldBe(1),
-                r => r.SawMoreThanOneTotal.ShouldBeNull());
+                r => r.SawMoreThanOneTotal.ShouldBeNull(),
+                r => r.Splits.Select(Describe).ShouldBe(Reading.Splits.Select(Describe)));
         }
 
         void ItShouldKeepThePhotosInOrder()

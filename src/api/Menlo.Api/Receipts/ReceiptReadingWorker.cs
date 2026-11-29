@@ -167,6 +167,10 @@ public sealed class ReceiptReadingWorker(
                 },
                 stoppingToken);
 
+            // Still Reading: the receipt is only ready to check once its items have been placed (or left unsorted)
+            ReceiptSplitProposer proposer = scope.ServiceProvider.GetRequiredService<ReceiptSplitProposer>();
+            read = await proposer.ProposeAsync(receipt.Year, read, stoppingToken);
+
             receipt.Read(read);
             await receipts.SaveChangesAsync(stoppingToken);
             events.Changed();
