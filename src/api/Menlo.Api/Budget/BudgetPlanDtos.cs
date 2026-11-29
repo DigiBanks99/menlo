@@ -1,0 +1,65 @@
+using Menlo.Lib.Budget.Entities;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/commits</c>: amounts committed to lines from a month onwards.
+/// </summary>
+/// <param name="FromMonth">The month, from 1 to 12, the amounts start in. It can't be before the current month.</param>
+/// <param name="Changes">The amount for each line from <paramref name="FromMonth"/> onwards. A line can be in it once.</param>
+public sealed record CommitRequest(int FromMonth, IReadOnlyList<LineAmountDto>? Changes);
+
+/// <summary>
+/// A line's monthly amount in a commit.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Amount">Its amount in rand from the commit's month onwards, not below zero. Zero ends the line.</param>
+public sealed record LineAmountDto(Guid LineId, decimal Amount);
+
+/// <summary>
+/// What a commit wrote: the recalculated months of each line it committed.
+/// </summary>
+/// <param name="FromMonth">The month the amounts start in.</param>
+/// <param name="Lines">The lines committed, with the months that were recalculated.</param>
+public sealed record CommitDto(int FromMonth, IReadOnlyList<CommittedLineDto> Lines);
+
+/// <summary>
+/// The months recalculated for a committed line.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Months">Each month from the current month to December, with what it now plans.</param>
+public sealed record CommittedLineDto(Guid LineId, IReadOnlyList<PlannedMonthDto> Months);
+
+/// <summary>
+/// What a line plans for a month.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Amount">The planned amount in rand.</param>
+public sealed record PlannedMonthDto(int Month, decimal Amount);
+
+/// <summary>
+/// A year's plan: its categories with their lines and what each line plans for each month.
+/// </summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="Categories">Every category, each top-level one followed by its subcategories, by name.</param>
+public sealed record PlanDto(int Year, IReadOnlyList<PlanCategoryDto> Categories);
+
+/// <summary>
+/// A category in the plan.
+/// </summary>
+/// <param name="Id">The category's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="ParentId">The top-level category it sits under, or <see langword="null"/> when it is top-level.</param>
+/// <param name="IsSetUp">Whether its form has been saved at least once.</param>
+/// <param name="Lines">The lines in it, by name. Only a lowest-level category has any.</param>
+public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool IsSetUp, IReadOnlyList<PlanLineDto> Lines);
+
+/// <summary>
+/// A line in the plan.
+/// </summary>
+/// <param name="Id">The line's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Direction">Whether it is income or an expense.</param>
+/// <param name="Months">What it plans for each of the twelve months, January first. A month nothing has planned is 0.</param>
+/// <param name="Total">The year's total, the twelve months added.</param>
+public sealed record PlanLineDto(Guid Id, string Name, LineDirection Direction, IReadOnlyList<decimal> Months, decimal Total);

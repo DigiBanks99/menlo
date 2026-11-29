@@ -1,0 +1,118 @@
+using CSharpFunctionalExtensions;
+using Menlo.Application.Budget;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// What can be done with a budget's plan: commit monthly amounts to its lines, and read what each line plans. The JSON
+/// endpoints call these, and so will the budget page.
+/// </summary>
+public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time)
+{
+    /// <summary>
+    /// Commits amounts to lines from a month onwards. The dated changes and the recalculated planned amounts are saved
+    /// together, in one transaction, so they can't drift apart.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="request">The month and the amounts.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The months recalculated for each line, or why the commit is refused: the year has no budget, the month
+    /// isn't a month or is before the current month, an amount is below zero, a line is in it twice, or the budget
+    /// has no such line.</returns>
+    public async Task<Result<CommitDto, BudgetError>> CommitAsync(
+        int year,
+        CommitRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        List<LineAmount> amounts =
+        [
+            .. (request.Changes ?? []).Select(change =>
+                new LineAmount(new LineId(change.LineId), Money.Create(change.Amount, PlanCalculator.Currency).Value))
+        ];
+
+        Result<IReadOnlyList<CommittedLine>, BudgetError> committed = budget.Commit(
+            request.FromMonth,
+            amounts,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (committed.IsFailure)
+        {
+            return committed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new CommitDto(
+            request.FromMonth,
+            [
+                .. committed.Value.Select(line => new CommittedLineDto(
+                    line.LineId.Value,
+                    [.. line.Months.Select(planned => new PlannedMonthDto(planned.Month, planned.Amount.Amount))]))
+            ]);
+    }
+
+    /// <summary>
+    /// Gets a year's plan.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The year's categories, lines and planned amounts, or <see langword="null"/> when the year has no
+    /// budget.</returns>
+    public async Task<PlanDto?> GetAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return null;
+        }
+
+        List<PlanCategoryDto> categories = [];
+        foreach (Category top in budget.Categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            categories.Add(ToDto(top, budget));
+            categories.AddRange(budget.Categories
+                .Where(c => c.ParentId == top.Id)
+                .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(child => ToDto(child, budget)));
+        }
+
+        return new PlanDto(budget.Year, categories);
+    }
+
+    private static PlanCategoryDto ToDto(Category category, BudgetAggregate budget) => new(
+        category.Id.Value,
+        category.Name,
+        category.ParentId?.Value,
+        category.IsSetUp,
+        [
+            .. budget.Lines
+                .Where(line => line.CategoryId == category.Id)
+                .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(ToDto)
+        ]);
+
+    private static PlanLineDto ToDto(Line line)
+    {
+        decimal[] months = new decimal[PlanCalculator.MonthsInYear];
+        foreach (PlannedAmount planned in line.PlannedAmounts)
+        {
+            months[planned.Month - 1] = planned.Amount.Amount;
+        }
+
+        return new PlanLineDto(line.Id.Value, line.Name, line.Direction, months, months.Sum());
+    }
+}
