@@ -17,6 +17,8 @@ public static class ReceiptEndpoints
     {
         ReceiptPhotoConverter.LimitResources();
         builder.Services.AddScoped<ReceiptHandlers>();
+        builder.Services.AddOptions<ReceiptReadingOptions>().Bind(builder.Configuration.GetSection(ReceiptReadingOptions.SectionName));
+        builder.Services.AddHostedService<ReceiptReadingWorker>();
         return builder;
     }
 

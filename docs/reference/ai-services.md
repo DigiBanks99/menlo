@@ -2,16 +2,18 @@
 
 `Menlo.AI` gives the API a chat service, a vision service and a decision-model chat client, all backed by a local llama.cpp `llama-server` through its OpenAI-compatible API. It uses Microsoft Agent Framework (`Microsoft.Agents.AI`) and `Microsoft.Extensions.AI`. Why llama.cpp and Agent Framework, and not Ollama and Semantic Kernel, is in [ADR-006](../decisions/adr-006-llamacpp-and-agent-framework.md).
 
-No feature calls these services yet. The only caller is the `/api/ai/health` endpoint.
+The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`. The other caller is the `/api/ai/health` endpoint.
 
 ## How a call flows
 
 ```mermaid
 flowchart LR
   Endpoint["API endpoint<br/>(/api/ai/health)"] --> Chat[IChatService]
-  Feature["Future feature"] -.-> Vision[IVisionService]
-  Chat --> ChatAgent["AIAgent<br/>(chat client)"]
-  Vision --> VisionAgent["keyed AIAgent<br/>(vision client)"]
+  Worker["Receipt reading worker"] --> Reader[IReceiptReader] --> Vision[IVisionService]
+  Chat --> Gate{{IModelGate}}
+  Vision --> Gate
+  Gate --> ChatAgent["AIAgent<br/>(chat client)"]
+  Gate --> VisionAgent["keyed AIAgent<br/>(vision client)"]
   ChatAgent --> Llama["llama-server<br/>/v1 (router mode)"]
   VisionAgent --> Llama
   Llama --> Model["qwen3.5-4b<br/>+ image projector"]
@@ -29,6 +31,8 @@ flowchart LR
 | `AIAgent` keyed `Menlo.AI.Vision`            | Singleton | Agent over a separate client for `VisionModel`, with a longer network timeout and no retries   |
 | `IChatService` → `ChatService`               | Scoped    | Text prompts                                                                                   |
 | `IVisionService` → `VisionService`           | Scoped    | Image prompts                                                                                  |
+| `IModelGate` → `ModelGate`                   | Singleton | The gate every model call goes through                                                         |
+| `IReceiptReader` → `ReceiptReader`           | Scoped    | Reads a slip's photos into a `ReceiptReading`                                                  |
 
 The decision client (`AiClientKeys.Decision`) is for decisions such as ranking the budget agent's suggestions; set `DecisionModel` to move them to a stronger model without moving chat. Callers build their own agents and options over it, so the client itself asks the model not to think unless `EnableThinking` is on, on top of the caller's options. A caller's `RawRepresentationFactory` must return `ChatCompletionOptions` or null; any other type throws `InvalidOperationException`.
 
@@ -50,6 +54,15 @@ Settings bind from `Menlo:AI` (`AiSettings`) and are validated on start.
 | `Menlo:AI:EnableThinking` | `false`      | When false, each request sends `chat_template_kwargs.enable_thinking = false`                           |
 | `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the home server                 |
 
+## The model gate
+
+`llama-server` answers one request at a time, so every model call in Menlo goes through one in-process gate, `IModelGate`. Without it a call's timeout would run while it waited behind another call.
+
+- `ChatService` and `VisionService` enter the gate themselves. A streaming chat call holds it until the caller has read the last update, or stopped reading.
+- Code that calls a model another way, such as the keyed decision client, calls `EnterAsync` first and disposes the lease when its call is done. The gate isn't re-entrant.
+- The vision timeout (`VisionTimeout`) starts once a call is through the gate, not while it waits.
+- A caller that gives up while waiting gets an `OperationCanceledException` and the gate stays free.
+
 ## `IChatService`
 
 - `GetResponseAsync(prompt, cancellationToken)` returns the whole answer, or an empty string.
@@ -67,9 +80,20 @@ Both send the prompt and the image as one user message. They throw:
 - `ArgumentException` when the image is empty, the media type isn't `image/jpeg`, `image/png` or `image/webp` (case-insensitive), or, for `AnalyzeImageAsync`, the prompt is blank,
 - `TimeoutException` when the call runs past `VisionTimeout`. A cancellation from the caller stays an `OperationCanceledException`.
 
+`AnalyzeImagesAsync(images, mediaType, prompt, responseFormat, started, cancellationToken)` sends several images in one message, optionally with a structured-output format. `started` is called once the call is through the gate, just before it is sent.
+
 A photo can take minutes on CPU, so run vision calls as background work, not inside a request. The vision client's network timeout is `VisionTimeout` plus one minute, so `VisionService`'s own timeout always fires first, and it never retries a call that already ran to the timeout.
 
 `Menlo.AI` doesn't log prompts, images or answers.
+
+## The receipt reader
+
+`IReceiptReader.ReadAsync(photos, started, cancellationToken)` reads 1 to 3 JPEG photos as the pages of one slip, in one vision call. The prompt and the JSON schema are in `ReceiptReader` so they are easy to tune.
+
+- The reply is JSON in a schema where every field is required but may be null: `total`, `date`, `merchant`, `isRefund`, `lines` (each a `description` and an `amount`, either may be null), `unreadLines` and `sawMoreThanOneTotal`. There are no confidence scores.
+- Amounts are plain numbers in rand and become ZAR `Money`. A date that isn't `yyyy-MM-dd`, or a field of the wrong type, is left empty without failing the rest.
+- A reply that isn't JSON, or holds nothing, reads as an empty `ReceiptReading`; the receipt then couldn't be read.
+- A timeout throws `TimeoutException`; any other exception means the model couldn't be reached or answered. Nothing is logged.
 
 ## `/api/ai/health`
 
@@ -101,7 +125,7 @@ Production starts no model server. The API container uses host networking and ca
 
 ## Tests
 
-- `Menlo.AI.Tests` tests `ChatService` and `VisionService` over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
+- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate` and `ReceiptReader` over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
 - `TestWebApplicationFactory` replaces `IChatService` and `IVisionService` with substitutes unless `UseMockAiServices = false`.
 - `AiLiveTests` (`Menlo.Api.Tests`) and `VisionLiveTests` (`Menlo.AI.Tests`) call a real `llama-server`. They're skipped unless `MENLO_AI_LIVE_ENDPOINT` is set to its base URL including `/v1`, for example the Aspire `llama` resource's URL, so CI never needs a model. The vision test can take minutes on CPU.
 

@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.AI.Interfaces;
+using Menlo.Api.Receipts;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Application.Users;
 using Menlo.Lib.Auth.Entities;
@@ -34,6 +35,16 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     /// Gets whether the AI services are replaced with substitutes. Turn off only to call a real model server.
     /// </summary>
     public bool UseMockAiServices { get; init; } = true;
+
+    /// <summary>
+    /// Gets whether the receipt reading worker runs. By default it doesn't, so a receipt stays Waiting for a test to check.
+    /// </summary>
+    public bool RunReceiptReadingWorker { get; init; }
+
+    /// <summary>
+    /// Gets a hook to add or replace services, for example to stand a stub in for the model server.
+    /// </summary>
+    public Action<IServiceCollection>? ConfigureTestServices { get; init; }
 
     /// <summary>
     /// Gets the external identifier claim value for the test user.
@@ -132,6 +143,16 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
                 RemoveAiServices(services);
                 AddMockAiServices(services);
             }
+
+            if (!RunReceiptReadingWorker)
+            {
+                foreach (ServiceDescriptor worker in services.Where(d => d.ImplementationType == typeof(ReceiptReadingWorker)).ToList())
+                {
+                    services.Remove(worker);
+                }
+            }
+
+            ConfigureTestServices?.Invoke(services);
 
             if (!UseRealUserProvisioning)
             {
