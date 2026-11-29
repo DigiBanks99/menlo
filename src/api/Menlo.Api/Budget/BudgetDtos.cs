@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Menlo.Api.Budget;
 
 /// <summary>
@@ -14,6 +16,33 @@ public sealed record CreateBudgetRequest(int Year);
 /// <param name="ParentId">The ID of the top-level category it sits under, or <see langword="null"/> for a top-level
 /// category.</param>
 public sealed record AddCategoryRequest(string? Name, Guid? ParentId = null);
+
+/// <summary>
+/// The body of <c>PATCH /api/budgets/{year}/categories/{id}</c>: a new name, a new place, or both. A property that
+/// is left out is left as it is. A <c>parentId</c> that is <c>null</c> moves the category to the top level.
+/// </summary>
+public sealed class UpdateCategoryRequest
+{
+    private Guid? _parentId;
+
+    /// <summary>The category's new name, or <see langword="null"/> to keep it.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The ID of the top-level category to move it under, or <see langword="null"/> for the top level.</summary>
+    public Guid? ParentId
+    {
+        get => _parentId;
+        init
+        {
+            _parentId = value;
+            HasParentId = true;
+        }
+    }
+
+    /// <summary>Whether the body has a <c>parentId</c>, even a <c>null</c> one, so the category is to be moved.</summary>
+    [JsonIgnore]
+    public bool HasParentId { get; private set; }
+}
 
 /// <summary>
 /// A budget: the household's plan for one calendar year.
