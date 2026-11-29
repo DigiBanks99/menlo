@@ -200,6 +200,26 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
             .ShouldAllBe(status => status == HttpStatusCode.Unauthorized);
     }
 
+    [Test]
+    public async Task SomeoneWhoIsNotSignedInCallsTheSwitchedOffBudget()
+    {
+        await using TestWebApplicationFactory factory = new()
+        {
+            SimulateUnauthenticated = true,
+            ConfigurationOverrides = new Dictionary<string, string?> { ["Features:Budget"] = "false" },
+        };
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+
+        HttpResponseMessage create = await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(2027), Cancellation);
+        HttpResponseMessage get = await client.GetAsync("/api/budgets/2027", Cancellation);
+
+        ItShouldTurnThemAwayBeforeSayingTheBudgetIsOff();
+
+        // Authorization runs before the feature flag, so the switched-off budget doesn't answer 404 to a stranger
+        void ItShouldTurnThemAwayBeforeSayingTheBudgetIsOff() => new[] { create.StatusCode, get.StatusCode }
+            .ShouldAllBe(status => status == HttpStatusCode.Unauthorized);
+    }
+
     private static StringContent JsonBody(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
 
     private static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response) =>
