@@ -214,9 +214,14 @@ public sealed class MigrationTests : IAsyncDisposable
         List<string> payerColumns = await ColumnsAsync(ctx, "line_payers", ct);
         List<string> payerForeignKeys = await ForeignKeysAsync(ctx, "line_payers", ct);
         List<string> tagColumns = await ColumnsAsync(ctx, "beneficiary_tags", ct);
+        long rentalUnitIndexes = await ctx.Database
+            .SqlQuery<long>($@"SELECT count(*) AS ""Value"" FROM pg_indexes
+                WHERE schemaname = 'budget' AND tablename = 'lines' AND indexname = 'ix_lines_rental_unit_id'")
+            .SingleAsync(ct);
 
         ItShouldHaveTheLineColumns();
-        ItShouldPointToItsBudgetCategoryBeneficiaryTagAndMember();
+        ItShouldIndexTheRentalUnit();
+        ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit();
         ItShouldHaveThePayerColumns();
         ItShouldPointToItsLineAndUser();
         ItShouldHaveTheTagColumns();
@@ -224,14 +229,18 @@ public sealed class MigrationTests : IAsyncDisposable
         void ItShouldHaveTheLineColumns() => lineColumns.ShouldBe(
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
-            "created_at", "created_by", "direction", "id", "line_type", "modified_at", "modified_by", "name"
+            "created_at", "created_by", "direction", "id", "line_type", "modified_at", "modified_by", "name",
+            "rental_unit_id"
         ]);
 
-        void ItShouldPointToItsBudgetCategoryBeneficiaryTagAndMember() => lineForeignKeys.ShouldBe(
+        void ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit() => lineForeignKeys.ShouldBe(
         [
             "fk_lines_beneficiary_tags_beneficiary_tag_id", "fk_lines_budgets_budget_id",
-            "fk_lines_categories_category_id", "fk_lines_users_beneficiary_member_id"
+            "fk_lines_categories_category_id", "fk_lines_rental_units_rental_unit_id",
+            "fk_lines_users_beneficiary_member_id"
         ]);
+
+        void ItShouldIndexTheRentalUnit() => rentalUnitIndexes.ShouldBe(1);
 
         void ItShouldHaveThePayerColumns() => payerColumns.ShouldBe(["line_id", "percent", "user_id"]);
 
@@ -259,6 +268,27 @@ public sealed class MigrationTests : IAsyncDisposable
         ItShouldKeepTheBudgetsAndCategoriesTables();
 
         void ItShouldKeepTheBudgetsAndCategoriesTables() => tables.ShouldBe(["budgets", "categories"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineRentalUnit_ThenTheLinesKeepNoRentalUnitColumn()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddBudgetLinesMigration, ct);
+        List<string> columns = await ColumnsAsync(ctx, "lines", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "lines", ct);
+
+        ItShouldHaveDroppedTheRentalUnitColumnAndItsKey();
+
+        void ItShouldHaveDroppedTheRentalUnitColumnAndItsKey()
+        {
+            columns.ShouldNotContain("rental_unit_id");
+            foreignKeys.ShouldNotContain("fk_lines_rental_units_rental_unit_id");
+        }
     }
 
     [Test]
@@ -331,6 +361,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddBudgetsMigration = "20261128162354_AddBudgets";
     private const string AddBudgetCategoriesMigration = "20261129045631_AddBudgetCategories";
     private const string AddRentalUnitsMigration = "20261129052704_AddRentalUnits";
+    private const string AddBudgetLinesMigration = "20261129093749_AddBudgetLines";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)

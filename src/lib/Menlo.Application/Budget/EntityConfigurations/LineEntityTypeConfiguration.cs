@@ -46,6 +46,15 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
         builder.Property(line => line.CanBeCut)
             .IsRequired();
 
+        // Only an income line is tied to a rental unit, as utility recovery; the budget keeps that rule
+        builder.Property(line => line.RentalUnitId)
+            .IsRequired(false);
+
+        builder.HasOne<RentalUnit>()
+            .WithMany()
+            .HasForeignKey(line => line.RentalUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Property(line => line.BeneficiaryKind)
             .HasConversion<string>()
             .HasMaxLength(EnumColumnLength);
