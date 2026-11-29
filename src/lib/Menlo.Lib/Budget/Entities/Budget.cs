@@ -143,6 +143,80 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
         return added;
     }
 
+    /// <summary>
+    /// Renames a category, moves it, or both. The category keeps its ID. Nothing changes unless every change is
+    /// allowed. The name follows the rules of <see cref="AddCategory"/>, and so does the place: under a top-level
+    /// category, or at the top level. A category that has subcategories can't be moved under another one.
+    /// </summary>
+    /// <param name="categoryId">The category to change.</param>
+    /// <param name="name">The new name, or <see langword="null"/> to keep the name.</param>
+    /// <param name="move">Whether to move the category. When <see langword="false"/>, <paramref name="parentId"/> is
+    /// ignored.</param>
+    /// <param name="parentId">The top-level category to move it under, or <see langword="null"/> to make it top-level.</param>
+    /// <returns>The changed category, or why it can't change: it isn't in the budget, the name is blank, too long or
+    /// taken among the siblings it will have, the new parent isn't in the budget, is a subcategory or is the category
+    /// itself, or the category has subcategories and the new parent isn't the top level.</returns>
+    public Result<Category, BudgetError> UpdateCategory(CategoryId categoryId, string? name, bool move, CategoryId? parentId)
+    {
+        Category? category = _categories.Find(c => c.Id == categoryId);
+        if (category is null)
+        {
+            return new CategoryNotFoundError(categoryId);
+        }
+
+        string? trimmed = name?.Trim();
+        if (name is not null && (string.IsNullOrEmpty(trimmed) || trimmed.Length > Category.MaxNameLength))
+        {
+            return new InvalidCategoryNameError(name);
+        }
+
+        CategoryId? newParentId = move ? parentId : category.ParentId;
+        if (move && parentId is { } id)
+        {
+            if (id == categoryId)
+            {
+                return new CategoryOwnParentError(categoryId);
+            }
+
+            Category? parent = _categories.Find(c => c.Id == id);
+            if (parent is null)
+            {
+                return new CategoryNotFoundError(id);
+            }
+
+            if (!parent.IsTopLevel)
+            {
+                return new CategoryTooDeepError(id);
+            }
+
+            if (_categories.Exists(c => c.ParentId == categoryId))
+            {
+                return new CategoryHasChildrenError(categoryId);
+            }
+        }
+
+        string newName = trimmed ?? category.Name;
+        if (_categories.Exists(c =>
+                c.Id != categoryId && c.ParentId == newParentId && string.Equals(c.Name, newName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new CategoryNameTakenError(newName);
+        }
+
+        if (newName != category.Name)
+        {
+            category.Rename(newName);
+            AddDomainEvent(new CategoryRenamedEvent(Id, categoryId, newName));
+        }
+
+        if (newParentId != category.ParentId)
+        {
+            category.MoveUnder(newParentId);
+            AddDomainEvent(new CategoryMovedEvent(Id, categoryId, newParentId));
+        }
+
+        return category;
+    }
+
     /// <inheritdoc />
     public void AddDomainEvent<TEvent>(TEvent domainEvent) where TEvent : IDomainEvent
     {
