@@ -1,0 +1,106 @@
+using CSharpFunctionalExtensions;
+using Menlo.Application.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// What can be done with beneficiary tags: named stand-ins for people who don't sign in, typed once and reused by the
+/// lines of every budget. The JSON endpoints call these, and so will the budget page.
+/// </summary>
+public sealed class BeneficiaryTagHandlers(IBudgetContext context)
+{
+    /// <summary>
+    /// Lists the beneficiary tags, by name.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The tags.</returns>
+    public async Task<IReadOnlyList<BeneficiaryTagDto>> ListAsync(CancellationToken cancellationToken)
+    {
+        List<BeneficiaryTag> tags = await context.BeneficiaryTags.AsNoTracking().ToListAsync(cancellationToken);
+
+        return tags
+            .OrderBy(tag => tag.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(tag => tag.Id.Value)
+            .Select(ToDto)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Creates a beneficiary tag.
+    /// </summary>
+    /// <param name="name">The tag's name.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The new tag, or why it can't be created: the name is blank, too long or taken by another tag, ignoring
+    /// case.</returns>
+    public async Task<Result<BeneficiaryTagDto, BudgetError>> CreateAsync(string? name, CancellationToken cancellationToken)
+    {
+        Result<BeneficiaryTag, BudgetError> created = BeneficiaryTag.Create(name);
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
+
+        if (await IsTakenAsync(created.Value.Name, except: default, cancellationToken))
+        {
+            return new BeneficiaryTagNameTakenError(created.Value.Name);
+        }
+
+        context.BeneficiaryTags.Add(created.Value);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(created.Value);
+    }
+
+    /// <summary>
+    /// Renames a beneficiary tag. It keeps its identity, so every line that uses it follows.
+    /// </summary>
+    /// <param name="id">The tag's ID.</param>
+    /// <param name="name">The new name.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The renamed tag, or why it can't be renamed: there is no such tag, or the name is blank, too long or
+    /// taken by another tag, ignoring case.</returns>
+    public async Task<Result<BeneficiaryTagDto, BudgetError>> RenameAsync(
+        Guid id,
+        string? name,
+        CancellationToken cancellationToken)
+    {
+        BeneficiaryTagId tagId = new(id);
+        BeneficiaryTag? tag = await context.BeneficiaryTags.SingleOrDefaultAsync(t => t.Id == tagId, cancellationToken);
+        if (tag is null)
+        {
+            return new BeneficiaryTagNotFoundError(tagId);
+        }
+
+        UnitResult<BudgetError> renamed = tag.Rename(name);
+        if (renamed.IsFailure)
+        {
+            return renamed.Error;
+        }
+
+        // Another tag's name is taken; the tag's own name in another case is not
+        if (await IsTakenAsync(tag.Name, except: tagId, cancellationToken))
+        {
+            context.BeneficiaryTags.Entry(tag).State = EntityState.Detached;
+            return new BeneficiaryTagNameTakenError(tag.Name);
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(tag);
+    }
+
+    private async Task<bool> IsTakenAsync(string name, BeneficiaryTagId except, CancellationToken cancellationToken)
+    {
+        string lowered = name.ToLowerInvariant();
+
+        return await context.BeneficiaryTags
+            .AsNoTracking()
+            .AnyAsync(tag => tag.Name.ToLower() == lowered && tag.Id != except, cancellationToken);
+    }
+
+    private static BeneficiaryTagDto ToDto(BeneficiaryTag tag) => new(tag.Id.Value, tag.Name);
+}

@@ -14,6 +14,7 @@ public static class BudgetEndpoints
     public static IHostApplicationBuilder AddMenloBudget(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<BudgetHandlers>();
+        builder.AddMenloBudgetLines();
         return builder;
     }
 
@@ -48,6 +49,8 @@ public static class BudgetEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        api.MapBudgetLineEndpoints();
 
         return api;
     }
@@ -95,7 +98,7 @@ public static class BudgetEndpoints
         };
     }
 
-    private static IResult Problem(BudgetError error, string title, int statusCode) =>
+    internal static IResult Problem(BudgetError error, string title, int statusCode) =>
         Results.Problem(
             title: title,
             detail: error.Message,
