@@ -12,7 +12,8 @@ namespace Menlo.AI.Services;
 /// </summary>
 internal sealed class VisionService(
     [FromKeyedServices(VisionService.AgentKey)] AIAgent agent,
-    IOptions<AiSettings> settings) : IVisionService
+    IOptions<AiSettings> settings,
+    IModelGate gate) : IVisionService
 {
     /// <summary>The service key of the vision model's agent.</summary>
     public const string AgentKey = "Menlo.AI.Vision";
@@ -24,25 +25,41 @@ internal sealed class VisionService(
     private static readonly string[] SupportedMediaTypes = ["image/jpeg", "image/png", "image/webp"];
 
     private readonly ChatClientAgentRunOptions _runOptions = new(LlamaChatOptions.Create(settings.Value.EnableThinking));
+    private readonly bool _enableThinking = settings.Value.EnableThinking;
     private readonly TimeSpan _timeout = settings.Value.VisionTimeout;
 
     public Task<string> AnalyzeImageAsync(byte[] imageData, string mediaType, string prompt,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
-        return AskAsync(imageData, mediaType, prompt, cancellationToken);
+        ArgumentNullException.ThrowIfNull(imageData);
+        return AskAsync([imageData], mediaType, prompt, null, null, cancellationToken);
+    }
+
+    public Task<string> AnalyzeImagesAsync(IReadOnlyList<byte[]> images, string mediaType, string prompt,
+        ChatResponseFormat? responseFormat = null, Func<CancellationToken, Task>? started = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        ArgumentNullException.ThrowIfNull(images);
+        if (images.Count == 0)
+        {
+            throw new ArgumentException("There are no images.", nameof(images));
+        }
+
+        return AskAsync(images, mediaType, prompt, responseFormat, started, cancellationToken);
     }
 
     public Task<string> ExtractTextAsync(byte[] imageData, string mediaType, CancellationToken cancellationToken = default) =>
-        AskAsync(imageData, mediaType, TranscribePrompt, cancellationToken);
+        AskAsync([imageData], mediaType, TranscribePrompt, null, null, cancellationToken);
 
-    private async Task<string> AskAsync(byte[] imageData, string mediaType, string prompt, CancellationToken cancellationToken)
+    private async Task<string> AskAsync(IReadOnlyList<byte[]> images, string mediaType, string prompt,
+        ChatResponseFormat? responseFormat, Func<CancellationToken, Task>? started, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(imageData);
         ArgumentNullException.ThrowIfNull(mediaType);
-        if (imageData.Length == 0)
+        if (images.Any(image => image is null || image.Length == 0))
         {
-            throw new ArgumentException("The image is empty.", nameof(imageData));
+            throw new ArgumentException("The image is empty.", "imageData");
         }
 
         if (!SupportedMediaTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase))
@@ -52,14 +69,31 @@ internal sealed class VisionService(
                 nameof(mediaType));
         }
 
-        ChatMessage message = new(ChatRole.User, [new TextContent(prompt), new DataContent(imageData, mediaType.ToLowerInvariant())]);
+        List<AIContent> parts = [new TextContent(prompt)];
+        parts.AddRange(images.Select(image => new DataContent(image, mediaType.ToLowerInvariant())));
+        ChatMessage message = new(ChatRole.User, parts);
+
+        ChatClientAgentRunOptions runOptions = _runOptions;
+        if (responseFormat is not null)
+        {
+            ChatOptions chatOptions = LlamaChatOptions.Create(_enableThinking);
+            chatOptions.ResponseFormat = responseFormat;
+            runOptions = new ChatClientAgentRunOptions(chatOptions);
+        }
+
+        // The timeout starts once the call is through the gate: waiting behind another call must not count against it
+        using IDisposable lease = await gate.EnterAsync(cancellationToken);
+        if (started is not null)
+        {
+            await started(cancellationToken);
+        }
 
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(_timeout);
 
         try
         {
-            AgentResponse response = await agent.RunAsync(message, options: _runOptions, cancellationToken: timeout.Token);
+            AgentResponse response = await agent.RunAsync(message, options: runOptions, cancellationToken: timeout.Token);
             return response.Text ?? string.Empty;
         }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

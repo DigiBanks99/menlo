@@ -221,6 +221,8 @@ public sealed class VisionServiceTests
     {
         private readonly IChatClient _chatClient = Substitute.For<IChatClient>();
 
+        public ModelGate Gate { get; } = new();
+
         public HangingModel() => _chatClient
             .GetResponseAsync(Arg.Any<IEnumerable<ChatMessage>>(), Arg.Any<ChatOptions?>(), Arg.Any<CancellationToken>())
             .Returns(async call =>
@@ -237,7 +239,7 @@ public sealed class VisionServiceTests
         {
             Endpoint = new Uri("http://llama.test/v1"),
             VisionTimeout = timeout
-        }));
+        }), Gate);
     }
 
     private IHost BuildHost(Dictionary<string, string?> configuration)
