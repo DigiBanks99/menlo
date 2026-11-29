@@ -488,7 +488,10 @@ $RECYCLE.BIN/
 
 # Tools
 .playwright-mcp/
-.playwright-cli/
+.playwright-cli/**/*.log
+.playwright-cli/**/*.yml
+!.playwright-cli/auth/auth-setup.cs
+!.playwright-cli/auth/packages.lock.json
 
 # Project Specific
 _tmp*
