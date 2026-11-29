@@ -74,7 +74,7 @@ public sealed record ReceiptUpload(IReadOnlyList<byte[]> Photos, int PhotosSent,
     // Only a path within Menlo is kept, so closing a receipt can never send someone to another site. A control
     // character is refused anywhere in it: a browser drops tabs and line breaks from a URL, so "/\t/evil.example"
     // would become "//evil.example".
-    private static string? LocalPath(string value)
+    internal static string? LocalPath(string value)
     {
         string path = value.Trim();
         return path.Length is > 0 and <= MaxBudgetViewLength

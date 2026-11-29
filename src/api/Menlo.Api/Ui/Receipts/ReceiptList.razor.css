@@ -1,0 +1,25 @@
+/* A receipt per row: its status, when it was taken, and Discard at the end. The row wraps on a narrow screen. */
+.receipt-list {
+    display: grid;
+    gap: var(--mnl-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.receipt-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mnl-space-2);
+    padding: var(--mnl-space-2);
+    border: 1px solid var(--mnl-border-subtle);
+    border-radius: var(--mnl-radius-md);
+}
+
+.receipt-row__meta {
+    flex: 1;
+    min-inline-size: 0;
+    color: var(--mnl-subtext);
+    font-size: var(--mnl-text-sm);
+}

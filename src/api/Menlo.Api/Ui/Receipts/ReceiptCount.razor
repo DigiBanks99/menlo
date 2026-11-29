@@ -1,0 +1,14 @@
+@*
+    The count of receipts waiting to be checked, as a badge holds it: the number, with what it counts said for people
+    who can't see the badge. It is empty while there are none, and the badge hides itself then. The navigation, the
+    side rail and the receipts page each put this in a badge that listens for the "count" event.
+*@
+@if (Model.Count > 0)
+{
+    <span data-testid="receipt-count">@Model.Text</span><span class="mnl-visually-hidden">@($" {Model.Label}")</span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptCountModel Model { get; set; } = null!;
+}

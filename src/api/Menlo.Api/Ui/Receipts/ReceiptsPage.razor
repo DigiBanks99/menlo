@@ -1,0 +1,30 @@
+@*
+    All receipts: every receipt not yet saved or discarded, with its status, kept up to date over server-sent events,
+    and Close back to the budget view this was opened from. Checking a receipt is its own page, not built yet.
+*@
+<AppPage Page="Page" Title="All receipts">
+    <MnlStack Gap="MnlGap.Lg" data-testid="receipts-page">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlEyebrow Tone="MnlTextTone.Subtle">Payments</MnlEyebrow>
+                <MnlCluster Gap="MnlGap.Sm" Align="MnlAlign.Center">
+                    <MnlHeading Level="1" data-testid="receipts-title">All receipts</MnlHeading>
+                    <span class="receipts-page__count" sse-swap="count" data-testid="receipts-page-count">
+                        <ReceiptCount Model="Model.Count" />
+                    </span>
+                </MnlCluster>
+            </MnlStack>
+            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="receipts-close">Close</MnlButton>
+        </MnlCluster>
+
+        <ReceiptListRegion Model="Model.List" />
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ReceiptsPageModel Model { get; set; } = null!;
+}

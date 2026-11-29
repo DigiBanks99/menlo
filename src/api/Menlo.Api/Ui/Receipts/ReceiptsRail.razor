@@ -1,0 +1,18 @@
+@*
+    The side rail's Payments section: Take a photo of a slip, the receipts waiting to be checked with their status, and
+    a link to All receipts.
+*@
+<MnlStack Gap="MnlGap.Md" data-testid="receipts-rail">
+    <ReceiptUploadForm Model="Model.Upload" />
+    <MnlStack Gap="MnlGap.Sm">
+        <MnlEyebrow Tone="MnlTextTone.Subtle">Waiting to be checked</MnlEyebrow>
+        <ReceiptListRegion Model="Model.List" />
+    </MnlStack>
+    <MnlButton Href="@Model.AllReceiptsUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Receipt"
+               data-testid="all-receipts">All receipts</MnlButton>
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptRailModel Model { get; set; } = null!;
+}

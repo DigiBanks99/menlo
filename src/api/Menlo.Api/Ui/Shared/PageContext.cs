@@ -1,3 +1,4 @@
+using Menlo.Api.Ui.Receipts;
 using Menlo.Ui.Components;
 using Menlo.Ui.Layouts;
 using System.Security.Claims;
@@ -12,11 +13,16 @@ namespace Menlo.Api.Ui.Shared;
 /// <param name="UserName">The signed-in person's display name, or null when nobody is signed in.</param>
 /// <param name="Toasts">Messages to show as the page loads.</param>
 /// <param name="NavItems">The primary navigation, without the items of features that are switched off.</param>
+/// <param name="LiveReceipts">
+/// Whether the page listens for receipt changes over server-sent events: the count on the navigation, and the receipts
+/// lists, update as the server pushes them. It is on while the budget is.
+/// </param>
 public sealed record PageContext(
     string CurrentPath,
     string? UserName,
     IReadOnlyList<MnlToastMessage> Toasts,
-    IReadOnlyList<MnlNavItem> NavItems)
+    IReadOnlyList<MnlNavItem> NavItems,
+    bool LiveReceipts = false)
 {
     /// <summary>The configuration flag that switches the budget on.</summary>
     public const string BudgetFeatureFlag = "Features:Budget";
@@ -26,10 +32,13 @@ public sealed record PageContext(
     private static readonly MnlNavItem Analytics = new("Analytics", "/analytics", MnlIconName.TrendingUp);
 
     /// <summary>
-    /// The app's primary navigation. The Budget item shows only while <see cref="BudgetFeatureFlag"/> is on.
+    /// The app's primary navigation. The Budget item shows only while <see cref="BudgetFeatureFlag"/> is on, with the
+    /// count of receipts waiting to be checked.
     /// </summary>
-    public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration) =>
-        configuration.GetValue<bool>(BudgetFeatureFlag) ? [Home, Budget, Analytics] : [Home, Analytics];
+    public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration, ReceiptCountModel? receipts = null) =>
+        configuration.GetValue<bool>(BudgetFeatureFlag)
+            ? [Home, ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), Analytics]
+            : [Home, Analytics];
 
     /// <summary>
     /// Builds the context for a request. Reading the flash toasts also clears them, so call this once per page.
@@ -44,6 +53,11 @@ public sealed record PageContext(
 
         IConfiguration configuration = context.RequestServices.GetRequiredService<IConfiguration>();
 
-        return new PageContext(context.Request.Path.Value ?? "/", userName, Flash.Take(context), NavItemsFor(configuration));
+        return new PageContext(
+            context.Request.Path.Value ?? "/",
+            userName,
+            Flash.Take(context),
+            NavItemsFor(configuration, ReceiptsNav.CountOf(context)),
+            configuration.GetValue<bool>(BudgetFeatureFlag));
     }
 }

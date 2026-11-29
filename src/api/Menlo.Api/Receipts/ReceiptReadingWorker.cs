@@ -44,6 +44,7 @@ public sealed class ReceiptReadingWorker(
     IConfiguration configuration,
     IOptions<ReceiptReadingOptions> options,
     TimeProvider timeProvider,
+    ReceiptEvents events,
     ILogger<ReceiptReadingWorker> logger) : BackgroundService
 {
     private enum Outcome
@@ -129,6 +130,7 @@ public sealed class ReceiptReadingWorker(
         }
 
         await TrySaveAsync(receipts, cancellationToken);
+        events.Changed();
         logger.LogInformation("Put {Count} receipts left in Reading back to Waiting.", interrupted.Count);
     }
 
@@ -161,11 +163,13 @@ public sealed class ReceiptReadingWorker(
                     receipt.StartReading();
                     await receipts.SaveChangesAsync(cancellationToken);
                     reading = true;
+                    events.Changed();
                 },
                 stoppingToken);
 
             receipt.Read(read);
             await receipts.SaveChangesAsync(stoppingToken);
+            events.Changed();
             logger.LogInformation("Read receipt {ReceiptId}: {Status}.", receipt.Id.Value, receipt.Status);
             return Outcome.Done;
         }
@@ -179,6 +183,7 @@ public sealed class ReceiptReadingWorker(
         {
             receipt.TimeOut();
             await TrySaveAsync(receipts, CancellationToken.None);
+            events.Changed();
             logger.LogWarning(
                 "Reading receipt {ReceiptId} ran out of time (attempt {Attempts}): {Status}.",
                 receipt.Id.Value, receipt.Attempts, receipt.Status);
@@ -191,6 +196,7 @@ public sealed class ReceiptReadingWorker(
             {
                 receipt.ReturnToWaiting();
                 await TrySaveAsync(receipts, CancellationToken.None);
+                events.Changed();
             }
 
             throw;
@@ -203,6 +209,7 @@ public sealed class ReceiptReadingWorker(
             {
                 receipt.ReturnToWaiting();
                 await TrySaveAsync(receipts, CancellationToken.None);
+                events.Changed();
             }
 
             return Outcome.TryAgainLater;

@@ -22,6 +22,7 @@
 }
 
 .budget-rail__icon {
+    position: relative;
     display: grid;
     place-items: center;
     inline-size: var(--mnl-space-8);
@@ -63,4 +64,24 @@
 .budget-frame__content {
     display: grid;
     min-inline-size: 0;
+}
+
+/* The count of waiting receipts, pinned to the icon's corner. It hides itself while there are none. */
+.budget-rail__count {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    min-inline-size: 1rem;
+    padding-inline: var(--mnl-space-1);
+    border-radius: 999px;
+    background: var(--mnl-accent);
+    color: var(--mnl-bg);
+    font-size: var(--mnl-text-xs);
+    font-weight: var(--mnl-weight-bold);
+    line-height: 1rem;
+    text-align: center;
+}
+
+.budget-rail__count:not(:has(*)) {
+    display: none;
 }

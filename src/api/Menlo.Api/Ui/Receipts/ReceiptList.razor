@@ -1,0 +1,32 @@
+@*
+    What goes inside the receipts list region: a row per receipt not yet saved or discarded, or a line saying there are
+    none. The server sends it alone, over server-sent events when a status changes and in answer to Discard, and the
+    region (ReceiptListRegion) swaps its inside for it.
+*@
+@if (Model.Rows.Count == 0)
+{
+    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="receipts-empty">@ReceiptListModel.EmptyMessage</MnlText>
+}
+else
+{
+    <ul class="receipt-list" data-testid="receipt-list">
+        @foreach (ReceiptRowModel row in Model.Rows)
+        {
+            <li class="receipt-row" data-status="@row.Status" data-testid="receipt-row">
+                <span class="receipt-row__status">
+                    <MnlBadge Tone="row.Tone" Size="MnlSize.Sm" Dot="true" data-testid="receipt-status">@row.StatusLabel</MnlBadge>
+                </span>
+                <span class="receipt-row__meta">@row.Taken · @row.Photos</span>
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                           hx-delete="@row.DiscardUrl" hx-confirm="@row.DiscardConfirm"
+                           hx-target="closest [data-receipt-list]" hx-swap="innerHTML"
+                           data-testid="receipt-discard">Discard</MnlButton>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptListModel Model { get; set; } = null!;
+}

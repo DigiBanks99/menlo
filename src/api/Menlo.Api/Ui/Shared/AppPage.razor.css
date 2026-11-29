@@ -1,0 +1,4 @@
+/* The wrapper that holds the page's server-sent events connection takes no part in the layout. */
+.app-page__live {
+    display: contents;
+}

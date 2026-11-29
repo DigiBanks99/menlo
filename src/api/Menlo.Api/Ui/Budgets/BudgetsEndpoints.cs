@@ -1,7 +1,9 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
+using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Errors;
+using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
@@ -32,6 +34,7 @@ internal static class BudgetsEndpoints
     private static async Task<IResult> Page(
         HttpContext context,
         BudgetHandlers handlers,
+        ReceiptHandlers receiptHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -41,7 +44,14 @@ internal static class BudgetsEndpoints
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
 
-        return Render.Page<BudgetPage>(context, BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories));
+        // The receipts are listed only while the Payments section is open to show them
+        ReceiptListModel? receipts = query.Panel == BudgetRailSection.PaymentsKey
+            ? ReceiptListModel.From(await receiptHandlers.ListAllAsync(cancellationToken))
+            : null;
+
+        return Render.Page<BudgetPage>(
+            context,
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context)));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

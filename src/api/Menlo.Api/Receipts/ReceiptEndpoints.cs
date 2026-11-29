@@ -16,6 +16,7 @@ public static class ReceiptEndpoints
     public static IHostApplicationBuilder AddMenloReceipts(this IHostApplicationBuilder builder)
     {
         ReceiptPhotoConverter.LimitResources();
+        builder.Services.AddSingleton<ReceiptEvents>();
         builder.Services.AddScoped<ReceiptHandlers>();
         builder.Services.AddOptions<ReceiptReadingOptions>().Bind(builder.Configuration.GetSection(ReceiptReadingOptions.SectionName));
         builder.Services.AddHostedService<ReceiptReadingWorker>();

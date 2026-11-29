@@ -10,6 +10,7 @@ using Menlo.Api.ForwardedHeaders;
 using Menlo.Api.OpenApi;
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui;
+using Menlo.Api.Ui.Receipts;
 using Menlo.Application.Common;
 using Scalar.AspNetCore;
 
@@ -70,6 +71,7 @@ apiGroup.MapRentalUnitEndpoints();
 
 // Receipt endpoints
 apiGroup.MapReceiptEndpoints();
+apiGroup.MapReceiptEvents();
 
 // Add simple AI health check endpoint
 apiGroup

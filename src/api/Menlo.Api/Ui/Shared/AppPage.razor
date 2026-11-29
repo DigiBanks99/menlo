@@ -3,24 +3,27 @@
     A page passes on the PageContext its endpoint built and gives the tab a title.
     Use Bare for pages outside the shell, such as sign-in.
 *@
-<MnlDocument Title="@($"{Title} · Menlo")" StylesBundle="Menlo.Api.styles.css" Toasts="Page.Toasts">
+<MnlDocument Title="@($"{Title} · Menlo")" StylesBundle="Menlo.Api.styles.css" Toasts="Page.Toasts" ServerSentEvents="Page.LiveReceipts">
     @if (Bare)
     {
         @ChildContent
     }
     else
     {
-        <MnlAppShell NavItems="Page.NavItems" CurrentPath="@Page.CurrentPath" UserName="@Page.UserName">
-            <HeaderActions>
-                @if (Page.UserName is not null)
-                {
-                    <form method="post" action="/auth/logout" hx-boost="false">
-                        <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.LogOut" data-testid="sign-out-button">Sign out</MnlButton>
-                    </form>
-                }
-            </HeaderActions>
-            <ChildContent>@ChildContent</ChildContent>
-        </MnlAppShell>
+        @* One server-sent events connection serves the whole page: the count on the navigation and any receipts list *@
+        <div class="app-page__live" hx-ext="@(Page.LiveReceipts ? "sse" : null)" sse-connect="@(Page.LiveReceipts ? ReceiptsNav.EventsPath : null)" data-testid="app-page-live">
+            <MnlAppShell NavItems="Page.NavItems" CurrentPath="@Page.CurrentPath" UserName="@Page.UserName">
+                <HeaderActions>
+                    @if (Page.UserName is not null)
+                    {
+                        <form method="post" action="/auth/logout" hx-boost="false">
+                            <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.LogOut" data-testid="sign-out-button">Sign out</MnlButton>
+                        </form>
+                    }
+                </HeaderActions>
+                <ChildContent>@ChildContent</ChildContent>
+            </MnlAppShell>
+        </div>
     }
 </MnlDocument>
 
