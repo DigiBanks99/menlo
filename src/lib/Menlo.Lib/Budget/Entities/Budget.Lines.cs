@@ -29,8 +29,8 @@ public sealed partial class Budget
     /// <param name="beneficiaryTags">The beneficiary tags, among those the line names, that exist.</param>
     /// <param name="rentalUnits">The rental units, among those the line names, that exist.</param>
     /// <returns>The new line, or why it can't be added: its name is blank or too long, its direction or line type is
-    /// missing, its payers are wrong, its category isn't in the budget or has subcategories, or a payer, a member
-    /// beneficiary or a tag doesn't exist, or it is tied to a rental unit that
+    /// missing, its payers are wrong, its payslip or payslip kind is wrong, its category isn't in the budget or has
+    /// subcategories, or a payer, a member beneficiary or a tag doesn't exist, or it is tied to a rental unit that
     /// doesn't exist or isn't an income line.</returns>
     public Result<Line, BudgetError> AddLine(
         NewLine line,
@@ -54,7 +54,19 @@ public sealed partial class Budget
             return new InvalidLineTypeError();
         }
 
-        if (PayersProblem(line.Payers) is { } problem)
+        Result<Payslip?, BudgetError> checkedPayslip = CheckPayslip(line.PayslipId, line.PayslipKind);
+        if (checkedPayslip.IsFailure)
+        {
+            return checkedPayslip.Error;
+        }
+
+        Payslip? payslip = checkedPayslip.Value;
+
+        // A payslip line takes no payment splits, so who pays doesn't matter: its owner does, unless told otherwise
+        IReadOnlyList<Payer> payers = payslip is not null && line.Payers.Count == 0
+            ? [new Payer(payslip.OwnerId, 100)]
+            : line.Payers;
+        if (PayersProblem(payers) is { } problem)
         {
             return new InvalidPayersError(problem);
         }
@@ -70,7 +82,7 @@ public sealed partial class Budget
             return new CategoryNotLowestLevelError(category.Id);
         }
 
-        if (ExistenceProblem(line.Payers, line.Beneficiary, members, beneficiaryTags) is { } missing)
+        if (ExistenceProblem(payers, line.Beneficiary, members, beneficiaryTags) is { } missing)
         {
             return missing;
         }
@@ -88,9 +100,10 @@ public sealed partial class Budget
             }
         }
 
+        // A payslip line takes no payments: its plan stands in as its actual
         Line added = Line.Create(
-            Id, category.Id, name, direction, lineType, line.Payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
-            line.TakesPayments);
+            Id, category.Id, name, direction, lineType, payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
+            takesPayments: payslip is null, line.PayslipId, line.PayslipKind);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, category.Id, added.Name));
 
@@ -98,8 +111,8 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Changes a line: its name, type, payers, beneficiary and can-be-cut flag, and the category it sits in. What is
-    /// left out stays as it is. A moved line keeps its identity, so what is planned for it moves with it.
+    /// Changes a line: its name, type, payers, beneficiary and can-be-cut flag, the category it sits in, and the
+    /// payslip it is part of, with its kind. A line put in a payslip takes no payments. What is left out stays as it is. A moved line keeps its identity, so what is planned for it moves with it.
     /// </summary>
     /// <param name="lineId">The line to change.</param>
     /// <param name="changes">What to change.</param>
@@ -134,6 +147,18 @@ public sealed partial class Budget
             return new InvalidPayersError(problem);
         }
 
+        Result<Payslip?, BudgetError> payslip = CheckPayslip(changes.PayslipId, changes.PayslipKind);
+        if (payslip.IsFailure)
+        {
+            return payslip.Error;
+        }
+
+        // The net pay is made with its payslip and isn't one of the payslip's lines
+        if (payslip.Value is not null && _payslips.Exists(p => p.NetPayLineId == lineId))
+        {
+            return new InvalidPayslipLineError();
+        }
+
         if (changes.CategoryId is { } categoryId)
         {
             Category? category = _categories.Find(c => c.Id == categoryId);
@@ -154,7 +179,9 @@ public sealed partial class Budget
         }
 
         bool moved = changes.CategoryId is { } target && target != line.CategoryId;
-        line.Apply(name, changes.CategoryId, changes.LineType, changes.Payers, changes.Beneficiary, changes.CanBeCut);
+        line.Apply(
+            name, changes.CategoryId, changes.LineType, changes.Payers, changes.Beneficiary, changes.CanBeCut,
+            changes.PayslipId, changes.PayslipKind);
         AddDomainEvent(new LineEditedEvent(Id, line.Id, line.CategoryId, line.Name, moved));
 
         return line;
@@ -192,6 +219,25 @@ public sealed partial class Budget
         AddDomainEvent(new LineRemovedEvent(Id, line.Id, line.CategoryId, line.Name));
 
         return UnitResult.Success<BudgetError>();
+    }
+
+    // The payslip a line is put in, with its kind: both or neither. No payslip is no problem, and gives none
+    private Result<Payslip?, BudgetError> CheckPayslip(PayslipId? payslipId, PayslipKind? kind)
+    {
+        if (payslipId is not { } id)
+        {
+            return kind is null ? Result.Success<Payslip?, BudgetError>(null) : new InvalidPayslipLineError();
+        }
+
+        Payslip? payslip = _payslips.Find(p => p.Id == id);
+        if (payslip is null)
+        {
+            return new PayslipNotFoundError(id);
+        }
+
+        return kind is { } given && Enum.IsDefined(given)
+            ? Result.Success<Payslip?, BudgetError>(payslip)
+            : new InvalidPayslipKindError();
     }
 
     // Whether the payers, and the member or tag a beneficiary names, exist

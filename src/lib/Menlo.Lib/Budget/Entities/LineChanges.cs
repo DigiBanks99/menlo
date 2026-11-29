@@ -12,10 +12,15 @@ namespace Menlo.Lib.Budget.Entities;
 /// <param name="Payers">The line's new payers, replacing the old ones.</param>
 /// <param name="Beneficiary">Who the line is now for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting the line.</param>
+/// <param name="PayslipId">The payslip to make the line part of. Given with <paramref name="PayslipKind"/>, and only
+/// then.</param>
+/// <param name="PayslipKind">What the line is on that payslip.</param>
 public sealed record LineChanges(
     CategoryId? CategoryId = null,
     string? Name = null,
     LineType? LineType = null,
     IReadOnlyList<Payer>? Payers = null,
     Beneficiary? Beneficiary = null,
-    bool? CanBeCut = null);
+    bool? CanBeCut = null,
+    PayslipId? PayslipId = null,
+    PayslipKind? PayslipKind = null);

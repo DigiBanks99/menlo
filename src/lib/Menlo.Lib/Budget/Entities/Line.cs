@@ -35,6 +35,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryKind beneficiaryKind,
         UserId? beneficiaryMemberId,
         BeneficiaryTagId? beneficiaryTagId,
+        PayslipId? payslipId,
+        PayslipKind? payslipKind,
         UserId? createdBy,
         DateTimeOffset? createdAt,
         UserId? modifiedBy,
@@ -52,6 +54,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryKind = beneficiaryKind;
         BeneficiaryMemberId = beneficiaryMemberId;
         BeneficiaryTagId = beneficiaryTagId;
+        PayslipId = payslipId;
+        PayslipKind = payslipKind;
         CreatedBy = createdBy;
         CreatedAt = createdAt;
         ModifiedBy = modifiedBy;
@@ -143,6 +147,16 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// </summary>
     public IReadOnlyList<PlannedAmount> PlannedAmounts => _plannedAmounts.AsReadOnly();
 
+    /// <summary>
+    /// Gets the payslip the line is part of, or <see langword="null"/> when it isn't a payslip line.
+    /// </summary>
+    public PayslipId? PayslipId { get; private set; }
+
+    /// <summary>
+    /// Gets what the line is on its payslip, or <see langword="null"/> when it isn't a payslip line.
+    /// </summary>
+    public PayslipKind? PayslipKind { get; private set; }
+
     /// <inheritdoc />
     public UserId? CreatedBy { get; private set; }
 
@@ -168,7 +182,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
         Beneficiary beneficiary,
         bool canBeCut,
         RentalUnitId? rentalUnitId = null,
-        bool takesPayments = true)
+        bool takesPayments = true,
+        PayslipId? payslipId = null,
+        PayslipKind? payslipKind = null)
     {
         Line line = new(
             id: LineId.NewId(),
@@ -183,6 +199,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryKind: beneficiary.Kind,
             beneficiaryMemberId: beneficiary.MemberId,
             beneficiaryTagId: beneficiary.TagId,
+            payslipId: payslipId,
+            payslipKind: payslipKind,
             createdBy: null,
             createdAt: null,
             modifiedBy: null,
@@ -190,6 +208,11 @@ public sealed class Line : IEntity<LineId>, IAuditable
         line._payers.AddRange(payers);
         return line;
     }
+
+    /// <summary>
+    /// Renames the line. Only the budget calls this, once it has checked the name.
+    /// </summary>
+    internal void Rename(string name) => Name = name;
 
     /// <summary>
     /// Applies a member's changes to the line; what is <see langword="null"/> stays as it is. Only the budget calls
@@ -201,12 +224,22 @@ public sealed class Line : IEntity<LineId>, IAuditable
         LineType? lineType,
         IReadOnlyList<Payer>? payers,
         Beneficiary? beneficiary,
-        bool? canBeCut)
+        bool? canBeCut,
+        PayslipId? payslipId = null,
+        PayslipKind? payslipKind = null)
     {
         Name = name ?? Name;
         CategoryId = categoryId ?? CategoryId;
         LineType = lineType ?? LineType;
         CanBeCut = canBeCut ?? CanBeCut;
+
+        if (payslipId is not null && payslipKind is not null)
+        {
+            // A payslip line takes no payments: its plan stands in as its actual
+            PayslipId = payslipId;
+            PayslipKind = payslipKind;
+            TakesPayments = false;
+        }
 
         if (payers is not null)
         {
