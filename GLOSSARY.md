@@ -189,7 +189,7 @@ A payment of money back for an expense, split onto the expense lines it reverses
 _Avoid_: Negative payment, reversal
 
 **Split**:
-A part of a payment: an amount on one budget line, or on a lowest-level category when it is not yet sorted. A payment's splits add up to its amount, share its kind, and may sit in different categories.
+A part of a payment: an amount on one budget line, or on a lowest-level category when it is not yet sorted. A payment's splits add up to its amount, share its kind, and may sit in different categories. A split goes on the line for what the money was for, not for what was bought: fuel bought for a generator goes under electricity, not transport. Where no line fits, it stays unsorted in the right category.
 _Avoid_: Allocation, line part
 
 **Unsorted split**:
