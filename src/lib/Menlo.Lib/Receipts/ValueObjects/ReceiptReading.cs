@@ -23,6 +23,12 @@ public sealed record ReceiptReading(
     bool? SawMoreThanOneTotal)
 {
     /// <summary>
+    /// Gets the splits the agent proposes from the items: each line item grouped onto a budget line, or left
+    /// unsorted. Empty until the items have been mapped, or when there are none.
+    /// </summary>
+    public IReadOnlyList<ProposedSplit> Splits { get; init; } = [];
+
+    /// <summary>
     /// Gets a reading with nothing in it.
     /// </summary>
     public static ReceiptReading Empty { get; } = new(null, null, null, null, [], null, null);
