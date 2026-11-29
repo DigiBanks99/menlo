@@ -81,6 +81,33 @@ public sealed class CategoryTooDeepError(CategoryId parentId)
 }
 
 /// <summary>
+/// Error indicating a category was to be moved under itself.
+/// </summary>
+/// <param name="categoryId">The category.</param>
+public sealed class CategoryOwnParentError(CategoryId categoryId)
+    : BudgetError("Budget.CategoryOwnParent", "A category can't be moved under itself.")
+{
+    /// <summary>
+    /// Gets the category.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
+/// Error indicating a category with subcategories was to be moved under another category. That would put its
+/// subcategories a third level deep.
+/// </summary>
+/// <param name="categoryId">The category with subcategories.</param>
+public sealed class CategoryHasChildrenError(CategoryId categoryId)
+    : BudgetError("Budget.CategoryHasChildren", "A category with subcategories can't be moved under another category.")
+{
+    /// <summary>
+    /// Gets the category with subcategories.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
 /// Error indicating the budget has no category with the ID given.
 /// </summary>
 /// <param name="categoryId">The ID given.</param>

@@ -89,6 +89,17 @@ public sealed class Category : IEntity<CategoryId>, IAuditable
         modifiedBy: null,
         modifiedAt: null);
 
+    /// <summary>
+    /// Gives the category a new name. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal void Rename(string name) => Name = name;
+
+    /// <summary>
+    /// Moves the category under another one, or to the top level. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal void MoveUnder(CategoryId? parentId) => ParentId = parentId;
+
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation)
     {
