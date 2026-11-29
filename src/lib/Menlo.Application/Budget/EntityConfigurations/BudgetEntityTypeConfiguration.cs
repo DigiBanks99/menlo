@@ -46,6 +46,15 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
         builder.Navigation(budget => budget.Categories)
             .AutoInclude();
 
+        // ... and with its lines, which carry their payers
+        builder.HasMany(budget => budget.Lines)
+            .WithOne()
+            .HasForeignKey(line => line.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.Lines)
+            .AutoInclude();
+
         builder.Ignore(budget => budget.DomainEvents);
     }
 }

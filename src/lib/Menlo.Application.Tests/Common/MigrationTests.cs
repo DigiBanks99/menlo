@@ -203,6 +203,46 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheLinesHangOffTheirBudgetCategoryAndPayers()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> lineColumns = await ColumnsAsync(ctx, "lines", ct);
+        List<string> lineForeignKeys = await ForeignKeysAsync(ctx, "lines", ct);
+        List<string> payerColumns = await ColumnsAsync(ctx, "line_payers", ct);
+        List<string> payerForeignKeys = await ForeignKeysAsync(ctx, "line_payers", ct);
+        List<string> tagColumns = await ColumnsAsync(ctx, "beneficiary_tags", ct);
+
+        ItShouldHaveTheLineColumns();
+        ItShouldPointToItsBudgetCategoryBeneficiaryTagAndMember();
+        ItShouldHaveThePayerColumns();
+        ItShouldPointToItsLineAndUser();
+        ItShouldHaveTheTagColumns();
+
+        void ItShouldHaveTheLineColumns() => lineColumns.ShouldBe(
+        [
+            "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
+            "created_at", "created_by", "direction", "id", "line_type", "modified_at", "modified_by", "name"
+        ]);
+
+        void ItShouldPointToItsBudgetCategoryBeneficiaryTagAndMember() => lineForeignKeys.ShouldBe(
+        [
+            "fk_lines_beneficiary_tags_beneficiary_tag_id", "fk_lines_budgets_budget_id",
+            "fk_lines_categories_category_id", "fk_lines_users_beneficiary_member_id"
+        ]);
+
+        void ItShouldHaveThePayerColumns() => payerColumns.ShouldBe(["line_id", "percent", "user_id"]);
+
+        void ItShouldPointToItsLineAndUser() => payerForeignKeys.ShouldBe(
+            ["fk_line_payers_lines_line_id", "fk_line_payers_users_user_id"]);
+
+        void ItShouldHaveTheTagColumns() => tagColumns.ShouldBe(
+            ["created_at", "created_by", "id", "modified_at", "modified_by", "name"]);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddRentalUnits_ThenOnlyTheRentalUnitsTableIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -219,6 +259,24 @@ public sealed class MigrationTests : IAsyncDisposable
         ItShouldKeepTheBudgetsAndCategoriesTables();
 
         void ItShouldKeepTheBudgetsAndCategoriesTables() => tables.ShouldBe(["budgets", "categories"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgetLines_ThenTheLinePayersLinesAndTagsTablesAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddRentalUnitsMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+
+        ItShouldHaveDroppedTheLinePayersLinesAndTagsTables();
+
+        void ItShouldHaveDroppedTheLinePayersLinesAndTagsTables() => tables.ShouldBe(["budgets", "categories", "rental_units"]);
     }
 
     [Test]
@@ -256,11 +314,23 @@ public sealed class MigrationTests : IAsyncDisposable
         await ItShouldHaveNoShippedBudgetTablesOrSchema(ctx, ct);
     }
 
+    private static Task<List<string>> ColumnsAsync(MenloDbContext ctx, string table, CancellationToken ct) => ctx.Database
+        .SqlQuery<string>($@"SELECT column_name AS ""Value"" FROM information_schema.columns
+            WHERE table_schema = 'budget' AND table_name = {table} ORDER BY column_name")
+        .ToListAsync(ct);
+
+    private static Task<List<string>> ForeignKeysAsync(MenloDbContext ctx, string table, CancellationToken ct) => ctx.Database
+        .SqlQuery<string>($@"SELECT constraint_name AS ""Value"" FROM information_schema.table_constraints
+            WHERE table_schema = 'budget' AND table_name = {table} AND constraint_type = 'FOREIGN KEY'
+            ORDER BY constraint_name")
+        .ToListAsync(ct);
+
     private const string PreviousMigration = "20261104121202_MapBudgetItemRealizedAndSpentAmounts";
     private const string RemoveHouseholdsMigration = "20261115112130_RemoveHouseholds";
     private const string RemoveShippedBudgetMigration = "20261128141016_RemoveShippedBudget";
     private const string AddBudgetsMigration = "20261128162354_AddBudgets";
     private const string AddBudgetCategoriesMigration = "20261129045631_AddBudgetCategories";
+    private const string AddRentalUnitsMigration = "20261129052704_AddRentalUnits";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)
