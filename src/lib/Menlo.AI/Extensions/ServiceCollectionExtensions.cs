@@ -48,6 +48,9 @@ public static class ServiceCollectionExtensions
                 .Validate(
                     settings => settings.VisionTimeout > TimeSpan.Zero && settings.VisionTimeout <= MaxVisionTimeout,
                     $"{AiSettings.SectionName}:VisionTimeout must be positive and at most {MaxVisionTimeout}.")
+                .Validate(
+                    settings => settings.MappingTimeout > TimeSpan.Zero && settings.MappingTimeout <= MaxVisionTimeout,
+                    $"{AiSettings.SectionName}:MappingTimeout must be positive and at most {MaxVisionTimeout}.")
                 .ValidateOnStart();
 
             builder.Services.AddSingleton<IChatClient>(sp =>
@@ -89,6 +92,7 @@ public static class ServiceCollectionExtensions
             builder.Services.AddScoped<IChatService, ChatService>();
             builder.Services.AddScoped<IVisionService, VisionService>();
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
+            builder.Services.AddScoped<IReceiptItemMapper, ReceiptItemMapper>();
 
             return builder;
         }
