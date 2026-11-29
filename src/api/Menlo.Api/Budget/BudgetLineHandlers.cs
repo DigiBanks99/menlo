@@ -58,9 +58,11 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.LineType,
                 payers,
                 beneficiary.Value,
-                request.CanBeCut),
+                request.CanBeCut,
+                request.RentalUnitId is { } unit ? new RentalUnitId(unit) : null),
             members,
-            tags);
+            tags,
+            await ExistingUnitsAsync(request.RentalUnitId, cancellationToken));
         if (added.IsFailure)
         {
             return added.Error;
@@ -105,6 +107,22 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             : new HashSet<BeneficiaryTagId>();
     }
 
+    private async Task<IReadOnlySet<RentalUnitId>> ExistingUnitsAsync(
+        Guid? rentalUnitId,
+        CancellationToken cancellationToken)
+    {
+        if (rentalUnitId is not { } id)
+        {
+            return new HashSet<RentalUnitId>();
+        }
+
+        RentalUnitId unitId = new(id);
+
+        return await context.RentalUnits.AsNoTracking().AnyAsync(unit => unit.Id == unitId, cancellationToken)
+            ? new HashSet<RentalUnitId> { unitId }
+            : new HashSet<RentalUnitId>();
+    }
+
     private static LineDto ToDto(Line line) => new(
         line.Id.Value,
         line.CategoryId.Value,
@@ -113,5 +131,6 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         line.LineType,
         line.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent)).ToList(),
         new BeneficiaryDto(line.Beneficiary.MemberId?.Value, line.Beneficiary.TagId?.Value, line.Beneficiary.Kind == BeneficiaryKind.Household),
-        line.CanBeCut);
+        line.CanBeCut,
+        line.RentalUnitId?.Value);
 }

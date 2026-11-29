@@ -4,6 +4,7 @@ using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -477,6 +478,85 @@ public sealed class BudgetLineEndpointTests(PostgresApiFixture fixture) : TestFi
         ItShouldTurnThemAway();
 
         void ItShouldTurnThemAway() => response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task AMemberAddsAnIncomeLineAsUtilityRecoveryForARentalUnit()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto recovery) = await CreateBudgetWithCategoryAsync(client, "Recovery");
+        User wilma = await NewMemberAsync(factory);
+        RentalUnitDto unit = await AddUnitAsync(client);
+
+        HttpResponseMessage response = await AddAsync(client, year, ValidLine(recovery.Id, wilma) with
+        {
+            Name = "Utility recovery",
+            Direction = LineDirection.Income,
+            RentalUnitId = unit.Id
+        });
+        LineDto? line = await response.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation);
+        List<Line> stored = await StoredLinesAsync(factory, year);
+
+        ItShouldBeCreatedForTheUnit();
+        ItShouldStoreTheUnit();
+
+        void ItShouldBeCreatedForTheUnit() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Created),
+            _ => line.ShouldNotBeNull().RentalUnitId.ShouldBe(unit.Id));
+
+        void ItShouldStoreTheUnit() => stored.ShouldHaveSingleItem().RentalUnitId.ShouldBe(new RentalUnitId(unit.Id));
+    }
+
+    [Test]
+    public async Task AMemberAddsAnExpenseLineForARentalUnit()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto water) = await CreateBudgetWithCategoryAsync(client, "Water");
+        User wilma = await NewMemberAsync(factory);
+        RentalUnitDto unit = await AddUnitAsync(client);
+
+        HttpResponseMessage response = await AddAsync(client, year, ValidLine(water.Id, wilma) with { RentalUnitId = unit.Id });
+        using JsonDocument problem = await ReadProblemAsync(response);
+
+        ItShouldBeRefused();
+        await ItShouldAddNothing(factory, year);
+
+        void ItShouldBeRefused() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.UtilityRecoveryNotIncome"));
+    }
+
+    [Test]
+    public async Task AMemberAddsAnIncomeLineForARentalUnitThatDoesNotExist()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto recovery) = await CreateBudgetWithCategoryAsync(client, "Recovery");
+        User wilma = await NewMemberAsync(factory);
+
+        HttpResponseMessage response = await AddAsync(client, year, ValidLine(recovery.Id, wilma) with
+        {
+            Direction = LineDirection.Income,
+            RentalUnitId = Guid.NewGuid()
+        });
+        using JsonDocument problem = await ReadProblemAsync(response);
+
+        ItShouldBeRefused();
+        await ItShouldAddNothing(factory, year);
+
+        void ItShouldBeRefused() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("RentalUnit.NotFound"));
+    }
+
+    private static async Task<RentalUnitDto> AddUnitAsync(HttpClient client)
+    {
+        HttpResponseMessage created = await client.PostAsJsonAsync(
+            "/api/rental-units", new CreateRentalUnitRequest($"Unit {Guid.NewGuid():N}"), Cancellation);
+        created.EnsureSuccessStatusCode();
+        return (await created.Content.ReadFromJsonAsync<RentalUnitDto>(Json, Cancellation))!;
     }
 
     private static AddLineRequest ValidLine(Guid categoryId, User payer) => new(
