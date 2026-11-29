@@ -104,7 +104,9 @@ If a behaviour needs data, it is an htmx request and the server renders the resu
 
 ## Server push
 
-Slow work, such as processing a photo of a shopping list, will report back over server-sent events. htmx's SSE extension is vendored; a page turns it on with `ServerSentEvents="true"` on `MnlDocument` and listens with `hx-ext="sse"`. The server sends HTML fragments as events, so the same components render pushed updates. No page uses it yet.
+Slow work, such as reading a photo of a slip, reports back over server-sent events. htmx's SSE extension is vendored; a page turns it on with `ServerSentEvents="true"` on `MnlDocument`, connects with `hx-ext="sse"` and `sse-connect` on one element, and any element inside it listens with `sse-swap="<event name>"`, swapping its inside for the event's data. The server sends HTML fragments as events, rendered with `HtmlRenderer`, so the same components render pushed updates.
+
+Receipts are the first use: `AppPage` wraps every page that has the navigation in one connection to `/api/receipts/events` while `Features:Budget` is on, and the count badges and receipts lists listen to it. The wrapper holds the whole page because the listening elements must sit inside the connection's element. A boosted navigation swaps the body, so the connection closes and the new page opens its own.
 
 ## Related
 
