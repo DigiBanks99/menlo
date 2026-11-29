@@ -1,0 +1,21 @@
+using Menlo.Lib.Budget.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// What a member changes about a line. A value left out (<see langword="null"/>) leaves that part as it is. A line's
+/// direction is never changed.
+/// </summary>
+/// <param name="CategoryId">The lowest-level category to move the line to.</param>
+/// <param name="Name">The line's new name.</param>
+/// <param name="LineType">The line's new type.</param>
+/// <param name="Payers">The line's new payers, replacing the old ones.</param>
+/// <param name="Beneficiary">Who the line is now for.</param>
+/// <param name="CanBeCut">Whether the agent may suggest cutting the line.</param>
+public sealed record LineChanges(
+    CategoryId? CategoryId = null,
+    string? Name = null,
+    LineType? LineType = null,
+    IReadOnlyList<Payer>? Payers = null,
+    Beneficiary? Beneficiary = null,
+    bool? CanBeCut = null);
