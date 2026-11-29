@@ -22,12 +22,39 @@
                     <th scope="col" data-month="@Model.YearTile.State">@Model.YearTile.Name</th>
                 </tr>
             </thead>
-            <tbody></tbody>
+            <tbody>
+                @foreach (BudgetCategoryRow row in Model.Rows)
+                {
+                    <tr data-level="@row.Level" data-testid="budget-category-row">
+                        <th scope="row" class="budget-grid__name">
+                            <span class="budget-grid__label">
+                                <span data-testid="budget-category-name">@row.Name</span>
+                                @if (row.AddChildUrl is { } addChildUrl)
+                                {
+                                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
+                                               aria-label="@row.AddChildLabel" title="@row.AddChildLabel"
+                                               hx-get="@addChildUrl" hx-target="@BudgetCategoryFormModel.HostSelector" hx-swap="outerHTML"
+                                               data-testid="budget-category-add-child" />
+                                }
+                            </span>
+                        </th>
+                        @foreach (BudgetMonthTile month in Model.Months)
+                        {
+                            <td data-month="@month.State"></td>
+                        }
+                        <td data-month="@Model.YearTile.State"></td>
+                    </tr>
+                }
+            </tbody>
         </table>
     </div>
-    <MnlEmptyState Title="No categories yet"
-                   Message="Categories say what each line of the budget is for. Each one gets a row here."
-                   data-testid="budget-grid-empty" />
+    @if (Model.Rows.Count == 0)
+    {
+        <MnlEmptyState Title="No categories yet"
+                       Message="Categories say what each line of the budget is for. Each one gets a row here."
+                       data-testid="budget-grid-empty" />
+    }
+    <BudgetCategoryForm Model="Model.AddCategory" />
 </div>
 
 @code {

@@ -1,3 +1,5 @@
+using Menlo.Api.Ui.Shared;
+
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
@@ -10,6 +12,20 @@ internal static class BudgetRegion
     public const string Id = "budget-frame";
 
     private const string Selector = "#" + Id;
+
+    /// <summary>
+    /// What reloads the frame when categories change: it loads the address of its own state when
+    /// <see cref="UiEvents.BudgetChanged"/> is raised, and swaps itself for the one in the answer.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> Reload(string url) => new Dictionary<string, object>
+    {
+        ["hx-get"] = url,
+        ["hx-trigger"] = $"{UiEvents.BudgetChanged} from:body",
+        ["hx-target"] = Selector,
+        ["hx-select"] = Selector,
+        ["hx-swap"] = "outerHTML",
+        ["hx-sync"] = $"{Selector}:replace"
+    };
 
     /// <summary>Loads an address and swaps the budget frame for the one in the answer.</summary>
     public static IReadOnlyDictionary<string, object> GoTo(string url) => new Dictionary<string, object>

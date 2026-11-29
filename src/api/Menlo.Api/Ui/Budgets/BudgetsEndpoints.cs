@@ -23,6 +23,8 @@ internal static class BudgetsEndpoints
 
         budgets.MapGet(string.Empty, Page);
         budgets.MapPost(string.Empty, Create);
+        budgets.MapGet("{year:int}/categories/new", NewCategory);
+        budgets.MapPost("{year:int}/categories", AddCategory);
 
         return app;
     }
@@ -39,7 +41,7 @@ internal static class BudgetsEndpoints
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
 
-        return Render.Page<BudgetPage>(context, BudgetPageModel.Create(query, budget is not null, years, currentMonth));
+        return Render.Page<BudgetPage>(context, BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
@@ -68,4 +70,66 @@ internal static class BudgetsEndpoints
 
         return new HxResponse().Toast(created.Error.Message, MnlTone.Error).NoContent(context);
     }
+
+    // The form again, empty, with a top-level category chosen as the parent: the "add a subcategory" buttons ask for it
+    private static async Task<IResult> NewCategory(int year, Guid? parentId, BudgetHandlers handlers, CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return Results.NotFound();
+        }
+
+        BudgetCategoryFormModel form = BudgetCategoryFormModel.Blank(year, budget.Categories);
+        string parent = budget.Categories.Any(category => category.Id == parentId) ? parentId.ToString()! : string.Empty;
+
+        return Render.Fragment<BudgetCategoryForm>(form.With(string.Empty, parent, FormErrors.None));
+    }
+
+    private static async Task<IResult> AddCategory(int year, HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        string name = form["name"].ToString();
+        string parent = form["parentId"].ToString();
+
+        Guid? parentId = null;
+        FormErrors errors = FormErrors.None;
+        if (parent.Length > 0)
+        {
+            if (Guid.TryParse(parent, out Guid parsed))
+            {
+                parentId = parsed;
+            }
+            else
+            {
+                errors.Add("parentId", "Choose one of the budget's categories, or none.");
+            }
+        }
+
+        if (errors.IsValid)
+        {
+            Result<CategoryDto, BudgetError> added = await handlers.AddCategoryAsync(year, name, parentId, cancellationToken);
+            if (added.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Added {added.Value.Name}.")
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            errors = ErrorsFor(added.Error);
+        }
+
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        return Render.Invalid<BudgetCategoryForm>(
+            BudgetCategoryFormModel.Blank(year, budget?.Categories ?? []).With(name, parent, errors));
+    }
+
+    // A problem with the name or the parent shows by that field; anything else, such as a year with no budget, on the form
+    private static FormErrors ErrorsFor(BudgetError error) => error switch
+    {
+        InvalidCategoryNameError or CategoryNameTakenError => FormErrors.None.Add("name", error.Message),
+        CategoryTooDeepError or CategoryNotFoundError => FormErrors.None.Add("parentId", error.Message),
+        _ => FormErrors.None.AddForm(error.Message)
+    };
 }

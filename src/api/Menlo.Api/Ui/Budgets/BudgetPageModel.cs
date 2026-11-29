@@ -1,3 +1,5 @@
+using Menlo.Api.Budget;
+using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
 using System.Globalization;
@@ -52,6 +54,9 @@ public sealed record BudgetQuery(int Year, string? Panel = null)
 /// <param name="OpenSection">The open section, or null.</param>
 /// <param name="CloseUrl">The address that closes the open section.</param>
 /// <param name="Offer">The offer to create the year's budget.</param>
+/// <param name="Url">The address of this state, which the frame reloads when the categories change.</param>
+/// <param name="Rows">The grid's category rows: each top-level category, then its subcategories.</param>
+/// <param name="AddCategory">The inline form that adds a category.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -63,7 +68,10 @@ public sealed record BudgetPageModel(
     IReadOnlyList<BudgetRailItem> Rail,
     BudgetRailItem? OpenSection,
     string CloseUrl,
-    BudgetCreateOffer Offer)
+    BudgetCreateOffer Offer,
+    string Url,
+    IReadOnlyList<BudgetCategoryRow> Rows,
+    BudgetCategoryFormModel AddCategory)
 {
     /// <summary>Whether to show the year picker: there is a budget to pick.</summary>
     public bool ShowYearPicker => Years.Count > 1 || Exists;
@@ -78,8 +86,15 @@ public sealed record BudgetPageModel(
     /// <param name="exists">Whether the year has a budget.</param>
     /// <param name="years">The years that have a budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
-    public static BudgetPageModel Create(BudgetQuery query, bool exists, IReadOnlyList<int> years, DateOnly currentMonth)
+    /// <param name="categories">The budget's top-level categories, each with its subcategories; empty when the year has no budget.</param>
+    public static BudgetPageModel Create(
+        BudgetQuery query,
+        bool exists,
+        IReadOnlyList<int> years,
+        DateOnly currentMonth,
+        IReadOnlyList<CategoryDto>? categories = null)
     {
+        categories ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
 
         List<MnlOption> choices = [.. years.Union([query.Year]).Order().Select(y =>
@@ -117,7 +132,10 @@ public sealed record BudgetPageModel(
                 year,
                 $"No budget for {year} yet",
                 $"A budget plans what the household expects to earn and spend in {year}, month by month.",
-                $"Create the {year} budget"));
+                $"Create the {year} budget"),
+            query.Url(),
+            BudgetCategoryRow.From(query.Year, categories),
+            BudgetCategoryFormModel.Blank(query.Year, categories));
     }
 }
 
@@ -208,3 +226,70 @@ public sealed record BudgetRailItem(BudgetRailSection Section, string ToggleUrl,
 /// <param name="Message">The empty state's explanation.</param>
 /// <param name="Label">The button's text.</param>
 public sealed record BudgetCreateOffer(string Action, string Year, string Title, string Message, string Label);
+
+/// <summary>
+/// A category's row in the grid.
+/// </summary>
+/// <param name="Id">The category's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Level">"top" for a top-level category, "child" for a subcategory. The CSS indents a child.</param>
+/// <param name="AddChildUrl">The address of the form that adds a subcategory under it, or null for a subcategory, which can't have any.</param>
+/// <param name="AddChildLabel">The accessible name of the add-subcategory button.</param>
+public sealed record BudgetCategoryRow(Guid Id, string Name, string Level, string? AddChildUrl, string? AddChildLabel)
+{
+    /// <summary>The rows for a budget's category tree: each top-level category followed by its subcategories.</summary>
+    public static IReadOnlyList<BudgetCategoryRow> From(int year, IReadOnlyList<CategoryDto> categories) =>
+    [
+        .. categories.SelectMany(category => new[]
+            {
+                new BudgetCategoryRow(
+                    category.Id,
+                    category.Name,
+                    "top",
+                    BudgetCategoryFormModel.NewUrl(year, category.Id),
+                    $"Add a subcategory to {category.Name}")
+            }
+            .Concat(category.Children.Select(child => new BudgetCategoryRow(child.Id, child.Name, "child", null, null))))
+    ];
+}
+
+/// <summary>
+/// The inline form that adds a category, with what was typed and what was wrong with it.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Name">The name typed.</param>
+/// <param name="ParentId">The chosen parent as the form sends it, or empty for a top-level category.</param>
+/// <param name="Parents">The choices for the parent: the budget's top-level categories.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+public sealed record BudgetCategoryFormModel(
+    string Action,
+    string Name,
+    string ParentId,
+    IReadOnlyList<MnlOption> Parents,
+    FormErrors Errors)
+{
+    /// <summary>The id of the form's element, which the form and the add-subcategory buttons swap.</summary>
+    public const string Id = "budget-category-form";
+
+    /// <summary>The selector of the form's element.</summary>
+    public const string HostSelector = "#" + Id;
+
+    /// <summary>The address that adds a category to a year's budget.</summary>
+    public static string ActionUrl(int year) => $"{BudgetQuery.Path}/{year.ToString(CultureInfo.InvariantCulture)}/categories";
+
+    /// <summary>The address of the form, with a parent chosen.</summary>
+    public static string NewUrl(int year, Guid parentId) => $"{ActionUrl(year)}/new?parentId={parentId}";
+
+    /// <summary>An empty form for a year's budget.</summary>
+    public static BudgetCategoryFormModel Blank(int year, IReadOnlyList<CategoryDto> categories) =>
+        new(
+            ActionUrl(year),
+            string.Empty,
+            string.Empty,
+            [.. categories.Select(category => new MnlOption(category.Id.ToString(), category.Name))],
+            FormErrors.None);
+
+    /// <summary>The same form with what was typed and what was wrong with it.</summary>
+    public BudgetCategoryFormModel With(string name, string parentId, FormErrors errors) =>
+        this with { Name = name, ParentId = parentId, Errors = errors };
+}
