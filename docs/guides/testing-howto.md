@@ -131,6 +131,8 @@ The database is shared, so give each test its own data (fresh IDs and names), or
 
 Pass configuration to the factory: `fixture.CreateFactory(new Dictionary<string, string?> { ["Features:Budget"] = "true" })`, or set `ConfigurationOverrides` on a `TestWebApplicationFactory`. A feature's endpoints return 404 while its flag is off.
 
+An endpoint opts in to the budget flag with `.RequireBudgetFeature()` (`RequireFeature("<key>")` for another flag), and the pipeline calls `UseMenloFeatureFlags()` after `UseAuthorization()`. While the flag is off the middleware answers 404 before the endpoint runs, so before its body is read: a malformed body gets 404, not 400, and someone who isn't signed in still gets 401. The helper is in `src/api/Menlo.Api/Features/FeatureFlags.cs`.
+
 ### Send writes with an antiforgery token
 
 The API rejects unsafe requests without an antiforgery token. `CreateAntiforgeryClientAsync` fetches one and adds the `X-XSRF-TOKEN` header; `CreateClient` doesn't, so use it only for reads.
