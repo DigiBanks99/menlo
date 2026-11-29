@@ -185,6 +185,35 @@ public sealed class BudgetPlanTests
     }
 
     [Test]
+    public void ACategoryStaysSetUpWhenItGainsALineLater()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+        budget.Commit(1, [Amount(water, 100)], new DateOnly(2027, 1, 1));
+        Category home = budget.Categories.Single();
+
+        AddLine(budget, home, "Rates");
+
+        ItShouldStillBeSetUp();
+
+        void ItShouldStillBeSetUp() => home.IsSetUp.ShouldBeTrue();
+    }
+
+    [Test]
+    public void ARefusedCommitDoesNotMarkTheCategorySetUp()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+
+        Result<IReadOnlyList<CommittedLine>, BudgetError> result = budget.Commit(4, [Amount(water, 100)], May2027);
+
+        ItShouldBeRefused();
+        ItShouldNotBeSetUp();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<CommitMonthFrozenError>();
+
+        void ItShouldNotBeSetUp() => budget.Categories.Single().IsSetUp.ShouldBeFalse();
+    }
+
+    [Test]
     public void AMonthOutsideTheYearIsRefused()
     {
         (BudgetAggregate budget, Line water) = BudgetWithLine();

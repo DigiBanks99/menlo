@@ -65,6 +65,44 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task OnlyTheCommittedCategoryIsSetUpAndItStaysSetUpWhenItGainsALine()
+    {
+        int year = UnusedYear();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
+        HttpResponseMessage schoolResponse = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/categories", new AddCategoryRequest("School"), Cancellation);
+        schoolResponse.EnsureSuccessStatusCode();
+        CategoryDto school = (await schoolResponse.Content.ReadFromJsonAsync<CategoryDto>(Json, Cancellation)).ShouldNotBeNull();
+        PlanDto beforeCommit = await GetPlanAsync(client, year);
+
+        (await CommitAsync(client, year, 5, (water.Id, 500m))).EnsureSuccessStatusCode();
+        PlanDto afterCommit = await GetPlanAsync(client, year);
+        User payer = await UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Test Payer");
+        await AddLineAsync(client, year, home, payer, "Electricity");
+        PlanDto afterNewLine = await GetPlanAsync(client, year);
+
+        ItShouldStartWithNoCategorySetUp();
+        ItShouldMarkOnlyTheCommittedCategory();
+        ItShouldKeepItSetUpWhenItGainsALine();
+
+        void ItShouldStartWithNoCategorySetUp() => beforeCommit.Categories.ShouldAllBe(c => !c.IsSetUp);
+
+        void ItShouldMarkOnlyTheCommittedCategory() => SetUp(afterCommit).ShouldBe(
+            new Dictionary<Guid, bool> { [home.Id] = true, [school.Id] = false });
+
+        void ItShouldKeepItSetUpWhenItGainsALine() => SetUp(afterNewLine).ShouldBe(
+            new Dictionary<Guid, bool> { [home.Id] = true, [school.Id] = false });
+
+        static Dictionary<Guid, bool> SetUp(PlanDto plan) => plan.Categories.ToDictionary(c => c.Id, c => c.IsSetUp);
+    }
+
+    [Test]
     public async Task ALaterCommitLeavesFrozenMonthsAlone()
     {
         int year = UnusedYear();
