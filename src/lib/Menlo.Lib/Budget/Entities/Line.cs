@@ -31,6 +31,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         LineType lineType,
         bool canBeCut,
         RentalUnitId? rentalUnitId,
+        bool takesPayments,
         BeneficiaryKind beneficiaryKind,
         UserId? beneficiaryMemberId,
         BeneficiaryTagId? beneficiaryTagId,
@@ -47,6 +48,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         LineType = lineType;
         CanBeCut = canBeCut;
         RentalUnitId = rentalUnitId;
+        TakesPayments = takesPayments;
         BeneficiaryKind = beneficiaryKind;
         BeneficiaryMemberId = beneficiaryMemberId;
         BeneficiaryTagId = beneficiaryTagId;
@@ -96,6 +98,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// towards the unit's utilities, net, as received. It is empty for every other line.
     /// </summary>
     public RentalUnitId? RentalUnitId { get; private set; }
+
+    /// <summary>
+    /// Gets whether payments can be recorded on this line. On unless the line says otherwise, as payslip lines do: a
+    /// split on a line that takes no payments is refused.
+    /// </summary>
+    public bool TakesPayments { get; private set; }
 
     /// <summary>
     /// Gets the members who pay for the line, with the share each pays. The shares are whole percentages that add to
@@ -159,7 +167,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
         IEnumerable<Payer> payers,
         Beneficiary beneficiary,
         bool canBeCut,
-        RentalUnitId? rentalUnitId = null)
+        RentalUnitId? rentalUnitId = null,
+        bool takesPayments = true)
     {
         Line line = new(
             id: LineId.NewId(),
@@ -170,6 +179,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             lineType: lineType,
             canBeCut: canBeCut,
             rentalUnitId: rentalUnitId,
+            takesPayments: takesPayments,
             beneficiaryKind: beneficiary.Kind,
             beneficiaryMemberId: beneficiary.MemberId,
             beneficiaryTagId: beneficiary.TagId,
