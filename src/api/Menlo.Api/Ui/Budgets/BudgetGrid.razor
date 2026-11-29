@@ -29,6 +29,7 @@
                         <th scope="row" class="budget-grid__name">
                             <span class="budget-grid__label">
                                 <span data-testid="budget-category-name">@row.Name</span>
+                                <span class="budget-grid__actions">
                                 @if (row.AddChildUrl is { } addChildUrl)
                                 {
                                     <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
@@ -36,6 +37,11 @@
                                                hx-get="@addChildUrl" hx-target="@BudgetCategoryFormModel.HostSelector" hx-swap="outerHTML"
                                                data-testid="budget-category-add-child" />
                                 }
+                                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+                                           aria-label="@row.MenuLabel" title="@row.MenuLabel" aria-haspopup="dialog"
+                                           hx-get="@row.MenuUrl" hx-target="@MnlPanel.HostSelector"
+                                           data-testid="budget-category-menu" />
+                                </span>
                             </span>
                         </th>
                         @foreach (BudgetMonthTile month in Model.Months)

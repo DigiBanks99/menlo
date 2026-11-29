@@ -1,0 +1,24 @@
+@*
+    The panel a category row's menu opens: the form that renames or moves the category, and below it the button that
+    removes it. Each form answers on its own: 422 swaps that form alone, with its errors; a change closes the panel and
+    reloads the budget frame.
+*@
+<MnlPanel data-testid="budget-category-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2" data-testid="budget-category-panel-title">@Model.Title</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">@Model.Subtitle</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <MnlStack Gap="MnlGap.Lg">
+            <BudgetCategoryEditForm Model="Model.Edit" />
+            <BudgetCategoryRemoveForm Model="Model.Remove" />
+        </MnlStack>
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetCategoryPanelModel Model { get; set; } = null!;
+}

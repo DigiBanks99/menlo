@@ -266,6 +266,244 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
     }
 
     [Test]
+    public async Task AMemberOpensACategorysMenu()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        CategoryDto home = await AddAsync(client, year, "Home");
+        CategoryDto water = await AddAsync(client, year, "Water", home.Id);
+        await AddAsync(client, year, "Insurance");
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Get, $"/budgets/{year}/categories/{water.Id}/edit");
+        IHtmlDocument panel = await response.DocumentAsync();
+        IHtmlDocument homePanel = await (await client.HtmxAsync(HttpMethod.Get, $"/budgets/{year}/categories/{home.Id}/edit")).DocumentAsync();
+
+        ItShouldGiveEveryRowAMenu();
+        ItShouldOpenAPanelNamedForTheCategory();
+        ItShouldFillInTheNameAndParent();
+        ItShouldOfferTheTopLevelCategoriesButNotItself();
+        ItShouldSendTheChangesAndTheRemovalToTheCategory();
+
+        void ItShouldGiveEveryRowAMenu()
+        {
+            IElement[] menus = [.. page.ByTestId("budget-grid").QuerySelectorAll("[data-testid='budget-category-menu']")];
+            menus.Length.ShouldBe(3);
+            menus[1].ShouldSatisfyAllConditions(
+                m => m.GetAttribute("aria-label").ShouldBe("Rename, move or remove Water"),
+                m => m.GetAttribute("hx-get").ShouldBe($"/budgets/{year}/categories/{water.Id}/edit"),
+                m => m.GetAttribute("hx-target").ShouldBe("#mnl-panel-host"));
+        }
+
+        void ItShouldOpenAPanelNamedForTheCategory() => panel.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.OK),
+            () => panel.ByTestId("budget-category-panel").LocalName.ShouldBe("dialog"),
+            () => panel.ByTestId("budget-category-panel-title").TextContent.Trim().ShouldBe("Water"));
+
+        void ItShouldFillInTheNameAndParent() => panel.ShouldSatisfyAllConditions(
+            () => panel.ByTestId("edit-category-name").GetAttribute("value").ShouldBe("Water"),
+            () => ((IHtmlSelectElement)panel.ByTestId("edit-category-parent")).Value.ShouldBe(home.Id.ToString()));
+
+        void ItShouldOfferTheTopLevelCategoriesButNotItself()
+        {
+            ((IHtmlSelectElement)panel.ByTestId("edit-category-parent")).Options.Select(o => o.Text)
+                .ShouldBe(["No parent (top level)", "Home", "Insurance"]);
+            ((IHtmlSelectElement)homePanel.ByTestId("edit-category-parent")).Options.Select(o => o.Text)
+                .ShouldBe(["No parent (top level)", "Insurance"]);
+        }
+
+        void ItShouldSendTheChangesAndTheRemovalToTheCategory() => panel.ShouldSatisfyAllConditions(
+            () => panel.ByTestId("budget-category-edit-form").GetAttribute("hx-put").ShouldBe($"/budgets/{year}/categories/{water.Id}"),
+            () => panel.ByTestId("budget-category-remove-form").GetAttribute("hx-delete").ShouldBe($"/budgets/{year}/categories/{water.Id}"),
+            () => panel.ByTestId("category-remove").TextContent.Trim().ShouldBe("Remove Water"));
+    }
+
+    [Test]
+    public async Task AMemberOpensTheMenuOfACategoryThatHasGone()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Get, $"/budgets/{year}/categories/{Guid.NewGuid()}/edit");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        ItShouldSaySoAndReloadTheFrame();
+
+        void ItShouldSaySoAndReloadTheFrame() => triggers.RootElement.ShouldSatisfyAllConditions(
+            _ => response.StatusCode.ShouldBe(HttpStatusCode.NoContent),
+            t => t.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("The budget has no such category."),
+            t => t.TryGetProperty("budget-changed", out _).ShouldBeTrue());
+    }
+
+    [Test]
+    public async Task AMemberRenamesAndMovesACategory()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        CategoryDto home = await AddAsync(client, year, "Home");
+        CategoryDto water = await AddAsync(client, year, "Water", home.Id);
+        CategoryDto utilities = await AddAsync(client, year, "Utilities");
+
+        HttpResponseMessage response = await client.HtmxAsync(
+            HttpMethod.Put,
+            $"/budgets/{year}/categories/{water.Id}",
+            [new("name", " Municipal water "), new("parentId", utilities.Id.ToString())]);
+        BudgetDto stored = (await client.GetFromJsonAsync<BudgetDto>($"/api/budgets/{year}", Cancellation))!;
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        ItShouldKeepTheCategoryUnderItsNewNameAndParent();
+        ItShouldSayItWasSavedCloseThePanelAndReloadTheFrame();
+
+        void ItShouldKeepTheCategoryUnderItsNewNameAndParent() => stored.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.NoContent),
+            () => stored.Categories.Single(c => c.Id == home.Id).Children.ShouldBeEmpty(),
+            () => stored.Categories.Single(c => c.Id == utilities.Id).Children.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+                c => c.Id.ShouldBe(water.Id),
+                c => c.Name.ShouldBe("Municipal water")));
+
+        void ItShouldSayItWasSavedCloseThePanelAndReloadTheFrame() => triggers.RootElement.ShouldSatisfyAllConditions(
+            t => t.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Saved Municipal water."),
+            t => t.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue(),
+            t => t.TryGetProperty("budget-changed", out _).ShouldBeTrue());
+    }
+
+    [Test]
+    public async Task AMemberMovesASubcategoryToTheTopLevel()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        CategoryDto home = await AddAsync(client, year, "Home");
+        CategoryDto water = await AddAsync(client, year, "Water", home.Id);
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Put, $"/budgets/{year}/categories/{water.Id}", [new("name", "Water"), new("parentId", "")]);
+        BudgetDto stored = (await client.GetFromJsonAsync<BudgetDto>($"/api/budgets/{year}", Cancellation))!;
+
+        ItShouldMakeItTopLevel();
+
+        void ItShouldMakeItTopLevel() => stored.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.NoContent),
+            () => stored.Categories.Select(c => c.Name).ShouldBe(["Home", "Water"]));
+    }
+
+    [Test]
+    [Arguments("   ", "", "edit-category-name", "A category needs a name, of at most 100 characters.")]
+    [Arguments("insurance", "", "edit-category-name", "There is already a category called \"insurance\" here.")]
+    [Arguments("Home", "not-an-id", "edit-category-parent", "Choose one of the budget's categories, or none.")]
+    [Arguments("Home", "insurance", "edit-category-parent", "A category with subcategories can't be moved under another category.")]
+    public async Task AMemberChangesACategoryInAWayThatIsRefused(string name, string parent, string field, string message)
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        CategoryDto home = await AddAsync(client, year, "Home");
+        await AddAsync(client, year, "Water", home.Id);
+        CategoryDto insurance = await AddAsync(client, year, "Insurance");
+        string parentId = parent == "insurance" ? insurance.Id.ToString() : parent;
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Put, $"/budgets/{year}/categories/{home.Id}", [new("name", name), new("parentId", parentId)]);
+        IHtmlDocument document = await response.DocumentAsync();
+        BudgetDto stored = (await client.GetFromJsonAsync<BudgetDto>($"/api/budgets/{year}", Cancellation))!;
+
+        ItShouldShowTheFormAgainWithTheReasonByTheField();
+        ItShouldKeepWhatWasTyped();
+        ItShouldChangeNothing();
+
+        void ItShouldShowTheFormAgainWithTheReasonByTheField() => document.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            () => document.ByTestId("budget-category-edit-form").ShouldNotBeNull(),
+            () => document.ByTestId($"error-{field}").TextContent.Trim().ShouldBe(message),
+            () => document.ByTestId(field).GetAttribute("aria-invalid").ShouldBe("true"));
+
+        void ItShouldKeepWhatWasTyped() => document.ByTestId("edit-category-name").GetAttribute("value").ShouldBe(name);
+
+        void ItShouldChangeNothing() => stored.Categories.Single(c => c.Id == home.Id).ShouldSatisfyAllConditions(
+            c => c.Name.ShouldBe("Home"),
+            c => c.ParentId.ShouldBeNull());
+    }
+
+    [Test]
+    public async Task AMemberRemovesAnEmptyCategory()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        CategoryDto home = await AddAsync(client, year, "Home");
+        CategoryDto water = await AddAsync(client, year, "Water", home.Id);
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{year}/categories/{water.Id}");
+        BudgetDto stored = (await client.GetFromJsonAsync<BudgetDto>($"/api/budgets/{year}", Cancellation))!;
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        ItShouldRemoveIt();
+        ItShouldSayItWasRemovedCloseThePanelAndReloadTheFrame();
+
+        void ItShouldRemoveIt() => stored.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.NoContent),
+            () => stored.Categories.ShouldHaveSingleItem().Children.ShouldBeEmpty());
+
+        void ItShouldSayItWasRemovedCloseThePanelAndReloadTheFrame() => triggers.RootElement.ShouldSatisfyAllConditions(
+            t => t.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Removed Water."),
+            t => t.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue(),
+            t => t.TryGetProperty("budget-changed", out _).ShouldBeTrue());
+    }
+
+    [Test]
+    public async Task AMemberRemovesACategoryThatIsNotEmpty()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        CategoryDto home = await AddAsync(client, year, "Home");
+        await AddAsync(client, year, "Water", home.Id);
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{year}/categories/{home.Id}");
+        IHtmlDocument document = await response.DocumentAsync();
+        BudgetDto stored = (await client.GetFromJsonAsync<BudgetDto>($"/api/budgets/{year}", Cancellation))!;
+
+        ItShouldShowTheRemoveFormAgainWithTheReason();
+        ItShouldKeepIt();
+
+        void ItShouldShowTheRemoveFormAgainWithTheReason() => document.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            () => document.ByTestId("budget-category-remove-form").GetAttribute("hx-delete").ShouldBe($"/budgets/{year}/categories/{home.Id}"),
+            () => document.ByTestId("budget-category-remove-error").TextContent.Trim()
+                .ShouldBe("The category isn't empty, so it can't be removed. Remove what is in it first."));
+
+        void ItShouldKeepIt() => stored.Categories.ShouldHaveSingleItem().Children.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public async Task AMemberChangesOrRemovesACategoryThatHasGone()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        Guid gone = Guid.NewGuid();
+
+        HttpResponseMessage update = await client.HtmxAsync(HttpMethod.Put, $"/budgets/{year}/categories/{gone}", [new("name", "Home"), new("parentId", "")]);
+        HttpResponseMessage remove = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{year}/categories/{gone}");
+        HttpResponseMessage noBudget = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{UnusedYear()}/categories/{gone}");
+
+        ItShouldSaySoCloseThePanelAndReloadTheFrame();
+
+        void ItShouldSaySoCloseThePanelAndReloadTheFrame()
+        {
+            foreach (HttpResponseMessage response in new[] { update, remove, noBudget })
+            {
+                using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+                response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+                triggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
+                triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+                triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+            }
+        }
+    }
+
+    [Test]
     public async Task TheBudgetIsSwitchedOff()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(new Dictionary<string, string?> { ["Features:Budget"] = "false" });
@@ -273,9 +511,12 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
 
         HttpResponseMessage add = await client.HtmxAsync(HttpMethod.Post, "/budgets/2031/categories", [new("name", "Home")]);
         HttpResponseMessage form = await client.HtmxAsync(HttpMethod.Get, "/budgets/2031/categories/new");
+        HttpResponseMessage menu = await client.HtmxAsync(HttpMethod.Get, $"/budgets/2031/categories/{Guid.NewGuid()}/edit");
+        HttpResponseMessage update = await client.HtmxAsync(HttpMethod.Put, $"/budgets/2031/categories/{Guid.NewGuid()}", [new("name", "Home")]);
+        HttpResponseMessage remove = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/2031/categories/{Guid.NewGuid()}");
 
-        ItShouldNotFindEither();
+        ItShouldNotFindAny();
 
-        void ItShouldNotFindEither() => new[] { add, form }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
+        void ItShouldNotFindAny() => new[] { add, form, menu, update, remove }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
     }
 }

@@ -7,6 +7,7 @@ using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
 using System.Globalization;
 using IResult = Microsoft.AspNetCore.Http.IResult;
@@ -27,6 +28,9 @@ internal static class BudgetsEndpoints
         budgets.MapPost(string.Empty, Create);
         budgets.MapGet("{year:int}/categories/new", NewCategory);
         budgets.MapPost("{year:int}/categories", AddCategory);
+        budgets.MapGet("{year:int}/categories/{categoryId:guid}/edit", EditCategory);
+        budgets.MapPut("{year:int}/categories/{categoryId:guid}", UpdateCategory);
+        budgets.MapDelete("{year:int}/categories/{categoryId:guid}", RemoveCategory);
 
         return app;
     }
@@ -102,19 +106,7 @@ internal static class BudgetsEndpoints
         string name = form["name"].ToString();
         string parent = form["parentId"].ToString();
 
-        Guid? parentId = null;
-        FormErrors errors = FormErrors.None;
-        if (parent.Length > 0)
-        {
-            if (Guid.TryParse(parent, out Guid parsed))
-            {
-                parentId = parsed;
-            }
-            else
-            {
-                errors.Add("parentId", "Choose one of the budget's categories, or none.");
-            }
-        }
+        (Guid? parentId, FormErrors errors) = ParseParent(parent);
 
         if (errors.IsValid)
         {
@@ -135,11 +127,120 @@ internal static class BudgetsEndpoints
             BudgetCategoryFormModel.Blank(year, budget?.Categories ?? []).With(name, parent, errors));
     }
 
+    // The row menu's panel. A category that has gone since the page loaded (or a year with no budget) can't open
+    // one: say so and reload the frame, so the row disappears.
+    private static async Task<IResult> EditCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        BudgetCategoryPanelModel? panel = budget is null ? null : BudgetCategoryPanelModel.For(year, budget.Categories, categoryId);
+
+        return panel is null
+            ? Gone(context, budget is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)))
+            : Render.Fragment<BudgetCategoryPanel>(panel);
+    }
+
+    private static async Task<IResult> UpdateCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        string name = form["name"].ToString();
+        string parent = form["parentId"].ToString();
+
+        (Guid? parentId, FormErrors errors) = ParseParent(parent);
+        if (errors.IsValid)
+        {
+            Result<CategoryDto, BudgetError> updated = await handlers.UpdateCategoryAsync(year, categoryId, name, move: true, parentId, cancellationToken);
+            if (updated.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Saved {updated.Value.Name}.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            // The category itself has gone: there is nothing left to edit
+            if (updated.Error is BudgetNotFoundError
+                || updated.Error is CategoryNotFoundError { CategoryId.Value: var missing } && missing == categoryId)
+            {
+                return Gone(context, updated.Error);
+            }
+
+            errors = ErrorsFor(updated.Error);
+        }
+
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        return Render.Invalid<BudgetCategoryEditForm>(
+            BudgetCategoryEditFormModel.For(year, budget?.Categories ?? [], categoryId).With(name, parent, errors));
+    }
+
+    private static async Task<IResult> RemoveCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        BudgetCategoryPanelModel? panel = budget is null ? null : BudgetCategoryPanelModel.For(year, budget.Categories, categoryId);
+        if (panel is null)
+        {
+            return Gone(context, budget is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)));
+        }
+
+        UnitResult<BudgetError> removed = await handlers.RemoveCategoryAsync(year, categoryId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return new HxResponse()
+                .Toast($"Removed {panel.Title}.")
+                .ClosePanel()
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context);
+        }
+
+        if (removed.Error is BudgetNotFoundError or CategoryNotFoundError)
+        {
+            return Gone(context, removed.Error);
+        }
+
+        return Render.Invalid<BudgetCategoryRemoveForm>(panel.Remove with { Error = removed.Error.Message });
+    }
+
+    // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
+    private static IResult Gone(HttpContext context, BudgetError error) =>
+        new HxResponse()
+            .Toast(error.Message, MnlTone.Error)
+            .ClosePanel()
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+
+    private static (Guid? ParentId, FormErrors Errors) ParseParent(string parent)
+    {
+        if (parent.Length == 0)
+        {
+            return (null, FormErrors.None);
+        }
+
+        return Guid.TryParse(parent, out Guid parsed)
+            ? (parsed, FormErrors.None)
+            : (null, FormErrors.None.Add("parentId", "Choose one of the budget's categories, or none."));
+    }
+
     // A problem with the name or the parent shows by that field; anything else, such as a year with no budget, on the form
     private static FormErrors ErrorsFor(BudgetError error) => error switch
     {
         InvalidCategoryNameError or CategoryNameTakenError => FormErrors.None.Add("name", error.Message),
-        CategoryTooDeepError or CategoryNotFoundError => FormErrors.None.Add("parentId", error.Message),
+        CategoryTooDeepError or CategoryNotFoundError or CategoryHasChildrenError or CategoryOwnParentError =>
+            FormErrors.None.Add("parentId", error.Message),
         _ => FormErrors.None.AddForm(error.Message)
     };
 }

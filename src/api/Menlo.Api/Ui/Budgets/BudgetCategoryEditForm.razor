@@ -1,0 +1,33 @@
+@*
+    Renames a category or moves it under another top-level category, or to the top level. It answers 422 with this
+    form again, and its errors, when the name or the move is refused.
+*@
+<form class="budget-category-edit" hx-put="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-category-edit-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-category-edit-error">@problem</MnlAlert>
+            }
+            <MnlFormField Label="Name" For="edit-category-name" Error="@Model.Errors.For("name")">
+                <MnlInput Name="name" Id="edit-category-name" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                          autocomplete="off" maxlength="100" data-testid="edit-category-name" />
+            </MnlFormField>
+            <MnlFormField Label="Under" For="edit-category-parent" Error="@Model.Errors.For("parentId")">
+                <MnlSelect Name="parentId" Id="edit-category-parent" Value="@Model.ParentId" Options="Model.Parents"
+                           Placeholder="No parent (top level)" Invalid="@Model.Errors.Has("parentId")"
+                           data-testid="edit-category-parent" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="category-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetCategoryEditFormModel Model { get; set; } = null!;
+}

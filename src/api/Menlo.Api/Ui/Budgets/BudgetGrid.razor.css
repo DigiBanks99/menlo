@@ -92,3 +92,8 @@
 .budget-grid__table th[data-month="current"] .budget-grid__state {
     color: var(--mnl-accent-strong);
 }
+
+.budget-grid__actions {
+    display: inline-flex;
+    gap: var(--mnl-space-1);
+}

@@ -154,6 +154,90 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberRenamesAndRemovesACategory()
+    {
+        int year = UnusedYear();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        ILocator rows = page.GetByTestId("budget-category-row");
+        ILocator panel = page.GetByTestId("budget-category-panel");
+
+        await page.GotoAsync("/budgets");
+        await page.GetByTestId("budget-create").ClickAsync();
+        await AddCategory("Home");
+        await Expect(rows).ToHaveCountAsync(1);
+        await page.GetByTestId("budget-category-add-child").ClickAsync();
+        await Expect(page.GetByTestId("category-parent").Locator("option:checked")).ToHaveTextAsync("Home");
+        await AddCategory("Water");
+        await Expect(rows).ToHaveCountAsync(2);
+
+        await rows.Nth(1).GetByTestId("budget-category-menu").ClickAsync();
+        await ItShouldOpenThePanelForWater();
+
+        await panel.GetByTestId("edit-category-name").FillAsync(" ");
+        await panel.GetByTestId("category-save").ClickAsync();
+        await ItShouldRefuseABlankNameInThePanel();
+
+        await panel.GetByTestId("edit-category-name").FillAsync("Municipal water");
+        await panel.GetByTestId("category-save").ClickAsync();
+        await ItShouldCloseThePanelAndShowTheNewName();
+
+        await rows.Nth(0).GetByTestId("budget-category-menu").ClickAsync();
+        await panel.GetByTestId("category-remove").ClickAsync();
+        await ItShouldRefuseToRemoveACategoryThatIsNotEmpty();
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Expect(panel).ToHaveCountAsync(0);
+
+        await rows.Nth(1).GetByTestId("budget-category-menu").ClickAsync();
+        await panel.GetByTestId("category-remove").ClickAsync();
+        await ItShouldRemoveTheSubcategory();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task AddCategory(string name)
+        {
+            await page.GetByTestId("category-name").FillAsync(name);
+            await page.GetByTestId("category-add").ClickAsync();
+        }
+
+        async Task ItShouldOpenThePanelForWater()
+        {
+            await Expect(panel).ToBeVisibleAsync();
+            await Expect(panel.GetByTestId("budget-category-panel-title")).ToHaveTextAsync("Water");
+            await Expect(panel.GetByTestId("edit-category-name")).ToHaveValueAsync("Water");
+            await Expect(panel.GetByTestId("edit-category-parent").Locator("option:checked")).ToHaveTextAsync("Home");
+        }
+
+        async Task ItShouldRefuseABlankNameInThePanel()
+        {
+            await Expect(panel.GetByTestId("error-edit-category-name")).ToContainTextAsync("A category needs a name");
+            await Expect(panel).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldCloseThePanelAndShowTheNewName()
+        {
+            await Expect(panel).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-category-name")).ToHaveTextAsync(["Home", "Municipal water"]);
+            await Expect(page.GetByText("Saved Municipal water.")).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldRefuseToRemoveACategoryThatIsNotEmpty()
+        {
+            await Expect(panel.GetByTestId("budget-category-remove-error")).ToContainTextAsync("isn't empty");
+            await Expect(rows).ToHaveCountAsync(2);
+        }
+
+        async Task ItShouldRemoveTheSubcategory()
+        {
+            await Expect(panel).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-category-name")).ToHaveTextAsync(["Home"]);
+            await Expect(page.GetByText("Removed Municipal water.")).ToBeVisibleAsync();
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberOpensAYearsBudgetOnAPhone()
     {
         int year = UnusedYear();
