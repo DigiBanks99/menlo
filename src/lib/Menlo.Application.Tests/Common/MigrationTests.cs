@@ -327,11 +327,17 @@ public sealed class MigrationTests : IAsyncDisposable
 
     private static async Task ItShouldHaveDroppedEveryHouseholdScopedRow(MenloDbContext ctx, CancellationToken ct)
     {
-        foreach (string table in new[] { "budget_items", "budget_categories", "canonical_categories", "budgets" })
+        (string Table, FormattableString Sql)[] counts =
+        [
+            ("budget_items", $"SELECT count(*) AS \"Value\" FROM budget_schema.\"budget_items\""),
+            ("budget_categories", $"SELECT count(*) AS \"Value\" FROM budget_schema.\"budget_categories\""),
+            ("canonical_categories", $"SELECT count(*) AS \"Value\" FROM budget_schema.\"canonical_categories\""),
+            ("budgets", $"SELECT count(*) AS \"Value\" FROM budget_schema.\"budgets\""),
+        ];
+
+        foreach ((string table, FormattableString sql) in counts)
         {
-            long rows = await ctx.Database
-                .SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM budget_schema.\"" + table + "\"")
-                .SingleAsync(ct);
+            long rows = await ctx.Database.SqlQuery<long>(sql).SingleAsync(ct);
             rows.ShouldBe(0, $"budget_schema.{table} should be empty");
         }
     }
