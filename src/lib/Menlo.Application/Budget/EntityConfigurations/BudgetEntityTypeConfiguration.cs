@@ -55,6 +55,15 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
         builder.Navigation(budget => budget.Lines)
             .AutoInclude();
 
+        // ... and its payslips, whose lines are among the lines
+        builder.HasMany(budget => budget.Payslips)
+            .WithOne()
+            .HasForeignKey(payslip => payslip.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.Payslips)
+            .AutoInclude();
+
         builder.Ignore(budget => budget.DomainEvents);
     }
 }

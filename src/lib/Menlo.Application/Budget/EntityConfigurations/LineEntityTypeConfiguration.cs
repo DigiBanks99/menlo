@@ -22,7 +22,9 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
 
     public void Configure(EntityTypeBuilder<Line> builder)
     {
-        builder.ToTable("lines", "budget");
+        // A payslip line has both a payslip and a kind; every other line has neither
+        builder.ToTable("lines", "budget", table =>
+            table.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)"));
 
         builder.HasKey(line => line.Id);
 
@@ -89,6 +91,20 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             .WithMany()
             .HasForeignKey(line => line.BeneficiaryTagId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // A payslip line carries its payslip and its kind together; the budget keeps that rule. Net pay is no payslip line
+        builder.Property(line => line.PayslipId)
+            .IsRequired(false);
+
+        builder.HasOne<Payslip>()
+            .WithMany()
+            .HasForeignKey(line => line.PayslipId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.Property(line => line.PayslipKind)
+            .HasConversion<string>()
+            .HasMaxLength(EnumColumnLength)
+            .IsRequired(false);
 
         // The payers belong to the line and are always loaded with it
         builder.OwnsMany(line => line.Payers, payers =>
