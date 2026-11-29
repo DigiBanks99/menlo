@@ -70,20 +70,9 @@ public sealed partial class Budget
             return new CategoryNotLowestLevelError(category.Id);
         }
 
-        if (line.Payers.FirstOrDefault(payer => !members.Contains(payer.UserId)) is { } stranger)
+        if (ExistenceProblem(line.Payers, line.Beneficiary, members, beneficiaryTags) is { } missing)
         {
-            return new PayerNotAMemberError(stranger.UserId);
-        }
-
-        Beneficiary beneficiary = line.Beneficiary;
-        if (beneficiary.MemberId is { } member && !members.Contains(member))
-        {
-            return new BeneficiaryNotAMemberError(member);
-        }
-
-        if (beneficiary.TagId is { } tag && !beneficiaryTags.Contains(tag))
-        {
-            return new BeneficiaryTagNotFoundError(tag);
+            return missing;
         }
 
         if (line.RentalUnitId is { } unit)
@@ -100,11 +89,133 @@ public sealed partial class Budget
         }
 
         Line added = Line.Create(
-            Id, category.Id, name, direction, lineType, line.Payers, beneficiary, line.CanBeCut, line.RentalUnitId);
+            Id, category.Id, name, direction, lineType, line.Payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, category.Id, added.Name));
 
         return added;
+    }
+
+    /// <summary>
+    /// Changes a line: its name, type, payers, beneficiary and can-be-cut flag, and the category it sits in. What is
+    /// left out stays as it is. A moved line keeps its identity, so what is planned for it moves with it.
+    /// </summary>
+    /// <param name="lineId">The line to change.</param>
+    /// <param name="changes">What to change.</param>
+    /// <param name="members">The members, among those the changes name, who have signed in.</param>
+    /// <param name="beneficiaryTags">The beneficiary tags, among those the changes name, that exist.</param>
+    /// <returns>The changed line, or why it can't be changed. Nothing changes when it can't.</returns>
+    public Result<Line, BudgetError> EditLine(
+        LineId lineId,
+        LineChanges changes,
+        IReadOnlySet<UserId> members,
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        string? name = changes.Name?.Trim();
+        if (changes.Name is not null && (string.IsNullOrEmpty(name) || name.Length > Line.MaxNameLength))
+        {
+            return new InvalidLineNameError(changes.Name);
+        }
+
+        if (changes.LineType is { } lineType && !Enum.IsDefined(lineType))
+        {
+            return new InvalidLineTypeError();
+        }
+
+        if (changes.Payers is not null && PayersProblem(changes.Payers) is { } problem)
+        {
+            return new InvalidPayersError(problem);
+        }
+
+        if (changes.CategoryId is { } categoryId)
+        {
+            Category? category = _categories.Find(c => c.Id == categoryId);
+            if (category is null)
+            {
+                return new CategoryNotFoundError(categoryId);
+            }
+
+            if (_categories.Exists(c => c.ParentId == category.Id))
+            {
+                return new CategoryNotLowestLevelError(category.Id);
+            }
+        }
+
+        if (ExistenceProblem(changes.Payers ?? [], changes.Beneficiary, members, beneficiaryTags) is { } missing)
+        {
+            return missing;
+        }
+
+        bool moved = changes.CategoryId is { } target && target != line.CategoryId;
+        line.Apply(name, changes.CategoryId, changes.LineType, changes.Payers, changes.Beneficiary, changes.CanBeCut);
+        AddDomainEvent(new LineEditedEvent(Id, line.Id, line.CategoryId, line.Name, moved));
+
+        return line;
+    }
+
+    /// <summary>
+    /// Removes a line. A line with payments, or with an amount planned in a month that is already frozen, can't be
+    /// removed: ending it, by a dated change to R0, is how its plan stops. Whether either is so lives outside the
+    /// budget, so the caller says.
+    /// </summary>
+    /// <param name="lineId">The line to remove.</param>
+    /// <param name="hasPayments">Whether any payment was recorded against the line.</param>
+    /// <param name="hasFrozenPlannedAmount">Whether the line has a non-zero planned amount in a frozen month.</param>
+    /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget or it is in use.</returns>
+    public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (hasPayments)
+        {
+            return new LineInUseError(lineId, "The line has payments, so it can't be removed.");
+        }
+
+        if (hasFrozenPlannedAmount)
+        {
+            return new LineInUseError(
+                lineId, "The line has an amount planned in a month that is already frozen, so it can't be removed.");
+        }
+
+        _lines.Remove(line);
+        AddDomainEvent(new LineRemovedEvent(Id, line.Id, line.CategoryId, line.Name));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    // Whether the payers, and the member or tag a beneficiary names, exist
+    private static BudgetError? ExistenceProblem(
+        IReadOnlyList<Payer> payers,
+        Beneficiary? beneficiary,
+        IReadOnlySet<UserId> members,
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags)
+    {
+        if (payers.FirstOrDefault(payer => !members.Contains(payer.UserId)) is { } stranger)
+        {
+            return new PayerNotAMemberError(stranger.UserId);
+        }
+
+        if (beneficiary?.MemberId is { } member && !members.Contains(member))
+        {
+            return new BeneficiaryNotAMemberError(member);
+        }
+
+        if (beneficiary?.TagId is { } tag && !beneficiaryTags.Contains(tag))
+        {
+            return new BeneficiaryTagNotFoundError(tag);
+        }
+
+        return null;
     }
 
     private static string? PayersProblem(IReadOnlyList<Payer> payers)

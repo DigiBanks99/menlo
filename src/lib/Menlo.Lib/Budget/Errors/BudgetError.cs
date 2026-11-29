@@ -265,3 +265,31 @@ public sealed class BeneficiaryTagNameTakenError(string name)
     /// </summary>
     public string Name { get; } = name;
 }
+
+/// <summary>
+/// Error indicating the budget has no line with the ID given.
+/// </summary>
+/// <param name="lineId">The ID given.</param>
+public sealed class LineNotFoundError(LineId lineId)
+    : BudgetError("Budget.LineNotFound", "The budget has no such line.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a line can't be removed because it has payments, or an amount planned in a month that is already
+/// frozen. Ending a line is a dated change to R0 instead.
+/// </summary>
+/// <param name="lineId">The line that was to be removed.</param>
+/// <param name="reason">Why the line is in use.</param>
+public sealed class LineInUseError(LineId lineId, string reason)
+    : BudgetError("Budget.LineInUse", reason)
+{
+    /// <summary>
+    /// Gets the line that was to be removed.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}

@@ -167,6 +167,37 @@ public sealed class Line : IEntity<LineId>, IAuditable
         return line;
     }
 
+    /// <summary>
+    /// Applies a member's changes to the line; what is <see langword="null"/> stays as it is. Only the budget calls
+    /// this, once it has checked its rules.
+    /// </summary>
+    internal void Apply(
+        string? name,
+        CategoryId? categoryId,
+        LineType? lineType,
+        IReadOnlyList<Payer>? payers,
+        Beneficiary? beneficiary,
+        bool? canBeCut)
+    {
+        Name = name ?? Name;
+        CategoryId = categoryId ?? CategoryId;
+        LineType = lineType ?? LineType;
+        CanBeCut = canBeCut ?? CanBeCut;
+
+        if (payers is not null)
+        {
+            _payers.Clear();
+            _payers.AddRange(payers);
+        }
+
+        if (beneficiary is not null)
+        {
+            BeneficiaryKind = beneficiary.Kind;
+            BeneficiaryMemberId = beneficiary.MemberId;
+            BeneficiaryTagId = beneficiary.TagId;
+        }
+    }
+
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation)
     {
