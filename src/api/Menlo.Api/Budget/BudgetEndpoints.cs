@@ -60,6 +60,14 @@ public static class BudgetEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        budgets
+            .MapDelete("/{year:int}/categories/{categoryId:guid}", RemoveCategory)
+            .WithName("RemoveBudgetCategory")
+            .WithSummary("Removes a category from a year's budget, for good. Only an empty category can be removed.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         api.MapBudgetLineEndpoints();
 
         return api;
@@ -131,6 +139,27 @@ public static class BudgetEndpoints
             CategoryTooDeepError or CategoryNotFoundError or CategoryOwnParentError or CategoryHasChildrenError =>
                 Problem(updated.Error, "The category can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => Problem(updated.Error, "The category can't be changed", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveCategory(
+        int year,
+        Guid categoryId,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveCategoryAsync(year, categoryId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            CategoryNotFoundError => Problem(removed.Error, "The year has no such category", StatusCodes.Status404NotFound),
+            CategoryNotEmptyError => Problem(removed.Error, "The category isn't empty", StatusCodes.Status409Conflict),
+            _ => Problem(removed.Error, "The category can't be removed", StatusCodes.Status400BadRequest)
         };
     }
 

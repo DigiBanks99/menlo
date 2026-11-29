@@ -155,6 +155,36 @@ public sealed class BudgetHandlers(IBudgetContext context)
         return ToDto(updated.Value, children);
     }
 
+    /// <summary>
+    /// Removes an empty category from a year's budget, for good.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="categoryId">The category to remove.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Nothing on success, or why it can't be removed: the year has no budget, the budget has no such
+    /// category, or the category isn't empty.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveCategoryAsync(
+        int year,
+        Guid categoryId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> removed = budget.RemoveCategory(new CategoryId(categoryId));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return removed;
+    }
+
     private static BudgetDto ToDto(BudgetAggregate budget)
     {
         ILookup<CategoryId?, Category> byParent = budget.Categories.ToLookup(category => category.ParentId);
