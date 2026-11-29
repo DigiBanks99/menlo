@@ -1,0 +1,173 @@
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.Enums;
+using Menlo.Lib.Common.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// One thing the household earns or spends on, such as water or a salary. A line is part of its budget and is only
+/// changed through it. It sits in a lowest-level category, has a direction and a line type, is paid by one or more
+/// members by percentage, and is for a beneficiary.
+/// </summary>
+public sealed class Line : IEntity<LineId>, IAuditable
+{
+    /// <summary>The longest name a line can have.</summary>
+    public const int MaxNameLength = 100;
+
+    private readonly List<Payer> _payers = [];
+
+    /// <summary>
+    /// Private constructor for EF Core hydration.
+    /// </summary>
+    private Line(
+        LineId id,
+        BudgetId budgetId,
+        CategoryId categoryId,
+        string name,
+        LineDirection direction,
+        LineType lineType,
+        bool canBeCut,
+        BeneficiaryKind beneficiaryKind,
+        UserId? beneficiaryMemberId,
+        BeneficiaryTagId? beneficiaryTagId,
+        UserId? createdBy,
+        DateTimeOffset? createdAt,
+        UserId? modifiedBy,
+        DateTimeOffset? modifiedAt)
+    {
+        Id = id;
+        BudgetId = budgetId;
+        CategoryId = categoryId;
+        Name = name;
+        Direction = direction;
+        LineType = lineType;
+        CanBeCut = canBeCut;
+        BeneficiaryKind = beneficiaryKind;
+        BeneficiaryMemberId = beneficiaryMemberId;
+        BeneficiaryTagId = beneficiaryTagId;
+        CreatedBy = createdBy;
+        CreatedAt = createdAt;
+        ModifiedBy = modifiedBy;
+        ModifiedAt = modifiedAt;
+    }
+
+    /// <summary>
+    /// Gets the unique identifier for this line.
+    /// </summary>
+    public LineId Id { get; }
+
+    /// <summary>
+    /// Gets the ID of the budget this line belongs to.
+    /// </summary>
+    public BudgetId BudgetId { get; }
+
+    /// <summary>
+    /// Gets the ID of the lowest-level category this line sits in.
+    /// </summary>
+    public CategoryId CategoryId { get; private set; }
+
+    /// <summary>
+    /// Gets the line's name, a label such as "Water" or "Salary".
+    /// </summary>
+    public string Name { get; private set; }
+
+    /// <summary>
+    /// Gets whether the line is income or an expense.
+    /// </summary>
+    public LineDirection Direction { get; }
+
+    /// <summary>
+    /// Gets how the line's actuals are judged against its plan.
+    /// </summary>
+    public LineType LineType { get; private set; }
+
+    /// <summary>
+    /// Gets whether the agent may suggest cutting this line. Off by default.
+    /// </summary>
+    public bool CanBeCut { get; private set; }
+
+    /// <summary>
+    /// Gets the members who pay for the line, with the share each pays. The shares are whole percentages that add to
+    /// 100.
+    /// </summary>
+    public IReadOnlyList<Payer> Payers => _payers.AsReadOnly();
+
+    /// <summary>
+    /// Gets the kind of beneficiary the line is for.
+    /// </summary>
+    public BeneficiaryKind BeneficiaryKind { get; private set; }
+
+    /// <summary>
+    /// Gets the member the line is for, when its beneficiary is a member.
+    /// </summary>
+    public UserId? BeneficiaryMemberId { get; private set; }
+
+    /// <summary>
+    /// Gets the beneficiary tag the line is for, when its beneficiary is a tag.
+    /// </summary>
+    public BeneficiaryTagId? BeneficiaryTagId { get; private set; }
+
+    /// <summary>
+    /// Gets who the line is for.
+    /// </summary>
+    public Beneficiary Beneficiary => Beneficiary.From(BeneficiaryKind, BeneficiaryMemberId, BeneficiaryTagId);
+
+    /// <inheritdoc />
+    public UserId? CreatedBy { get; private set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset? CreatedAt { get; private set; }
+
+    /// <inheritdoc />
+    public UserId? ModifiedBy { get; private set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt { get; private set; }
+
+    /// <summary>
+    /// Makes a new line for a budget. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static Line Create(
+        BudgetId budgetId,
+        CategoryId categoryId,
+        string name,
+        LineDirection direction,
+        LineType lineType,
+        IEnumerable<Payer> payers,
+        Beneficiary beneficiary,
+        bool canBeCut)
+    {
+        Line line = new(
+            id: LineId.NewId(),
+            budgetId: budgetId,
+            categoryId: categoryId,
+            name: name,
+            direction: direction,
+            lineType: lineType,
+            canBeCut: canBeCut,
+            beneficiaryKind: beneficiary.Kind,
+            beneficiaryMemberId: beneficiary.MemberId,
+            beneficiaryTagId: beneficiary.TagId,
+            createdBy: null,
+            createdAt: null,
+            modifiedBy: null,
+            modifiedAt: null);
+        line._payers.AddRange(payers);
+        return line;
+    }
+
+    /// <inheritdoc />
+    public void Audit(IAuditStampFactory factory, AuditOperation operation)
+    {
+        AuditStamp stamp = factory.CreateStamp();
+        if (operation == AuditOperation.Create)
+        {
+            CreatedBy = stamp.ActorId;
+            CreatedAt = stamp.Timestamp;
+        }
+
+        ModifiedBy = stamp.ActorId;
+        ModifiedAt = stamp.Timestamp;
+    }
+}

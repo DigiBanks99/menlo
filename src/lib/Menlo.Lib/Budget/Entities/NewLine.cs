@@ -1,0 +1,22 @@
+using Menlo.Lib.Budget.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// What a member gives to add a line to a budget.
+/// </summary>
+/// <param name="CategoryId">The lowest-level category the line sits in.</param>
+/// <param name="Name">The line's name.</param>
+/// <param name="Direction">Whether the line is income or an expense.</param>
+/// <param name="LineType">How the line's actuals are judged against its plan.</param>
+/// <param name="Payers">The members who pay for it, with the share each pays.</param>
+/// <param name="Beneficiary">Who the line is for.</param>
+/// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
+public sealed record NewLine(
+    CategoryId CategoryId,
+    string? Name,
+    LineDirection? Direction,
+    LineType? LineType,
+    IReadOnlyList<Payer> Payers,
+    Beneficiary Beneficiary,
+    bool CanBeCut = false);
