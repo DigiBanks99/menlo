@@ -89,7 +89,8 @@ public sealed partial class Budget
         }
 
         Line added = Line.Create(
-            Id, category.Id, name, direction, lineType, line.Payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId);
+            Id, category.Id, name, direction, lineType, line.Payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
+            line.TakesPayments);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, category.Id, added.Name));
 
