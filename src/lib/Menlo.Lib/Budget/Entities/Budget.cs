@@ -13,7 +13,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// what it expects to earn and spend. There is one budget per year, and it has no draft state: a budget is planned
 /// from the moment it's made.
 /// </summary>
-public sealed class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents, IAuditable
+public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents, IAuditable
 {
     /// <summary>The earliest year a budget can cover.</summary>
     public const int MinYear = 1;

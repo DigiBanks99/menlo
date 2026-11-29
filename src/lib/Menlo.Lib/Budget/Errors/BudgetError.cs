@@ -1,6 +1,7 @@
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget.Errors;
 
@@ -103,4 +104,123 @@ public sealed class BudgetNotFoundError(int year)
     /// Gets the year given.
     /// </summary>
     public int Year { get; } = year;
+}
+
+/// <summary>
+/// Error indicating a name that can't be a budget line's: it is blank, or longer than
+/// <see cref="Line.MaxNameLength"/> characters.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class InvalidLineNameError(string? name)
+    : BudgetError("Budget.InvalidLineName", $"A line needs a name, of at most {Line.MaxNameLength} characters.")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string? Name { get; } = name;
+}
+
+/// <summary>
+/// Error indicating a line has no direction, or one that is neither income nor expense.
+/// </summary>
+public sealed class InvalidLineDirectionError()
+    : BudgetError("Budget.InvalidLineDirection", "A line is either income or an expense.");
+
+/// <summary>
+/// Error indicating a line has no line type, or one that is not fixed, variable, provision or event.
+/// </summary>
+public sealed class InvalidLineTypeError()
+    : BudgetError("Budget.InvalidLineType", "A line is fixed, variable, a provision or an event.");
+
+/// <summary>
+/// Error indicating a line's payers can't pay for it: there are none, one is repeated or has a share outside 1 to
+/// 100, or the shares don't add to 100.
+/// </summary>
+/// <param name="reason">What is wrong with the payers.</param>
+public sealed class InvalidPayersError(string reason)
+    : BudgetError("Budget.InvalidPayers", reason);
+
+/// <summary>
+/// Error indicating a line's beneficiary isn't exactly one of a member, a beneficiary tag or the household.
+/// </summary>
+public sealed class InvalidBeneficiaryError()
+    : BudgetError("Budget.InvalidBeneficiary", "A line is for exactly one of a member, a beneficiary tag or the household.");
+
+/// <summary>
+/// Error indicating a line was to sit in a category that has subcategories. Lines sit in the lowest level.
+/// </summary>
+/// <param name="categoryId">The category given.</param>
+public sealed class CategoryNotLowestLevelError(CategoryId categoryId)
+    : BudgetError("Budget.CategoryNotLowestLevel", "A line sits in a category without subcategories.")
+{
+    /// <summary>
+    /// Gets the category given.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
+/// Error indicating a payer who hasn't signed in, so isn't a household member.
+/// </summary>
+/// <param name="userId">The payer given.</param>
+public sealed class PayerNotAMemberError(UserId userId)
+    : BudgetError("Budget.PayerNotAMember", "A payer must be a member who has signed in.")
+{
+    /// <summary>
+    /// Gets the payer given.
+    /// </summary>
+    public UserId UserId { get; } = userId;
+}
+
+/// <summary>
+/// Error indicating a beneficiary who hasn't signed in, so isn't a household member.
+/// </summary>
+/// <param name="userId">The member given.</param>
+public sealed class BeneficiaryNotAMemberError(UserId userId)
+    : BudgetError("Budget.BeneficiaryNotAMember", "A member beneficiary must be a member who has signed in.")
+{
+    /// <summary>
+    /// Gets the member given.
+    /// </summary>
+    public UserId UserId { get; } = userId;
+}
+
+/// <summary>
+/// Error indicating there is no beneficiary tag with the ID given.
+/// </summary>
+/// <param name="tagId">The ID given.</param>
+public sealed class BeneficiaryTagNotFoundError(BeneficiaryTagId tagId)
+    : BudgetError("Budget.BeneficiaryTagNotFound", "There is no such beneficiary tag.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public BeneficiaryTagId TagId { get; } = tagId;
+}
+
+/// <summary>
+/// Error indicating a name that can't be a beneficiary tag's: it is blank, or longer than
+/// <see cref="BeneficiaryTag.MaxNameLength"/> characters.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class InvalidBeneficiaryTagNameError(string? name)
+    : BudgetError("Budget.InvalidBeneficiaryTagName", $"A beneficiary tag needs a name, of at most {BeneficiaryTag.MaxNameLength} characters.")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string? Name { get; } = name;
+}
+
+/// <summary>
+/// Error indicating another beneficiary tag already has the name, ignoring case.
+/// </summary>
+/// <param name="name">The name that is taken.</param>
+public sealed class BeneficiaryTagNameTakenError(string name)
+    : BudgetError("Budget.BeneficiaryTagNameTaken", $"There is already a beneficiary tag called \"{name}\".")
+{
+    /// <summary>
+    /// Gets the name that is taken.
+    /// </summary>
+    public string Name { get; } = name;
 }
