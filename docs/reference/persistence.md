@@ -27,7 +27,7 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | Interface           | Sets                                                                |
 | ------------------- | ------------------------------------------------------------------- |
 | `IUserContext`      | `Users`                                                             |
-| `IBudgetContext`    | `Budgets` (each loads with its categories, which change only through it), `RentalUnits` |
+| `IBudgetContext`    | `Budgets` (each loads with its categories and lines, which change only through it), `RentalUnits`, `BeneficiaryTags` |
 | `IReceiptContext`   | `Receipts`, `ReceiptPhotos`                                         |
 
 ### Schemas
@@ -37,7 +37,7 @@ Tables are grouped by bounded context:
 | Schema          | Tables                                                                 |
 | --------------- | ---------------------------------------------------------------------- |
 | `shared`        | `users`                             |
-| `budget`        | `budgets` (unique index on `year`: one budget per year), `categories` (each points at its budget and, for a subcategory, at its parent), `rental_units` (household-wide, not tied to a budget) |
+| `budget`        | `budgets` (unique index on `year`: one budget per year), `categories` (each points at its budget and, for a subcategory, at its parent), `rental_units` (household-wide, not tied to a budget), `lines` (each points at its budget and category, and at a member or a beneficiary tag when it is for one), `line_payers` (a line's payers and their shares, pointing at `shared.users`), `beneficiary_tags` |
 | `financial`     | `receipts`, `receipt_photos`                                           |
 
 New bounded contexts get their own schema.
