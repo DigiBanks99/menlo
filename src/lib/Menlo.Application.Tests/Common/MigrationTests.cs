@@ -153,7 +153,7 @@ public sealed class MigrationTests : IAsyncDisposable
         ItShouldPointToItsBudgetAndItsParent();
 
         void ItShouldHaveTheCategoryColumns() => columns.ShouldBe(
-            ["budget_id", "created_at", "created_by", "id", "modified_at", "modified_by", "name", "parent_id"]);
+            ["budget_id", "created_at", "created_by", "id", "is_set_up", "modified_at", "modified_by", "name", "parent_id"]);
 
         void ItShouldPointToItsBudgetAndItsParent() => foreignKeys.ShouldBe(
             ["fk_categories_budgets_budget_id", "fk_categories_categories_parent_id"]);
@@ -249,6 +249,56 @@ public sealed class MigrationTests : IAsyncDisposable
 
         void ItShouldHaveTheTagColumns() => tagColumns.ShouldBe(
             ["created_at", "created_by", "id", "modified_at", "modified_by", "name"]);
+    }
+
+    [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheDatedChangesAndPlannedAmountsHangOffTheirLine()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> changeColumns = await ColumnsAsync(ctx, "line_changes", ct);
+        List<string> changeForeignKeys = await ForeignKeysAsync(ctx, "line_changes", ct);
+        List<string> plannedColumns = await ColumnsAsync(ctx, "line_planned_amounts", ct);
+        List<string> plannedForeignKeys = await ForeignKeysAsync(ctx, "line_planned_amounts", ct);
+
+        ItShouldHaveTheDatedChangeColumns();
+        ItShouldPointEachDatedChangeToItsLine();
+        ItShouldHaveThePlannedAmountColumns();
+        ItShouldPointEachPlannedAmountToItsLine();
+
+        void ItShouldHaveTheDatedChangeColumns() => changeColumns.ShouldBe(["amount", "line_id", "month"]);
+
+        void ItShouldPointEachDatedChangeToItsLine() => changeForeignKeys.ShouldBe(["fk_line_changes_lines_line_id"]);
+
+        void ItShouldHaveThePlannedAmountColumns() => plannedColumns.ShouldBe(["amount", "line_id", "month"]);
+
+        void ItShouldPointEachPlannedAmountToItsLine() =>
+            plannedForeignKeys.ShouldBe(["fk_line_planned_amounts_lines_line_id"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgetPlan_ThenThePlanTablesAndSetUpColumnAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddBudgetLinesMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+        List<string> categoryColumns = await ColumnsAsync(ctx, "categories", ct);
+
+        ItShouldHaveDroppedThePlanTables();
+        ItShouldHaveDroppedTheSetUpColumn();
+
+        void ItShouldHaveDroppedThePlanTables() =>
+            tables.ShouldBe(["beneficiary_tags", "budgets", "categories", "line_payers", "lines", "rental_units"]);
+
+        void ItShouldHaveDroppedTheSetUpColumn() => categoryColumns.ShouldNotContain("is_set_up");
     }
 
     [Test]

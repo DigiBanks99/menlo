@@ -178,6 +178,12 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<bool>("IsSetUp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_set_up");
+
                     b.Property<DateTimeOffset?>("ModifiedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at");
@@ -471,6 +477,31 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_lines_rental_units_rental_unit_id");
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.DatedChange", "Changes", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<int>("Month")
+                                .HasColumnType("integer")
+                                .HasColumnName("month");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.HasKey("LineId", "Month")
+                                .HasName("pk_line_changes");
+
+                            b1.ToTable("line_changes", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_changes_lines_line_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
                         {
                             b1.Property<Guid>("LineId")
@@ -505,7 +536,36 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_payers_users_user_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.PlannedAmount", "PlannedAmounts", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<int>("Month")
+                                .HasColumnType("integer")
+                                .HasColumnName("month");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.HasKey("LineId", "Month")
+                                .HasName("pk_line_planned_amounts");
+
+                            b1.ToTable("line_planned_amounts", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_planned_amounts_lines_line_id");
+                        });
+
+                    b.Navigation("Changes");
+
                     b.Navigation("Payers");
+
+                    b.Navigation("PlannedAmounts");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.ReceiptPhoto", b =>

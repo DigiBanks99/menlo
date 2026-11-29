@@ -1,14 +1,24 @@
 using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Menlo.Application.Budget.EntityConfigurations;
 
 public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
 {
     private const int EnumColumnLength = 20;
+    private const int AmountPrecision = 18;
+    private const int AmountScale = 2;
+
+    // Amounts are rand, so only the decimal is stored
+    private static readonly ValueConverter<Money, decimal> MoneyConverter = new(
+        money => money.Amount,
+        amount => Money.Create(amount, PlanCalculator.Currency).Value);
 
     public void Configure(EntityTypeBuilder<Line> builder)
     {
@@ -93,6 +103,25 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
                 .WithMany()
                 .HasForeignKey(payer => payer.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // The dated changes and the planned amounts worked out from them belong to the line and are always loaded with it
+        builder.OwnsMany(line => line.Changes, changes =>
+        {
+            changes.ToTable("line_changes", "budget");
+            changes.WithOwner().HasForeignKey("LineId");
+            changes.HasKey("LineId", nameof(DatedChange.Month));
+            changes.Property(change => change.Month).ValueGeneratedNever();
+            changes.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+        });
+
+        builder.OwnsMany(line => line.PlannedAmounts, planned =>
+        {
+            planned.ToTable("line_planned_amounts", "budget");
+            planned.WithOwner().HasForeignKey("LineId");
+            planned.HasKey("LineId", nameof(PlannedAmount.Month));
+            planned.Property(amount => amount.Month).ValueGeneratedNever();
+            planned.Property(amount => amount.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
         });
 
         builder.Property(line => line.CreatedBy)

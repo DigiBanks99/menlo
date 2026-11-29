@@ -31,6 +31,10 @@ public sealed class CategoryEntityTypeConfiguration : IEntityTypeConfiguration<C
             .HasForeignKey(category => category.ParentId)
             .OnDelete(DeleteBehavior.NoAction);
 
+        builder.Property(category => category.IsSetUp)
+            .IsRequired()
+            .HasDefaultValue(false);
+
         builder.Property(category => category.CreatedBy)
             .IsRequired(false);
 
