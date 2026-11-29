@@ -62,6 +62,24 @@ public sealed record LineDto(
     Guid? RentalUnitId = null);
 
 /// <summary>
+/// The body of <c>PATCH /api/budgets/{year}/lines/{lineId}</c>: what to change about a line. A value left out leaves
+/// that part as it is. A line's direction can't be changed.
+/// </summary>
+/// <param name="CategoryId">The ID of the lowest-level category to move the line to.</param>
+/// <param name="Name">The line's new name.</param>
+/// <param name="LineType">The line's new type: <c>fixed</c>, <c>variable</c>, <c>provision</c> or <c>event</c>.</param>
+/// <param name="Payers">The line's new payers, replacing the old ones.</param>
+/// <param name="Beneficiary">Who the line is now for.</param>
+/// <param name="CanBeCut">Whether the agent may suggest cutting the line.</param>
+public sealed record EditLineRequest(
+    Guid? CategoryId = null,
+    string? Name = null,
+    LineType? LineType = null,
+    IReadOnlyList<PayerDto>? Payers = null,
+    BeneficiaryDto? Beneficiary = null,
+    bool? CanBeCut = null);
+
+/// <summary>
 /// A household member: someone who has signed in, who can pay for a line or be its beneficiary.
 /// </summary>
 /// <param name="Id">The member's ID.</param>

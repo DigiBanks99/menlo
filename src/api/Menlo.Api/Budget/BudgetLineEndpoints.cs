@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -14,6 +15,7 @@ public static class BudgetLineEndpoints
     public static IHostApplicationBuilder AddMenloBudgetLines(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<BudgetLineHandlers>();
+        builder.Services.TryAddScoped<ILineUsage, UnusedLines>();
         builder.Services.AddScoped<MemberHandlers>();
         builder.Services.AddScoped<BeneficiaryTagHandlers>();
         return builder;
@@ -21,16 +23,33 @@ public static class BudgetLineEndpoints
 
     public static RouteGroupBuilder MapBudgetLineEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGroup("/budgets/{year:int}/lines")
+        RouteGroupBuilder lines = api
+            .MapGroup("/budgets/{year:int}/lines")
             .WithTags("Budgets")
-            .RequireBudgetFeature()
-            .MapPost("/", AddLine)
+            .RequireBudgetFeature();
+
+        lines.MapPost("/", AddLine)
             .WithName("AddBudgetLine")
             .WithSummary("Adds a line to a lowest-level category of a year's budget, with its payers and beneficiary.")
             .Produces<LineDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        lines.MapPatch("/{lineId:guid}", EditLine)
+            .WithName("EditBudgetLine")
+            .WithSummary("Changes a line's name, line type, payers, beneficiary or can-be-cut flag, or moves it to another lowest-level category. Its direction can't change.")
+            .Produces<LineDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        lines.MapDelete("/{lineId:guid}", RemoveLine)
+            .WithName("RemoveBudgetLine")
+            .WithSummary("Removes a line, unless it has payments or an amount planned in a frozen month.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         api.MapGroup("/members")
             .WithTags("Members")
@@ -88,6 +107,50 @@ public static class BudgetLineEndpoints
                 or UtilityRecoveryNotIncomeError =>
                 BudgetEndpoints.Problem(added.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The line can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> EditLine(
+        int year,
+        Guid lineId,
+        EditLineRequest request,
+        BudgetLineHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<LineDto, BudgetError> edited = await handlers.EditLineAsync(year, lineId, request, cancellationToken);
+        if (edited.IsSuccess)
+        {
+            return Results.Ok(edited.Value);
+        }
+
+        return edited.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(edited.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(edited.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
+                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
+                BudgetEndpoints.Problem(edited.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(edited.Error, "The line can't be changed", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveLine(
+        int year,
+        Guid lineId,
+        BudgetLineHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveLineAsync(year, lineId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(removed.Error, "The line can't be removed", StatusCodes.Status409Conflict)
         };
     }
 
