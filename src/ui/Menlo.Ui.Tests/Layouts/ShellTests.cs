@@ -49,6 +49,35 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task GivenANavItemWithABadge_WhenTheAppShellIsRendered()
+    {
+        MnlNavItem[] items =
+        [
+            new("Home", "/", MnlIconName.House),
+            new("Budgets", "/budgets", MnlIconName.Wallet, Rendered.Text("3"), new Dictionary<string, object> { ["data-live"] = "count" })
+        ];
+
+        IDocument document = await Rendered.ComponentAsync<MnlAppShell>(new Dictionary<string, object?>
+        {
+            ["NavItems"] = items,
+            ["CurrentPath"] = "/",
+            ["ChildContent"] = Rendered.Text("Page")
+        });
+
+        ItShouldShowTheBadgeAfterTheLabelOfThatItemOnly();
+        ItShouldPassTheHostsAttributesOntoTheBadge();
+
+        void ItShouldShowTheBadgeAfterTheLabelOfThatItemOnly()
+        {
+            document.QuerySelectorAll(".mnl-app-shell__badge").ShouldHaveSingleItem().TextContent.ShouldBe("3");
+            document.Find("a[href='/budgets'] .mnl-app-shell__badge").ShouldNotBeNull();
+        }
+
+        void ItShouldPassTheHostsAttributesOntoTheBadge() =>
+            document.Find("[data-testid='mnl-nav-badge-/budgets']").GetAttribute("data-live").ShouldBe("count");
+    }
+
+    [Test]
     public async Task GivenAToast_WhenTheDocumentIsRendered()
     {
         IDocument document = await Rendered.ComponentAsync<MnlDocument>(new Dictionary<string, object?>

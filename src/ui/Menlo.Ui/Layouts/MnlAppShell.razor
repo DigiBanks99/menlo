@@ -18,6 +18,10 @@
                        data-testid="@($"mnl-nav-item-{item.Href}")">
                         <MnlIcon Name="item.Icon" />
                         <span>@item.Label</span>
+                        @if (item.Badge is not null || item.BadgeAttributes is not null)
+                        {
+                            <span class="mnl-app-shell__badge" @attributes="item.BadgeAttributes" data-testid="@($"mnl-nav-badge-{item.Href}")">@item.Badge</span>
+                        }
                     </a>
                 </li>
             }
