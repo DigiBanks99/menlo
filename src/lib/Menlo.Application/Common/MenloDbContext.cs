@@ -87,6 +87,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<BeneficiaryTagId>()
             .HaveConversion<BeneficiaryTagIdValueConverter>();
+
+        configurationBuilder
+            .Properties<PayslipId>()
+            .HaveConversion<PayslipIdValueConverter>();
     }
 }
 

@@ -280,6 +280,15 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("PayslipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payslip_id");
+
+                    b.Property<string>("PayslipKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payslip_kind");
+
                     b.Property<Guid?>("RentalUnitId")
                         .HasColumnType("uuid")
                         .HasColumnName("rental_unit_id");
@@ -305,10 +314,16 @@ namespace Menlo.Application.Migrations
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_lines_category_id");
 
+                    b.HasIndex("PayslipId")
+                        .HasDatabaseName("ix_lines_payslip_id");
+
                     b.HasIndex("RentalUnitId")
                         .HasDatabaseName("ix_lines_rental_unit_id");
 
-                    b.ToTable("lines", "budget");
+                    b.ToTable("lines", "budget", t =>
+                        {
+                            t.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>
@@ -410,6 +425,58 @@ namespace Menlo.Application.Migrations
                         {
                             t.HasCheckConstraint("ck_payment_splits_one_target", "(line_id IS NULL) <> (category_id IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payslip", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("NetPayLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("net_pay_line_id");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payslips");
+
+                    b.HasIndex("BudgetId")
+                        .HasDatabaseName("ix_payslips_budget_id");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_payslips_owner_id");
+
+                    b.ToTable("payslips", "budget");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.RentalUnit", b =>
@@ -578,6 +645,12 @@ namespace Menlo.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_lines_categories_category_id");
 
+                    b.HasOne("Menlo.Lib.Budget.Entities.Payslip", null)
+                        .WithMany()
+                        .HasForeignKey("PayslipId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_lines_payslips_payslip_id");
+
                     b.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
                         .WithMany()
                         .HasForeignKey("RentalUnitId")
@@ -714,6 +787,23 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_payment_splits_payments_payment_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payslip", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("Payslips")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_payslips_budgets_budget_id");
+
+                    b.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_payslips_users_owner_id");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.ReceiptPhoto", b =>
                 {
                     b.HasOne("Menlo.Lib.Receipts.Entities.Receipt", null)
@@ -729,6 +819,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Categories");
 
                     b.Navigation("Lines");
+
+                    b.Navigation("Payslips");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>

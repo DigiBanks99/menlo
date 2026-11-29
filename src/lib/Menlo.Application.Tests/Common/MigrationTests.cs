@@ -230,13 +230,13 @@ public sealed class MigrationTests : IAsyncDisposable
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
             "created_at", "created_by", "direction", "id", "line_type", "modified_at", "modified_by", "name",
-            "rental_unit_id", "takes_payments"
+            "payslip_id", "payslip_kind", "rental_unit_id", "takes_payments"
         ]);
 
         void ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit() => lineForeignKeys.ShouldBe(
         [
             "fk_lines_beneficiary_tags_beneficiary_tag_id", "fk_lines_budgets_budget_id",
-            "fk_lines_categories_category_id", "fk_lines_rental_units_rental_unit_id",
+            "fk_lines_categories_category_id", "fk_lines_payslips_payslip_id", "fk_lines_rental_units_rental_unit_id",
             "fk_lines_users_beneficiary_member_id"
         ]);
 
@@ -334,6 +334,56 @@ public sealed class MigrationTests : IAsyncDisposable
             "fk_payment_splits_categories_category_id", "fk_payment_splits_lines_line_id",
             "fk_payment_splits_payments_payment_id"
         ]);
+    }
+
+    [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenThePayslipsHangOffTheirBudgetAndOwner()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "payslips", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "payslips", ct);
+
+        ItShouldHaveThePayslipColumns();
+        ItShouldPointToItsBudgetAndOwner();
+
+        void ItShouldHaveThePayslipColumns() => columns.ShouldBe(
+        [
+            "budget_id", "created_at", "created_by", "id", "modified_at", "modified_by", "name", "net_pay_line_id",
+            "owner_id"
+        ]);
+
+        void ItShouldPointToItsBudgetAndOwner() => foreignKeys.ShouldBe(
+            ["fk_payslips_budgets_budget_id", "fk_payslips_users_owner_id"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddPayslips_ThenThePayslipsTableAndLineColumnsAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddPaymentsMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+        List<string> lineColumns = await ColumnsAsync(ctx, "lines", ct);
+
+        ItShouldHaveDroppedThePayslipsTable();
+        ItShouldHaveDroppedThePayslipColumnsOfLines();
+
+        void ItShouldHaveDroppedThePayslipsTable() => tables.ShouldNotContain("payslips");
+
+        void ItShouldHaveDroppedThePayslipColumnsOfLines()
+        {
+            lineColumns.ShouldNotContain("payslip_id");
+            lineColumns.ShouldNotContain("payslip_kind");
+        }
     }
 
     [Test]
@@ -501,6 +551,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddBudgetLinesMigration = "20261129093749_AddBudgetLines";
     private const string AddLineRentalUnitMigration = "20261129095403_AddLineRentalUnit";
     private const string AddBudgetPlanMigration = "20261129150120_AddBudgetPlan";
+    private const string AddPaymentsMigration = "20261129153712_AddPayments";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)
