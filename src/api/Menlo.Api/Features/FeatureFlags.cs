@@ -1,3 +1,4 @@
+using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Shared;
 
 namespace Menlo.Api.Features;
@@ -28,8 +29,9 @@ public static class FeatureFlags
         builder.RequireFeature(PageContext.BudgetFeatureFlag);
 
     /// <summary>
-    /// Answers 404 for a request routed to an endpoint whose feature is switched off. It runs after routing and
-    /// before the endpoint, so a request whose body can't be bound still gets the 404. Call it after
+    /// Answers 404 for a request routed to an endpoint whose feature is switched off. A request for a page gets the
+    /// not-found page, like any unknown address; everything else (the API, fragments, form posts) gets a bare 404.
+    /// It runs after routing and before the endpoint, so a request whose body can't be bound still gets the 404. Call it after
     /// <c>UseAuthorization()</c>, so someone who isn't signed in still gets 401.
     /// </summary>
     public static IApplicationBuilder UseMenloFeatureFlags(this IApplicationBuilder app) =>
@@ -38,10 +40,23 @@ public static class FeatureFlags
             if (context.GetEndpoint()?.Metadata.GetMetadata<RequiresFeatureMetadata>() is { } feature
                 && !context.RequestServices.GetRequiredService<IConfiguration>().GetValue(feature.Flag, defaultValue: false))
             {
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                if (AsksForAPage(context.Request))
+                {
+                    await Render.Page<NotFoundPage>(context, statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
+                }
+                else
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                }
+
                 return;
             }
 
             await next(context);
         });
+
+    private static bool AsksForAPage(HttpRequest request) =>
+        HttpMethods.IsGet(request.Method)
+        && !HxRequest.IsFragment(request)
+        && !request.Path.StartsWithSegments("/api");
 }
