@@ -19,6 +19,7 @@ A receipt is 1 to 3 photos of a payment, such as a till slip, that the agent rea
 | `GET /api/budgets/{year}/receipts/{id}`          | Gets one receipt: the list's fields, plus `attempts` and `reading`, what was read (`null` until read).  |
 | `GET /api/budgets/{year}/receipts/{id}/photos/{n}` | Gets photo `n`, counting from 1, as `image/jpeg`. `404` if there is no such photo.                     |
 | `DELETE /api/budgets/{year}/receipts/{id}`       | Discards the receipt, photos and all. Returns `204`.                                                     |
+| `GET /api/receipts/events`                       | Streams receipt changes as server-sent events (see [The events stream](#the-events-stream)).             |
 
 `status` is `Waiting`, `Reading`, `ReadyToCheck` or `CouldntRead`. `reading` has `total`, `date`, `merchant`, `isRefund`, `lines` (each a `description` and an `amount`), `unreadLines` and `sawMoreThanOneTotal`; any of them may be empty. Amounts are `{ amount, currency }`.
 
@@ -68,6 +69,27 @@ It returns `400` with a problem-details body, and keeps nothing, when:
 | -------------------------------------- | -------- | ----------------------------------------------------------- |
 | `Menlo:Receipts:Reading:PollInterval`  | 5 s      | How long to wait before looking again when nothing is waiting |
 | `Menlo:Receipts:Reading:RetryInterval` | 1 minute | How long to wait before trying again after the model is down |
+
+## The events stream
+
+`GET /api/receipts/events` keeps open pages up to date. It needs a signed-in user and `Features:Budget`, like the rest. It is `text/event-stream`, and the events are HTML fragments, rendered by the same components as the pages:
+
+| Event      | Data                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| `receipts` | The inside of the receipts list: a row per receipt not yet saved or discarded (any year), newest first, or "No receipts waiting." |
+| `count`    | The count of those receipts as a badge holds it ("2" and, for screen readers, "receipts waiting to be checked"), or nothing when there are none. |
+
+It sends both when it opens, so a reconnect after a dropped connection catches up, and again whenever a receipt is sent, changes status or is discarded (`ReceiptEvents`, in memory: Menlo is one process). A burst of changes sends one update. Between changes it sends a `: heartbeat` comment every 30 seconds (`Menlo:Receipts:Events:Heartbeat`), so Cloudflare doesn't drop an idle connection. The response is `Cache-Control: no-store, no-transform` with `X-Accel-Buffering: no`, and Menlo doesn't compress it.
+
+## The pages
+
+The side rail's Payments section and the All receipts page (`/receipts`) call the same `ReceiptHandlers`. Their routes, under the UI and behind `Features:Budget`:
+
+| Route                          | Does                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `GET /receipts?view=`          | The All receipts page. `view` is where Close goes back to.                      |
+| `POST /receipts/{year}`        | Sends a receipt from the rail's form; answers with the form (422 on a refusal). |
+| `DELETE /receipts/{year}/{id}` | Discards a receipt; answers with the list as it now is.                         |
 
 ## Storage
 

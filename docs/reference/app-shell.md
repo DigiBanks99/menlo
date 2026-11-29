@@ -40,10 +40,10 @@ flowchart LR
 | Label | Address | Icon |
 | --- | --- | --- |
 | Home | `/` | `House` |
-| Budgets | `/budgets` | `Wallet` (only while `Features:Budget` is on) |
+| Budgets | `/budgets` | `Wallet` (only while `Features:Budget` is on), with a count badge |
 | Analytics | `/analytics` | `TrendingUp` |
 
-An `MnlNavItem` has a label, an address and an `MnlIconName`. An item is current when the request path matches its address: exactly for `/`, and the address or any path under it for the others. The current item is highlighted and has `aria-current="page"`.
+An `MnlNavItem` has a label, an address and an `MnlIconName`, and optionally a badge: content for a pill after the label (`Badge`) and attributes for its element (`BadgeAttributes`), so a host can keep it up to date. The badge hides itself while it has nothing inside. The Budgets item's badge holds the count of receipts waiting to be checked, and its attributes make it listen for the `count` event of the receipts stream (see [The pages](receipts-api.md#the-pages)). An endpoint filter on the UI routes counts the receipts once per page request and keeps the count for the page's context; if it can't be read, the badge is empty. An item is current when the request path matches its address: exactly for `/`, and the address or any path under it for the others. The current item is highlighted and has `aria-current="page"`.
 
 `Features:Budget` hides the Budgets item while it is off, and `/budgets` then shows the "not found" page. While it is on, `/budgets` is the budget page (see [Budget Domain](../explanations/budget-domain.md)).
 
@@ -58,6 +58,8 @@ Links are boosted by htmx: clicking one fetches the page and swaps the body with
 | `CurrentPath` | The request path, for the current navigation item. |
 | `UserName` | The signed-in person's display name, or null. |
 | `Toasts` | Toasts carried over a redirect by `Flash`. Reading them clears them. |
+| `NavItems` | The navigation items, with the receipts count on Budgets. |
+| `LiveReceipts` | Whether the page listens for receipt changes over server-sent events: on while `Features:Budget` is. `AppPage` then loads the SSE extension and wraps the shell in the connection. |
 
 ## Theme
 
