@@ -1,0 +1,117 @@
+using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
+using Menlo.Application.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// What can be done with a budget's lines. The JSON endpoints call these, and so will the budget page.
+/// </summary>
+public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext users)
+{
+    /// <summary>
+    /// Adds a line to a lowest-level category of a year's budget.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="request">The new line.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The new line, or why it can't be added: the year has no budget, the line is incomplete or its payers
+    /// or beneficiary are wrong, its category isn't in the budget or has subcategories, or a payer, a member
+    /// beneficiary or a tag doesn't exist.</returns>
+    public async Task<Result<LineDto, BudgetError>> AddLineAsync(
+        int year,
+        AddLineRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Beneficiary, BudgetError> beneficiary = request.Beneficiary is { } chosen
+            ? Beneficiary.Choose(
+                chosen.MemberId is { } member ? new UserId(member) : null,
+                chosen.TagId is { } tag ? new BeneficiaryTagId(tag) : null,
+                chosen.Household)
+            : new InvalidBeneficiaryError();
+        if (beneficiary.IsFailure)
+        {
+            return beneficiary.Error;
+        }
+
+        List<Payer> payers = (request.Payers ?? []).Select(p => new Payer(new UserId(p.UserId), p.Percent)).ToList();
+        IReadOnlySet<UserId> members = await SignedInAsync(payers, beneficiary.Value, cancellationToken);
+        IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary.Value, cancellationToken);
+
+        Result<Line, BudgetError> added = budget.AddLine(
+            new NewLine(
+                new CategoryId(request.CategoryId),
+                request.Name,
+                request.Direction,
+                request.LineType,
+                payers,
+                beneficiary.Value,
+                request.CanBeCut),
+            members,
+            tags);
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(added.Value);
+    }
+
+    // The members among those a line names: its payers and a member beneficiary
+    private async Task<IReadOnlySet<UserId>> SignedInAsync(
+        IEnumerable<Payer> payers,
+        Beneficiary beneficiary,
+        CancellationToken cancellationToken)
+    {
+        List<UserId> named = payers.Select(payer => payer.UserId).ToList();
+        if (beneficiary.MemberId is { } member)
+        {
+            named.Add(member);
+        }
+
+        return (await users.Users
+                .AsNoTracking()
+                .Where(user => named.Contains(user.Id))
+                .Select(user => user.Id)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+    }
+
+    private async Task<IReadOnlySet<BeneficiaryTagId>> ExistingAsync(
+        Beneficiary beneficiary,
+        CancellationToken cancellationToken)
+    {
+        if (beneficiary.TagId is not { } tagId)
+        {
+            return new HashSet<BeneficiaryTagId>();
+        }
+
+        return await context.BeneficiaryTags.AsNoTracking().AnyAsync(tag => tag.Id == tagId, cancellationToken)
+            ? new HashSet<BeneficiaryTagId> { tagId }
+            : new HashSet<BeneficiaryTagId>();
+    }
+
+    private static LineDto ToDto(Line line) => new(
+        line.Id.Value,
+        line.CategoryId.Value,
+        line.Name,
+        line.Direction,
+        line.LineType,
+        line.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent)).ToList(),
+        new BeneficiaryDto(line.Beneficiary.MemberId?.Value, line.Beneficiary.TagId?.Value, line.Beneficiary.Kind == BeneficiaryKind.Household),
+        line.CanBeCut);
+}
