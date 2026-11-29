@@ -38,9 +38,10 @@ A budget's `categories` are its top-level categories, by name, each with its sub
 - **The year picker** lists the years that have a budget, plus the year shown. It is hidden while no year has one.
 - **A year with a budget** shows its frame, from the views prototype's variant D:
   - the **month strip**: the twelve months and the year, with frozen months shaded and the current month marked (`aria-current="date"`)
-  - the **year grid**: a Category column, a column per month marked the same way, and the year. It is empty until categories are built.
+  - the **year grid**: a Category column, a column per month marked the same way, and the year, with a row per category. A subcategory's row sits right under its parent's and is indented. A top-level row has a button that opens the add form with that category chosen as the parent. The month cells are empty until lines fill them; with no categories the grid says so.
+  - the **add-category form**, under the grid (`BudgetCategoryForm`): a name, and an optional parent chosen from the top-level categories. It posts to `POST /budgets/{year}/categories`, which calls `BudgetHandlers.AddCategoryAsync`, the same handler as the JSON endpoint. A refused name (blank, too long or taken among its siblings) shows on the name, and a refused parent (a subcategory, or not in the budget) on the parent, with a 422 that swaps the form for itself and keeps what was typed. A year with no budget shows the reason on the form. A saved category shows a toast and raises `budget-changed` (`UiEvents.BudgetChanged`), which reloads the budget frame, so the new row appears and the form empties. `GET /budgets/{year}/categories/new?parentId=` returns the form with a parent chosen. Both routes sit behind `Features:Budget`.
   - the **side rail**: a column of icons on the grid's left edge for proposals, triggers, the set-up checklist, the year tools, "Who it is for", and how to read the grid. An icon opens its section in a panel over the grid. The open section is in the URL (`?panel=`), and htmx swaps only the frame. The sections are empty until their Specs fill them.
 
 ## Not built yet
 
-- Renaming, moving and removing categories, lines, and what the month strip, grid and side rail show of them. CD's default for `Features:Budget` is `false`.
+- Renaming, moving and removing categories in the page (the JSON endpoints come first), lines, and what the month strip, grid and side rail show of them. CD's default for `Features:Budget` is `false`.
