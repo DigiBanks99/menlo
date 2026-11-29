@@ -38,10 +38,12 @@ public sealed class PostgresApiFixture : IAsyncInitializer, IAsyncDisposable
     /// </summary>
     public PostgresTestWebApplicationFactory CreateFactory(
         IReadOnlyDictionary<string, string?>? configuration = null,
-        DateTimeOffset? now = null) =>
+        DateTimeOffset? now = null,
+        Action<IServiceCollection>? configureServices = null) =>
         new()
         {
             Now = now,
+            ConfigureTestServices = configureServices,
             MenloConnectionString = ConnectionString,
             SkipMigration = true,
             UseRealUserProvisioning = true,

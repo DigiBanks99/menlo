@@ -13,7 +13,7 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with a budget's lines. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext users)
+public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext users, ILineUsage lineUsage)
 {
     /// <summary>
     /// Adds a line to a lowest-level category of a year's budget.
@@ -35,18 +35,13 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        Result<Beneficiary, BudgetError> beneficiary = request.Beneficiary is { } chosen
-            ? Beneficiary.Choose(
-                chosen.MemberId is { } member ? new UserId(member) : null,
-                chosen.TagId is { } tag ? new BeneficiaryTagId(tag) : null,
-                chosen.Household)
-            : new InvalidBeneficiaryError();
+        Result<Beneficiary, BudgetError> beneficiary = Choose(request.Beneficiary);
         if (beneficiary.IsFailure)
         {
             return beneficiary.Error;
         }
 
-        List<Payer> payers = (request.Payers ?? []).Select(p => new Payer(new UserId(p.UserId), p.Percent)).ToList();
+        List<Payer> payers = ToPayers(request.Payers);
         IReadOnlySet<UserId> members = await SignedInAsync(payers, beneficiary.Value, cancellationToken);
         IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary.Value, cancellationToken);
 
@@ -73,14 +68,113 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         return ToDto(added.Value);
     }
 
+    /// <summary>
+    /// Changes a line of a year's budget: its name, type, payers, beneficiary, can-be-cut flag, or the category it
+    /// sits in. What the request leaves out stays as it is.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line to change.</param>
+    /// <param name="request">What to change.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The changed line, or why it can't be changed: the year has no budget or the budget has no such line,
+    /// the changes are wrong, the category isn't in the budget or has subcategories, or a payer, a member beneficiary
+    /// or a tag doesn't exist.</returns>
+    public async Task<Result<LineDto, BudgetError>> EditLineAsync(
+        int year,
+        Guid lineId,
+        EditLineRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Beneficiary? beneficiary = null;
+        if (request.Beneficiary is not null)
+        {
+            Result<Beneficiary, BudgetError> chosen = Choose(request.Beneficiary);
+            if (chosen.IsFailure)
+            {
+                return chosen.Error;
+            }
+
+            beneficiary = chosen.Value;
+        }
+
+        List<Payer>? payers = request.Payers is null ? null : ToPayers(request.Payers);
+        IReadOnlySet<UserId> members = await SignedInAsync(payers ?? [], beneficiary, cancellationToken);
+        IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary, cancellationToken);
+
+        Result<Line, BudgetError> edited = budget.EditLine(
+            new LineId(lineId),
+            new LineChanges(
+                request.CategoryId is { } category ? new CategoryId(category) : null,
+                request.Name,
+                request.LineType,
+                payers,
+                beneficiary,
+                request.CanBeCut),
+            members,
+            tags);
+        if (edited.IsFailure)
+        {
+            return edited.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(edited.Value);
+    }
+
+    /// <summary>
+    /// Removes a line from a year's budget, unless it has payments or an amount planned in a frozen month.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line to remove.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Nothing when the line is removed, or why it can't be: the year has no budget, the budget has no such
+    /// line, or the line is in use.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveLineAsync(int year, Guid lineId, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        LineId id = new(lineId);
+        LineUsage usage = await lineUsage.OfAsync(id, cancellationToken);
+        UnitResult<BudgetError> removed = budget.RemoveLine(id, usage.HasPayments, usage.HasFrozenPlannedAmount);
+        if (removed.IsFailure)
+        {
+            return removed;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return removed;
+    }
+
+    private static Result<Beneficiary, BudgetError> Choose(BeneficiaryDto? chosen) => chosen is null
+        ? new InvalidBeneficiaryError()
+        : Beneficiary.Choose(
+            chosen.MemberId is { } member ? new UserId(member) : null,
+            chosen.TagId is { } tag ? new BeneficiaryTagId(tag) : null,
+            chosen.Household);
+
+    private static List<Payer> ToPayers(IReadOnlyList<PayerDto>? payers) =>
+        (payers ?? []).Select(p => new Payer(new UserId(p.UserId), p.Percent)).ToList();
+
     // The members among those a line names: its payers and a member beneficiary
     private async Task<IReadOnlySet<UserId>> SignedInAsync(
         IEnumerable<Payer> payers,
-        Beneficiary beneficiary,
+        Beneficiary? beneficiary,
         CancellationToken cancellationToken)
     {
         List<UserId> named = payers.Select(payer => payer.UserId).ToList();
-        if (beneficiary.MemberId is { } member)
+        if (beneficiary?.MemberId is { } member)
         {
             named.Add(member);
         }
@@ -94,10 +188,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     }
 
     private async Task<IReadOnlySet<BeneficiaryTagId>> ExistingAsync(
-        Beneficiary beneficiary,
+        Beneficiary? beneficiary,
         CancellationToken cancellationToken)
     {
-        if (beneficiary.TagId is not { } tagId)
+        if (beneficiary?.TagId is not { } tagId)
         {
             return new HashSet<BeneficiaryTagId>();
         }
