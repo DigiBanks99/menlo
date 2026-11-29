@@ -64,6 +64,12 @@ public sealed class Category : IEntity<CategoryId>, IAuditable
     /// </summary>
     public bool IsTopLevel => ParentId is null;
 
+    /// <summary>
+    /// Gets whether the category has been set up: its form was saved, so its lines' amounts were committed, at least
+    /// once. It is recorded once and never cleared.
+    /// </summary>
+    public bool IsSetUp { get; private set; }
+
     /// <inheritdoc />
     public UserId? CreatedBy { get; private set; }
 
@@ -99,6 +105,11 @@ public sealed class Category : IEntity<CategoryId>, IAuditable
     /// rules.
     /// </summary>
     internal void MoveUnder(CategoryId? parentId) => ParentId = parentId;
+
+    /// <summary>
+    /// Records that the category has been set up. Only the budget calls this.
+    /// </summary>
+    internal void MarkSetUp() => IsSetUp = true;
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation)

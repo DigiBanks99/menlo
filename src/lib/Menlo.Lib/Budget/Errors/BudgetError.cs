@@ -267,6 +267,32 @@ public sealed class BeneficiaryTagNameTakenError(string name)
 }
 
 /// <summary>
+/// Error indicating a month that isn't a month of the year, from 1 to 12.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class InvalidMonthError(int month)
+    : BudgetError("Budget.InvalidMonth", "A month is a number from 1 to 12.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating a commit from a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class CommitMonthFrozenError(int month)
+    : BudgetError("Budget.CommitMonthFrozen", "Amounts can only be committed from the current month or later.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
 /// Error indicating the budget has no line with the ID given.
 /// </summary>
 /// <param name="lineId">The ID given.</param>
@@ -293,3 +319,10 @@ public sealed class LineInUseError(LineId lineId, string reason)
     /// </summary>
     public LineId LineId { get; } = lineId;
 }
+
+/// <summary>
+/// Error indicating a commit whose amounts can't be committed: an amount is below zero, or a line is in it twice.
+/// </summary>
+/// <param name="reason">What is wrong with the amounts.</param>
+public sealed class InvalidCommitError(string reason)
+    : BudgetError("Budget.InvalidCommit", reason);
