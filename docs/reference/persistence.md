@@ -37,14 +37,14 @@ Tables are grouped by bounded context:
 | Schema          | Tables                                                                 |
 | --------------- | ---------------------------------------------------------------------- |
 | `shared`        | `users`                             |
-| `budget`        | `budgets` (unique index on `year`: one budget per year), `categories` (each points at its budget and, for a subcategory, at its parent), `rental_units` (household-wide, not tied to a budget), `lines` (each points at its budget and category, and at a member or a beneficiary tag when it is for one, and at a rental unit when it is utility recovery), `line_payers` (a line's payers and their shares, pointing at `shared.users`), `line_changes` (a line's dated changes: one amount per month, from that month onwards), `line_planned_amounts` (what a line plans for each month the plan has reached), `beneficiary_tags` |
+| `budget`        | `budgets` (unique index on `year`: one budget per year), `categories` (each points at its budget and, for a subcategory, at its parent), `rental_units` (household-wide, not tied to a budget), `lines` (each points at its budget and category, and at a member or a beneficiary tag when it is for one, and at a rental unit when it is utility recovery), `line_payers` (a line's payers and their shares, pointing at `shared.users`), `line_changes` (a line's dated changes: one amount per month, from that month onwards), `line_planned_amounts` (what a line plans for each month the plan has reached), `beneficiary_tags`, `payments` (each points at its budget and the member who made or received it; deleted for good, not soft-deleted), `payment_splits` (each points at its payment, and at a line or, unsorted, a category; a line or category with splits can't be deleted) |
 | `financial`     | `receipts`, `receipt_photos`                                           |
 
 New bounded contexts get their own schema.
 
 ## Column conventions
 
-- **Money** is mapped as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters. Never store money as a floating-point type. A required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
+- **Money** is stored two ways. Budget money (payments, and planned amounts) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
 - **Timestamps** are `DateTimeOffset` values in UTC.
 - **IDs** are `uuid`, through the value converters.
 
