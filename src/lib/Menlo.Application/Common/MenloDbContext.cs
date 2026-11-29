@@ -24,6 +24,7 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
     public DbSet<ReceiptPhoto> ReceiptPhotos => Set<ReceiptPhoto>();
 
     public DbSet<BudgetAggregate> Budgets => Set<BudgetAggregate>();
+    public DbSet<BeneficiaryTag> BeneficiaryTags => Set<BeneficiaryTag>();
 
     public DbSet<RentalUnit> RentalUnits => Set<RentalUnit>();
 
@@ -68,6 +69,14 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<RentalUnitId>()
             .HaveConversion<RentalUnitIdValueConverter>();
+
+        configurationBuilder
+            .Properties<LineId>()
+            .HaveConversion<LineIdValueConverter>();
+
+        configurationBuilder
+            .Properties<BeneficiaryTagId>()
+            .HaveConversion<BeneficiaryTagIdValueConverter>();
     }
 }
 

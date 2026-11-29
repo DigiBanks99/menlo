@@ -15,5 +15,10 @@ public interface IBudgetContext
 
     DbSet<RentalUnit> RentalUnits { get; }
 
+    /// <summary>
+    /// The beneficiary tags: named stand-ins for people who don't sign in, shared by the lines of every budget.
+    /// </summary>
+    DbSet<BeneficiaryTag> BeneficiaryTags { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

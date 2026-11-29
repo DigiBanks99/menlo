@@ -90,6 +90,40 @@ namespace Menlo.Application.Migrations
                     b.ToTable("users", "shared");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.BeneficiaryTag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_beneficiary_tags");
+
+                    b.ToTable("beneficiary_tags", "budget");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Budget", b =>
                 {
                     b.Property<Guid>("Id")
@@ -172,6 +206,90 @@ namespace Menlo.Application.Migrations
                         .HasDatabaseName("ix_categories_parent_id");
 
                     b.ToTable("categories", "budget");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BeneficiaryKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("beneficiary_kind");
+
+                    b.Property<Guid?>("BeneficiaryMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beneficiary_member_id");
+
+                    b.Property<Guid?>("BeneficiaryTagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beneficiary_tag_id");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<bool>("CanBeCut")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_be_cut");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("LineType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("line_type");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lines");
+
+                    b.HasIndex("BeneficiaryMemberId")
+                        .HasDatabaseName("ix_lines_beneficiary_member_id");
+
+                    b.HasIndex("BeneficiaryTagId")
+                        .HasDatabaseName("ix_lines_beneficiary_tag_id");
+
+                    b.HasIndex("BudgetId")
+                        .HasDatabaseName("ix_lines_budget_id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_lines_category_id");
+
+                    b.ToTable("lines", "budget");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.RentalUnit", b =>
@@ -312,6 +430,71 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_categories_categories_parent_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
+                {
+                    b.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("BeneficiaryMemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_lines_users_beneficiary_member_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.BeneficiaryTag", null)
+                        .WithMany()
+                        .HasForeignKey("BeneficiaryTagId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_lines_beneficiary_tags_beneficiary_tag_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_lines_budgets_budget_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_lines_categories_category_id");
+
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("LineId", "UserId")
+                                .HasName("pk_line_payers");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_line_payers_user_id");
+
+                            b1.ToTable("line_payers", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_payers_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_payers_users_user_id");
+                        });
+
+                    b.Navigation("Payers");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.ReceiptPhoto", b =>
                 {
                     b.HasOne("Menlo.Lib.Receipts.Entities.Receipt", null)
@@ -325,6 +508,8 @@ namespace Menlo.Application.Migrations
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Budget", b =>
                 {
                     b.Navigation("Categories");
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>
