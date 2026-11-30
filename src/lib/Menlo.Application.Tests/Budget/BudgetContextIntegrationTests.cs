@@ -432,10 +432,62 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
             .ConstraintName.ShouldBe("ck_payment_splits_one_target");
     }
 
-    private async Task<(BudgetAggregate Budget, Line Water, Category Transport, User Member)> SaveBudgetWithALineAsync()
+    [Test]
+    public async Task NextYearsCopyIsSavedWithItsLinesPointingAtTheLinesTheyCameFrom()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id });
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+        Line line = budget.AddLine(
+            new NewLine(water.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma.Id, 100)], Beneficiary.Household),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        budget.Commit(1, [new LineAmount(line.Id, Money.Create(450m, "ZAR").Value)], new DateOnly(year, 1, 1));
+        await SaveAsync(budget);
+
+        await SaveAsync(budget.CopyToNextYear().Value);
+        BudgetAggregate? stored = await LoadAsync(year + 1);
+        Line copy = stored.ShouldNotBeNull().Lines.Single(l => l.Name == "Municipal water");
+
+        ItShouldKeepTheLineItCameFrom();
+        ItShouldKeepItsPlan();
+        ItShouldKeepThePayslipWithItsNetPay();
+
+        void ItShouldKeepTheLineItCameFrom() => copy.CopiedFromLineId.ShouldBe(line.Id);
+
+        void ItShouldKeepItsPlan() => copy.ShouldSatisfyAllConditions(
+            l => l.Changes.ShouldHaveSingleItem().Amount.Amount.ShouldBe(450m),
+            l => l.PlannedAmounts.Count.ShouldBe(12));
+
+        void ItShouldKeepThePayslipWithItsNetPay() => stored!.Lines
+            .Single(l => l.Id == stored.Payslips.ShouldHaveSingleItem().NetPayLineId)
+            .CopiedFromLineId.ShouldBe(budget.Payslips.Single().NetPayLineId);
+    }
+
+    [Test]
+    public async Task ACopyForgetsTheLineItCameFromWhenThatLineIsRemoved()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        (BudgetAggregate budget, Line water, _, _) = await SaveBudgetWithALineAsync(year);
+        await SaveAsync(budget.CopyToNextYear().Value);
+
+        await ChangeAsync(year, b => b.RemoveLine(water.Id, hasPayments: false, hasFrozenPlannedAmount: false));
+        BudgetAggregate? next = await LoadAsync(year + 1);
+
+        ItShouldKeepTheCopy();
+
+        void ItShouldKeepTheCopy() => next.ShouldNotBeNull().Lines.ShouldHaveSingleItem()
+            .CopiedFromLineId.ShouldBeNull();
+    }
+
+    private async Task<(BudgetAggregate Budget, Line Water, Category Transport, User Member)> SaveBudgetWithALineAsync(int? year = null)
     {
         User wilma = await SaveUserAsync();
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(year ?? UnusedYear()).Value;
         Category water = budget.AddCategory("Water", parentId: null).Value;
         Category transport = budget.AddCategory("Transport", parentId: null).Value;
         Line line = budget.AddLine(

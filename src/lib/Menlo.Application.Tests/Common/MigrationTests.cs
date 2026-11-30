@@ -229,15 +229,15 @@ public sealed class MigrationTests : IAsyncDisposable
         void ItShouldHaveTheLineColumns() => lineColumns.ShouldBe(
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
-            "created_at", "created_by", "direction", "id", "line_type", "modified_at", "modified_by", "name",
-            "payslip_id", "payslip_kind", "rental_unit_id", "takes_payments"
+            "copied_from_line_id", "created_at", "created_by", "direction", "id", "line_type", "modified_at",
+            "modified_by", "name", "payslip_id", "payslip_kind", "rental_unit_id", "takes_payments"
         ]);
 
         void ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit() => lineForeignKeys.ShouldBe(
         [
             "fk_lines_beneficiary_tags_beneficiary_tag_id", "fk_lines_budgets_budget_id",
-            "fk_lines_categories_category_id", "fk_lines_payslips_payslip_id", "fk_lines_rental_units_rental_unit_id",
-            "fk_lines_users_beneficiary_member_id"
+            "fk_lines_categories_category_id", "fk_lines_lines_copied_from_line_id", "fk_lines_payslips_payslip_id",
+            "fk_lines_rental_units_rental_unit_id", "fk_lines_users_beneficiary_member_id"
         ]);
 
         void ItShouldIndexTheRentalUnit() => rentalUnitIndexes.ShouldBe(1);
@@ -399,6 +399,29 @@ public sealed class MigrationTests : IAsyncDisposable
         void ItShouldHaveDroppedTheOverridesTable() => tables.ShouldNotContain("line_overrides");
 
         void ItShouldHaveDroppedTheCalculatedAmount() => plannedColumns.ShouldBe(["amount", "line_id", "month"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineCopiedFrom_ThenOnlyTheLineItCameFromIsGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddLineOverridesMigration, ct);
+        List<string> lineColumns = await ColumnsAsync(ctx, "lines", ct);
+        List<string> lineForeignKeys = await ForeignKeysAsync(ctx, "lines", ct);
+
+        ItShouldHaveDroppedTheColumn();
+        ItShouldHaveDroppedItsForeignKey();
+        ItShouldKeepThePayslipColumns();
+
+        void ItShouldHaveDroppedTheColumn() => lineColumns.ShouldNotContain("copied_from_line_id");
+
+        void ItShouldHaveDroppedItsForeignKey() => lineForeignKeys.ShouldNotContain("fk_lines_lines_copied_from_line_id");
+
+        void ItShouldKeepThePayslipColumns() => lineColumns.ShouldContain("payslip_id");
     }
 
     [Test]
@@ -595,6 +618,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddBudgetPlanMigration = "20261129150120_AddBudgetPlan";
     private const string AddPaymentsMigration = "20261129153712_AddPayments";
     private const string AddPayslipsMigration = "20261129165543_AddPayslips";
+    private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)

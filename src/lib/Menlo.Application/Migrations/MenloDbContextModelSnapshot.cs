@@ -246,6 +246,10 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
 
+                    b.Property<Guid?>("CopiedFromLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_line_id");
+
                     b.Property<DateTimeOffset?>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -313,6 +317,9 @@ namespace Menlo.Application.Migrations
 
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_lines_category_id");
+
+                    b.HasIndex("CopiedFromLineId")
+                        .HasDatabaseName("ix_lines_copied_from_line_id");
 
                     b.HasIndex("PayslipId")
                         .HasDatabaseName("ix_lines_payslip_id");
@@ -644,6 +651,12 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_lines_categories_category_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Line", null)
+                        .WithMany()
+                        .HasForeignKey("CopiedFromLineId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_lines_lines_copied_from_line_id");
 
                     b.HasOne("Menlo.Lib.Budget.Entities.Payslip", null)
                         .WithMany()
