@@ -148,7 +148,8 @@ public sealed record BudgetPageModel(
                 section.Key == BudgetRailSection.PaymentsKey
                     ? ReceiptRailModel.For(query.Year, query.Url(), receipts ?? new ReceiptListModel([]))
                     : null,
-                section.Key == BudgetRailSection.PaymentsKey ? receiptCount ?? new ReceiptCountModel(0) : null))
+                section.Key == BudgetRailSection.PaymentsKey ? receiptCount ?? new ReceiptCountModel(0) : null,
+                section.Key == BudgetRailSection.ChecklistKey ? BudgetChecklistModel.For(query, plan) : null))
         ];
 
         return new BudgetPageModel(
@@ -225,13 +226,16 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     /// <summary>The key of the Payments section: taking a photo of a slip, and the receipts waiting to be checked.</summary>
     public const string PaymentsKey = "payments";
 
+    /// <summary>The key of the Set-up checklist section: how many categories are set up, and the ones that aren't.</summary>
+    public const string ChecklistKey = "checklist";
+
     /// <summary>The sections, in the order the rail shows them.</summary>
     public static IReadOnlyList<BudgetRailSection> All { get; } =
     [
         new(PaymentsKey, "Payments", MnlIconName.Receipt, "Nothing to show yet."),
         new("proposals", "Proposals", MnlIconName.Lightbulb, "No proposals yet. A proposal tries out changes without touching the plan."),
         new("triggers", "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
-        new("checklist", "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
+        new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
         new("year", "Year tools", MnlIconName.Calendar, "No year tools yet."),
         new("who", "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
         new("key", "How to read the grid", MnlIconName.Info, "Months before this month are frozen and shaded: their plan can no longer change. This month is marked.")
@@ -249,18 +253,81 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
 /// <param name="IsOpen">Whether it is open.</param>
 /// <param name="Receipts">What the Payments section shows when it is open; null for the other sections.</param>
 /// <param name="ReceiptCount">The count on the Payments icon; null for the other sections.</param>
+/// <param name="Checklist">What the Set-up checklist section shows; null for the other sections.</param>
 public sealed record BudgetRailItem(
     BudgetRailSection Section,
     string ToggleUrl,
     bool IsOpen,
     ReceiptRailModel? Receipts = null,
-    ReceiptCountModel? ReceiptCount = null)
+    ReceiptCountModel? ReceiptCount = null,
+    BudgetChecklistModel? Checklist = null)
 {
     /// <summary>The value of the icon link's aria-expanded.</summary>
     public string Expanded => IsOpen ? "true" : "false";
 
     /// <summary>The value of aria-controls: the panel, while this section is the one open in it.</summary>
     public string? Controls => IsOpen ? BudgetRail.PanelId : null;
+}
+
+/// <summary>
+/// The side rail's set-up checklist: how many of the categories that hold lines are set up, and the ones that aren't,
+/// in the grid's order. A category is set up once its form has been saved, and stays set up. A category with
+/// subcategories holds no lines, so it isn't counted; an empty category that can hold lines is, because adding its
+/// first line and saving its form is how it gets set up.
+/// </summary>
+/// <param name="Summary">How many are set up, such as "1 of 4 set up".</param>
+/// <param name="Percent">How much is set up, 0 to 100, for the progress bar.</param>
+/// <param name="Items">The categories not yet set up, each opening its form.</param>
+/// <param name="Message">What the list says when it is empty: every category is set up, or there are none yet; null
+/// while some are left.</param>
+public sealed record BudgetChecklistModel(string Summary, decimal Percent, IReadOnlyList<BudgetChecklistItem> Items, string? Message)
+{
+    /// <summary>The checklist for a year's plan, as the page with that state shows it.</summary>
+    /// <param name="query">The page's state: each item keeps it, and opens its category's form.</param>
+    /// <param name="plan">The year's plan, or none when the year has no budget.</param>
+    public static BudgetChecklistModel For(BudgetQuery query, PlanDto? plan)
+    {
+        IReadOnlyList<PlanCategoryDto> categories = plan?.Categories ?? [];
+        PlanCategoryDto[] holding = [.. categories.Where(category => categories.All(other => other.ParentId != category.Id))];
+        int setUp = holding.Count(category => category.IsSetUp);
+
+        BudgetChecklistItem[] items =
+        [
+            .. holding
+                .Where(category => !category.IsSetUp)
+                .Select(category =>
+                {
+                    string url = (query with { Edit = category.Id }).Url();
+                    return new BudgetChecklistItem(category.Id, category.Name, url, query.Edit == category.Id);
+                })
+        ];
+
+        string? message = (holding.Length, items.Length) switch
+        {
+            (0, _) => "No categories yet. Add one in the grid, then plan its lines.",
+            (_, 0) => "Every category is set up.",
+            _ => null
+        };
+
+        return new BudgetChecklistModel(
+            $"{setUp.ToString(CultureInfo.InvariantCulture)} of {holding.Length.ToString(CultureInfo.InvariantCulture)} set up",
+            holding.Length == 0 ? 0m : Math.Round(100m * setUp / holding.Length, 2),
+            items,
+            message);
+    }
+}
+
+/// <summary>
+/// A category on the set-up checklist.
+/// </summary>
+/// <param name="Id">The category's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Url">The address of the page with its form open.</param>
+/// <param name="IsOpen">Whether its form is the one open.</param>
+public sealed record BudgetChecklistItem(Guid Id, string Name, string Url, bool IsOpen)
+{
+    /// <summary>The link's accessible name.</summary>
+    public string Label => $"Set up {Name}";
 }
 
 /// <summary>

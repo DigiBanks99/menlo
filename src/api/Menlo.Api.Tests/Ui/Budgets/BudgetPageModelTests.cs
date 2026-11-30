@@ -374,4 +374,74 @@ public sealed class BudgetPageModelTests
 
         void ItShouldFindNoneWhenEveryOtherIsSetUp() => BudgetPlanFormModel.NextToSetUp(allSetUp, water).ShouldBeNull();
     }
+
+    [Test]
+    public void TheChecklistCountsTheCategoriesThatHoldLines()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        Guid rates = Guid.NewGuid();
+        Guid insurance = Guid.NewGuid();
+        Guid salary = Guid.NewGuid();
+        PlanDto plan = new(2026,
+        [
+            new(home, "Home", null, false, []),
+            new(rates, "Rates", home, false, []),
+            new(water, "Water", home, true, []),
+            new(insurance, "Insurance", null, false, []),
+            new(salary, "Salary", null, true, [])
+        ]);
+        BudgetQuery query = new(2026, BudgetRailSection.ChecklistKey, insurance);
+
+        BudgetChecklistModel checklist = BudgetPageModel.Create(query, exists: true, [2026], July2026, plan: plan)
+            .Rail.Single(item => item.Section.Key == BudgetRailSection.ChecklistKey).Checklist!;
+
+        ItShouldCountOnlyCategoriesWithNoSubcategories();
+        ItShouldListThoseNotSetUpInTheGridsOrder();
+        ItShouldOpenEachOnesFormAndKeepTheChecklistOpen();
+        ItShouldMarkTheOneWhoseFormIsOpen();
+
+        void ItShouldCountOnlyCategoriesWithNoSubcategories() => checklist.ShouldSatisfyAllConditions(
+            c => c.Summary.ShouldBe("2 of 4 set up"),
+            c => c.Percent.ShouldBe(50m),
+            c => c.Message.ShouldBeNull());
+
+        void ItShouldListThoseNotSetUpInTheGridsOrder() => checklist.Items.Select(i => i.Name).ShouldBe(["Rates", "Insurance"]);
+
+        void ItShouldOpenEachOnesFormAndKeepTheChecklistOpen() =>
+            checklist.Items[0].Url.ShouldBe($"/budgets?year=2026&panel=checklist&edit={rates}");
+
+        void ItShouldMarkTheOneWhoseFormIsOpen() => checklist.Items.Select(i => i.IsOpen).ShouldBe([false, true]);
+    }
+
+    [Test]
+    public void TheChecklistSaysWhenNothingIsLeft()
+    {
+        Guid salary = Guid.NewGuid();
+        PlanDto setUp = new(2026, [new(salary, "Salary", null, true, [])]);
+
+        BudgetChecklistModel done = BudgetChecklistModel.For(new BudgetQuery(2026), setUp);
+        BudgetChecklistModel empty = BudgetChecklistModel.For(new BudgetQuery(2026), new PlanDto(2026, []));
+
+        ItShouldSayEveryCategoryIsSetUp();
+        ItShouldSayThereAreNoCategoriesYet();
+        ItShouldGiveOnlyTheChecklistSectionAChecklist();
+
+        void ItShouldSayEveryCategoryIsSetUp() => done.ShouldSatisfyAllConditions(
+            c => c.Summary.ShouldBe("1 of 1 set up"),
+            c => c.Percent.ShouldBe(100m),
+            c => c.Items.ShouldBeEmpty(),
+            c => c.Message.ShouldBe("Every category is set up."));
+
+        void ItShouldSayThereAreNoCategoriesYet() => empty.ShouldSatisfyAllConditions(
+            c => c.Summary.ShouldBe("0 of 0 set up"),
+            c => c.Percent.ShouldBe(0m),
+            c => c.Message.ShouldBe("No categories yet. Add one in the grid, then plan its lines."));
+
+        void ItShouldGiveOnlyTheChecklistSectionAChecklist() =>
+            BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: setUp).Rail
+                .Where(item => item.Checklist is not null)
+                .Select(item => item.Section.Key)
+                .ShouldBe([BudgetRailSection.ChecklistKey]);
+    }
 }

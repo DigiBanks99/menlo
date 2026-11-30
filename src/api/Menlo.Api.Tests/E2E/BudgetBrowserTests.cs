@@ -355,6 +355,60 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberSetsUpACategoryFromTheChecklist()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        (Guid home, Guid transport) = await TwoCategoriesWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await page.GetByTestId("budget-rail-checklist").ClickAsync();
+        ILocator checklist = page.GetByTestId("budget-checklist");
+        ILocator items = checklist.GetByTestId("budget-checklist-item");
+        await ItShouldCountNoneSetUpAndListBoth();
+
+        await items.Filter(new() { HasText = "Home" }).ClickAsync();
+        ILocator form = page.GetByTestId("budget-plan-form");
+        await ItShouldOpenTheCategorysFormAndKeepTheChecklistOpen();
+
+        await form.GetByLabel("Water", new() { Exact = true }).FillAsync("650");
+        await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("1800");
+        await form.GetByTestId("plan-save").ClickAsync();
+        await ItShouldShowTheAmountsInTheGrid();
+        await ItShouldCountOneSetUpAndOpenTheNext();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task ItShouldCountNoneSetUpAndListBoth()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=checklist$"));
+            await Expect(checklist.GetByTestId("budget-checklist-summary")).ToContainTextAsync("0 of 2 set up");
+            await Expect(items).ToHaveTextAsync(["Home", "Transport"]);
+        }
+
+        async Task ItShouldOpenTheCategorysFormAndKeepTheChecklistOpen()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=checklist&edit={home}$"));
+            await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Home");
+            await Expect(items.Filter(new() { HasText = "Home" })).ToHaveAttributeAsync("aria-current", "page");
+        }
+
+        async Task ItShouldShowTheAmountsInTheGrid() =>
+            await Expect(page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(2))
+                .ToHaveTextAsync("1\u00a0800.00");
+
+        async Task ItShouldCountOneSetUpAndOpenTheNext()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=checklist&edit={transport}$"));
+            await Expect(checklist.GetByTestId("budget-checklist-summary")).ToContainTextAsync("1 of 2 set up");
+            await Expect(items).ToHaveTextAsync(["Transport"]);
+            await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Transport");
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberAddsChangesAndRemovesALineFromACategorysForm()
     {
         int year = TestYears.Next();

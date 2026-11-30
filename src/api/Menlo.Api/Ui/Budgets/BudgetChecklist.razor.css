@@ -1,0 +1,8 @@
+/* The categories not yet set up: a plain list of rows, with no bullets. */
+.budget-checklist__list {
+    display: grid;
+    gap: var(--mnl-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
