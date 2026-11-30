@@ -114,6 +114,25 @@ public sealed class BudgetCopyEndpointTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task TheLastBudgetYearCanNotBeCopiedAndAnswers400()
+    {
+        int year = TestYears.LastBudgetYear;
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, JanuaryOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        // An earlier run on a reused database may have made it already
+        await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation);
+
+        HttpResponseMessage response = await client.PostAsync($"/api/budgets/{year}/copy", content: null, Cancellation);
+        string problem = await response.Content.ReadAsStringAsync(Cancellation);
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.BadRequest),
+            _ => problem.ShouldContain("Budget.InvalidYear"));
+    }
+
+    [Test]
     public async Task WhileTheBudgetFeatureIsOffTheEndpointAnswers404()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
