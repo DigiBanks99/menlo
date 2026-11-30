@@ -2,7 +2,7 @@
     A category's form, under its row in the grid: one month the amounts apply from, and each line's monthly amount.
     Choosing another month asks for the form again, with that month's amounts, keeping what was typed. Saving commits
     every line from that month: 422 swaps this form alone, with its errors; a save reloads the frame with the next
-    category's form open.
+    category's form open. Its buttons open the line panel, which adds a line or changes or removes one.
 *@
 <form id="@BudgetPlanFormModel.Id" class="budget-plan-form" method="post" action="@Model.Action"
       hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
@@ -33,15 +33,27 @@
                     @foreach (BudgetPlanFormLine line in Model.Lines)
                     {
                         BudgetPlanFormLine current = line;
-                        <div data-testid="plan-line">
+                        <div class="budget-plan-form__line" data-testid="plan-line">
                             <input type="hidden" name="lineId" value="@current.Id" />
                             <MnlFormField Label="@current.Label" For="@current.InputId" Error="@Model.Errors.For(current.ErrorKey)">
                                 <MnlAmountInput Name="amount" Id="@current.InputId" Value="current.Amount" Text="@current.Text"
                                                 Invalid="@Model.Errors.Has(current.ErrorKey)" data-testid="plan-line-amount" />
                             </MnlFormField>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Ellipsis"
+                                       aria-label="@current.EditLabel" title="@current.EditLabel" aria-haspopup="dialog"
+                                       hx-get="@current.EditUrl" hx-target="@MnlPanel.HostSelector"
+                                       data-testid="plan-line-edit" />
                         </div>
                     }
                 </div>
+            }
+            @if (Model.AddLineUrl is { } addLineUrl)
+            {
+                <MnlCluster>
+                    <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Plus" aria-haspopup="dialog"
+                               hx-get="@addLineUrl" hx-target="@MnlPanel.HostSelector"
+                               data-testid="plan-add-line">@Model.AddLineLabel</MnlButton>
+                </MnlCluster>
             }
         </ChildContent>
         <Actions>

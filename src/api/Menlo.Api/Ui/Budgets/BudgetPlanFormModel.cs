@@ -20,6 +20,9 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Lines">Its lines, by name.</param>
 /// <param name="CancelUrl">The address of the page with the form closed.</param>
 /// <param name="Message">Why there is nothing to save, or null when there is.</param>
+/// <param name="AddLineUrl">The address of the panel that adds a line to the category, or null when its year can no
+/// longer change.</param>
+/// <param name="AddLineLabel">The add-a-line button's text.</param>
 /// <param name="Errors">What is wrong with the form.</param>
 public sealed record BudgetPlanFormModel(
     string Action,
@@ -31,6 +34,8 @@ public sealed record BudgetPlanFormModel(
     IReadOnlyList<BudgetPlanFormLine> Lines,
     string CancelUrl,
     string? Message,
+    string? AddLineUrl,
+    string AddLineLabel,
     FormErrors Errors)
 {
     /// <summary>The id of the form's element.</summary>
@@ -67,7 +72,7 @@ public sealed record BudgetPlanFormModel(
         string? message = (open.Length, category.Lines.Count) switch
         {
             (0, _) => $"Every month of {year} is frozen: its plan can no longer change.",
-            (_, 0) => $"{category.Name} has no lines yet. Its lines' amounts are set here once it has some.",
+            (_, 0) => $"{category.Name} has no lines yet. Add one, then set its amount here.",
             _ => null
         };
 
@@ -84,10 +89,13 @@ public sealed record BudgetPlanFormModel(
                     line.Name,
                     line.Direction == LineDirection.Income ? "Income" : null,
                     from is { } month ? line.Months[month - 1] : null,
-                    typed?.GetValueOrDefault(line.Id)))
+                    typed?.GetValueOrDefault(line.Id),
+                    BudgetLinePanelModel.EditUrl(query.Year, line.Id)))
             ],
             (query with { Edit = null }).Url(),
             message,
+            open.Length > 0 ? BudgetLinePanelModel.NewUrl(query.Year, category.Id) : null,
+            $"Add a line to {category.Name}",
             errors ?? FormErrors.None);
     }
 
@@ -129,8 +137,12 @@ public sealed record BudgetPlanFormModel(
 /// <param name="DirectionLabel">"Income" for an income line; null for an expense.</param>
 /// <param name="Amount">What it plans for the chosen month, or null when no month can be chosen.</param>
 /// <param name="Text">What was typed for it, shown instead of the amount; null when nothing was.</param>
-public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionLabel, decimal? Amount, string? Text)
+/// <param name="EditUrl">The address of the panel that changes, moves or removes it.</param>
+public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionLabel, decimal? Amount, string? Text, string EditUrl)
 {
+    /// <summary>The accessible name of the button that opens its panel.</summary>
+    public string EditLabel => $"Change or remove {Name}";
+
     /// <summary>The id of its amount input.</summary>
     public string InputId => $"plan-amount-{Id}";
 
