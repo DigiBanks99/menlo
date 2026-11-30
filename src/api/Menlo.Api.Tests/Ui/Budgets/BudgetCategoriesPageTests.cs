@@ -561,7 +561,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
 
         HttpResponseMessage update = await client.HtmxAsync(HttpMethod.Put, $"/budgets/{year}/categories/{gone}", [new("name", "Home"), new("parentId", "")]);
         HttpResponseMessage remove = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{year}/categories/{gone}");
-        HttpResponseMessage noBudget = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{UnusedYear()}/categories/{gone}");
+        HttpResponseMessage noBudget = await client.HtmxAsync(HttpMethod.Delete, $"/budgets/{TestYears.Next()}/categories/{gone}");
 
         ItShouldSaySoCloseThePanelAndReloadTheFrame();
 

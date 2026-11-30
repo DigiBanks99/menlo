@@ -157,7 +157,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     [Test]
     public async Task AMemberRenamesAndRemovesACategory()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
         ILocator rows = page.GetByTestId("budget-category-row");
@@ -241,7 +241,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     [Test]
     public async Task AMemberSeesTheLinesOfACategoryInTheGrid()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
@@ -283,7 +283,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     [Test]
     public async Task AMemberSetsUpACategoryFromItsForm()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
         (Guid home, Guid car) = await TwoCategoriesWithLinesAsync(app.Services, year);
