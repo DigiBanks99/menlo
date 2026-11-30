@@ -21,13 +21,10 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
           "unreadLines": 0, "sawMoreThanOneTotal": false }
         """;
 
-    // The database is shared by the whole test session and holds one budget per year, so this test takes a year no other uses
-    private static int _lastYear = Random.Shared.Next(9100, 9900);
-
     [Test]
     public async Task AMemberSendsAPhotoAndSeesItReadyToCheck()
     {
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = TestYears.Next();
         TaskCompletionSource modelMayAnswer = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ScriptedModel model = new(async _ =>
         {

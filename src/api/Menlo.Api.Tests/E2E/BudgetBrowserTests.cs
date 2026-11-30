@@ -14,19 +14,13 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 {
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
 
-    // The database is shared by the whole test session and holds one budget per year, so these tests take years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(2100, 2900);
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
-
     // 15 March of a year, at noon in South Africa
     private static DateTimeOffset MidMarch(int year) => new(year, 3, 15, 10, 0, 0, TimeSpan.Zero);
 
     [Test]
     public async Task AMemberCreatesTheCurrentYearsBudget()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
 
@@ -83,7 +77,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     [Test]
     public async Task AMemberBuildsTheCategoriesOfAYear()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
         ILocator rows = page.GetByTestId("budget-category-row");
@@ -156,7 +150,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     [Test]
     public async Task AMemberOpensAYearsBudgetOnAPhone()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(
             fixture.CreateFactory(BudgetOn, MidMarch(year)),
             viewport: new ViewportSize { Width = 390, Height = 844 },

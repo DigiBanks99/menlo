@@ -18,8 +18,6 @@ public sealed class ReceiptEventsTests(PostgresApiFixture fixture)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
-    private static int _lastYear = Random.Shared.Next(5000, 6000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     // A block of the stream: the lines up to the blank one that ends it
@@ -55,7 +53,7 @@ public sealed class ReceiptEventsTests(PostgresApiFixture fixture)
     [Test]
     public async Task AnOpenPageIsToldWhatChanged()
     {
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = ReceiptHosts.Create(fixture, new DateTimeOffset(year, 7, 15, 10, 0, 0, TimeSpan.Zero));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         using CancellationTokenSource giveUp = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);

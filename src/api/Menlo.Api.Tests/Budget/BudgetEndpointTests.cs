@@ -15,18 +15,12 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(3000, 6000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     [Test]
     public async Task AMemberCreatesABudgetForAYearThatHasNone()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
@@ -57,7 +51,7 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
     [Test]
     public async Task AMemberCreatesASecondBudgetForTheSameYear()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
@@ -83,7 +77,7 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
     [Test]
     public async Task TwoMembersCreateTheSameYearsBudgetAtOnce()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
@@ -104,7 +98,7 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = factory.CreateClient();
 
-        HttpResponseMessage response = await client.GetAsync($"/api/budgets/{UnusedYear()}", Cancellation);
+        HttpResponseMessage response = await client.GetAsync($"/api/budgets/{TestYears.Next()}", Cancellation);
 
         ItShouldFindNoBudget();
 
@@ -152,14 +146,14 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
     [Test]
     public async Task TheBudgetIsSwitchedOff()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory on = fixture.CreateFactory(BudgetOn);
         using HttpClient onClient = await on.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await onClient.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         await using PostgresTestWebApplicationFactory off = fixture.CreateFactory(new Dictionary<string, string?> { ["Features:Budget"] = "false" });
         using HttpClient offClient = await off.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
-        HttpResponseMessage create = await offClient.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(UnusedYear()), Cancellation);
+        HttpResponseMessage create = await offClient.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(TestYears.Next()), Cancellation);
         HttpResponseMessage get = await offClient.GetAsync($"/api/budgets/{year}", Cancellation);
 
         ItShouldNotCreateABudget();

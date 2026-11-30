@@ -4,6 +4,7 @@ using Menlo.Lib.Auth.Errors;
 using Menlo.Lib.Auth.Models;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using NSubstitute;
 using Testcontainers.PostgreSql;
 using TUnit.Core.Interfaces;
@@ -72,6 +73,25 @@ public sealed class PostgresApiFixture : IAsyncInitializer, IAsyncDisposable
 
         // Warm up: this runs the EF Core migrations
         _ = _factory.CreateClient();
+
+        await ReserveYearsWithBudgetsAsync();
+    }
+
+    // A reused database still holds the budgets of earlier runs, so tests mustn't be handed those years
+    private async Task ReserveYearsWithBudgetsAsync()
+    {
+        await using NpgsqlConnection connection = new(ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = new("SELECT year FROM budget.budgets", connection);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+
+        List<int> years = [];
+        while (await reader.ReadAsync())
+        {
+            years.Add(reader.GetInt32(0));
+        }
+
+        TestYears.Reserve(years);
     }
 
     public async ValueTask DisposeAsync()

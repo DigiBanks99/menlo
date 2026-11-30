@@ -22,20 +22,14 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes a year no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(1000, 5000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     private static DateTimeOffset MayOf(int year) => new(year, 5, 10, 10, 0, 0, TimeSpan.Zero);
 
     [Test]
     public async Task AMemberCommitsAmountsFromTheCurrentMonthAndReadsThePlan()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (CategoryDto home, LineDto water, LineDto rates) = await SetUpHomeAsync(factory, client, year);
@@ -67,7 +61,7 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task OnlyTheCommittedCategoryIsSetUpAndItStaysSetUpWhenItGainsALine()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
@@ -105,7 +99,7 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task ALaterCommitLeavesFrozenMonthsAlone()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory january = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 1, 10, 10, 0, 0, TimeSpan.Zero));
         using HttpClient early = await january.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(january, early, year);
@@ -127,7 +121,7 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task ACommitFromBeforeTheCurrentMonthIsRefusedWith422AndChangesNothing()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
@@ -152,7 +146,7 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task ACommitIsRefusedForALineTheBudgetDoesNotHaveAMonthOutsideTheYearOrANegativeAmount()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (_, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
@@ -171,7 +165,7 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task AYearWithoutABudgetAnswers404()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
@@ -201,7 +195,7 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task ACommitStoresItsDatedChangesAndPlannedAmountsTogether()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (_, LineDto water, _) = await SetUpHomeAsync(factory, client, year);

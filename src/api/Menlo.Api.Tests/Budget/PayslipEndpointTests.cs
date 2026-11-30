@@ -26,13 +26,7 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes a year no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(5000, 9000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     [Test]
     public async Task AMemberAddsAPayslipForAMember()
@@ -102,7 +96,7 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         HttpResponseMessage stranger = await AddAsync(client, year, new CreatePayslipRequest(Guid.NewGuid(), "Main job"));
         HttpResponseMessage noCategory = await AddAsync(
             client, year, new CreatePayslipRequest(wilma.Id.Value, "Main job", Guid.NewGuid()));
-        HttpResponseMessage noBudget = await AddAsync(client, UnusedYear(), new CreatePayslipRequest(wilma.Id.Value, "Main job"));
+        HttpResponseMessage noBudget = await AddAsync(client, TestYears.Next(), new CreatePayslipRequest(wilma.Id.Value, "Main job"));
         using JsonDocument blankProblem = await ReadProblemAsync(blank);
         using JsonDocument strangerProblem = await ReadProblemAsync(stranger);
         using JsonDocument categoryProblem = await ReadProblemAsync(noCategory);
@@ -231,7 +225,7 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         HttpResponseMessage unknown = await client.PatchAsJsonAsync(
             $"/api/budgets/{year}/payslips/{Guid.NewGuid()}", new UpdatePayslipRequest("Day job"), Cancellation);
         HttpResponseMessage noBudget = await client.PatchAsJsonAsync(
-            $"/api/budgets/{UnusedYear()}/payslips/{payslip.Id}", new UpdatePayslipRequest("Day job"), Cancellation);
+            $"/api/budgets/{TestYears.Next()}/payslips/{payslip.Id}", new UpdatePayslipRequest("Day job"), Cancellation);
         BudgetAggregate stored = await StoredBudgetAsync(factory, year);
 
         ItShouldRenameIt();
@@ -429,7 +423,7 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/payslips/{payslip.Id}", Cancellation);
         using JsonDocument problem = await ReadProblemAsync(response);
         HttpResponseMessage unknown = await client.DeleteAsync($"/api/budgets/{year}/payslips/{Guid.NewGuid()}", Cancellation);
-        HttpResponseMessage noBudget = await client.DeleteAsync($"/api/budgets/{UnusedYear()}/payslips/{payslip.Id}", Cancellation);
+        HttpResponseMessage noBudget = await client.DeleteAsync($"/api/budgets/{TestYears.Next()}/payslips/{payslip.Id}", Cancellation);
         BudgetAggregate stored = await StoredBudgetAsync(factory, year);
 
         ItShouldRefuseAndKeepEverything();
@@ -492,7 +486,7 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
 
     private static async Task<int> CreateBudgetAsync(HttpClient client)
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         return year;
     }

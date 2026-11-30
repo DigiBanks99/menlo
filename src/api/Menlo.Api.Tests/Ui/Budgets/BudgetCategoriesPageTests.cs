@@ -18,13 +18,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly WebApplicationFactoryClientOptions NoRedirects = new() { AllowAutoRedirect = false };
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes a year no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(3000, 5900);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     private static async Task<CategoryDto> AddAsync(HttpClient client, int year, string name, Guid? parentId = null)
     {
@@ -35,7 +29,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
 
     private async Task<BudgetSession> BudgetAsync()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 7, 15, 10, 0, 0, TimeSpan.Zero));
         HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
@@ -223,7 +217,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
     [Test]
     public async Task AMemberAddsACategoryToAYearWithNoBudget()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
 
@@ -249,7 +243,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         IHtmlDocument document = await response.DocumentAsync();
         HttpResponseMessage unknown = await client.HtmxAsync(HttpMethod.Get, $"/budgets/{year}/categories/new?parentId={Guid.NewGuid()}");
         IHtmlDocument unknownDocument = await unknown.DocumentAsync();
-        HttpResponseMessage noBudget = await client.HtmxAsync(HttpMethod.Get, $"/budgets/{UnusedYear()}/categories/new");
+        HttpResponseMessage noBudget = await client.HtmxAsync(HttpMethod.Get, $"/budgets/{TestYears.Next()}/categories/new");
 
         ItShouldChooseTheCategoryAsTheParent();
         ItShouldLeaveAnUnknownParentUnchosen();
