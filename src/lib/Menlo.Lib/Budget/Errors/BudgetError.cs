@@ -293,6 +293,25 @@ public sealed class CommitMonthFrozenError(int month)
 }
 
 /// <summary>
+/// Error indicating an override of a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class OverrideMonthFrozenError(int month)
+    : BudgetError("Budget.OverrideMonthFrozen", "Only the current month or a later one can be overridden.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating an override whose amount is below zero.
+/// </summary>
+public sealed class InvalidOverrideError()
+    : BudgetError("Budget.InvalidOverride", "An override's amount can't be below zero.");
+
+/// <summary>
 /// Error indicating the budget has no line with the ID given.
 /// </summary>
 /// <param name="lineId">The ID given.</param>
