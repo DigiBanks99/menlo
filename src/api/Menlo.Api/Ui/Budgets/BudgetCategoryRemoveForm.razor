@@ -1,0 +1,23 @@
+@*
+    Removes a category for good. Only an empty category can go; when it isn't, the answer is 422 with this form again
+    and the reason.
+*@
+<form class="budget-category-remove" hx-delete="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-category-remove-form">
+    <MnlStack Gap="MnlGap.Sm">
+        @if (Model.Error is { } problem)
+        {
+            <MnlAlert Tone="MnlTone.Error" data-testid="budget-category-remove-error">@problem</MnlAlert>
+        }
+        <MnlText Tone="MnlTextTone.Subtle">@Model.Message</MnlText>
+        <MnlCluster Justify="MnlJustify.End">
+            <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Destructive" Icon="MnlIconName.Trash"
+                       data-testid="category-remove">@Model.Label</MnlButton>
+        </MnlCluster>
+    </MnlStack>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetCategoryRemoveFormModel Model { get; set; } = null!;
+}

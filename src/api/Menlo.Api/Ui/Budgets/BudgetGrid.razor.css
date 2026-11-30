@@ -11,6 +11,7 @@
 
 .budget-grid__scroll {
     overflow-x: auto;
+    container-type: inline-size;
 }
 
 .budget-grid__scroll:focus-visible {
@@ -63,6 +64,28 @@
     font-weight: var(--mnl-weight-regular);
 }
 
+/* A line sits under its category, one step further in than the category */
+.budget-grid__table tr[data-level="line"] .budget-grid__label {
+    padding-inline-start: var(--mnl-space-5);
+    color: var(--mnl-subtext);
+}
+
+.budget-grid__table tr[data-level="line"][data-under="child"] .budget-grid__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+.budget-grid__direction {
+    padding-inline: var(--mnl-space-1);
+    border-radius: var(--mnl-radius-sm);
+    background: var(--mnl-success-soft);
+    color: var(--mnl-text);
+}
+
+/* The sticky name column covers the amounts scrolling under it */
+.budget-grid__table tbody .budget-grid__name {
+    background: var(--mnl-surface);
+}
+
 .budget-grid__table tr[data-level="top"] .budget-grid__name {
     font-weight: var(--mnl-weight-semibold);
 }
@@ -91,4 +114,31 @@
 
 .budget-grid__table th[data-month="current"] .budget-grid__state {
     color: var(--mnl-accent-strong);
+}
+
+.budget-grid__actions {
+    display: inline-flex;
+    gap: var(--mnl-space-1);
+}
+
+/* The category whose form is open is marked, and the form sits under it, as wide as the visible grid however far it
+   has scrolled */
+.budget-grid__table tr[data-editing="true"] .budget-grid__name {
+    background: linear-gradient(var(--mnl-accent-soft), var(--mnl-accent-soft)), var(--mnl-surface);
+}
+
+.budget-grid__table td.budget-grid__form {
+    padding: 0;
+    text-align: start;
+    white-space: normal;
+    background: var(--mnl-surface-alt);
+}
+
+.budget-grid__form-body {
+    position: sticky;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    inline-size: 100cqi;
+    max-inline-size: 48rem;
+    padding: var(--mnl-space-3);
 }

@@ -1,5 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Http;
 
 namespace Menlo.Api.Tests.Ui.Budgets;
@@ -105,6 +106,68 @@ public sealed class BudgetPageModelTests
     }
 
     [Test]
+    public void ABudgetHasLinesWithPlannedAmounts()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        Guid salary = Guid.NewGuid();
+        CategoryDto[] categories =
+        [
+            new(home, "Home", null, [new(water, "Water", home, [])]),
+            new(salary, "Salary", null, [])
+        ];
+        decimal[] fromMarch = [0, 0, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200];
+        decimal[] allYear = [.. Enumerable.Repeat(45000m, 12)];
+        PlanDto plan = new(2026,
+        [
+            new(home, "Home", null, false, []),
+            new(water, "Water", home, true, [new(Guid.NewGuid(), "Municipal water", LineDirection.Expense, fromMarch, 22000m)]),
+            new(salary, "Salary", null, true, [new(Guid.NewGuid(), "Pay", LineDirection.Income, allYear, 540000m)])
+        ]);
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories, plan: plan);
+        BudgetLineRow waterLine = model.Rows[1].Lines.ShouldHaveSingleItem();
+        BudgetLineRow pay = model.Rows[2].Lines.ShouldHaveSingleItem();
+
+        ItShouldPutEachLineUnderItsCategory();
+        ItShouldShowTwelveFormattedMonthsAndTheYear();
+        ItShouldIndentALineByItsCategorysLevel();
+        ItShouldMarkOnlyIncome();
+
+        void ItShouldPutEachLineUnderItsCategory()
+        {
+            model.Rows[0].Lines.ShouldBeEmpty();
+            waterLine.Name.ShouldBe("Municipal water");
+            pay.Name.ShouldBe("Pay");
+        }
+
+        void ItShouldShowTwelveFormattedMonthsAndTheYear()
+        {
+            waterLine.Months.ShouldBe(["0.00", "0.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00"]);
+            waterLine.Total.ShouldBe("22\u00a0000.00");
+            pay.Total.ShouldBe("540\u00a0000.00");
+        }
+
+        void ItShouldIndentALineByItsCategorysLevel() => (waterLine.Under, pay.Under).ShouldBe(("child", "top"));
+
+        void ItShouldMarkOnlyIncome()
+        {
+            (waterLine.Direction, waterLine.DirectionLabel).ShouldBe(("expense", null));
+            (pay.Direction, pay.DirectionLabel).ShouldBe(("income", "Income"));
+        }
+    }
+
+    [Test]
+    public void ABudgetHasNoPlanLoaded()
+    {
+        CategoryDto[] categories = [new(Guid.NewGuid(), "Insurance", null, [])];
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories);
+
+        model.Rows.ShouldHaveSingleItem().Lines.ShouldBeEmpty();
+    }
+
+    [Test]
     public void NoYearHasABudget()
     {
         BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: false, [], July2026);
@@ -163,6 +226,7 @@ public sealed class BudgetPageModelTests
     [Arguments("?year=0", 2026, null)]
     [Arguments("?year=10000", 2026, null)]
     [Arguments("?year=-5", 2026, null)]
+    [Arguments("?year=2031&edit=not-a-category", 2031, null)]
     public void TheAddressIsRead(string queryString, int year, string? panel)
     {
         DefaultHttpContext context = new();
@@ -173,5 +237,141 @@ public sealed class BudgetPageModelTests
         ItShouldFallBackToTheCurrentYearAndAClosedRail();
 
         void ItShouldFallBackToTheCurrentYearAndAClosedRail() => query.ShouldBe(new BudgetQuery(year, panel));
+    }
+
+    [Test]
+    public void TheAddressHasACategorysFormOpen()
+    {
+        Guid water = Guid.NewGuid();
+        DefaultHttpContext context = new();
+        context.Request.QueryString = new QueryString($"?year=2026&panel=key&edit={water}");
+
+        BudgetQuery query = BudgetQuery.From(context.Request, currentYear: 2026);
+
+        ItShouldReadTheCategory();
+        ItShouldKeepItInTheAddress();
+        ItShouldCloseItWhenItIsToggledAgain();
+
+        void ItShouldReadTheCategory() => query.ShouldBe(new BudgetQuery(2026, "key", water));
+
+        void ItShouldKeepItInTheAddress() => query.Url().ShouldBe($"/budgets?year=2026&panel=key&edit={water}");
+
+        void ItShouldCloseItWhenItIsToggledAgain() => query.ToggleEdit(water).ShouldBe("/budgets?year=2026&panel=key");
+    }
+
+    [Test]
+    public void ACategorysFormIsOpen()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        Guid salary = Guid.NewGuid();
+        Guid municipal = Guid.NewGuid();
+        Guid pay = Guid.NewGuid();
+        decimal[] fromAugust = [0, 0, 0, 0, 0, 0, 0, 2200, 2200, 2200, 2200, 2200];
+        CategoryDto[] categories =
+        [
+            new(home, "Home", null, [new CategoryDto(water, "Water", home, [])]),
+            new(salary, "Salary", null, [])
+        ];
+        PlanDto plan = new(2026,
+        [
+            new(home, "Home", null, false, []),
+            new(water, "Water", home, false, [new PlanLineDto(municipal, "Municipal water", LineDirection.Expense, fromAugust, 11000)]),
+            new(salary, "Salary", null, false, [new PlanLineDto(pay, "Pay", LineDirection.Income, new decimal[12], 0)])
+        ]);
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Edit: water), exists: true, [2026], July2026, categories, plan: plan);
+        BudgetCategoryRow[] rows = [.. model.Rows];
+        BudgetPlanFormModel form = rows[1].Form!;
+
+        ItShouldOfferAFormOnlyToCategoriesThatHoldLines();
+        ItShouldOpenOnlyTheOneInTheAddress();
+        ItShouldOfferTheMonthsFromThisMonthToDecember();
+        ItShouldShowEachLinesAmountInThisMonth();
+        ItShouldCloseToThePageWithoutIt();
+
+        void ItShouldOfferAFormOnlyToCategoriesThatHoldLines() => rows.Select(r => r.EditUrl).ShouldBe(
+            [null, "/budgets?year=2026", $"/budgets?year=2026&edit={salary}"]);
+
+        void ItShouldOpenOnlyTheOneInTheAddress() => rows.ShouldSatisfyAllConditions(
+            r => r.Select(row => row.Expanded).ShouldBe(["false", "true", "false"]),
+            r => r[1].EditLabel.ShouldBe("Close the form of Water"),
+            r => r[2].EditLabel.ShouldBe("Plan the lines of Salary"));
+
+        void ItShouldOfferTheMonthsFromThisMonthToDecember() => form.ShouldSatisfyAllConditions(
+            f => f.Months.Select(m => m.Label).ShouldBe(["July 2026", "August 2026", "September 2026", "October 2026", "November 2026", "December 2026"]),
+            f => f.FromMonth.ShouldBe("7"),
+            f => f.CanSave.ShouldBeTrue());
+
+        void ItShouldShowEachLinesAmountInThisMonth() => form.Lines.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            l => l.Name.ShouldBe("Municipal water"),
+            l => l.Amount.ShouldBe(0m),
+            l => l.Text.ShouldBeNull());
+
+        void ItShouldCloseToThePageWithoutIt() => form.ShouldSatisfyAllConditions(
+            f => f.CancelUrl.ShouldBe("/budgets?year=2026"),
+            f => f.Action.ShouldBe($"/budgets/2026/categories/{water}/commits"),
+            f => f.RefreshUrl.ShouldBe($"/budgets/2026/categories/{water}/commits/form"));
+    }
+
+    [Test]
+    public void ACategorysFormHasNothingToSave()
+    {
+        PlanCategoryDto empty = new(Guid.NewGuid(), "Insurance", null, false, []);
+        PlanCategoryDto withLine = empty with
+        {
+            Lines = [new PlanLineDto(Guid.NewGuid(), "Car", LineDirection.Expense, new decimal[12], 0)]
+        };
+
+        BudgetPlanFormModel noLines = BudgetPlanFormModel.For(new BudgetQuery(2026), empty, July2026);
+        BudgetPlanFormModel pastYear = BudgetPlanFormModel.For(new BudgetQuery(2025), withLine, July2026);
+        BudgetPlanFormModel laterYear = BudgetPlanFormModel.For(new BudgetQuery(2027), withLine, July2026, fromMonth: 3);
+
+        ItShouldSayACategoryWithNoLinesHasNothingToSave();
+        ItShouldSayAPastYearIsFrozen();
+        ItShouldOfferEveryMonthOfALaterYear();
+
+        void ItShouldSayACategoryWithNoLinesHasNothingToSave() => noLines.ShouldSatisfyAllConditions(
+            f => f.CanSave.ShouldBeFalse(),
+            f => f.Message.ShouldBe("Insurance has no lines yet. Its lines' amounts are set here once it has some."));
+
+        void ItShouldSayAPastYearIsFrozen() => pastYear.ShouldSatisfyAllConditions(
+            f => f.CanSave.ShouldBeFalse(),
+            f => f.Months.ShouldBeEmpty(),
+            f => f.FromMonth.ShouldBeEmpty(),
+            f => f.Message.ShouldBe("Every month of 2025 is frozen: its plan can no longer change."));
+
+        void ItShouldOfferEveryMonthOfALaterYear() => laterYear.ShouldSatisfyAllConditions(
+            f => f.Months.Count.ShouldBe(12),
+            f => f.FromMonth.ShouldBe("3"));
+    }
+
+    [Test]
+    public void TheNextCategoryToSetUpIsFound()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        Guid insurance = Guid.NewGuid();
+        Guid salary = Guid.NewGuid();
+        PlanDto plan = new(2026,
+        [
+            new(home, "Home", null, false, []),
+            new(water, "Water", home, true, []),
+            new(insurance, "Insurance", null, true, []),
+            new(salary, "Salary", null, false, [])
+        ]);
+        PlanDto allSetUp = plan with { Categories = [.. plan.Categories.Select(c => c with { IsSetUp = true })] };
+
+        ItShouldSkipTheCategoriesSetUpAndThoseWithSubcategories();
+        ItShouldStartAgainFromTheTop();
+        ItShouldFindNoneWhenEveryOtherIsSetUp();
+
+        void ItShouldSkipTheCategoriesSetUpAndThoseWithSubcategories() => BudgetPlanFormModel.NextToSetUp(plan, water).ShouldBe(salary);
+
+        void ItShouldStartAgainFromTheTop() =>
+            BudgetPlanFormModel.NextToSetUp(plan with { Categories = [.. plan.Categories.Select(c => c.Id == water ? c with { IsSetUp = false } : c)] }, salary)
+                .ShouldBe(water);
+
+        void ItShouldFindNoneWhenEveryOtherIsSetUp() => BudgetPlanFormModel.NextToSetUp(allSetUp, water).ShouldBeNull();
     }
 }

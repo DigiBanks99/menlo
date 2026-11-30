@@ -163,8 +163,7 @@ jobs:
             --coverage \
             --coverage-output-format cobertura \
             --results-directory ./coverage/api-baseline \
-            --report-trx \
-            --output detailed
+            --report-trx
 
       # Always delete the ephemeral secret, even if tests fail or the create step failed part-way
       # Deletes every credential with the run's display name, including any orphan a retried create left behind

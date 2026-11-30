@@ -7,7 +7,10 @@ using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
+using Microsoft.Extensions.Primitives;
 using System.Globalization;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -27,6 +30,11 @@ internal static class BudgetsEndpoints
         budgets.MapPost(string.Empty, Create);
         budgets.MapGet("{year:int}/categories/new", NewCategory);
         budgets.MapPost("{year:int}/categories", AddCategory);
+        budgets.MapGet("{year:int}/categories/{categoryId:guid}/edit", EditCategory);
+        budgets.MapPut("{year:int}/categories/{categoryId:guid}", UpdateCategory);
+        budgets.MapDelete("{year:int}/categories/{categoryId:guid}", RemoveCategory);
+        budgets.MapGet("{year:int}/categories/{categoryId:guid}/commits/form", PlanForm);
+        budgets.MapPost("{year:int}/categories/{categoryId:guid}/commits", CommitCategory);
 
         return app;
     }
@@ -34,6 +42,7 @@ internal static class BudgetsEndpoints
     private static async Task<IResult> Page(
         HttpContext context,
         BudgetHandlers handlers,
+        BudgetPlanHandlers planHandlers,
         ReceiptHandlers receiptHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -43,6 +52,7 @@ internal static class BudgetsEndpoints
 
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
+        PlanDto? plan = budget is null ? null : await planHandlers.GetAsync(query.Year, cancellationToken);
 
         // The receipts are listed only while the Payments section is open to show them
         ReceiptListModel? receipts = query.Panel == BudgetRailSection.PaymentsKey
@@ -51,7 +61,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context)));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
@@ -102,19 +112,7 @@ internal static class BudgetsEndpoints
         string name = form["name"].ToString();
         string parent = form["parentId"].ToString();
 
-        Guid? parentId = null;
-        FormErrors errors = FormErrors.None;
-        if (parent.Length > 0)
-        {
-            if (Guid.TryParse(parent, out Guid parsed))
-            {
-                parentId = parsed;
-            }
-            else
-            {
-                errors.Add("parentId", "Choose one of the budget's categories, or none.");
-            }
-        }
+        (Guid? parentId, FormErrors errors) = ParseParent(parent);
 
         if (errors.IsValid)
         {
@@ -135,11 +133,267 @@ internal static class BudgetsEndpoints
             BudgetCategoryFormModel.Blank(year, budget?.Categories ?? []).With(name, parent, errors));
     }
 
+    // The row menu's panel. A category that has gone since the page loaded (or a year with no budget) can't open
+    // one: say so and reload the frame, so the row disappears.
+    private static async Task<IResult> EditCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        BudgetCategoryPanelModel? panel = budget is null ? null : BudgetCategoryPanelModel.For(year, budget.Categories, categoryId);
+
+        return panel is null
+            ? Gone(context, budget is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)))
+            : Render.Fragment<BudgetCategoryPanel>(panel);
+    }
+
+    private static async Task<IResult> UpdateCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        string name = form["name"].ToString();
+        string parent = form["parentId"].ToString();
+
+        (Guid? parentId, FormErrors errors) = ParseParent(parent);
+        if (errors.IsValid)
+        {
+            Result<CategoryDto, BudgetError> updated = await handlers.UpdateCategoryAsync(year, categoryId, name, move: true, parentId, cancellationToken);
+            if (updated.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Saved {updated.Value.Name}.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            // The category itself has gone: there is nothing left to edit
+            if (updated.Error is BudgetNotFoundError
+                || updated.Error is CategoryNotFoundError { CategoryId.Value: var missing } && missing == categoryId)
+            {
+                return Gone(context, updated.Error);
+            }
+
+            errors = ErrorsFor(updated.Error);
+        }
+
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        return Render.Invalid<BudgetCategoryEditForm>(
+            BudgetCategoryEditFormModel.For(year, budget?.Categories ?? [], categoryId).With(name, parent, errors));
+    }
+
+    private static async Task<IResult> RemoveCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
+        BudgetCategoryPanelModel? panel = budget is null ? null : BudgetCategoryPanelModel.For(year, budget.Categories, categoryId);
+        if (panel is null)
+        {
+            return Gone(context, budget is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)));
+        }
+
+        UnitResult<BudgetError> removed = await handlers.RemoveCategoryAsync(year, categoryId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return new HxResponse()
+                .Toast($"Removed {panel.Title}.")
+                .ClosePanel()
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context);
+        }
+
+        if (removed.Error is BudgetNotFoundError or CategoryNotFoundError)
+        {
+            return Gone(context, removed.Error);
+        }
+
+        return Render.Invalid<BudgetCategoryRemoveForm>(panel.Remove with { Error = removed.Error.Message });
+    }
+
+    // The category's form again, for another month: each line shows what it plans in that month, unless something
+    // else was typed for it, which stays
+    private static async Task<IResult> PlanForm(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), context.Request.Query["panel"], null, year);
+        PlanDto? plan = await planHandlers.GetAsync(year, cancellationToken);
+        PlanCategoryDto? category = plan?.Categories.FirstOrDefault(c => c.Id == categoryId);
+        if (category is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)));
+        }
+
+        int? shown = MonthOf(context.Request.Query["shown"]);
+        Dictionary<Guid, string> typed = [];
+        foreach ((Guid lineId, string text) in AmountsOf(context.Request.Query["lineId"], context.Request.Query["amount"]))
+        {
+            PlanLineDto? line = category.Lines.FirstOrDefault(l => l.Id == lineId);
+            bool unchanged = line is not null && shown is { } month
+                && MoneyFormat.TryParse(text, out decimal amount) && amount == line.Months[month - 1];
+            if (!unchanged)
+            {
+                typed[lineId] = text;
+            }
+        }
+
+        return Render.Fragment<BudgetPlanForm>(
+            BudgetPlanFormModel.For(query, category, currentMonth, MonthOf(context.Request.Query["fromMonth"]), typed));
+    }
+
+    // Saving a category's form commits every line's amount from the chosen month. Then the frame reloads with the next
+    // category that isn't set up open, or with none.
+    private static async Task<IResult> CommitCategory(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), form["panel"], null, year);
+
+        PlanDto? plan = await planHandlers.GetAsync(year, cancellationToken);
+        PlanCategoryDto? category = plan?.Categories.FirstOrDefault(c => c.Id == categoryId);
+        if (category is null)
+        {
+            return GoneFromFrame(context, query, plan is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)));
+        }
+
+        int? fromMonth = MonthOf(form["fromMonth"]);
+        FormErrors errors = FormErrors.None;
+        if (fromMonth is not { } month || !BudgetPlanFormModel.OpenMonths(year, currentMonth).Contains(month))
+        {
+            errors = errors.Add("fromMonth", "Choose a month from this month to December.");
+        }
+
+        // Lines added to the category since the form opened aren't in it, and lines since removed are left out
+        Dictionary<Guid, string> typed = [];
+        List<LineAmountDto> changes = [];
+        foreach ((Guid lineId, string text) in AmountsOf(form["lineId"], form["amount"]))
+        {
+            if (category.Lines.All(line => line.Id != lineId) || typed.ContainsKey(lineId))
+            {
+                continue;
+            }
+
+            typed[lineId] = text;
+            if (!MoneyFormat.TryParse(text, out decimal amount))
+            {
+                errors = errors.Add(BudgetPlanFormModel.AmountKey(lineId), "Enter an amount in rand, such as 2 200.00. Enter 0 to end the line.");
+            }
+            else if (amount < 0)
+            {
+                errors = errors.Add(BudgetPlanFormModel.AmountKey(lineId), "An amount can't be below zero.");
+            }
+            else
+            {
+                changes.Add(new LineAmountDto(lineId, amount));
+            }
+        }
+
+        if (errors.IsValid && changes.Count == 0)
+        {
+            errors = errors.AddForm($"{category.Name} has no lines to save.");
+        }
+
+        if (errors.IsValid)
+        {
+            Result<CommitDto, BudgetError> committed = await planHandlers.CommitAsync(year, new CommitRequest(fromMonth!.Value, changes), cancellationToken);
+            if (committed.IsSuccess)
+            {
+                PlanDto? after = await planHandlers.GetAsync(year, cancellationToken);
+                Guid? next = after is null ? null : BudgetPlanFormModel.NextToSetUp(after, categoryId);
+
+                new HxResponse()
+                    .Toast($"Saved {category.Name} from {BudgetPlanFormModel.MonthName(year, fromMonth.Value)}.")
+                    .Apply(context.Response);
+                return Navigate.To(context, (query with { Edit = next }).Url(), BudgetRegion.Selector);
+            }
+
+            if (committed.Error is BudgetNotFoundError)
+            {
+                return GoneFromFrame(context, query, committed.Error);
+            }
+
+            errors = committed.Error switch
+            {
+                InvalidMonthError or CommitMonthFrozenError => FormErrors.None.Add("fromMonth", committed.Error.Message),
+                _ => FormErrors.None.AddForm(committed.Error.Message)
+            };
+        }
+
+        return Render.Invalid<BudgetPlanForm>(BudgetPlanFormModel.For(query, category, currentMonth, fromMonth, typed, errors));
+    }
+
+    // The form's category or budget has gone: say why and reload the frame with no form open
+    private static IResult GoneFromFrame(HttpContext context, BudgetQuery query, BudgetError error)
+    {
+        new HxResponse().Toast(error.Message, MnlTone.Error).Apply(context.Response);
+        return Navigate.To(context, query.Url(), BudgetRegion.Selector);
+    }
+
+    private static int? MonthOf(string? value) =>
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int month) && month is >= 1 and <= 12
+            ? month
+            : null;
+
+    // The form sends each line's ID and amount as two lists in the same order
+    private static IEnumerable<(Guid LineId, string Text)> AmountsOf(StringValues lineIds, StringValues amounts)
+    {
+        for (int i = 0; i < lineIds.Count; i++)
+        {
+            if (Guid.TryParse(lineIds[i], out Guid lineId))
+            {
+                yield return (lineId, i < amounts.Count ? amounts[i] ?? string.Empty : string.Empty);
+            }
+        }
+    }
+
+    // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
+    private static IResult Gone(HttpContext context, BudgetError error) =>
+        new HxResponse()
+            .Toast(error.Message, MnlTone.Error)
+            .ClosePanel()
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+
+    private static (Guid? ParentId, FormErrors Errors) ParseParent(string parent)
+    {
+        if (parent.Length == 0)
+        {
+            return (null, FormErrors.None);
+        }
+
+        return Guid.TryParse(parent, out Guid parsed)
+            ? (parsed, FormErrors.None)
+            : (null, FormErrors.None.Add("parentId", "Choose one of the budget's categories, or none."));
+    }
+
     // A problem with the name or the parent shows by that field; anything else, such as a year with no budget, on the form
     private static FormErrors ErrorsFor(BudgetError error) => error switch
     {
         InvalidCategoryNameError or CategoryNameTakenError => FormErrors.None.Add("name", error.Message),
-        CategoryTooDeepError or CategoryNotFoundError => FormErrors.None.Add("parentId", error.Message),
+        CategoryTooDeepError or CategoryNotFoundError or CategoryHasChildrenError or CategoryOwnParentError =>
+            FormErrors.None.Add("parentId", error.Message),
         _ => FormErrors.None.AddForm(error.Message)
     };
 }
