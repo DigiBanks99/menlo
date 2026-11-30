@@ -58,6 +58,12 @@ The same rules as the budget endpoints: every signed-in member may use them, the
 
 `BudgetCalendar` in `Menlo.Lib.Budget` works out the **current month** by South African time (Africa/Johannesburg), from the app's `TimeProvider`, so a month freezes at local midnight on the 1st. It also says where a month of a year stands: **frozen** (before the current month), current, or ahead. Tests pin the clock with `TestWebApplicationFactory.Now`.
 
+### Overrides
+
+From [Task: Override one month](https://github.com/DigiBanks99/menlo/issues/690). An **override** (`Override`) replaces what a line's plan works out for one month, the current month or a later one. `Budget.Override` stores it on the line, at most one a month, in `budget.line_overrides`, and recalculates the line from the current month: `PlanCalculator.Calculate` puts overrides on top of the baseline. A later commit recalculates around it, so it stays. Each planned amount keeps the **calculated amount** beneath any override (`PlannedAmount.CalculatedAmount`, `budget.line_planned_amounts.calculated_amount`); without one the two are the same.
+
+`PUT /api/budgets/{year}/lines/{id}/overrides/{month}` takes `{ amount }` and answers 200 with `{ lineId, month, amount, calculatedAmount }`; 400 `Budget.InvalidMonth` or `Budget.InvalidOverride` (an amount below zero); 404 `Budget.NotFound` or `Budget.LineNotFound`; 422 `Budget.OverrideMonthFrozen` before the current month. `BudgetPlanHandlers.OverrideAsync` does the work.
+
 ### The budget page
 
 `/budgets` (in `src/api/Menlo.Api/Ui/Budgets`) shows one year, from `?year=`, or the current year when that is missing or not a budget year. Like the JSON endpoints, it answers with the "not found" page while `Features:Budget` is off, and every signed-in member may use it.
