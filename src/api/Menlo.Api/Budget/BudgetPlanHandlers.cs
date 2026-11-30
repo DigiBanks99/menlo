@@ -64,6 +64,45 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     }
 
     /// <summary>
+    /// Overrides one month of a line. The override and the line's recalculated planned amounts are saved together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="request">The amount the month plans instead.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The overridden month, or why it is refused: the year has no budget or no such line, the month isn't a
+    /// month or is before the current month, or the amount is below zero.</returns>
+    public async Task<Result<OverrideDto, BudgetError>> OverrideAsync(
+        int year,
+        Guid lineId,
+        int month,
+        OverrideRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<PlannedAmount, BudgetError> overridden = budget.Override(
+            new LineId(lineId),
+            month,
+            Money.Create(request.Amount, PlanCalculator.Currency).Value,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (overridden.IsFailure)
+        {
+            return overridden.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        PlannedAmount planned = overridden.Value;
+        return new OverrideDto(lineId, planned.Month, planned.Amount.Amount, planned.CalculatedAmount.Amount);
+    }
+
+    /// <summary>
     /// Gets a year's plan.
     /// </summary>
     /// <param name="year">The calendar year.</param>
