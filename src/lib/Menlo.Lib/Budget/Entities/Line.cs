@@ -256,7 +256,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             createdAt: null,
             modifiedBy: null,
             modifiedAt: null);
-        copy._payers.AddRange(_payers);
+        copy._payers.AddRange(_payers.Select(payer => payer with { }));
 
         Money baseline = PlanCalculator.BaselineFor(_changes, PlanCalculator.MonthsInYear);
         copy._changes.Add(new DatedChange(1, baseline));
