@@ -17,6 +17,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
     private readonly List<Payer> _payers = [];
     private readonly List<DatedChange> _changes = [];
+    private readonly List<Override> _overrides = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
 
     /// <summary>
@@ -140,6 +141,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// at most one for a month.
     /// </summary>
     public IReadOnlyList<DatedChange> Changes => _changes.AsReadOnly();
+
+    /// <summary>
+    /// Gets the line's overrides: amounts that replace what the plan works out for a month. There is at most one for a
+    /// month.
+    /// </summary>
+    public IReadOnlyList<Override> Overrides => _overrides.AsReadOnly();
 
     /// <summary>
     /// Gets the amount the line plans for each month that has been planned. A month that no commit has reached has
@@ -273,23 +280,41 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
-    /// Recalculates the planned amounts from the current month to December and stores them. A frozen month is never
-    /// written. Only the budget calls this.
+    /// Overrides one month, replacing the override already on it. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal void SetOverride(int month, Money amount)
+    {
+        Override? existing = _overrides.Find(o => o.Month == month);
+        if (existing is null)
+        {
+            _overrides.Add(new Override(month, amount));
+        }
+        else
+        {
+            existing.Amount = amount;
+        }
+    }
+
+    /// <summary>
+    /// Recalculates the planned amounts from the current month to December, overrides on top, and stores them. A frozen
+    /// month is never written. Only the budget calls this.
     /// </summary>
     internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth)
     {
         List<PlannedAmount> written = [];
-        foreach ((int month, Money amount) in PlanCalculator.Calculate(_changes, year, currentMonth))
+        foreach (PlannedMonth month in PlanCalculator.Calculate(_changes, _overrides, year, currentMonth))
         {
-            PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month);
+            PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month.Month);
             if (planned is null)
             {
-                planned = new PlannedAmount(month, amount);
+                planned = new PlannedAmount(month.Month, month.Amount, month.CalculatedAmount);
                 _plannedAmounts.Add(planned);
             }
             else
             {
-                planned.Amount = amount;
+                planned.Amount = month.Amount;
+                planned.CalculatedAmount = month.CalculatedAmount;
             }
 
             written.Add(planned);

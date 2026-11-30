@@ -6,7 +6,8 @@ namespace Menlo.Lib.Budget;
 /// <summary>
 /// Works out what a line plans for each month. It is a pure function of the plan's layers and the current month, so
 /// later layers (overrides, yearly changes, seasonal variations, conditional changes) can add to it without touching
-/// who calls it. Today there is one layer: the dated changes that set the baseline.
+/// who calls it. Today there are two layers: the dated changes that set the baseline, and overrides that replace one
+/// month on top of it.
 /// </summary>
 public static class PlanCalculator
 {
@@ -39,26 +40,41 @@ public static class PlanCalculator
     /// <summary>
     /// What a line plans for every month that is still open to change, from the current month to December. Months
     /// before the current month are left out: they are frozen and never recalculated. A budget of an earlier year has
-    /// no open month, and one of a later year is open from January.
+    /// no open month, and one of a later year is open from January. An override replaces a month's amount, and the
+    /// calculated amount beneath it is kept.
     /// </summary>
     /// <param name="changes">The line's dated changes, in any order.</param>
+    /// <param name="overrides">The line's overrides, at most one for a month, in any order.</param>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
-    /// <returns>The planned amount for each open month, earliest first.</returns>
-    public static IReadOnlyList<(int Month, Money Amount)> Calculate(
+    /// <returns>What each open month plans, earliest first.</returns>
+    public static IReadOnlyList<PlannedMonth> Calculate(
         IReadOnlyCollection<DatedChange> changes,
+        IReadOnlyCollection<Override> overrides,
         int year,
         DateOnly currentMonth)
     {
-        List<(int Month, Money Amount)> plan = [];
+        List<PlannedMonth> plan = [];
         for (int month = 1; month <= MonthsInYear; month++)
         {
-            if (BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen)
+            if (BudgetCalendar.StateOf(year, month, currentMonth) == BudgetMonthState.Frozen)
             {
-                plan.Add((month, BaselineFor(changes, month)));
+                continue;
             }
+
+            Money calculated = BaselineFor(changes, month);
+            Override? overridden = overrides.FirstOrDefault(o => o.Month == month);
+            plan.Add(new PlannedMonth(month, overridden?.Amount ?? calculated, calculated));
         }
 
         return plan;
     }
 }
+
+/// <summary>
+/// What a line plans for one month.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Amount">The amount planned: the override's when the month is overridden.</param>
+/// <param name="CalculatedAmount">What the layers beneath any override work out.</param>
+public sealed record PlannedMonth(int Month, Money Amount, Money CalculatedAmount);
