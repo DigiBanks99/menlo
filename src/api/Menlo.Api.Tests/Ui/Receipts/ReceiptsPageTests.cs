@@ -18,12 +18,8 @@ namespace Menlo.Api.Tests.Ui.Receipts;
 [NotInParallel("Receipts")]
 public sealed class ReceiptsPageTests(PostgresApiFixture fixture) : TestFixture
 {
-    // The database holds one budget per year for the whole test session, so these tests take years no other test uses
-    private static int _lastYear = Random.Shared.Next(3000, 5000);
 
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     private static DateTimeOffset MidJuly(int year) => new(year, 7, 15, 10, 0, 0, TimeSpan.Zero);
 
@@ -42,7 +38,7 @@ public sealed class ReceiptsPageTests(PostgresApiFixture fixture) : TestFixture
 
     private async Task<Host> StartAsync()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         PostgresTestWebApplicationFactory factory = ReceiptHosts.Create(fixture, MidJuly(year));
         HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();

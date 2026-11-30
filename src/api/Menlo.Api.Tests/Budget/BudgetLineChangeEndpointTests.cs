@@ -24,10 +24,6 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(5000, 9000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
@@ -189,7 +185,7 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
 
         HttpResponseMessage noLine = await PatchAsync(client, year, Guid.NewGuid(), new EditLineRequest(Name: "Rates"));
         using JsonDocument problem = await ReadProblemAsync(noLine);
-        HttpResponseMessage noBudget = await PatchAsync(client, UnusedYear(), Guid.NewGuid(), new EditLineRequest(Name: "Rates"));
+        HttpResponseMessage noBudget = await PatchAsync(client, TestYears.Next(), Guid.NewGuid(), new EditLineRequest(Name: "Rates"));
 
         ItShouldNotFindTheLine();
         ItShouldNotFindTheBudget();
@@ -336,7 +332,7 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
         (await client.DeleteAsync($"/api/budgets/{year}/lines/{line.Id}", Cancellation)).EnsureSuccessStatusCode();
 
         HttpResponseMessage again = await client.DeleteAsync($"/api/budgets/{year}/lines/{line.Id}", Cancellation);
-        HttpResponseMessage noBudget = await client.DeleteAsync($"/api/budgets/{UnusedYear()}/lines/{line.Id}", Cancellation);
+        HttpResponseMessage noBudget = await client.DeleteAsync($"/api/budgets/{TestYears.Next()}/lines/{line.Id}", Cancellation);
 
         ItShouldNotFindTheLine();
         ItShouldNotFindTheBudget();
@@ -402,7 +398,7 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
     [Test]
     public async Task AMemberRemovesALineWithAnAmountPlannedInAFrozenMonth()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory january = fixture.CreateFactory(
             BudgetOn, new DateTimeOffset(year, 1, 10, 10, 0, 0, TimeSpan.Zero));
         using HttpClient early = await january.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
@@ -481,11 +477,9 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
         public Task<LineUsage> OfAsync(LineId lineId, CancellationToken cancellationToken) => Task.FromResult(usage);
     }
 
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
-
     private static async Task<(int Year, CategoryDto Category)> CreateBudgetWithCategoryAsync(HttpClient client)
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         return (year, await AddCategoryAsync(client, year, new AddCategoryRequest("Water")));
     }

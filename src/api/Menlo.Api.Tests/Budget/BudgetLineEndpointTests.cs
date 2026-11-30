@@ -23,13 +23,7 @@ public sealed class BudgetLineEndpointTests(PostgresApiFixture fixture) : TestFi
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(1000, 5000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     [Test]
     public async Task AMemberAddsALine()
@@ -423,7 +417,7 @@ public sealed class BudgetLineEndpointTests(PostgresApiFixture fixture) : TestFi
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         User wilma = await NewMemberAsync(factory);
 
-        HttpResponseMessage response = await AddAsync(client, UnusedYear(), ValidLine(Guid.NewGuid(), wilma));
+        HttpResponseMessage response = await AddAsync(client, TestYears.Next(), ValidLine(Guid.NewGuid(), wilma));
         using JsonDocument problem = await ReadProblemAsync(response);
 
         ItShouldFindNoBudget();
@@ -569,7 +563,7 @@ public sealed class BudgetLineEndpointTests(PostgresApiFixture fixture) : TestFi
 
     private static async Task<(int Year, CategoryDto Category)> CreateBudgetWithCategoryAsync(HttpClient client, string category)
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         return (year, await AddCategoryAsync(client, year, new AddCategoryRequest(category)));
     }

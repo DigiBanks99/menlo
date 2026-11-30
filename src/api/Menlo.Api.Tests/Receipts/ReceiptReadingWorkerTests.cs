@@ -47,9 +47,6 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
           "unreadLines": 0, "sawMoreThanOneTotal": false }
         """;
 
-    // The database is shared, so each budget takes a year no other test uses
-    private static int _lastYear = Random.Shared.Next(5100, 9000);
-
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     private static CancellationToken CancellationToken => TestContext.Current!.Execution.CancellationToken;
@@ -529,7 +526,7 @@ public sealed class ReceiptReadingWorkerTests(PostgresApiFixture fixture)
     // Expense lines in Home / Food and Home / Utilities, and an income line in Work
     private static async Task<BudgetYear> CreateBudgetAsync(HttpClient client, TestWebApplicationFactory factory)
     {
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = TestYears.Next();
         User member = await UserApiTestData.ProvisionUserAsync(
             factory.Services, $"external-{Guid.NewGuid():N}", $"member-{Guid.NewGuid():N}@menlo.app", "Receipt Test Member");
 

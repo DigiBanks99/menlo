@@ -18,10 +18,6 @@ public sealed class BudgetRemoveCategoryEndpointTests(PostgresApiFixture fixture
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(9100, 9800);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
@@ -154,7 +150,7 @@ public sealed class BudgetRemoveCategoryEndpointTests(PostgresApiFixture fixture
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = TestYears.Next();
 
         HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/categories/{Guid.NewGuid()}", Cancellation);
         using JsonDocument problem = await ReadProblemAsync(response);
@@ -201,7 +197,7 @@ public sealed class BudgetRemoveCategoryEndpointTests(PostgresApiFixture fixture
 
     private static async Task<int> CreateBudgetAsync(HttpClient client)
     {
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = TestYears.Next();
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         return year;
     }

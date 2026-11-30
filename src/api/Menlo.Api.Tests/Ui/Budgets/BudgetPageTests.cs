@@ -19,13 +19,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly WebApplicationFactoryClientOptions NoRedirects = new() { AllowAutoRedirect = false };
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(6000, 9000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     // 15 July of a year, at noon in South Africa
     private static DateTimeOffset MidJuly(int year) => new(year, 7, 15, 10, 0, 0, TimeSpan.Zero);
@@ -33,7 +27,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task AMemberOpensTheBudgetBeforeTheCurrentYearHasOne()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MidJuly(year));
         using HttpClient client = factory.CreateClient();
 
@@ -65,7 +59,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task AMemberCreatesTheCurrentYearsBudget()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MidJuly(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
 
@@ -88,7 +82,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task AMemberCreatesABudgetSomeoneElseJustCreated()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MidJuly(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
@@ -130,8 +124,8 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task AMemberOpensTheCurrentYearsBudgetInJuly()
     {
-        int year = UnusedYear();
-        int other = UnusedYear();
+        int year = TestYears.Next();
+        int other = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MidJuly(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
@@ -200,7 +194,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task AMemberOpensASectionOfTheSideRail()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MidJuly(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
@@ -237,7 +231,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
 
         HttpResponseMessage page = await client.GetAsync("/budgets", Cancellation);
         IHtmlDocument document = await page.DocumentAsync();
-        HttpResponseMessage create = await client.HtmxAsync(HttpMethod.Post, "/budgets", [new("year", UnusedYear().ToString())]);
+        HttpResponseMessage create = await client.HtmxAsync(HttpMethod.Post, "/budgets", [new("year", TestYears.Next().ToString())]);
 
         ItShouldShowTheNotFoundPage();
         ItShouldNotCreateABudget();
