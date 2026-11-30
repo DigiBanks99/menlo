@@ -75,7 +75,7 @@ The same rules as the budget endpoints: every signed-in member may use them, the
     - **remove** (`BudgetCategoryRemoveForm`): sends `DELETE /budgets/{year}/categories/{id}`, which calls `BudgetHandlers.RemoveCategoryAsync`. A category that isn't empty stays, and the reason shows above the button with a 422.
 
     A saved change or a removal shows a toast, closes the panel and raises `budget-changed`. A category or year that has gone since the page loaded gets an error toast, closes the panel and raises `budget-changed` too, so the grid catches up. All three routes sit behind `Features:Budget`.
-  - the **side rail**: a column of icons on the grid's left edge for proposals, triggers, the set-up checklist, the year tools, "Who it is for", and how to read the grid. An icon opens its section in a panel over the grid. The open section is in the URL (`?panel=`), and htmx swaps only the frame. The sections are empty until their Specs fill them.
+  - the **side rail**: a column of icons on the grid's left edge for proposals, triggers, the set-up checklist, the year tools, "Who it is for", and how to read the grid. An icon opens its section in a panel over the grid. The open section is in the URL (`?panel=`), and htmx swaps only the frame. The **set-up checklist** (`BudgetChecklist`, `?panel=checklist`) shows "x of y set up" with a progress bar, counting the categories that hold lines: those with no subcategories, including one with no lines yet, since adding its first line and saving its form is how it gets set up. Below it are the categories not yet set up, in the grid's order. Each is a link to the page with its form open (`?panel=checklist&edit={categoryId}`), so the checklist stays open, and the one whose form is open is marked. Saving a form reloads the frame, so the count goes up and the next category opens. The checklist reads `IsSetUp` from the same plan as the grid. The Payments section and the checklist are filled; the other sections are empty until their Specs fill them.
 
 ## Rental units
 
@@ -99,4 +99,4 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 
 ## Not built yet
 
-- The set-up checklist, rental shares, utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
+- Rental shares, utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.

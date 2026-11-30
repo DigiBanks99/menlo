@@ -1,7 +1,8 @@
 @*
     The budget frame: the side rail's column of icons, pinned to the grid's left edge, and the grid beside it.
     An icon opens its section in a panel over the grid; the open section is in the URL (?panel=), so the icons are
-    plain links that htmx turns into a swap of this frame alone. The Payments is filled; the other sections are empty until their Specs fill them.
+    plain links that htmx turns into a swap of this frame alone. The Payments section and the Set-up checklist are filled; the other sections are empty until their
+    Specs fill them.
 *@
 <div id="@BudgetRegion.Id" class="budget-frame" data-rail="@Model.RailState" data-testid="budget-frame"
      @attributes="BudgetRegion.Reload(Model.Url)">
@@ -33,6 +34,10 @@
                 @if (open.Receipts is { } receipts)
                 {
                     <ReceiptsRail Model="receipts" />
+                }
+                else if (open.Checklist is { } checklist)
+                {
+                    <BudgetChecklist Model="checklist" />
                 }
                 else
                 {

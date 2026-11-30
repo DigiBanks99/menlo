@@ -1,0 +1,33 @@
+@*
+    The side rail's set-up checklist: "x of y set up", and the categories not yet set up in the grid's order. Each one
+    is a link to the page with its form open (?edit=), so it swaps only the budget frame and the checklist stays open.
+*@
+<MnlStack Gap="MnlGap.Sm" data-testid="budget-checklist">
+    <MnlProgress Value="Model.Percent" Label="@Model.Summary" data-testid="budget-checklist-summary" />
+    @if (Model.Message is { } message)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-checklist-message">@message</MnlText>
+    }
+    else
+    {
+        <MnlEyebrow Tone="MnlTextTone.Subtle">Not set up yet</MnlEyebrow>
+        <ul class="budget-checklist__list" aria-label="Categories not set up yet">
+            @foreach (BudgetChecklistItem item in Model.Items)
+            {
+                BudgetChecklistItem current = item;
+                <li>
+                    <MnlListItem Href="@current.Url" Selected="current.IsOpen" title="@current.Label"
+                                 data-testid="budget-checklist-item" @attributes="BudgetRegion.GoTo(current.Url)">
+                        <Leading><MnlIcon Name="MnlIconName.Pencil" Size="MnlSize.Sm" /></Leading>
+                        <ChildContent>@current.Name</ChildContent>
+                    </MnlListItem>
+                </li>
+            }
+        </ul>
+    }
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetChecklistModel Model { get; set; } = null!;
+}

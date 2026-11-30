@@ -288,6 +288,66 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task AMemberOpensTheSetUpChecklist()
+    {
+        await using Household household = await HouseholdAsync();
+        HttpClient client = household.Client;
+        int year = household.Year;
+        CategoryDto rent = await household.AddCategoryAsync("Rent");
+        await household.CommitAsync(7, (household.Car, 900m));
+
+        IHtmlDocument closed = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&panel=checklist&edit={household.Salary}", Cancellation);
+        IHtmlDocument page = await response.DocumentAsync();
+        IElement checklist = page.ByTestId("budget-checklist");
+        IElement[] items = [.. checklist.QuerySelectorAll("[data-testid='budget-checklist-item']")];
+
+        await household.CommitAsync(7, (household.Municipal, 2200m), (household.Pay, 45000m));
+        IElement after = (await (await client.GetAsync($"/budgets?year={year}&panel=checklist", Cancellation)).DocumentAsync())
+            .ByTestId("budget-checklist");
+
+        ItShouldShowNoChecklistUntilItsSectionIsOpen();
+        ItShouldCountTheCategoriesThatHoldLines();
+        ItShouldListThoseNotSetUpInTheGridsOrder();
+        ItShouldOpenEachOnesFormInTheFrameAndKeepTheChecklistOpen();
+        ItShouldMarkTheOneWhoseFormIsOpen();
+        ItShouldCountAgainOnceMoreAreSetUp();
+
+        void ItShouldShowNoChecklistUntilItsSectionIsOpen() => closed.FindByTestId("budget-checklist").ShouldBeNull();
+
+        // Home has a subcategory, so it isn't counted; Rent has no lines yet, so it is
+        void ItShouldCountTheCategoriesThatHoldLines()
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            page.QuerySelector("#budget-rail-heading")!.TextContent.Trim().ShouldBe("Set-up checklist");
+            checklist.ByTestId("budget-checklist-summary").TextContent.ShouldContain("1 of 4 set up");
+            checklist.QuerySelector("progress")!.GetAttribute("value").ShouldBe("25");
+        }
+
+        void ItShouldListThoseNotSetUpInTheGridsOrder() =>
+            items.Select(i => i.TextContent.Trim()).ShouldBe(["Water", "Rent", "Salary"]);
+
+        void ItShouldOpenEachOnesFormInTheFrameAndKeepTheChecklistOpen() => items[1].ShouldSatisfyAllConditions(
+            i => i.LocalName.ShouldBe("a"),
+            i => i.GetAttribute("href").ShouldBe($"/budgets?year={year}&panel=checklist&edit={rent.Id}"),
+            i => i.GetAttribute("hx-get").ShouldBe($"/budgets?year={year}&panel=checklist&edit={rent.Id}"),
+            i => i.GetAttribute("hx-select").ShouldBe("#budget-frame"),
+            i => i.GetAttribute("title").ShouldBe("Set up Rent"));
+
+        void ItShouldMarkTheOneWhoseFormIsOpen()
+        {
+            items.Select(i => i.GetAttribute("aria-current")).ShouldBe([null, null, "page"]);
+            page.ByTestId("budget-plan-form-title").TextContent.Trim().ShouldBe("Salary");
+        }
+
+        void ItShouldCountAgainOnceMoreAreSetUp()
+        {
+            after.ByTestId("budget-checklist-summary").TextContent.ShouldContain("3 of 4 set up");
+            after.QuerySelectorAll("[data-testid='budget-checklist-item']").Select(i => i.TextContent.Trim()).ShouldBe(["Rent"]);
+        }
+    }
+
+    [Test]
     public async Task TheBudgetIsSwitchedOff()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
