@@ -324,8 +324,11 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
             checklist.QuerySelector("progress")!.GetAttribute("value").ShouldBe("25");
         }
 
-        void ItShouldListThoseNotSetUpInTheGridsOrder() =>
+        void ItShouldListThoseNotSetUpInTheGridsOrder()
+        {
             items.Select(i => i.TextContent.Trim()).ShouldBe(["Water", "Rent", "Salary"]);
+            checklist.FindByTestId("budget-checklist-message").ShouldBeNull();
+        }
 
         void ItShouldOpenEachOnesFormInTheFrameAndKeepTheChecklistOpen() => items[1].ShouldSatisfyAllConditions(
             i => i.LocalName.ShouldBe("a"),
@@ -345,6 +348,38 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
             after.ByTestId("budget-checklist-summary").TextContent.ShouldContain("3 of 4 set up");
             after.QuerySelectorAll("[data-testid='budget-checklist-item']").Select(i => i.TextContent.Trim()).ShouldBe(["Rent"]);
         }
+    }
+
+    [Test]
+    public async Task TheSetUpChecklistHasNothingLeft()
+    {
+        await using Household household = await HouseholdAsync();
+        HttpClient client = household.Client;
+        int year = household.Year;
+        await household.CommitAsync(7, (household.Municipal, 2200m), (household.Car, 900m), (household.Pay, 45000m));
+        int emptyYear = TestYears.Next();
+        (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(emptyYear), Cancellation)).EnsureSuccessStatusCode();
+
+        IElement done = (await (await client.GetAsync($"/budgets?year={year}&panel=checklist", Cancellation)).DocumentAsync())
+            .ByTestId("budget-checklist");
+        IElement empty = (await (await client.GetAsync($"/budgets?year={emptyYear}&panel=checklist", Cancellation)).DocumentAsync())
+            .ByTestId("budget-checklist");
+
+        ItShouldSayEveryCategoryIsSetUpAndListNone();
+        ItShouldSayThereAreNoCategoriesYetAndListNone();
+
+        void ItShouldSayEveryCategoryIsSetUpAndListNone() => done.ShouldSatisfyAllConditions(
+            c => c.ByTestId("budget-checklist-summary").TextContent.ShouldContain("3 of 3 set up"),
+            c => c.QuerySelector("progress")!.GetAttribute("value").ShouldBe("100"),
+            c => c.ByTestId("budget-checklist-message").TextContent.Trim().ShouldBe("Every category is set up."),
+            c => c.QuerySelector("ul").ShouldBeNull());
+
+        void ItShouldSayThereAreNoCategoriesYetAndListNone() => empty.ShouldSatisfyAllConditions(
+            c => c.ByTestId("budget-checklist-summary").TextContent.ShouldContain("0 of 0 set up"),
+            c => c.QuerySelector("progress")!.GetAttribute("value").ShouldBe("0"),
+            c => c.ByTestId("budget-checklist-message").TextContent.Trim()
+                .ShouldBe("No categories yet. Add one in the grid, then plan its lines."),
+            c => c.QuerySelector("ul").ShouldBeNull());
     }
 
     [Test]
