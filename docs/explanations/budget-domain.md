@@ -64,6 +64,22 @@ From [Task: Override one month](https://github.com/DigiBanks99/menlo/issues/690)
 
 `PUT /api/budgets/{year}/lines/{id}/overrides/{month}` takes `{ amount }` and answers 200 with `{ lineId, month, amount, calculatedAmount }`; 400 `Budget.InvalidMonth` or `Budget.InvalidOverride` (an amount below zero); 404 `Budget.NotFound` or `Budget.LineNotFound`; 422 `Budget.OverrideMonthFrozen` before the current month. `BudgetPlanHandlers.OverrideAsync` does the work.
 
+### Year copy
+
+From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) built it. The checklist of triggers, event lines and all-year-R0 lines, and yearly changes planned again, come with later Tasks.
+
+- `Budget.CopyToNextYear` makes next year's budget from a year's. It has the same **categories**, under the same parents and set up where these are, and the same **lines** and **payslips**, each under a new ID. Last year's budget doesn't change.
+- **Line identity across years**: each copied line keeps `CopiedFromLineId`, the line of last year's budget it came from, stored in `budget.lines.copied_from_line_id`. A line added to a budget has none. If last year's line is removed later, the copy stays and only forgets where it came from (the foreign key sets itself to null).
+- A copied line's **baseline** is its December baseline last year, with every dated change applied, as one dated change from January. **All twelve months are planned** at it, since next year is entirely open at copy time (ADR-008). A line ended with a change to R0 is copied at R0.
+- **Overrides and actuals stay behind**: no overrides, payments or splits are copied, and each planned amount's calculated amount is the same as its amount.
+- **Copying when next year has a budget is refused**; there's no merge. The handler checks first, and the unique index on `year` refuses one that slips past the check.
+
+| Endpoint | Answers |
+| -------- | ------- |
+| `POST /api/budgets/{year}/copy` | No body. 201 with next year's `{ id, year, categories }` and a `Location` of `/api/budgets/{year + 1}`; 404 `Budget.NotFound` if the year has no budget; 409 `Budget.YearTaken` if next year already has one; 400 `Budget.InvalidYear` when the year is 9999 |
+
+`BudgetHandlers.CopyToNextYearAsync` does the work behind it.
+
 ### The budget page
 
 `/budgets` (in `src/api/Menlo.Api/Ui/Budgets`) shows one year, from `?year=`, or the current year when that is missing or not a budget year. Like the JSON endpoints, it answers with the "not found" page while `Features:Budget` is off, and every signed-in member may use it.
@@ -106,3 +122,4 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 ## Not built yet
 
 - Rental shares, utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
+- Carrying seasonal variations and proposals at year copy: neither exists yet ([Task: Seasonal variation](https://github.com/DigiBanks99/menlo/issues/700), [Task: Create, rename and drop a proposal](https://github.com/DigiBanks99/menlo/issues/709)), so year copy has nothing of them to carry. Whichever of those Tasks lands adds its layer to `Budget.CopyToNextYear`.
