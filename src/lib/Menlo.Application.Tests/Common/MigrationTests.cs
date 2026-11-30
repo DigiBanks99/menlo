@@ -272,7 +272,8 @@ public sealed class MigrationTests : IAsyncDisposable
 
         void ItShouldPointEachDatedChangeToItsLine() => changeForeignKeys.ShouldBe(["fk_line_changes_lines_line_id"]);
 
-        void ItShouldHaveThePlannedAmountColumns() => plannedColumns.ShouldBe(["amount", "line_id", "month"]);
+        void ItShouldHaveThePlannedAmountColumns() =>
+            plannedColumns.ShouldBe(["amount", "calculated_amount", "line_id", "month"]);
 
         void ItShouldPointEachPlannedAmountToItsLine() =>
             plannedForeignKeys.ShouldBe(["fk_line_planned_amounts_lines_line_id"]);
@@ -357,6 +358,47 @@ public sealed class MigrationTests : IAsyncDisposable
 
         void ItShouldPointToItsBudgetAndOwner() => foreignKeys.ShouldBe(
             ["fk_payslips_budgets_budget_id", "fk_payslips_users_owner_id"]);
+    }
+
+    [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheOverridesHangOffTheirLine()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "line_overrides", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "line_overrides", ct);
+
+        ItShouldHaveTheOverrideColumns();
+        ItShouldPointEachOverrideToItsLine();
+
+        void ItShouldHaveTheOverrideColumns() => columns.ShouldBe(["amount", "line_id", "month"]);
+
+        void ItShouldPointEachOverrideToItsLine() => foreignKeys.ShouldBe(["fk_line_overrides_lines_line_id"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineOverrides_ThenTheOverridesAndCalculatedAmountsAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddPayslipsMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+        List<string> plannedColumns = await ColumnsAsync(ctx, "line_planned_amounts", ct);
+
+        ItShouldHaveDroppedTheOverridesTable();
+        ItShouldHaveDroppedTheCalculatedAmount();
+
+        void ItShouldHaveDroppedTheOverridesTable() => tables.ShouldNotContain("line_overrides");
+
+        void ItShouldHaveDroppedTheCalculatedAmount() => plannedColumns.ShouldBe(["amount", "line_id", "month"]);
     }
 
     [Test]
@@ -552,6 +594,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddLineRentalUnitMigration = "20261129095403_AddLineRentalUnit";
     private const string AddBudgetPlanMigration = "20261129150120_AddBudgetPlan";
     private const string AddPaymentsMigration = "20261129153712_AddPayments";
+    private const string AddPayslipsMigration = "20261129165543_AddPayslips";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)
