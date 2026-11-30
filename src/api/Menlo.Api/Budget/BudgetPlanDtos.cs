@@ -63,3 +63,19 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// <param name="Months">What it plans for each of the twelve months, January first. A month nothing has planned is 0.</param>
 /// <param name="Total">The year's total, the twelve months added.</param>
 public sealed record PlanLineDto(Guid Id, string Name, LineDirection Direction, IReadOnlyList<decimal> Months, decimal Total);
+
+/// <summary>
+/// The body of <c>PUT /api/budgets/{year}/lines/{id}/overrides/{month}</c>: the amount a month plans instead of what
+/// the plan works out.
+/// </summary>
+/// <param name="Amount">The amount in rand, not below zero.</param>
+public sealed record OverrideRequest(decimal Amount);
+
+/// <summary>
+/// An overridden month of a line.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Amount">What the month now plans, the override's amount, in rand.</param>
+/// <param name="CalculatedAmount">What the plan works out for the month beneath the override, in rand.</param>
+public sealed record OverrideDto(Guid LineId, int Month, decimal Amount, decimal CalculatedAmount);
