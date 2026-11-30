@@ -11,7 +11,8 @@ internal static class BudgetRegion
     /// <summary>The id of the region the links swap: the side rail and the grid.</summary>
     public const string Id = "budget-frame";
 
-    private const string Selector = "#" + Id;
+    /// <summary>The selector of the region.</summary>
+    public const string Selector = "#" + Id;
 
     /// <summary>
     /// What reloads the frame when categories change: it loads the address of its own state when

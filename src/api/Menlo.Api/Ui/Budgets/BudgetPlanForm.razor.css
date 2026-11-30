@@ -1,0 +1,6 @@
+/* The lines' amounts sit side by side while there is room, and stack on a phone. */
+.budget-plan-form__lines {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: var(--mnl-space-3);
+}
