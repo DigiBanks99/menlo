@@ -682,6 +682,31 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_changes_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Override", "Overrides", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<int>("Month")
+                                .HasColumnType("integer")
+                                .HasColumnName("month");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.HasKey("LineId", "Month")
+                                .HasName("pk_line_overrides");
+
+                            b1.ToTable("line_overrides", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_overrides_lines_line_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
                         {
                             b1.Property<Guid>("LineId")
@@ -731,6 +756,11 @@ namespace Menlo.Application.Migrations
                                 .HasColumnType("numeric(18,2)")
                                 .HasColumnName("amount");
 
+                            b1.Property<decimal>("CalculatedAmount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("calculated_amount");
+
                             b1.HasKey("LineId", "Month")
                                 .HasName("pk_line_planned_amounts");
 
@@ -742,6 +772,8 @@ namespace Menlo.Application.Migrations
                         });
 
                     b.Navigation("Changes");
+
+                    b.Navigation("Overrides");
 
                     b.Navigation("Payers");
 

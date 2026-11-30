@@ -125,7 +125,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        // The dated changes and the planned amounts worked out from them belong to the line and are always loaded with it
+        // The dated changes, the overrides and the planned amounts worked out from them belong to the line and are always loaded with it
         builder.OwnsMany(line => line.Changes, changes =>
         {
             changes.ToTable("line_changes", "budget");
@@ -142,6 +142,17 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             planned.HasKey("LineId", nameof(PlannedAmount.Month));
             planned.Property(amount => amount.Month).ValueGeneratedNever();
             planned.Property(amount => amount.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+            planned.Property(amount => amount.CalculatedAmount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+        });
+
+        // An override replaces one month's planned amount and is kept across recalculations
+        builder.OwnsMany(line => line.Overrides, overrides =>
+        {
+            overrides.ToTable("line_overrides", "budget");
+            overrides.WithOwner().HasForeignKey("LineId");
+            overrides.HasKey("LineId", nameof(Override.Month));
+            overrides.Property(o => o.Month).ValueGeneratedNever();
+            overrides.Property(o => o.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
         });
 
         builder.Property(line => line.CreatedBy)
