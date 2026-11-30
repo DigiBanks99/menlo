@@ -17,6 +17,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using NSubstitute;
@@ -142,6 +143,10 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             .Build());
 
         builder.ConfigureAppConfiguration((context, config) => config.AddInMemoryCollection());
+
+        // Only warnings and errors: at Information every SQL command and request is logged, which buries the
+        // output of a failing test in CI
+        builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
 
         builder.ConfigureServices(services =>
         {
