@@ -106,6 +106,16 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             .HasMaxLength(EnumColumnLength)
             .IsRequired(false);
 
+        // A line copied from last year's budget points at the line it came from, so it can be followed across years.
+        // That line may go later; the copy stays, and only forgets where it came from
+        builder.Property(line => line.CopiedFromLineId)
+            .IsRequired(false);
+
+        builder.HasOne<Line>()
+            .WithMany()
+            .HasForeignKey(line => line.CopiedFromLineId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         // The payers belong to the line and are always loaded with it
         builder.OwnsMany(line => line.Payers, payers =>
         {
