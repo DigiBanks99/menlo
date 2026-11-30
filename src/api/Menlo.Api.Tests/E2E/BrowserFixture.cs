@@ -103,6 +103,9 @@ public sealed class AppSession : IAsyncDisposable
     /// <summary>The page.</summary>
     public IPage Page { get; }
 
+    /// <summary>The app's services, for setting up data a test needs before it opens a page.</summary>
+    public IServiceProvider Services => _factory.Services;
+
     /// <summary>Console errors and uncaught exceptions, including Content Security Policy violations.</summary>
     public List<string> BrowserErrors { get; } = [];
 

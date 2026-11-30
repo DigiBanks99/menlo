@@ -2,6 +2,9 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 using System.Net.Http.Json;
@@ -10,7 +13,7 @@ using System.Text.Json;
 namespace Menlo.Api.Tests.Ui.Budgets;
 
 /// <summary>
-/// The budget page's category rows and the inline form that adds a category, against a real PostgreSQL database.
+/// The budget page's category rows, the lines under them, and the inline form that adds a category, against a real PostgreSQL database.
 /// </summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
 public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : TestFixture
@@ -46,6 +49,8 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
     private sealed class BudgetSession(PostgresTestWebApplicationFactory factory, HttpClient client, int year) : IAsyncDisposable
     {
         public HttpClient Client => client;
+
+        public PostgresTestWebApplicationFactory Factory => factory;
 
         public int Year => year;
 
@@ -108,6 +113,82 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
             parent.Options.Select(o => o.Text).ShouldBe(["No parent (top level)", "Home", "Insurance"]);
             parent.Value.ShouldBeEmpty();
         }
+    }
+
+    private static async Task<LineDto> AddLineAsync(HttpClient client, int year, Guid categoryId, User payer, string name, LineDirection direction)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(categoryId, name, direction, LineType.Fixed, [new PayerDto(payer.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            Cancellation);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<LineDto>(Cancellation))!;
+    }
+
+    [Test]
+    public async Task AMemberSeesTheLinesAndTheirPlannedAmounts()
+    {
+        await using BudgetSession session = await BudgetAsync();
+        HttpClient client = session.Client;
+        int year = session.Year;
+        User member = await UserApiTestData.ProvisionUserAsync(
+            session.Factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Page Member");
+        CategoryDto home = await AddAsync(client, year, "Home");
+        CategoryDto water = await AddAsync(client, year, "Water", home.Id);
+        CategoryDto salary = await AddAsync(client, year, "Salary");
+        LineDto municipal = await AddLineAsync(client, year, water.Id, member, "Municipal water", LineDirection.Expense);
+        LineDto pay = await AddLineAsync(client, year, salary.Id, member, "Pay", LineDirection.Income);
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits",
+            new CommitRequest(7, [new LineAmountDto(municipal.Id, 2200m), new LineAmountDto(pay.Id, 45000m)]),
+            Cancellation)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}", Cancellation);
+        IHtmlDocument document = await response.DocumentAsync();
+        IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
+        IElement waterLine = rows[2];
+        IElement payLine = rows[4];
+
+        ItShouldPutEachLineUnderItsCategory();
+        ItShouldShowTwelvePlannedAmountsAndTheYear();
+        ItShouldShadeTheFrozenMonths();
+        ItShouldMarkIncome();
+        ItShouldNotLetACellBeEdited();
+
+        void ItShouldPutEachLineUnderItsCategory()
+        {
+            rows.Select(r => r.GetAttribute("data-level")).ShouldBe(["top", "child", "line", "top", "line"]);
+            waterLine.ByTestId("budget-line-name").TextContent.Trim().ShouldBe("Municipal water");
+            waterLine.GetAttribute("data-under").ShouldBe("child");
+            payLine.GetAttribute("data-under").ShouldBe("top");
+        }
+
+        void ItShouldShowTwelvePlannedAmountsAndTheYear()
+        {
+            waterLine.QuerySelectorAll("[data-testid=budget-line-amount]").Select(c => c.TextContent.Trim())
+                .ShouldBe(["0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00"]);
+            waterLine.ByTestId("budget-line-total").TextContent.Trim().ShouldBe("13\u00a0200.00");
+            payLine.ByTestId("budget-line-total").TextContent.Trim().ShouldBe("270\u00a0000.00");
+        }
+
+        void ItShouldShadeTheFrozenMonths() => waterLine.QuerySelectorAll("td")
+            .Select(c => c.GetAttribute("data-month"))
+            .ShouldBe(["frozen", "frozen", "frozen", "frozen", "frozen", "frozen", "current", "ahead", "ahead", "ahead", "ahead", "ahead", "year"]);
+
+        void ItShouldMarkIncome()
+        {
+            payLine.GetAttribute("data-direction").ShouldBe("income");
+            payLine.ByTestId("budget-line-direction").TextContent.Trim().ShouldBe("Income");
+            waterLine.GetAttribute("data-direction").ShouldBe("expense");
+            waterLine.FindByTestId("budget-line-direction").ShouldBeNull();
+        }
+
+        void ItShouldNotLetACellBeEdited() => rows.Skip(2).Take(1).Concat([payLine])
+            .SelectMany(r => r.QuerySelectorAll("input, select, textarea, button, [contenteditable]"))
+            .ShouldBeEmpty();
     }
 
     [Test]

@@ -38,6 +38,7 @@ internal static class BudgetsEndpoints
     private static async Task<IResult> Page(
         HttpContext context,
         BudgetHandlers handlers,
+        BudgetPlanHandlers planHandlers,
         ReceiptHandlers receiptHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -47,6 +48,7 @@ internal static class BudgetsEndpoints
 
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
+        PlanDto? plan = budget is null ? null : await planHandlers.GetAsync(query.Year, cancellationToken);
 
         // The receipts are listed only while the Payments section is open to show them
         ReceiptListModel? receipts = query.Panel == BudgetRailSection.PaymentsKey
@@ -55,7 +57,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context)));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

@@ -2,7 +2,9 @@ using Menlo.Api.Budget;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -90,6 +92,7 @@ public sealed record BudgetPageModel(
     /// <param name="categories">The budget's top-level categories, each with its subcategories; empty when the year has no budget.</param>
     /// <param name="receipts">The receipts waiting to be checked, for the Payments section; none when it isn't loaded.</param>
     /// <param name="receiptCount">How many receipts are waiting, for the Payments icon.</param>
+    /// <param name="plan">The year's plan: each category's lines and what they plan each month; none when the year has no budget.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -97,7 +100,8 @@ public sealed record BudgetPageModel(
         DateOnly currentMonth,
         IReadOnlyList<CategoryDto>? categories = null,
         ReceiptListModel? receipts = null,
-        ReceiptCountModel? receiptCount = null)
+        ReceiptCountModel? receiptCount = null,
+        PlanDto? plan = null)
     {
         categories ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
@@ -143,7 +147,7 @@ public sealed record BudgetPageModel(
                 $"A budget plans what the household expects to earn and spend in {year}, month by month.",
                 $"Create the {year} budget"),
             query.Url(),
-            BudgetCategoryRow.From(query.Year, categories),
+            BudgetCategoryRow.From(query.Year, categories, plan),
             BudgetCategoryFormModel.Blank(query.Year, categories));
     }
 }
@@ -248,7 +252,7 @@ public sealed record BudgetRailItem(
 public sealed record BudgetCreateOffer(string Action, string Year, string Title, string Message, string Label);
 
 /// <summary>
-/// A category's row in the grid.
+/// A category's row in the grid, and the rows of its lines under it.
 /// </summary>
 /// <param name="Id">The category's ID.</param>
 /// <param name="Name">Its name.</param>
@@ -257,6 +261,7 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// <param name="AddChildLabel">The accessible name of the add-subcategory button.</param>
 /// <param name="MenuUrl">The address of the panel that renames, moves or removes it.</param>
 /// <param name="MenuLabel">The accessible name of the button that opens that panel.</param>
+/// <param name="Lines">Its lines, by name, each with what it plans for the twelve months and the year.</param>
 public sealed record BudgetCategoryRow(
     Guid Id,
     string Name,
@@ -264,33 +269,80 @@ public sealed record BudgetCategoryRow(
     string? AddChildUrl,
     string? AddChildLabel,
     string MenuUrl,
-    string MenuLabel)
+    string MenuLabel,
+    IReadOnlyList<BudgetLineRow> Lines)
 {
-    /// <summary>The rows for a budget's category tree: each top-level category followed by its subcategories.</summary>
-    public static IReadOnlyList<BudgetCategoryRow> From(int year, IReadOnlyList<CategoryDto> categories) =>
-    [
-        .. categories.SelectMany(category => new[]
-            {
-                new BudgetCategoryRow(
-                    category.Id,
-                    category.Name,
-                    "top",
-                    BudgetCategoryFormModel.NewUrl(year, category.Id),
-                    $"Add a subcategory to {category.Name}",
-                    BudgetCategoryPanelModel.Url(year, category.Id),
-                    MenuLabelFor(category.Name))
-            }
-            .Concat(category.Children.Select(child => new BudgetCategoryRow(
-                child.Id,
-                child.Name,
-                "child",
-                null,
-                null,
-                BudgetCategoryPanelModel.Url(year, child.Id),
-                MenuLabelFor(child.Name)))))
-    ];
+    /// <summary>
+    /// The rows for a budget's category tree: each top-level category followed by its subcategories, each with its
+    /// lines from the plan.
+    /// </summary>
+    public static IReadOnlyList<BudgetCategoryRow> From(int year, IReadOnlyList<CategoryDto> categories, PlanDto? plan = null)
+    {
+        Dictionary<Guid, IReadOnlyList<PlanLineDto>> linesOf = (plan?.Categories ?? [])
+            .ToDictionary(category => category.Id, category => category.Lines);
+
+        IReadOnlyList<BudgetLineRow> LinesOf(Guid categoryId, string level) =>
+            linesOf.TryGetValue(categoryId, out IReadOnlyList<PlanLineDto>? lines)
+                ? [.. lines.Select(line => BudgetLineRow.From(line, level))]
+                : [];
+
+        return
+        [
+            .. categories.SelectMany(category => new[]
+                {
+                    new BudgetCategoryRow(
+                        category.Id,
+                        category.Name,
+                        "top",
+                        BudgetCategoryFormModel.NewUrl(year, category.Id),
+                        $"Add a subcategory to {category.Name}",
+                        BudgetCategoryPanelModel.Url(year, category.Id),
+                        MenuLabelFor(category.Name),
+                        LinesOf(category.Id, "top"))
+                }
+                .Concat(category.Children.Select(child => new BudgetCategoryRow(
+                    child.Id,
+                    child.Name,
+                    "child",
+                    null,
+                    null,
+                    BudgetCategoryPanelModel.Url(year, child.Id),
+                    MenuLabelFor(child.Name),
+                    LinesOf(child.Id, "child")))))
+        ];
+    }
 
     private static string MenuLabelFor(string name) => $"Rename, move or remove {name}";
+}
+
+/// <summary>
+/// A line's row in the grid, under its category. Its amounts are read-only: they change through the category's form.
+/// </summary>
+/// <param name="Id">The line's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Under">The level of its category, "top" or "child". The CSS indents the line one step further.</param>
+/// <param name="Direction">"income" or "expense". The CSS styles each.</param>
+/// <param name="DirectionLabel">"Income" for an income line, shown beside its name; null for an expense.</param>
+/// <param name="Months">What it plans for each of the twelve months, January first, such as "2 200.00".</param>
+/// <param name="Total">The year's total, such as "26 400.00".</param>
+public sealed record BudgetLineRow(
+    Guid Id,
+    string Name,
+    string Under,
+    string Direction,
+    string? DirectionLabel,
+    IReadOnlyList<string> Months,
+    string Total)
+{
+    /// <summary>The row for a line in the plan, under a category of a level.</summary>
+    public static BudgetLineRow From(PlanLineDto line, string under) => new(
+        line.Id,
+        line.Name,
+        under,
+        line.Direction == LineDirection.Income ? "income" : "expense",
+        line.Direction == LineDirection.Income ? "Income" : null,
+        [.. line.Months.Select(MoneyFormat.Number)],
+        MoneyFormat.Number(line.Total));
 }
 
 /// <summary>
