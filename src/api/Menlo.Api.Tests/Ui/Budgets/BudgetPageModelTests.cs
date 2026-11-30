@@ -1,5 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Http;
 
 namespace Menlo.Api.Tests.Ui.Budgets;
@@ -102,6 +103,68 @@ public sealed class BudgetPageModelTests
             .ShouldBe(["Home", "Insurance"]);
 
         void ItShouldReloadTheFrameAtTheSameAddress() => model.Url.ShouldBe("/budgets?year=2026");
+    }
+
+    [Test]
+    public void ABudgetHasLinesWithPlannedAmounts()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        Guid salary = Guid.NewGuid();
+        CategoryDto[] categories =
+        [
+            new(home, "Home", null, [new(water, "Water", home, [])]),
+            new(salary, "Salary", null, [])
+        ];
+        decimal[] fromMarch = [0, 0, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200, 2200];
+        decimal[] allYear = [.. Enumerable.Repeat(45000m, 12)];
+        PlanDto plan = new(2026,
+        [
+            new(home, "Home", null, false, []),
+            new(water, "Water", home, true, [new(Guid.NewGuid(), "Municipal water", LineDirection.Expense, fromMarch, 22000m)]),
+            new(salary, "Salary", null, true, [new(Guid.NewGuid(), "Pay", LineDirection.Income, allYear, 540000m)])
+        ]);
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories, plan: plan);
+        BudgetLineRow waterLine = model.Rows[1].Lines.ShouldHaveSingleItem();
+        BudgetLineRow pay = model.Rows[2].Lines.ShouldHaveSingleItem();
+
+        ItShouldPutEachLineUnderItsCategory();
+        ItShouldShowTwelveFormattedMonthsAndTheYear();
+        ItShouldIndentALineByItsCategorysLevel();
+        ItShouldMarkOnlyIncome();
+
+        void ItShouldPutEachLineUnderItsCategory()
+        {
+            model.Rows[0].Lines.ShouldBeEmpty();
+            waterLine.Name.ShouldBe("Municipal water");
+            pay.Name.ShouldBe("Pay");
+        }
+
+        void ItShouldShowTwelveFormattedMonthsAndTheYear()
+        {
+            waterLine.Months.ShouldBe(["0.00", "0.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00"]);
+            waterLine.Total.ShouldBe("22\u00a0000.00");
+            pay.Total.ShouldBe("540\u00a0000.00");
+        }
+
+        void ItShouldIndentALineByItsCategorysLevel() => (waterLine.Under, pay.Under).ShouldBe(("child", "top"));
+
+        void ItShouldMarkOnlyIncome()
+        {
+            (waterLine.Direction, waterLine.DirectionLabel).ShouldBe(("expense", null));
+            (pay.Direction, pay.DirectionLabel).ShouldBe(("income", "Income"));
+        }
+    }
+
+    [Test]
+    public void ABudgetHasNoPlanLoaded()
+    {
+        CategoryDto[] categories = [new(Guid.NewGuid(), "Insurance", null, [])];
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories);
+
+        model.Rows.ShouldHaveSingleItem().Lines.ShouldBeEmpty();
     }
 
     [Test]

@@ -1,4 +1,11 @@
+using CSharpFunctionalExtensions;
+using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
@@ -6,7 +13,7 @@ using static Microsoft.Playwright.Assertions;
 namespace Menlo.Api.Tests.E2E;
 
 /// <summary>
-/// The budget page in a real browser, with the current month pinned: creating a year, and the side rail.
+/// The budget page in a real browser, with the current month pinned: creating a year, its categories and lines, and the side rail.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 [Category("E2E")]
@@ -235,6 +242,81 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberSeesTheLinesOfACategoryInTheGrid()
+    {
+        int year = UnusedYear();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator lines = page.GetByTestId("budget-line-row");
+
+        await ItShouldShowEachLineUnderItsCategory();
+        await ItShouldShowTheMonthsFromMarchAndTheYear();
+        await ItShouldNotLetACellBeEdited();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task ItShouldShowEachLineUnderItsCategory()
+        {
+            await Expect(page.GetByTestId("budget-grid").Locator("tbody tr")).ToHaveCountAsync(3);
+            await Expect(lines.GetByTestId("budget-line-name")).ToHaveTextAsync(["Rates", "Water"]);
+        }
+
+        async Task ItShouldShowTheMonthsFromMarchAndTheYear()
+        {
+            ILocator rates = lines.Nth(0).GetByTestId("budget-line-amount");
+            await Expect(rates).ToHaveCountAsync(12);
+            await Expect(rates.Nth(1)).ToHaveTextAsync("0.00");
+            await Expect(rates.Nth(2)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(lines.Nth(0).GetByTestId("budget-line-total")).ToHaveTextAsync("18\u00a0000.00");
+            await Expect(lines.Nth(1).GetByTestId("budget-line-total")).ToHaveTextAsync("6\u00a0500.00");
+        }
+
+        async Task ItShouldNotLetACellBeEdited()
+        {
+            await Expect(lines.Locator("input, select, textarea, button, [contenteditable]")).ToHaveCountAsync(0);
+            await lines.Nth(0).GetByTestId("budget-line-amount").Nth(4).DblClickAsync();
+            await Expect(lines.Locator("input")).ToHaveCountAsync(0);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    // A budget with a Home category holding two lines, committed from March: Rates at R1 800 and Water at R650
+    private static async Task HomeWithLinesAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        User member = await UserApiTestData.ProvisionUserAsync(
+            services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Browser Member");
+
+        using IServiceScope scope = services.CreateScope();
+        BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+        BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+
+        (await budgets.CreateAsync(year, cancellation)).IsSuccess.ShouldBeTrue();
+        Result<CategoryDto, BudgetError> home = await budgets.AddCategoryAsync(year, "Home", null, cancellation);
+
+        async Task<Guid> AddLineAsync(string name)
+        {
+            Result<LineDto, BudgetError> added = await lines.AddLineAsync(
+                year,
+                new AddLineRequest(home.Value.Id, name, LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+                cancellation);
+            return added.Value.Id;
+        }
+
+        Guid water = await AddLineAsync("Water");
+        Guid rates = await AddLineAsync("Rates");
+        (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(rates, 1800m), new LineAmountDto(water, 650m)]), cancellation))
+            .IsSuccess.ShouldBeTrue();
     }
 
     [Test]
