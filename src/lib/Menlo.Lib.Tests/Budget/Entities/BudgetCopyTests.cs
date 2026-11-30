@@ -1,0 +1,298 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+using Shouldly;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Lib.Tests.Budget.Entities;
+
+/// <summary>
+/// Year copy: next year's budget, made from this one.
+/// </summary>
+public sealed class BudgetCopyTests
+{
+    private static readonly UserId Wilma = UserId.NewId();
+    private static readonly UserId Pieter = UserId.NewId();
+    private static readonly DateOnly January2027 = new(2027, 1, 1);
+
+    [Test]
+    public void NextYearHasTheSameCategoriesUnderTheSameParents()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        budget.AddCategory("Water", home.Id);
+        budget.AddCategory("School", null);
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+
+        ItShouldBeNextYear();
+        ItShouldHaveTheSameTree();
+        ItShouldGiveThemTheirOwnIds();
+
+        void ItShouldBeNextYear() => next.ShouldSatisfyAllConditions(
+            n => n.Year.ShouldBe(2028),
+            n => n.Id.ShouldNotBe(budget.Id),
+            n => n.Categories.ShouldAllBe(c => c.BudgetId == n.Id));
+
+        void ItShouldHaveTheSameTree() => Tree(next).ShouldBe(Tree(budget), ignoreOrder: true);
+
+        void ItShouldGiveThemTheirOwnIds() => next.Categories.Select(c => c.Id)
+            .Intersect(budget.Categories.Select(c => c.Id)).ShouldBeEmpty();
+
+        static IEnumerable<(string Name, string? Parent)> Tree(BudgetAggregate b) =>
+            b.Categories.Select(c => (c.Name, b.Categories.SingleOrDefault(p => p.Id == c.ParentId)?.Name));
+    }
+
+    [Test]
+    public void ACategoryThatIsSetUpStaysSetUp()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        budget.AddCategory("School", null);
+        Line water = AddLine(budget, home, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+
+        ItShouldCarryWhichAreSetUp();
+
+        void ItShouldCarryWhichAreSetUp() => next.Categories.ToDictionary(c => c.Name, c => c.IsSetUp)
+            .ShouldBe(new Dictionary<string, bool> { ["Home"] = true, ["School"] = false });
+    }
+
+    [Test]
+    public void EachLineIsCopiedWithAnIdentityLinkToTheLineItCameFrom()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        Line water = AddLine(budget, home, "Water");
+        Line rates = AddLine(budget, home, "Rates");
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+
+        ItShouldPointEachCopyAtItsLine();
+        ItShouldGiveEachCopyItsOwnId();
+        ItShouldPutEachInNextYearsCopyOfItsCategory();
+
+        void ItShouldPointEachCopyAtItsLine() => next.Lines.Select(l => (l.Name, l.CopiedFromLineId))
+            .ShouldBe([("Water", water.Id), ("Rates", rates.Id)]);
+
+        void ItShouldGiveEachCopyItsOwnId() => next.Lines.ShouldAllBe(l => l.Id != water.Id && l.Id != rates.Id);
+
+        void ItShouldPutEachInNextYearsCopyOfItsCategory() => next.Lines.ShouldAllBe(l =>
+            l.BudgetId == next.Id && l.CategoryId == next.Categories.Single().Id);
+    }
+
+    [Test]
+    public void ALineAddedToABudgetComesFromNoLine()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+
+        ItShouldHaveNoLineItCameFrom();
+
+        void ItShouldHaveNoLineItCameFrom() => water.CopiedFromLineId.ShouldBeNull();
+    }
+
+    [Test]
+    public void ALineKeepsWhatItIs()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        BeneficiaryTagId granny = BeneficiaryTagId.NewId();
+        RentalUnitId cottage = RentalUnitId.NewId();
+        Line rent = budget.AddLine(
+            new NewLine(
+                home.Id,
+                "Cottage rent",
+                LineDirection.Income,
+                LineType.Variable,
+                [new Payer(Wilma, 60), new Payer(Pieter, 40)],
+                Beneficiary.ForTag(granny),
+                CanBeCut: true,
+                RentalUnitId: cottage,
+                TakesPayments: false),
+            new HashSet<UserId> { Wilma, Pieter },
+            new HashSet<BeneficiaryTagId> { granny },
+            new HashSet<RentalUnitId> { cottage }).Value;
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        ItShouldBeTheSameLine();
+
+        void ItShouldBeTheSameLine() => copy.ShouldSatisfyAllConditions(
+            c => c.Name.ShouldBe(rent.Name),
+            c => c.Direction.ShouldBe(LineDirection.Income),
+            c => c.LineType.ShouldBe(LineType.Variable),
+            c => c.Payers.ShouldBe(rent.Payers),
+            c => c.Beneficiary.ShouldBe(Beneficiary.ForTag(granny)),
+            c => c.CanBeCut.ShouldBeTrue(),
+            c => c.RentalUnitId.ShouldBe(cottage),
+            c => c.TakesPayments.ShouldBeFalse());
+    }
+
+    [Test]
+    public void TheBaselineIsDecembersWithEveryDatedChangeAppliedFromJanuary()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+        budget.Commit(4, [Amount(water, 150)], January2027);
+        budget.Commit(9, [Amount(water, 180)], January2027);
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        ItShouldHaveOneChangeFromJanuaryAtDecembersBaseline();
+
+        void ItShouldHaveOneChangeFromJanuaryAtDecembersBaseline() => copy.Changes.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(c => c.Month.ShouldBe(1), c => c.Amount.Amount.ShouldBe(180m));
+    }
+
+    [Test]
+    public void AllTwelveMonthsArePlannedAtTheBaseline()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+        budget.Commit(7, [Amount(water, 120)], January2027);
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        ItShouldPlanEveryMonth();
+
+        void ItShouldPlanEveryMonth() => copy.PlannedAmounts.OrderBy(p => p.Month).Select(p => (p.Month, p.Amount.Amount))
+            .ShouldBe(Enumerable.Range(1, 12).Select(m => (m, 120m)));
+    }
+
+    [Test]
+    public void OverridesStayBehind()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+        budget.Override(water.Id, 12, Money.Create(900m, "ZAR").Value, January2027);
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        ItShouldHaveNoOverrides();
+        ItShouldPlanEveryMonthAtTheBaselineWithNothingBeneath();
+
+        void ItShouldHaveNoOverrides() => copy.Overrides.ShouldBeEmpty();
+
+        void ItShouldPlanEveryMonthAtTheBaselineWithNothingBeneath() => copy.PlannedAmounts
+            .ShouldAllBe(p => p.Amount.Amount == 100m && p.CalculatedAmount.Amount == 100m);
+    }
+
+    [Test]
+    public void ALineEndedBeforeDecemberIsPlannedAtRandZero()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+        budget.Commit(6, [Amount(water, 0)], January2027);
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        ItShouldPlanNothing();
+
+        void ItShouldPlanNothing() => copy.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 0m);
+    }
+
+    [Test]
+    public void APayslipCarriesWithItsNetPayAndItsLines()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, new HashSet<UserId> { Wilma }).Value;
+        Category tax = budget.AddCategory("Tax", null).Value;
+        Line paye = budget.AddLine(
+            new NewLine(tax.Id, "PAYE", LineDirection.Expense, LineType.Fixed, [], Beneficiary.ForMember(Wilma),
+                PayslipId: payslip.Id, PayslipKind: PayslipKind.Tax),
+            new HashSet<UserId> { Wilma },
+            new HashSet<BeneficiaryTagId>()).Value;
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+        Payslip copied = next.Payslips.ShouldHaveSingleItem();
+
+        ItShouldBeTheSamePayslip();
+        ItShouldPointAtNextYearsNetPay();
+        ItShouldKeepItsLinesOnIt();
+
+        void ItShouldBeTheSamePayslip() => copied.ShouldSatisfyAllConditions(
+            p => p.Id.ShouldNotBe(payslip.Id),
+            p => p.BudgetId.ShouldBe(next.Id),
+            p => p.Name.ShouldBe("Main job"),
+            p => p.OwnerId.ShouldBe(Wilma));
+
+        void ItShouldPointAtNextYearsNetPay() => next.Lines.Single(l => l.Id == copied.NetPayLineId)
+            .CopiedFromLineId.ShouldBe(payslip.NetPayLineId);
+
+        void ItShouldKeepItsLinesOnIt() => next.Lines.Single(l => l.CopiedFromLineId == paye.Id)
+            .ShouldSatisfyAllConditions(
+                l => l.PayslipId.ShouldBe(copied.Id),
+                l => l.PayslipKind.ShouldBe(PayslipKind.Tax),
+                l => l.TakesPayments.ShouldBeFalse());
+    }
+
+    [Test]
+    public void ThisYearDoesNotChange()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(3, [Amount(water, 100)], January2027);
+        budget.ClearDomainEvents();
+
+        budget.CopyToNextYear();
+
+        ItShouldStayAsItWas();
+
+        void ItShouldStayAsItWas() => budget.ShouldSatisfyAllConditions(
+            b => b.Year.ShouldBe(2027),
+            b => b.Lines.ShouldHaveSingleItem().ShouldBe(water),
+            b => water.Changes.ShouldHaveSingleItem().Month.ShouldBe(3),
+            b => b.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Test]
+    public void TheCopyIsAnnounced()
+    {
+        BudgetAggregate budget = NewBudget();
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+
+        ItShouldAnnounceTheNewBudgetAndWhereItCameFrom();
+
+        void ItShouldAnnounceTheNewBudgetAndWhereItCameFrom() => next.DomainEvents.OfType<BudgetCopiedEvent>()
+            .ShouldHaveSingleItem().ShouldBe(new BudgetCopiedEvent(next.Id, 2028, budget.Id));
+    }
+
+    [Test]
+    public void TheLastBudgetYearCanNotBeCopied()
+    {
+        BudgetAggregate budget = BudgetAggregate.Create(BudgetAggregate.MaxYear).Value;
+
+        Result<BudgetAggregate, BudgetError> result = budget.CopyToNextYear();
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<InvalidBudgetYearError>().Year.ShouldBe(BudgetAggregate.MaxYear + 1);
+    }
+
+    private static LineAmount Amount(Line line, decimal amount) =>
+        new(line.Id, Money.Create(amount, "ZAR").Value);
+
+    private static Line AddLine(BudgetAggregate budget, Category category, string name) => budget.AddLine(
+        new NewLine(
+            category.Id,
+            name,
+            LineDirection.Expense,
+            LineType.Fixed,
+            [new Payer(Wilma, 100)],
+            Beneficiary.Household),
+        new HashSet<UserId> { Wilma },
+        new HashSet<BeneficiaryTagId>()).Value;
+
+    private static BudgetAggregate NewBudget() => BudgetAggregate.Create(2027).Value;
+}

@@ -38,6 +38,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryTagId? beneficiaryTagId,
         PayslipId? payslipId,
         PayslipKind? payslipKind,
+        LineId? copiedFromLineId,
         UserId? createdBy,
         DateTimeOffset? createdAt,
         UserId? modifiedBy,
@@ -57,6 +58,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryTagId = beneficiaryTagId;
         PayslipId = payslipId;
         PayslipKind = payslipKind;
+        CopiedFromLineId = copiedFromLineId;
         CreatedBy = createdBy;
         CreatedAt = createdAt;
         ModifiedBy = modifiedBy;
@@ -164,6 +166,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// </summary>
     public PayslipKind? PayslipKind { get; private set; }
 
+    /// <summary>
+    /// Gets the line of last year's budget this line was copied from, so a line can be followed across years, or
+    /// <see langword="null"/> when it was added to this year's budget.
+    /// </summary>
+    public LineId? CopiedFromLineId { get; }
+
     /// <inheritdoc />
     public UserId? CreatedBy { get; private set; }
 
@@ -208,12 +216,56 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryTagId: beneficiary.TagId,
             payslipId: payslipId,
             payslipKind: payslipKind,
+            copiedFromLineId: null,
             createdBy: null,
             createdAt: null,
             modifiedBy: null,
             modifiedAt: null);
         line._payers.AddRange(payers);
         return line;
+    }
+
+    /// <summary>
+    /// Makes next year's copy of this line, in next year's budget: the same line, under a new ID that points back at
+    /// this one. Its baseline is this line's December baseline, with every dated change applied, from January, and
+    /// all twelve months are planned at it, since next year is entirely open. Overrides and actuals stay behind. Only
+    /// the budget calls this.
+    /// </summary>
+    /// <param name="budgetId">Next year's budget.</param>
+    /// <param name="categoryId">Next year's copy of this line's category.</param>
+    /// <param name="payslipId">Next year's copy of this line's payslip, when it is a payslip line.</param>
+    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId)
+    {
+        Line copy = new(
+            id: LineId.NewId(),
+            budgetId: budgetId,
+            categoryId: categoryId,
+            name: Name,
+            direction: Direction,
+            lineType: LineType,
+            canBeCut: CanBeCut,
+            rentalUnitId: RentalUnitId,
+            takesPayments: TakesPayments,
+            beneficiaryKind: BeneficiaryKind,
+            beneficiaryMemberId: BeneficiaryMemberId,
+            beneficiaryTagId: BeneficiaryTagId,
+            payslipId: payslipId,
+            payslipKind: PayslipKind,
+            copiedFromLineId: Id,
+            createdBy: null,
+            createdAt: null,
+            modifiedBy: null,
+            modifiedAt: null);
+        copy._payers.AddRange(_payers);
+
+        Money baseline = PlanCalculator.BaselineFor(_changes, PlanCalculator.MonthsInYear);
+        copy._changes.Add(new DatedChange(1, baseline));
+        for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+        {
+            copy._plannedAmounts.Add(new PlannedAmount(month, baseline, baseline));
+        }
+
+        return copy;
     }
 
     /// <summary>

@@ -96,6 +96,20 @@ public sealed class Category : IEntity<CategoryId>, IAuditable
         modifiedAt: null);
 
     /// <summary>
+    /// Makes next year's copy of this category, in next year's budget: the same name, under next year's copy of its
+    /// parent, and set up if this one is. Only the budget calls this.
+    /// </summary>
+    /// <param name="budgetId">Next year's budget.</param>
+    /// <param name="parentId">Next year's copy of this category's parent, or <see langword="null"/> when it is
+    /// top-level.</param>
+    internal Category CopyToNextYear(BudgetId budgetId, CategoryId? parentId)
+    {
+        Category copy = Create(budgetId, Name, parentId);
+        copy.IsSetUp = IsSetUp;
+        return copy;
+    }
+
+    /// <summary>
     /// Gives the category a new name. Only the budget calls this, once it has checked its rules.
     /// </summary>
     internal void Rename(string name) => Name = name;
