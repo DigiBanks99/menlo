@@ -333,7 +333,7 @@ public sealed class BudgetPageModelTests
 
         void ItShouldSayACategoryWithNoLinesHasNothingToSave() => noLines.ShouldSatisfyAllConditions(
             f => f.CanSave.ShouldBeFalse(),
-            f => f.Message.ShouldBe("Insurance has no lines yet. Its lines' amounts are set here once it has some."));
+            f => f.Message.ShouldBe("Insurance has no lines yet. Add one, then set its amount here."));
 
         void ItShouldSayAPastYearIsFrozen() => pastYear.ShouldSatisfyAllConditions(
             f => f.CanSave.ShouldBeFalse(),

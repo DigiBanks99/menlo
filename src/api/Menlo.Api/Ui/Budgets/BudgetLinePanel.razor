@@ -1,0 +1,27 @@
+@*
+    The panel a category's form opens to add a line, or to change or remove one of its lines. Each form answers on its
+    own: 422 swaps that form alone, with its errors; a change closes the panel and reloads the budget frame, with the
+    category's form still open.
+*@
+<MnlPanel data-testid="budget-line-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2" data-testid="budget-line-panel-title">@Model.Title</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">@Model.Subtitle</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <MnlStack Gap="MnlGap.Lg">
+            <BudgetLineForm Model="Model.Form" />
+            @if (Model.Remove is { } remove)
+            {
+                <BudgetLineRemoveForm Model="remove" />
+            }
+        </MnlStack>
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetLinePanelModel Model { get; set; } = null!;
+}

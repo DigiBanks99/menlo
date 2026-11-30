@@ -1,0 +1,103 @@
+@*
+    Adds a line to a category, or changes one: its name, direction (only when adding), type, payers, who it is for and
+    whether it can be cut, and, when changing it, the category it sits in. Payers are repeated rows with a running
+    total; the server still checks they add to 100. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-line-form" hx-post="@(Model.IsNew ? Model.Action : null)" hx-put="@(Model.IsNew ? null : Model.Action)"
+      hx-target="this" hx-swap="outerHTML" novalidate data-testid="budget-line-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-line-form-error">@problem</MnlAlert>
+            }
+            <MnlFormField Label="Name" For="line-name" Error="@Model.Errors.For("name")">
+                <MnlInput Name="name" Id="line-name" Value="@Model.Input.Name" Invalid="@Model.Errors.Has("name")"
+                          autocomplete="off" maxlength="100" data-testid="line-name" />
+            </MnlFormField>
+            @if (Model.IsNew)
+            {
+                <input type="hidden" name="categoryId" value="@Model.Input.CategoryId" />
+                <MnlFormField Label="Expense or income" For="line-direction" Error="@Model.Errors.For("direction")"
+                              Hint="This can't be changed once the line is added.">
+                    <MnlSelect Name="direction" Id="line-direction" Value="@Model.Input.Direction" Options="BudgetLineFormModel.Directions"
+                               Invalid="@Model.Errors.Has("direction")" data-testid="line-direction" />
+                </MnlFormField>
+            }
+            else
+            {
+                <MnlFormField Label="Category" For="line-category" Error="@Model.Errors.For("categoryId")"
+                              Hint="Moving a line keeps every month's amount.">
+                    <MnlSelect Name="categoryId" Id="line-category" Value="@Model.Input.CategoryId" Options="Model.Categories"
+                               Invalid="@Model.Errors.Has("categoryId")" data-testid="line-category" />
+                </MnlFormField>
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="line-direction-text">@Model.DirectionText</MnlText>
+            }
+            <MnlFormField Label="Type" For="line-type" Error="@Model.Errors.For("lineType")">
+                <MnlSelect Name="lineType" Id="line-type" Value="@Model.Input.LineType" Options="BudgetLineFormModel.LineTypes"
+                           Invalid="@Model.Errors.Has("lineType")" data-testid="line-type" />
+            </MnlFormField>
+            <div class="budget-line-form__payers" data-mnl-rows data-testid="line-payers">
+                <MnlFormField Label="Who pays" For="line-payer" Error="@Model.Errors.For(BudgetLineInput.PayersKey)"
+                              Hint="Members who have signed in, with shares adding to 100%.">
+                    <MnlStack Gap="MnlGap.Sm">
+                        <div class="budget-line-form__rows" data-mnl-rows-list>
+                            @for (int i = 0; i < Model.PayerRows.Count; i++)
+                            {
+                                BudgetLinePayerInput row = Model.PayerRows[i];
+                                <div class="budget-line-form__row" data-mnl-row data-testid="line-payer-row">
+                                    <MnlSelect Name="payerId" Id="@(i == 0 ? "line-payer" : $"line-payer-{i}")" Value="@row.MemberId" Options="Model.Members"
+                                               Placeholder="Choose a member" Invalid="@Model.Errors.Has(BudgetLineInput.PayersKey)"
+                                               aria-label="Member who pays" data-testid="line-payer" />
+                                    <MnlInput Name="payerPercent" Id="@($"line-payer-percent-{i}")" Type="number" Value="@row.Percent" Invalid="@Model.Errors.Has(BudgetLineInput.PayersKey)"
+                                              min="1" max="100" step="1" inputmode="numeric" aria-label="Share (%)"
+                                              data-mnl-rows-value data-testid="line-payer-percent" />
+                                    <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                                               aria-label="Remove this payer" title="Remove this payer" data-mnl-rows-remove />
+                                </div>
+                            }
+                        </div>
+                        <template data-mnl-rows-template>
+                            <div class="budget-line-form__row" data-mnl-row data-testid="line-payer-row">
+                                <MnlSelect Name="payerId" Id="line-payer-added" Value="" Options="Model.Members" Placeholder="Choose a member"
+                                           aria-label="Member who pays" data-testid="line-payer" />
+                                <MnlInput Name="payerPercent" Id="line-payer-percent-added" Type="number" Value="0" min="1" max="100" step="1" inputmode="numeric"
+                                          aria-label="Share (%)" data-mnl-rows-value data-testid="line-payer-percent" />
+                                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                                           aria-label="Remove this payer" title="Remove this payer" data-mnl-rows-remove />
+                            </div>
+                        </template>
+                        <MnlCluster Justify="MnlJustify.Between">
+                            <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus"
+                                       data-mnl-rows-add data-testid="line-payer-add">Add a payer</MnlButton>
+                            <output class="budget-line-form__total" data-mnl-rows-total data-target="100" data-suffix="%"
+                                    data-on-target="@Model.PayersOnTarget" aria-label="Shares in total"
+                                    data-testid="line-payers-total">@Model.PayersTotal</output>
+                        </MnlCluster>
+                    </MnlStack>
+                </MnlFormField>
+            </div>
+            <MnlFormField Label="Who it is for" For="line-beneficiary" Error="@Model.Errors.For("beneficiary")">
+                <MnlSelect Name="beneficiary" Id="line-beneficiary" Value="@Model.Input.Beneficiary" Options="Model.Beneficiaries"
+                           Invalid="@Model.Errors.Has("beneficiary")" data-testid="line-beneficiary" />
+            </MnlFormField>
+            <MnlFormField Label="New tag" For="line-new-tag" Error="@Model.Errors.For("newTag")"
+                          Hint="For someone who doesn't sign in, such as Child A. Used when “Someone else: a new tag” is chosen, and kept for other lines.">
+                <MnlInput Name="newTag" Id="line-new-tag" Value="@Model.Input.NewTag" Invalid="@Model.Errors.Has("newTag")"
+                          autocomplete="off" maxlength="100" data-testid="line-new-tag" />
+            </MnlFormField>
+            <MnlCheckbox Name="canBeCut" Id="line-can-be-cut" Label="Can be cut: the agent may suggest cutting it"
+                         Checked="@Model.Input.CanBeCut" data-testid="line-can-be-cut" />
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="@(Model.IsNew ? MnlIconName.Plus : MnlIconName.Check)"
+                       data-testid="line-save">@Model.SubmitLabel</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetLineFormModel Model { get; set; } = null!;
+}

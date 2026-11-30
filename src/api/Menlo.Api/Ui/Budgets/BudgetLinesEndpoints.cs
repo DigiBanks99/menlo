@@ -1,0 +1,268 @@
+using CSharpFunctionalExtensions;
+using Menlo.Api.Auth;
+using Menlo.Api.Budget;
+using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Ui.Components;
+using IResult = Microsoft.AspNetCore.Http.IResult;
+
+namespace Menlo.Api.Ui.Budgets;
+
+/// <summary>
+/// The budget page's line panel, opened from a category's form: it adds a line, or changes, moves or removes one. It
+/// calls the same handlers as the JSON line endpoints. A change closes the panel and reloads the budget frame, which
+/// keeps the category's form open.
+/// </summary>
+internal static class BudgetLinesEndpoints
+{
+    public static RouteGroupBuilder MapBudgetLinePages(this RouteGroupBuilder budgets)
+    {
+        budgets.MapGet("{year:int}/categories/{categoryId:guid}/lines/new", NewLine);
+        budgets.MapPost("{year:int}/lines", AddLine);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/edit", EditLine);
+        budgets.MapPut("{year:int}/lines/{lineId:guid}", UpdateLine);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}", RemoveLine);
+
+        return budgets;
+    }
+
+    private static async Task<IResult> NewLine(
+        int year,
+        Guid categoryId,
+        HttpContext context,
+        [AsParameters] LinePageServices services,
+        CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await services.Budgets.GetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return Gone(context, new BudgetNotFoundError(year));
+        }
+
+        BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
+        if (!choices.HoldsLines(categoryId))
+        {
+            return Gone(context, new CategoryNotFoundError(new CategoryId(categoryId)));
+        }
+
+        Guid? me = UserSessionClaims.FindUserId(context.User)?.Value;
+        Guid? payer = choices.Members.Any(member => member.Id == me) ? me : null;
+        BudgetLineFormModel form = BudgetLineFormModel.ForNew(year, BudgetLineInput.Blank(categoryId, payer), choices, FormErrors.None);
+
+        return Render.Fragment<BudgetLinePanel>(BudgetLinePanelModel.ForNew(form, NameOf(budget, categoryId)));
+    }
+
+    private static async Task<IResult> AddLine(
+        int year,
+        HttpContext context,
+        [AsParameters] LinePageServices services,
+        CancellationToken cancellationToken)
+    {
+        BudgetLineInput input = BudgetLineInput.From(await context.Request.ReadFormAsync(cancellationToken));
+        (BudgetLineValues? values, FormErrors errors) = input.Validate(adding: true);
+
+        if (values is not null)
+        {
+            Result<LineDto, BudgetError> added = await services.WithBeneficiaryAsync(
+                values,
+                beneficiary => services.Lines.AddLineAsync(
+                    year,
+                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut),
+                    cancellationToken),
+                cancellationToken);
+            if (added.IsSuccess)
+            {
+                return Saved(context, $"Added {added.Value.Name}.");
+            }
+
+            if (added.Error is BudgetNotFoundError)
+            {
+                return Gone(context, added.Error);
+            }
+
+            errors = BudgetLineInput.ErrorsFor(added.Error);
+        }
+
+        BudgetDto? budget = await services.Budgets.GetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return Gone(context, new BudgetNotFoundError(year));
+        }
+
+        BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
+        return Render.Invalid<BudgetLineForm>(BudgetLineFormModel.ForNew(year, input, choices, errors));
+    }
+
+    // The panel for a line. A line that has gone since the page loaded can't open one: say so and reload the frame.
+    private static async Task<IResult> EditLine(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        [AsParameters] LinePageServices services,
+        CancellationToken cancellationToken)
+    {
+        (BudgetDto? budget, LineDto? line) = await services.LineAsync(year, lineId, cancellationToken);
+        if (budget is null || line is null)
+        {
+            return Gone(context, budget is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
+        BudgetLineFormModel form = BudgetLineFormModel.ForEdit(year, line, BudgetLineInput.Of(line), choices, FormErrors.None);
+
+        return Render.Fragment<BudgetLinePanel>(BudgetLinePanelModel.ForEdit(year, line, form));
+    }
+
+    private static async Task<IResult> UpdateLine(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        [AsParameters] LinePageServices services,
+        CancellationToken cancellationToken)
+    {
+        BudgetLineInput input = BudgetLineInput.From(await context.Request.ReadFormAsync(cancellationToken));
+        (BudgetDto? budget, LineDto? line) = await services.LineAsync(year, lineId, cancellationToken);
+        if (budget is null || line is null)
+        {
+            return Gone(context, budget is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        (BudgetLineValues? values, FormErrors errors) = input.Validate(adding: false);
+        if (values is not null)
+        {
+            Result<LineDto, BudgetError> edited = await services.WithBeneficiaryAsync(
+                values,
+                beneficiary => services.Lines.EditLineAsync(
+                    year,
+                    lineId,
+                    new EditLineRequest(values.CategoryId, values.Name, values.LineType, values.Payers, beneficiary, values.CanBeCut),
+                    cancellationToken),
+                cancellationToken);
+            if (edited.IsSuccess)
+            {
+                return Saved(context, $"Saved {edited.Value.Name}.");
+            }
+
+            if (edited.Error is BudgetNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, edited.Error);
+            }
+
+            errors = BudgetLineInput.ErrorsFor(edited.Error);
+        }
+
+        BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
+        return Render.Invalid<BudgetLineForm>(BudgetLineFormModel.ForEdit(year, line, input, choices, errors));
+    }
+
+    private static async Task<IResult> RemoveLine(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        [AsParameters] LinePageServices services,
+        CancellationToken cancellationToken)
+    {
+        (BudgetDto? budget, LineDto? line) = await services.LineAsync(year, lineId, cancellationToken);
+        if (budget is null || line is null)
+        {
+            return Gone(context, budget is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        UnitResult<BudgetError> removed = await services.Lines.RemoveLineAsync(year, lineId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Saved(context, $"Removed {line.Name}.");
+        }
+
+        if (removed.Error is BudgetNotFoundError or LineNotFoundError)
+        {
+            return Gone(context, removed.Error);
+        }
+
+        return Render.Invalid<BudgetLineRemoveForm>(BudgetLineRemoveFormModel.For(year, line.Id, line.Name) with { Error = removed.Error.Message });
+    }
+
+    private static string NameOf(BudgetDto budget, Guid categoryId) =>
+        budget.Categories.SelectMany(top => top.Children.Prepend(top)).First(category => category.Id == categoryId).Name;
+
+    // The line is saved: say so, close the panel, and reload the frame, whose address keeps the category's form open
+    private static IResult Saved(HttpContext context, string message) =>
+        new HxResponse()
+            .Toast(message)
+            .ClosePanel()
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+
+    // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
+    private static IResult Gone(HttpContext context, BudgetError error) =>
+        new HxResponse()
+            .Toast(error.Message, MnlTone.Error)
+            .ClosePanel()
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+}
+
+/// <summary>
+/// The handlers the line panel calls, and what it reads with them. Bound with <c>[AsParameters]</c>, so each
+/// constructor parameter matches a property.
+/// </summary>
+internal sealed class LinePageServices(
+    BudgetHandlers budgets,
+    BudgetLineHandlers lines,
+    MemberHandlers members,
+    BeneficiaryTagHandlers tags)
+{
+    public BudgetHandlers Budgets { get; } = budgets;
+
+    public BudgetLineHandlers Lines { get; } = lines;
+
+    public MemberHandlers Members { get; } = members;
+
+    public BeneficiaryTagHandlers Tags { get; } = tags;
+
+    /// <summary>The categories, members and tags a line's form offers.</summary>
+    public async Task<BudgetLineChoices> ChoicesAsync(BudgetDto budget, CancellationToken cancellationToken) =>
+        BudgetLineChoices.From(
+            budget.Categories,
+            await Members.ListAsync(cancellationToken),
+            await Tags.ListAsync(cancellationToken));
+
+    /// <summary>A year's budget and one of its lines; either is null when it doesn't exist.</summary>
+    public async Task<(BudgetDto? Budget, LineDto? Line)> LineAsync(int year, Guid lineId, CancellationToken cancellationToken)
+    {
+        BudgetDto? budget = await Budgets.GetAsync(year, cancellationToken);
+        LineDto? line = budget is null ? null : await Lines.GetLineAsync(year, lineId, cancellationToken);
+        return (budget, line);
+    }
+
+    /// <summary>
+    /// Saves a line with its beneficiary. A line for a new tag first makes the tag, or reuses the one already named
+    /// that, ignoring case, since a tag is typed once and reused.
+    /// </summary>
+    public async Task<Result<LineDto, BudgetError>> WithBeneficiaryAsync(
+        BudgetLineValues values,
+        Func<BeneficiaryDto, Task<Result<LineDto, BudgetError>>> save,
+        CancellationToken cancellationToken)
+    {
+        if (values.Beneficiary is { } beneficiary)
+        {
+            return await save(beneficiary);
+        }
+
+        BeneficiaryTagDto? existing = (await Tags.ListAsync(cancellationToken))
+            .FirstOrDefault(tag => string.Equals(tag.Name, values.NewTag, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            Result<BeneficiaryTagDto, BudgetError> created = await Tags.CreateAsync(values.NewTag, cancellationToken);
+            if (created.IsFailure)
+            {
+                return created.Error;
+            }
+
+            existing = created.Value;
+        }
+
+        return await save(new BeneficiaryDto(TagId: existing.Id));
+    }
+}

@@ -86,6 +86,22 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Reads a line of a year's budget, with its payers and beneficiary.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The line, or <see langword="null"/> when the year has no budget or the budget has no such line.</returns>
+    public async Task<LineDto?> GetLineAsync(int year, Guid lineId, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        LineId id = new(lineId);
+        Line? line = budget?.Lines.FirstOrDefault(l => l.Id == id);
+
+        return line is null ? null : ToDto(line);
+    }
+
+    /// <summary>
     /// Changes a line of a year's budget: its name, type, payers, beneficiary, can-be-cut flag, or the category it
     /// sits in. What the request leaves out stays as it is.
     /// </summary>

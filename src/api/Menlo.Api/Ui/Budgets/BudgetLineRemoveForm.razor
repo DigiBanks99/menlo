@@ -1,0 +1,23 @@
+@*
+    Removes a line for good. A line with payments, or with an amount planned in a frozen month, can't go; then the
+    answer is 422 with this form again and the reason.
+*@
+<form class="budget-line-remove" hx-delete="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-line-remove-form">
+    <MnlStack Gap="MnlGap.Sm">
+        @if (Model.Error is { } problem)
+        {
+            <MnlAlert Tone="MnlTone.Error" data-testid="budget-line-remove-error">@problem</MnlAlert>
+        }
+        <MnlText Tone="MnlTextTone.Subtle">@Model.Message</MnlText>
+        <MnlCluster Justify="MnlJustify.End">
+            <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Destructive" Icon="MnlIconName.Trash"
+                       data-testid="line-remove">@Model.Label</MnlButton>
+        </MnlCluster>
+    </MnlStack>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetLineRemoveFormModel Model { get; set; } = null!;
+}

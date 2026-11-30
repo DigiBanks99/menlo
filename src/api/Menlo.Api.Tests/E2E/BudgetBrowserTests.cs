@@ -301,11 +301,11 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldOpenTheFormUnderTheRowAndKeepItInTheAddress();
         await ItShouldOfferNoMonthBeforeMarch();
 
-        await form.GetByLabel("Rates").FillAsync("1800");
+        await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("1800");
         await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
         await ItShouldKeepWhatWasTypedWhenTheMonthChanges();
 
-        await form.GetByLabel("Water").FillAsync("650");
+        await form.GetByLabel("Water", new() { Exact = true }).FillAsync("650");
         await form.GetByTestId("plan-save").ClickAsync();
         await ItShouldSayItWasSaved();
         await ItShouldShowTheAmountsFromAprilInTheGrid();
@@ -332,7 +332,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldKeepWhatWasTypedWhenTheMonthChanges()
         {
             await Expect(form.GetByTestId("plan-from-month")).ToHaveValueAsync("4");
-            await Expect(form.GetByLabel("Rates")).ToHaveValueAsync("1800");
+            await Expect(form.GetByLabel("Rates", new() { Exact = true })).ToHaveValueAsync("1800");
         }
 
         async Task ItShouldSayItWasSaved() =>
@@ -355,6 +355,98 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         {
             await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
             await Expect(form).ToHaveCountAsync(0);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberAddsChangesAndRemovesALineFromACategorysForm()
+    {
+        int year = UnusedYear();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        (Guid home, _) = await TwoCategoriesWithLinesAsync(app.Services, year);
+        string tag = $"Child {Guid.NewGuid():N}"[..12];
+        ILocator form = page.GetByTestId("budget-plan-form");
+        ILocator panel = page.GetByTestId("budget-line-panel");
+
+        await page.GotoAsync($"/budgets?year={year}&edit={home}");
+        await form.GetByTestId("plan-add-line").ClickAsync();
+        await ItShouldOpenThePanelToAddALineToHome();
+
+        await panel.GetByTestId("line-name").FillAsync("Electricity");
+        await panel.GetByTestId("line-type").SelectOptionAsync("variable");
+        await panel.GetByTestId("line-payer").SelectOptionAsync(new SelectOptionValue { Label = "Budget Browser Member" });
+        await panel.GetByTestId("line-payer-percent").FillAsync("60");
+        await ItShouldCountTheSharesAsTheyAreTyped();
+        await panel.GetByTestId("line-save").ClickAsync();
+        await ItShouldRefuseSharesThatDontAddTo100();
+
+        await panel.GetByTestId("line-payer-percent").FillAsync("100");
+        await panel.GetByTestId("line-beneficiary").SelectOptionAsync("new");
+        await panel.GetByTestId("line-new-tag").FillAsync(tag);
+        await panel.GetByTestId("line-can-be-cut").CheckAsync();
+        await panel.GetByTestId("line-save").ClickAsync();
+        await ItShouldAddTheLineAndKeepTheFormOpen();
+
+        await form.GetByRole(AriaRole.Button, new() { Name = "Change or remove Electricity" }).ClickAsync();
+        await ItShouldShowTheLineAsItWasSaved();
+        await panel.GetByTestId("line-name").FillAsync("Power");
+        await panel.GetByTestId("line-save").ClickAsync();
+        await ItShouldRenameTheLine();
+
+        await form.GetByRole(AriaRole.Button, new() { Name = "Change or remove Power" }).ClickAsync();
+        await panel.GetByTestId("line-remove").ClickAsync();
+        await ItShouldRemoveTheLine();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task ItShouldOpenThePanelToAddALineToHome()
+        {
+            await Expect(panel).ToBeVisibleAsync();
+            await Expect(panel.GetByTestId("budget-line-panel-title")).ToHaveTextAsync("Add a line to Home");
+            await Expect(panel.GetByTestId("line-direction")).ToHaveValueAsync("expense");
+        }
+
+        async Task ItShouldCountTheSharesAsTheyAreTyped() =>
+            await Expect(panel.GetByTestId("line-payers-total")).ToHaveTextAsync("60%");
+
+        async Task ItShouldRefuseSharesThatDontAddTo100()
+        {
+            await Expect(panel.GetByTestId("error-line-payer")).ToContainTextAsync("They must add to 100%");
+            await Expect(panel.GetByTestId("line-name")).ToHaveValueAsync("Electricity");
+        }
+
+        async Task ItShouldAddTheLineAndKeepTheFormOpen()
+        {
+            await Expect(panel).ToHaveCountAsync(0);
+            await Expect(page.GetByText("Added Electricity.")).ToBeVisibleAsync();
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&edit={home}$"));
+            await Expect(page.GetByTestId("budget-line-name")).ToContainTextAsync(["Electricity", "Rates", "Water", "Car"]);
+            await Expect(form.GetByLabel("Electricity", new() { Exact = true })).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldShowTheLineAsItWasSaved()
+        {
+            await Expect(panel.GetByTestId("budget-line-panel-title")).ToHaveTextAsync("Electricity");
+            await Expect(panel.GetByTestId("line-type")).ToHaveValueAsync("variable");
+            await Expect(panel.GetByTestId("line-payer-percent")).ToHaveValueAsync("100");
+            await Expect(panel.GetByTestId("line-beneficiary").Locator("option:checked")).ToHaveTextAsync(tag);
+            await Expect(panel.GetByTestId("line-can-be-cut")).ToBeCheckedAsync();
+        }
+
+        async Task ItShouldRenameTheLine()
+        {
+            await Expect(panel).ToHaveCountAsync(0);
+            await Expect(page.GetByText("Saved Power.")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-line-name")).ToContainTextAsync(["Power", "Rates", "Water", "Car"]);
+        }
+
+        async Task ItShouldRemoveTheLine()
+        {
+            await Expect(panel).ToHaveCountAsync(0);
+            await Expect(page.GetByText("Removed Power.")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-line-name")).ToHaveTextAsync(["Rates", "Water", "Car"]);
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));

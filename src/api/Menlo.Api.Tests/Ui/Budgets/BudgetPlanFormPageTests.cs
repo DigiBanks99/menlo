@@ -252,7 +252,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         ItShouldOfferNoSave();
 
         void ItShouldSayItHasNoLinesYet() => form.ByTestId("budget-plan-form-message").TextContent.Trim()
-            .ShouldBe("Gifts has no lines yet. Its lines' amounts are set here once it has some.");
+            .ShouldBe("Gifts has no lines yet. Add one, then set its amount here.");
 
         void ItShouldOfferNoSave() => form.ShouldSatisfyAllConditions(
             f => f.FindByTestId("plan-save").ShouldBeNull(),
