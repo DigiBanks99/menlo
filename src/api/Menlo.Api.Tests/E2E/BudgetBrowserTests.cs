@@ -357,7 +357,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     [Test]
     public async Task AMemberAddsChangesAndRemovesALineFromACategorysForm()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
         (Guid home, _) = await TwoCategoriesWithLinesAsync(app.Services, year);
