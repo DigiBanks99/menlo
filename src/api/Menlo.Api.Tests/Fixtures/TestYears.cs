@@ -41,6 +41,24 @@ public static class TestYears
         throw new InvalidOperationException($"Every year from {First} to {Last} is taken. Reset the test database.");
     }
 
+    /// <summary>
+    /// Two years in a row, for a test that copies a budget to next year: the year returned and the one after it, which
+    /// no other test in this session has had and which held no budget when the session started.
+    /// </summary>
+    public static int NextWithTheYearAfter()
+    {
+        for (int attempt = 0; attempt < Count; attempt++)
+        {
+            int year = Next();
+            if (year < Last && Taken.TryAdd(year + 1, 0))
+            {
+                return year;
+            }
+        }
+
+        throw new InvalidOperationException($"No two years in a row from {First} to {Last} are free. Reset the test database.");
+    }
+
     /// <summary>Keeps years that already hold a budget, from an earlier run on the same database, from being handed out.</summary>
     internal static void Reserve(IEnumerable<int> years)
     {

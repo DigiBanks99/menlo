@@ -50,6 +50,51 @@ public sealed class BudgetHandlers(IBudgetContext context)
     }
 
     /// <summary>
+    /// Copies a year's budget to next year: the same categories, lines and payslips, each line with its baseline from
+    /// December, from January, and all twelve months planned. Overrides and actuals stay behind.
+    /// </summary>
+    /// <param name="year">The calendar year to copy.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Next year's budget, or why it can't be made: the year has no budget, next year isn't a budget year,
+    /// or next year already has a budget. There is no merging into one.</returns>
+    public async Task<Result<BudgetDto, BudgetError>> CopyToNextYearAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<BudgetAggregate, BudgetError> copied = budget.CopyToNextYear();
+        if (copied.IsFailure)
+        {
+            return copied.Error;
+        }
+
+        BudgetAggregate next = copied.Value;
+        if (await context.Budgets.AnyAsync(b => b.Year == next.Year, cancellationToken))
+        {
+            return new BudgetYearTakenError(next.Year);
+        }
+
+        context.Budgets.Add(next);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsTheYearTaken(exception))
+        {
+            // Someone else made next year's budget between the check and the save
+            context.Budgets.Entry(next).State = EntityState.Detached;
+            return new BudgetYearTakenError(next.Year);
+        }
+
+        return ToDto(next);
+    }
+
+    /// <summary>
     /// Gets the budget for a calendar year.
     /// </summary>
     /// <param name="year">The calendar year.</param>

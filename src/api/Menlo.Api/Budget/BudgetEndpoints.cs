@@ -43,6 +43,15 @@ public static class BudgetEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         budgets
+            .MapPost("/{year:int}/copy", CopyToNextYear)
+            .WithName("CopyBudgetToNextYear")
+            .WithSummary("Copies a year's budget to next year: its categories and lines, each line's baseline from December, and all twelve months planned. Overrides and actuals stay behind.")
+            .Produces<BudgetDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        budgets
             .MapPost("/{year:int}/categories", AddCategory)
             .WithName("AddBudgetCategory")
             .WithSummary("Adds a category to a year's budget, at the top level or under a top-level category. Categories nest at most two deep.")
@@ -97,6 +106,22 @@ public static class BudgetEndpoints
         await handlers.GetAsync(year, cancellationToken) is { } budget
             ? Results.Ok(budget)
             : Results.NotFound();
+
+    private static async Task<IResult> CopyToNextYear(int year, BudgetHandlers handlers, CancellationToken cancellationToken)
+    {
+        Result<BudgetDto, BudgetError> copied = await handlers.CopyToNextYearAsync(year, cancellationToken);
+        if (copied.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{copied.Value.Year}", copied.Value);
+        }
+
+        return copied.Error switch
+        {
+            BudgetNotFoundError => Problem(copied.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            BudgetYearTakenError => Problem(copied.Error, "Next year already has a budget", StatusCodes.Status409Conflict),
+            _ => Problem(copied.Error, "The budget can't be copied", StatusCodes.Status400BadRequest)
+        };
+    }
 
     private static async Task<IResult> AddCategory(
         int year,
