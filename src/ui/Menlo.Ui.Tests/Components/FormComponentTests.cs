@@ -138,6 +138,22 @@ public sealed class FormComponentTests
     }
 
     [Test]
+    public async Task GivenTextThatIsNotAnAmount_WhenTheAmountInputIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlAmountInput>(new Dictionary<string, object?>
+        {
+            ["Name"] = "amount",
+            ["Value"] = 1250.5m,
+            ["Text"] = "lots",
+            ["Invalid"] = true
+        });
+
+        ItShouldShowWhatWasTyped();
+
+        void ItShouldShowWhatWasTyped() => document.Find("input").GetAttribute("value").ShouldBe("lots");
+    }
+
+    [Test]
     public async Task GivenASwitch_WhenTheCheckboxIsRendered()
     {
         IDocument document = await Rendered.ComponentAsync<MnlCheckbox>(new Dictionary<string, object?>

@@ -286,6 +286,110 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    public async Task AMemberSetsUpACategoryFromItsForm()
+    {
+        int year = UnusedYear();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        (Guid home, Guid car) = await TwoCategoriesWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator homeRow = page.GetByTestId("budget-category-row").Nth(0);
+        await homeRow.GetByTestId("budget-category-edit").ClickAsync();
+        ILocator form = page.GetByTestId("budget-plan-form");
+        await ItShouldOpenTheFormUnderTheRowAndKeepItInTheAddress();
+        await ItShouldOfferNoMonthBeforeMarch();
+
+        await form.GetByLabel("Rates").FillAsync("1800");
+        await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
+        await ItShouldKeepWhatWasTypedWhenTheMonthChanges();
+
+        await form.GetByLabel("Water").FillAsync("650");
+        await form.GetByTestId("plan-save").ClickAsync();
+        await ItShouldSayItWasSaved();
+        await ItShouldShowTheAmountsFromAprilInTheGrid();
+        await ItShouldOpenTheNextCategoryNotYetSetUp();
+
+        await form.GetByTestId("plan-cancel").ClickAsync();
+        await ItShouldCloseTheForm();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task ItShouldOpenTheFormUnderTheRowAndKeepItInTheAddress()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&edit={home}$"));
+            await Expect(page.GetByTestId("budget-grid").Locator("tbody tr").Nth(1)).ToHaveAttributeAsync("data-level", "form");
+            await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Home");
+            await Expect(homeRow.GetByTestId("budget-category-edit")).ToHaveAttributeAsync("aria-expanded", "true");
+        }
+
+        async Task ItShouldOfferNoMonthBeforeMarch()
+        {
+            await Expect(form.GetByTestId("plan-from-month").Locator("option").First).ToHaveTextAsync($"March {year}");
+            await Expect(form.GetByTestId("plan-from-month")).ToHaveValueAsync("3");
+        }
+
+        async Task ItShouldKeepWhatWasTypedWhenTheMonthChanges()
+        {
+            await Expect(form.GetByTestId("plan-from-month")).ToHaveValueAsync("4");
+            await Expect(form.GetByLabel("Rates")).ToHaveValueAsync("1800");
+        }
+
+        async Task ItShouldSayItWasSaved() =>
+            await Expect(page.GetByText($"Saved Home from April {year}.")).ToBeVisibleAsync();
+
+        async Task ItShouldShowTheAmountsFromAprilInTheGrid()
+        {
+            ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+            await Expect(rates.Nth(2)).ToHaveTextAsync("0.00");
+            await Expect(rates.Nth(3)).ToHaveTextAsync("1\u00a0800.00");
+        }
+
+        async Task ItShouldOpenTheNextCategoryNotYetSetUp()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&edit={car}$"));
+            await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Transport");
+        }
+
+        async Task ItShouldCloseTheForm()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+            await Expect(form).ToHaveCountAsync(0);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    // A budget with Home (Rates and Water) and Transport (Car), none of them planned yet
+    private static async Task<(Guid Home, Guid Transport)> TwoCategoriesWithLinesAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        User member = await UserApiTestData.ProvisionUserAsync(
+            services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Browser Member");
+
+        using IServiceScope scope = services.CreateScope();
+        BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+
+        (await budgets.CreateAsync(year, cancellation)).IsSuccess.ShouldBeTrue();
+        Guid home = (await budgets.AddCategoryAsync(year, "Home", null, cancellation)).Value.Id;
+        Guid transport = (await budgets.AddCategoryAsync(year, "Transport", null, cancellation)).Value.Id;
+
+        async Task AddLineAsync(Guid category, string name) =>
+            (await lines.AddLineAsync(
+                year,
+                new AddLineRequest(category, name, LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+                cancellation)).IsSuccess.ShouldBeTrue();
+
+        await AddLineAsync(home, "Water");
+        await AddLineAsync(home, "Rates");
+        await AddLineAsync(transport, "Car");
+        return (home, transport);
+    }
+
     // A budget with a Home category holding two lines, committed from March: Rates at R1 800 and Water at R650
     private static async Task HomeWithLinesAsync(IServiceProvider services, int year)
     {

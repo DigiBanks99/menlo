@@ -1,7 +1,8 @@
 @inherits MnlComponent
 @*
     A money input: a currency symbol and a right-aligned decimal field. It submits plain text;
-    parse it on the server with MoneyFormat.TryParse, which accepts spaces and a decimal comma.
+    parse it on the server with MoneyFormat.TryParse, which accepts spaces and a decimal comma. When what was typed
+    couldn't be read, pass it back as Text so the person sees it beside the error.
 *@
 <div class="mnl-amount-input" data-invalid="@Css.Flag(Invalid)" data-disabled="@Css.Flag(Disabled)">
     <span class="mnl-amount-input__prefix" aria-hidden="true">@MoneyFormat.Symbol(Currency)</span>
@@ -12,7 +13,7 @@
            autocomplete="off"
            id="@(Id ?? Name)"
            name="@Name"
-           value="@MoneyFormat.Editable(Value)"
+           value="@(Text ?? MoneyFormat.Editable(Value))"
            placeholder="@Placeholder"
            required="@Required"
            disabled="@Disabled"
@@ -32,6 +33,10 @@
     /// <summary>The current amount.</summary>
     [Parameter]
     public decimal? Value { get; set; }
+
+    /// <summary>What was typed, shown instead of Value: for a form returned with an error on this field.</summary>
+    [Parameter]
+    public string? Text { get; set; }
 
     /// <summary>The currency code whose symbol is shown.</summary>
     [Parameter]
