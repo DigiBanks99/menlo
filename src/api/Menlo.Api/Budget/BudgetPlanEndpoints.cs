@@ -7,7 +7,7 @@ namespace Menlo.Api.Budget;
 
 /// <summary>
 /// The JSON endpoints for a budget's plan: committing monthly amounts to its lines, overriding one month of a line or
-/// removing that override, adding and removing a line's yearly changes, giving an event line amounts in chosen months, and reading what they
+/// removing that override, adding and removing a line's yearly changes and seasonal variations, giving an event line amounts in chosen months, and reading what they
 /// plan. Like the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
 /// </summary>
 public static class BudgetPlanEndpoints
@@ -89,6 +89,20 @@ public static class BudgetPlanEndpoints
         budgets.MapDelete("/lines/{lineId:guid}/conditional-changes/{changeId:guid}", RemoveConditionalChange)
             .WithName("RemoveBudgetLineConditionalChange")
             .WithSummary("Removes a conditional change and recalculates the line from the current month only.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        budgets.MapPost("/lines/{lineId:guid}/seasonal-variations", AddSeasonalVariation)
+            .WithName("AddBudgetLineSeasonalVariation")
+            .WithSummary("Raises or lowers a line's amount in chosen months only, by a percentage or an amount, and keeps the rate so year copy can carry it.")
+            .Produces<SeasonalVariationDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapDelete("/lines/{lineId:guid}/seasonal-variations/{variationId:guid}", RemoveSeasonalVariation)
+            .WithName("RemoveBudgetLineSeasonalVariation")
+            .WithSummary("Removes a seasonal variation and recalculates the line from the current month only.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -302,6 +316,50 @@ public static class BudgetPlanEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             _ => BudgetEndpoints.Problem(removed.Error, "The line has no such conditional change", StatusCodes.Status404NotFound)
+        };
+    }
+
+    private static async Task<IResult> AddSeasonalVariation(
+        int year,
+        Guid lineId,
+        SeasonalVariationRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<SeasonalVariationDto, BudgetError> added = await handlers.AddSeasonalVariationAsync(year, lineId, request, cancellationToken);
+        if (added.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/seasonal-variations/{added.Value.Id}", added.Value);
+        }
+
+        return added.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            SeasonalVariationMonthsFrozenError =>
+                BudgetEndpoints.Problem(added.Error, "The seasonal variation can't be added", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(added.Error, "The seasonal variation can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveSeasonalVariation(
+        int year,
+        Guid lineId,
+        Guid variationId,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveSeasonalVariationAsync(year, lineId, variationId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(removed.Error, "The line has no such seasonal variation", StatusCodes.Status404NotFound)
         };
     }
 

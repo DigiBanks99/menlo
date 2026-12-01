@@ -500,7 +500,7 @@ public sealed record BudgetLayerLetters(string Text, string Description);
 
 /// <summary>
 /// The letters that name the layers shaping a planned amount, and the key to them in the rail's "How to read the grid".
-/// Letters show only when a layer other than the baseline applies. Later Specs add S for a seasonal variation.
+/// Letters show only when a layer other than the baseline applies.
 /// </summary>
 public static class BudgetLayerKey
 {
@@ -510,6 +510,7 @@ public static class BudgetLayerKey
         new("Baseline", "B", "Baseline", "the amount committed from a month onwards"),
         new("YearlyChange", "Y", "Yearly change", "a rise or fall in the baseline from a month"),
         new("ConditionalChange", "C", "Conditional change", "a rise or fall once a trigger's month comes"),
+        new("SeasonalVariation", "S", "Seasonal variation", "a rise or fall in chosen months only"),
         new("Event", "E", "Event", "an event line's amount for the month"),
         new("Override", "O", "Override", "one month set by hand; the calculated amount sits beneath it")
     ];

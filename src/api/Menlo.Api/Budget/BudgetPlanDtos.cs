@@ -64,6 +64,7 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// <param name="Total">The year's total, the twelve months added.</param>
 /// <param name="YearlyChanges">The yearly changes on the line, earliest month first.</param>
 /// <param name="ConditionalChanges">The conditional changes on the line, earliest trigger month first.</param>
+/// <param name="SeasonalVariations">The seasonal variations on the line, earliest month first.</param>
 /// <param name="MonthLayers">For each of the twelve months, January first, the layers that shaped its amount and, when
 /// it is overridden, the calculated amount beneath the override.</param>
 /// <param name="LineType">Whether the line is fixed, variable, a provision or an event line. Event lines have amounts
@@ -77,14 +78,15 @@ public sealed record PlanLineDto(
     IReadOnlyList<YearlyChangeDto>? YearlyChanges = null,
     IReadOnlyList<ConditionalChangeDto>? ConditionalChanges = null,
     IReadOnlyList<PlanMonthDto>? MonthLayers = null,
-    LineType? LineType = null);
+    LineType? LineType = null,
+    IReadOnlyList<SeasonalVariationDto>? SeasonalVariations = null);
 
 /// <summary>
 /// One month of a line in the plan.
 /// </summary>
 /// <param name="Month">The month, from 1 to 12.</param>
 /// <param name="Layers">The layers that shaped the month's amount, lowest first: <c>Baseline</c>, <c>YearlyChange</c>,
-/// <c>ConditionalChange</c>, <c>Event</c> or <c>Override</c>. Empty when nothing has planned the month.</param>
+/// <c>ConditionalChange</c>, <c>SeasonalVariation</c>, <c>Event</c> or <c>Override</c>. Empty when nothing has planned the month.</param>
 /// <param name="CalculatedAmount">What the layers beneath the override work out, in rand, when the month is overridden;
 /// otherwise <see langword="null"/>.</param>
 public sealed record PlanMonthDto(int Month, IReadOnlyList<string> Layers, decimal? CalculatedAmount);
@@ -172,3 +174,31 @@ public sealed record ConditionalChangeDto(
     decimal? Percent,
     decimal? Amount,
     IReadOnlyList<PlannedMonthDto> Months);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/seasonal-variations</c>: a rise or fall in the line's amount in
+/// chosen months only, as a percentage or an amount.
+/// </summary>
+/// <param name="Months">The months, each from 1 to 12, at least one and none twice. At least one can't be before the
+/// current month; one that is applies to its open months only.</param>
+/// <param name="Percent">The percentage, such as 25 for +25%, not below -100. Give this or <paramref name="Amount"/>.</param>
+/// <param name="Amount">The amount in rand, negative for a fall. Give this or <paramref name="Percent"/>.</param>
+public sealed record SeasonalVariationRequest(IReadOnlyList<int>? Months, decimal? Percent, decimal? Amount);
+
+/// <summary>
+/// A seasonal variation on a line, with the rate it keeps for year copy.
+/// </summary>
+/// <param name="Id">The seasonal variation's ID.</param>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Months">The months, each from 1 to 12, it shapes, earliest first.</param>
+/// <param name="Percent">The percentage, or <see langword="null"/> when it is an amount.</param>
+/// <param name="Amount">The amount in rand, or <see langword="null"/> when it is a percentage.</param>
+/// <param name="PlannedMonths">What the line now plans for each month from the current month to December. It is empty
+/// when the variation was read rather than made.</param>
+public sealed record SeasonalVariationDto(
+    Guid Id,
+    Guid LineId,
+    IReadOnlyList<int> Months,
+    decimal? Percent,
+    decimal? Amount,
+    IReadOnlyList<PlannedMonthDto> PlannedMonths);
