@@ -387,9 +387,9 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         IElement key = page.ByTestId("budget-rail-panel").ByTestId("budget-key");
         key.ByTestId("budget-key-months").TextContent.ShouldContain("frozen");
-        key.QuerySelectorAll("[data-testid='budget-key-letter']").Select(e => e.TextContent).ShouldBe(["B", "Y", "C", "E", "O"]);
+        key.QuerySelectorAll("[data-testid='budget-key-letter']").Select(e => e.TextContent).ShouldBe(["B", "Y", "C", "S", "E", "O"]);
         key.QuerySelectorAll("[data-testid='budget-key-name']").Select(e => e.TextContent)
-            .ShouldBe(["Baseline", "Yearly change", "Conditional change", "Event", "Override"]);
+            .ShouldBe(["Baseline", "Yearly change", "Conditional change", "Seasonal variation", "Event", "Override"]);
     }
 
     [Test]

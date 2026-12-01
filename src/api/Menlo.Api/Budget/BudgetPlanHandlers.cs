@@ -375,6 +375,92 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     }
 
     /// <summary>
+    /// Adds a seasonal variation to a line. The variation and the line's recalculated planned amounts are saved
+    /// together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The months it shapes, and its percentage or amount.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The variation and what the line now plans, or why it is refused: the year has no budget or no such
+    /// line, a month isn't a month, no month is open, the months are none or repeat, it isn't exactly one of a valid
+    /// percentage or an amount, or the line is an event line.</returns>
+    public async Task<Result<SeasonalVariationDto, BudgetError>> AddSeasonalVariationAsync(
+        int year,
+        Guid lineId,
+        SeasonalVariationRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        Money? amount = request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
+        Result<SeasonalVariation, BudgetError> added = budget.AddSeasonalVariation(
+            new LineId(lineId),
+            request.Months ?? [],
+            request.Percent,
+            amount,
+            currentMonth);
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        Line line = budget.Lines.Single(l => l.Id.Value == lineId);
+        return ToDto(
+            added.Value,
+            line,
+            [
+                .. line.PlannedAmounts
+                    .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
+                    .OrderBy(p => p.Month)
+                    .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
+            ]);
+    }
+
+    /// <summary>
+    /// Removes a seasonal variation from a line, recalculating the line from the current month only. The removal and
+    /// the recalculated planned amounts are saved together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="seasonalVariationId">The seasonal variation's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
+    /// such seasonal variation.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveSeasonalVariationAsync(
+        int year,
+        Guid lineId,
+        Guid seasonalVariationId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> removed = budget.RemoveSeasonalVariation(
+            new LineId(lineId),
+            new SeasonalVariationId(seasonalVariationId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Gets a year's plan.
     /// </summary>
     /// <param name="year">The calendar year.</param>
@@ -437,7 +523,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))],
             [.. line.ConditionalChanges.Select(c => ToDto(c, line, months: []))],
             [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))],
-            line.LineType);
+            line.LineType,
+            [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))]);
     }
 
     private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths)
@@ -449,11 +536,19 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             month,
             [
                 .. PlanCalculator
-                    .LayersFor(line.Changes, line.YearlyChanges, line.ConditionalChanges, triggerMonths, line.Overrides, eventAmounts, month)
+                    .LayersFor(line.Changes, line.YearlyChanges, line.ConditionalChanges, triggerMonths, line.Overrides, eventAmounts, month, line.SeasonalVariations)
                     .Select(l => l.ToString())
             ],
             overridden ? planned?.CalculatedAmount.Amount : null);
     }
+
+    private static SeasonalVariationDto ToDto(SeasonalVariation variation, Line line, IReadOnlyList<PlannedMonthDto> plannedMonths) => new(
+        variation.Id.Value,
+        line.Id.Value,
+        variation.Months,
+        variation.Percent,
+        variation.Amount?.Amount,
+        plannedMonths);
 
     private static ConditionalChangeDto ToDto(ConditionalChange conditional, Line line, IReadOnlyList<PlannedMonthDto> months) => new(
         conditional.Id.Value,

@@ -13,6 +13,8 @@ public sealed class BudgetLayerLettersTests
     [Arguments(new[] { "Baseline", "Override" }, "B O", "baseline, override")]
     [Arguments(new[] { "Baseline", "YearlyChange" }, "B Y", "baseline, yearly change")]
     [Arguments(new[] { "Baseline", "YearlyChange", "ConditionalChange" }, "B Y C", "baseline, yearly change, conditional change")]
+    [Arguments(new[] { "Baseline", "SeasonalVariation" }, "B S", "baseline, seasonal variation")]
+    [Arguments(new[] { "Baseline", "YearlyChange", "SeasonalVariation", "Override" }, "B Y S O", "baseline, yearly change, seasonal variation, override")]
     [Arguments(new[] { "Event" }, "E", "event")]
     [Arguments(new[] { "Override", "Baseline" }, "B O", "baseline, override")] // always in the key's order
     public void LettersNameEveryLayerThatShapedTheMonth(string[] layers, string text, string description)
@@ -38,15 +40,27 @@ public sealed class BudgetLayerLettersTests
     [Test]
     public void ALayerWithNoLetterShowsNoLettersAndIsNotInventedFrom()
     {
-        BudgetLayerKey.LettersFor(["SeasonalVariation"]).ShouldBeNull();
-        BudgetLayerKey.LettersFor(["Baseline", "SeasonalVariation"]).ShouldBeNull();
+        BudgetLayerKey.LettersFor(["Seasonal"]).ShouldBeNull(); // the layer is SeasonalVariation, whole
+        BudgetLayerKey.LettersFor(["Baseline", "Seasonal variation"]).ShouldBeNull();
         BudgetLayerKey.LettersFor(["baseline", "override"]).ShouldBeNull(); // names match exactly
+        BudgetLayerKey.LettersFor(["seasonalvariation"]).ShouldBeNull();
+    }
+
+    [Test]
+    public void AMonthTheVariationDoesNotShapeShowsNoSeasonalLetter()
+    {
+        // June is shaped by the variation, July is not: only June carries the S
+        BudgetLayerLetters? june = BudgetLayerKey.LettersFor(["Baseline", "SeasonalVariation"]);
+        BudgetLayerLetters? july = BudgetLayerKey.LettersFor(["Baseline"]);
+
+        june.ShouldNotBeNull().Text.ShouldContain("S");
+        july.ShouldBeNull();
     }
 
     [Test]
     public void TheKeyHasOneDistinctLetterForEachLayer()
     {
-        BudgetLayerKey.Entries.Select(e => e.Letter).ShouldBe(["B", "Y", "C", "E", "O"]);
+        BudgetLayerKey.Entries.Select(e => e.Letter).ShouldBe(["B", "Y", "C", "S", "E", "O"]);
         BudgetLayerKey.Entries.Select(e => e.Letter).Distinct().Count().ShouldBe(BudgetLayerKey.Entries.Count);
         BudgetLayerKey.Entries.ShouldAllBe(e => e.Meaning.Length > 0 && e.Name.Length > 0);
     }
@@ -73,6 +87,35 @@ public sealed class BudgetLayerLettersTests
         row.Layers.Count.ShouldBe(12);
         row.Layers[8]!.Text.ShouldBe("B O");
         row.Layers.Where((letters, index) => index != 8).ShouldAllBe(letters => letters == null);
+    }
+
+    [Test]
+    public void TheRowCarriesTheSeasonalLetterOnlyInTheMonthsTheVariationShapes()
+    {
+        PlanLineDto line = new(
+            Guid.NewGuid(),
+            "Electricity",
+            LineDirection.Expense,
+            [.. Enumerable.Repeat(1000m, 12)],
+            12000m,
+            MonthLayers:
+            [
+                .. Enumerable.Range(1, 12).Select(month => new PlanMonthDto(
+                    month,
+                    month is 6 or 7 or 8 ? ["Baseline", "SeasonalVariation"] : ["Baseline"],
+                    null))
+            ]);
+
+        BudgetLineRow row = BudgetLineRow.From(line, "top");
+
+        row.Layers.Select((letters, index) => (letters, month: index + 1))
+            .Where(x => x.letters is not null)
+            .Select(x => x.month)
+            .ShouldBe([6, 7, 8]);
+        row.Layers[5]!.Text.ShouldBe("B S");
+        row.Layers[5]!.Description.ShouldBe("baseline, seasonal variation");
+        row.Layers[4].ShouldBeNull();
+        row.Layers[8].ShouldBeNull();
     }
 
     [Test]
