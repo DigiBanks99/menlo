@@ -163,3 +163,11 @@
     color: var(--mnl-subtext);
     font-weight: var(--mnl-weight-regular);
 }
+
+.budget-grid__layers {
+    display: block;
+    color: var(--mnl-subtext);
+    font-size: var(--mnl-text-xs);
+    font-weight: var(--mnl-weight-semibold);
+    letter-spacing: 0.05em;
+}

@@ -1,0 +1,16 @@
+@*
+    The rail's "How to read the grid": the frozen and current months, and the letters on a planned amount.
+*@
+<MnlStack Gap="MnlGap.Sm" data-testid="budget-key">
+    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-key-months">Months before this month are frozen and shaded: their plan can no longer change. This month is marked.</MnlText>
+    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Letters under a planned amount name the layers that shape it. A baseline alone shows none.</MnlText>
+    <dl class="budget-key__layers" data-testid="budget-key-layers">
+        @foreach (BudgetLayerKeyEntry entry in BudgetLayerKey.Entries)
+        {
+            <div class="budget-key__layer" data-testid="budget-key-layer">
+                <dt class="budget-key__letter" data-testid="budget-key-letter">@entry.Letter</dt>
+                <dd class="budget-key__meaning"><span data-testid="budget-key-name">@entry.Name</span>: @entry.Meaning</dd>
+            </div>
+        }
+    </dl>
+</MnlStack>

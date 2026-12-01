@@ -229,6 +229,9 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     /// <summary>The key of the Set-up checklist section: how many categories are set up, and the ones that aren't.</summary>
     public const string ChecklistKey = "checklist";
 
+    /// <summary>The key of the "How to read the grid" section.</summary>
+    public const string KeyKey = "key";
+
     /// <summary>The sections, in the order the rail shows them.</summary>
     public static IReadOnlyList<BudgetRailSection> All { get; } =
     [
@@ -238,7 +241,7 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
         new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
         new("year", "Year tools", MnlIconName.Calendar, "No year tools yet."),
         new("who", "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
-        new("key", "How to read the grid", MnlIconName.Info, "Months before this month are frozen and shaded: their plan can no longer change. This month is marked.")
+        new(KeyKey, "How to read the grid", MnlIconName.Info, "Months before this month are frozen and shaded: their plan can no longer change. This month is marked.")
     ];
 
     /// <summary>Whether a key names a section.</summary>
@@ -458,6 +461,8 @@ public sealed record BudgetCategoryRow(
 /// <param name="Total">The year's total, such as "26 400.00".</param>
 /// <param name="Calculated">For each month, the amount the plan works out beneath an override, such as "2 200.00", or
 /// null when the month isn't overridden.</param>
+/// <param name="Layers">For each month, the letters naming the layers that shaped its amount, such as "B O", or null
+/// when only the baseline applies or nothing has planned the month. See <see cref="BudgetLayerKey"/>.</param>
 public sealed record BudgetLineRow(
     Guid Id,
     string Name,
@@ -466,7 +471,8 @@ public sealed record BudgetLineRow(
     string? DirectionLabel,
     IReadOnlyList<string> Months,
     string Total,
-    IReadOnlyList<string?> Calculated)
+    IReadOnlyList<string?> Calculated,
+    IReadOnlyList<BudgetLayerLetters?> Layers)
 {
     /// <summary>The row for a line in the plan, under a category of a level.</summary>
     public static BudgetLineRow From(PlanLineDto line, string under) => new(
@@ -480,8 +486,70 @@ public sealed record BudgetLineRow(
         [.. Enumerable.Range(1, line.Months.Count).Select(month =>
             line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.CalculatedAmount is { } calculated
                 ? MoneyFormat.Number(calculated)
-                : null)]);
+                : null)],
+        [.. Enumerable.Range(1, line.Months.Count).Select(month =>
+            BudgetLayerKey.LettersFor(line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers))]);
 }
+
+/// <summary>
+/// The letters on a planned amount.
+/// </summary>
+/// <param name="Text">The letters, such as "B O".</param>
+/// <param name="Description">The layers they name, for a screen reader, such as "Baseline, override".</param>
+public sealed record BudgetLayerLetters(string Text, string Description);
+
+/// <summary>
+/// The letters that name the layers shaping a planned amount, and the key to them in the rail's "How to read the grid".
+/// Letters show only when a layer other than the baseline applies. Later Specs add S for a seasonal variation.
+/// </summary>
+public static class BudgetLayerKey
+{
+    /// <summary>The layers with a letter, in the order the key and the letters list them.</summary>
+    public static IReadOnlyList<BudgetLayerKeyEntry> Entries { get; } =
+    [
+        new("Baseline", "B", "Baseline", "the amount committed from a month onwards"),
+        new("YearlyChange", "Y", "Yearly change", "a rise or fall in the baseline from a month"),
+        new("ConditionalChange", "C", "Conditional change", "a rise or fall once a trigger's month comes"),
+        new("Event", "E", "Event", "an event line's amount for the month"),
+        new("Override", "O", "Override", "one month set by hand; the calculated amount sits beneath it")
+    ];
+
+    /// <summary>
+    /// The letters for a month's layers, or null when there is nothing to show: no layers, only the baseline, or only
+    /// layers without a letter.
+    /// </summary>
+    /// <param name="layers">The layers the plan reports for the month, by name.</param>
+    public static BudgetLayerLetters? LettersFor(IReadOnlyList<string>? layers)
+    {
+        if (layers is null)
+        {
+            return null;
+        }
+
+        BudgetLayerKeyEntry[] named =
+        [
+            .. Entries.Where(entry => layers.Contains(entry.Layer, StringComparer.Ordinal))
+        ];
+
+        if (!named.Any(entry => entry.Layer != "Baseline"))
+        {
+            return null;
+        }
+
+        return new BudgetLayerLetters(
+            string.Join(' ', named.Select(entry => entry.Letter)),
+            string.Join(", ", named.Select(entry => entry.Name.ToLowerInvariant())));
+    }
+}
+
+/// <summary>
+/// One layer in the key.
+/// </summary>
+/// <param name="Layer">The layer's name as the plan reports it.</param>
+/// <param name="Letter">Its letter.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Meaning">What it means.</param>
+public sealed record BudgetLayerKeyEntry(string Layer, string Letter, string Name, string Meaning);
 
 /// <summary>
 /// The inline form that adds a category, with what was typed and what was wrong with it.

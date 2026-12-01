@@ -87,11 +87,12 @@
                                     <td data-month="@Model.Months[i].State" data-overridden="true" data-testid="budget-line-amount">
                                         <span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span>
                                         <span class="budget-grid__calculated" data-testid="budget-line-calculated"><span class="mnl-visually-hidden">Calculated </span>@calculated</span>
+                                        <BudgetLayers Letters="line.Layers[i]" />
                                     </td>
                                 }
                                 else
                                 {
-                                    <td data-month="@Model.Months[i].State" data-testid="budget-line-amount">@line.Months[i]</td>
+                                    <td data-month="@Model.Months[i].State" data-testid="budget-line-amount">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /></td>
                                 }
                             }
                             <td data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
