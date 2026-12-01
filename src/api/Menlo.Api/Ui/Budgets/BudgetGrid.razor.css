@@ -142,3 +142,24 @@
     max-inline-size: 48rem;
     padding: var(--mnl-space-3);
 }
+
+/* An overridden amount is marked with a dotted underline in the accent colour, and the amount the plan works out
+   sits beneath it in subtle text */
+.budget-grid__table td[data-overridden="true"] {
+    /* The visually hidden labels are absolutely positioned: the cell holds them, so they scroll with the grid */
+    position: relative;
+    color: var(--mnl-accent-strong);
+}
+
+.budget-grid__override {
+    display: block;
+    font-weight: var(--mnl-weight-semibold);
+    text-decoration: underline dotted;
+    text-underline-offset: var(--mnl-space-1);
+}
+
+.budget-grid__calculated {
+    display: block;
+    color: var(--mnl-subtext);
+    font-weight: var(--mnl-weight-regular);
+}

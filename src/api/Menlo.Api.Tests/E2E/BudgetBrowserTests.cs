@@ -564,6 +564,113 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberOverridesOneMonthAndTheOverrideSurvivesABaselineChange()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        ILocator form = page.GetByTestId("budget-plan-form");
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-one-month").ClickAsync();
+        await panel.GetByTestId("adjust-one-month").SelectOptionAsync("5");
+        await panel.GetByTestId("adjust-amount").FillAsync("2500");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldMarkMayWithTheCalculatedAmountBeneath("1\u00a0800.00");
+
+        await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("2000");
+        await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
+        await Expect(form.GetByTestId("plan-from-month")).ToHaveValueAsync("4");
+        await Expect(form.GetByLabel("Rates", new() { Exact = true })).ToHaveValueAsync("2000");
+        await form.GetByTestId("plan-save").ClickAsync();
+        await ItShouldKeepTheOverrideAndMoveTheCalculatedAmount();
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-one-month").ClickAsync();
+        await ItShouldListTheOverrideWithItsCalculatedAmount();
+        await panel.GetByTestId("adjust-override-remove").ClickAsync();
+        await ItShouldRestoreTheCalculatedAmountAndDropTheMarker();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task OpenRatesAdjust()
+        {
+            if (await form.CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-category-edit").First.ClickAsync();
+            }
+
+            await form.GetByTestId("plan-line-adjust").First.ClickAsync();
+            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Rates");
+        }
+
+        async Task ItShouldMarkMayWithTheCalculatedAmountBeneath(string calculated)
+        {
+            await Expect(page.GetByText($"Saved Rates for May {year} only.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(4)).ToHaveAttributeAsync("data-overridden", "true");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-override")).ToContainTextAsync("2\u00a0500.00");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-calculated")).ToContainTextAsync(calculated);
+            await Expect(rates.Nth(3)).Not.ToHaveAttributeAsync("data-overridden", "true");
+        }
+
+        async Task ItShouldKeepTheOverrideAndMoveTheCalculatedAmount()
+        {
+            await Expect(page.GetByText($"Saved Home from April {year}.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(3)).ToHaveTextAsync("2\u00a0000.00");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-override")).ToContainTextAsync("2\u00a0500.00");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-calculated")).ToContainTextAsync("2\u00a0000.00");
+        }
+
+        async Task ItShouldListTheOverrideWithItsCalculatedAmount()
+        {
+            await Expect(panel.GetByTestId("adjust-override")).ToHaveCountAsync(1);
+            await Expect(panel.GetByTestId("adjust-override-month")).ToHaveTextAsync($"May {year}");
+            await Expect(panel.GetByTestId("adjust-override-calculated")).ToContainTextAsync("2\u00a0000.00");
+        }
+
+        async Task ItShouldRestoreTheCalculatedAmountAndDropTheMarker()
+        {
+            await Expect(page.GetByText($"Removed the override on Rates for May {year}.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(4)).ToHaveTextAsync("2\u00a0000.00");
+            await Expect(rates.Nth(4)).Not.ToHaveAttributeAsync("data-overridden", "true");
+            await Expect(page.GetByTestId("budget-line-calculated")).ToHaveCountAsync(0);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AnOverriddenMonthIsLegibleOnAPhoneInTheDarkTheme()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 },
+            colorScheme: ColorScheme.Dark);
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, TestContext.Current!.Execution.CancellationToken))!
+                .Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            (await plan.OverrideAsync(year, rates, 5, new OverrideRequest(2500m), TestContext.Current.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator may = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(4);
+
+        await Expect(may.GetByTestId("budget-line-override")).ToBeVisibleAsync();
+        await Expect(may.GetByTestId("budget-line-calculated")).ToBeVisibleAsync();
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberOpensAYearsBudgetOnAPhone()
     {
         int year = TestYears.Next();
