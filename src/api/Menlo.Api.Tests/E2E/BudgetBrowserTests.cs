@@ -679,8 +679,10 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("adjust-amount").FillAsync("4000");
         await panel.GetByTestId("adjust-save").ClickAsync();
         await Expect(page.GetByText($"Saved Holiday for June {year}.")).ToBeVisibleAsync();
-        await Expect(holiday.Nth(5)).ToHaveTextAsync("4\u00a0000.00");
+        await Expect(holiday.Nth(5)).ToContainTextAsync("4\u00a0000.00");
+        await Expect(holiday.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("E");
         await Expect(holiday.Nth(4)).ToHaveTextAsync("0.00");
+        await Expect(holiday.Nth(4).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
 
         await OpenHolidayAdjust();
         await panel.GetByTestId("adjust-action-event-amounts").ClickAsync();
@@ -688,6 +690,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("adjust-event-amount-remove").ClickAsync();
         await Expect(page.GetByText($"Removed the event amount on Holiday for June {year}.")).ToBeVisibleAsync();
         await Expect(holiday.Nth(5)).ToHaveTextAsync("0.00");
+        await Expect(holiday.Nth(5).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
 
         async Task OpenHolidayAdjust()
