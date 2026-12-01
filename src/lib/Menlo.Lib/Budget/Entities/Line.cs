@@ -17,6 +17,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
     private readonly List<Payer> _payers = [];
     private readonly List<DatedChange> _changes = [];
+    private readonly List<YearlyChange> _yearlyChanges = [];
     private readonly List<Override> _overrides = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
 
@@ -145,6 +146,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public IReadOnlyList<DatedChange> Changes => _changes.AsReadOnly();
 
     /// <summary>
+    /// Gets the line's yearly changes: rises or falls in the baseline from a month onwards, each keeping its rate so
+    /// year copy can plan it again.
+    /// </summary>
+    public IReadOnlyList<YearlyChange> YearlyChanges => _yearlyChanges.AsReadOnly();
+
+    /// <summary>
     /// Gets the line's overrides: amounts that replace what the plan works out for a month. There is at most one for a
     /// month.
     /// </summary>
@@ -227,9 +234,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
     /// <summary>
     /// Makes next year's copy of this line, in next year's budget: the same line, under a new ID that points back at
-    /// this one. Its baseline is this line's December baseline, with every dated change applied, from January, and
-    /// all twelve months are planned at it, since next year is entirely open. Overrides and actuals stay behind. Only
-    /// the budget calls this.
+    /// this one. Its baseline is this line's December baseline, with every dated change and yearly change applied, from
+    /// January, and its yearly changes are planned again at the same rate. All twelve months are planned, since next
+    /// year is entirely open. Overrides and actuals stay behind. Only the budget calls this.
     /// </summary>
     /// <param name="budgetId">Next year's budget.</param>
     /// <param name="categoryId">Next year's copy of this line's category.</param>
@@ -258,11 +265,13 @@ public sealed class Line : IEntity<LineId>, IAuditable
             modifiedAt: null);
         copy._payers.AddRange(_payers.Select(payer => payer with { }));
 
-        Money baseline = PlanCalculator.BaselineFor(_changes, PlanCalculator.MonthsInYear);
+        Money baseline = PlanCalculator.BaselineFor(_changes, _yearlyChanges, PlanCalculator.MonthsInYear);
         copy._changes.Add(new DatedChange(1, baseline));
+        copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
-            copy._plannedAmounts.Add(new PlannedAmount(month, baseline, baseline));
+            Money planned = PlanCalculator.BaselineFor(copy._changes, copy._yearlyChanges, month);
+            copy._plannedAmounts.Add(new PlannedAmount(month, planned, planned));
         }
 
         return copy;
@@ -332,6 +341,22 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
+    /// Adds a yearly change. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal YearlyChange AddYearlyChange(int fromMonth, decimal? percent, Money? amount)
+    {
+        YearlyChange yearly = new(YearlyChangeId.NewId(), fromMonth, percent, amount);
+        _yearlyChanges.Add(yearly);
+        return yearly;
+    }
+
+    /// <summary>
+    /// Removes a yearly change. Only the budget calls this.
+    /// </summary>
+    /// <returns>Whether the line had it.</returns>
+    internal bool RemoveYearlyChange(YearlyChangeId id) => _yearlyChanges.RemoveAll(y => y.Id == id) > 0;
+
+    /// <summary>
     /// Overrides one month, replacing the override already on it. Only the budget calls this, once it has checked its
     /// rules.
     /// </summary>
@@ -361,7 +386,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth)
     {
         List<PlannedAmount> written = [];
-        foreach (PlannedMonth month in PlanCalculator.Calculate(_changes, _overrides, year, currentMonth))
+        foreach (PlannedMonth month in PlanCalculator.Calculate(_changes, _yearlyChanges, _overrides, year, currentMonth))
         {
             PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month.Month);
             if (planned is null)

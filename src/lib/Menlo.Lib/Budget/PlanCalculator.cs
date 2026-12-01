@@ -6,8 +6,8 @@ namespace Menlo.Lib.Budget;
 /// <summary>
 /// Works out what a line plans for each month. It is a pure function of the plan's layers and the current month, so
 /// later layers (overrides, yearly changes, seasonal variations, conditional changes) can add to it without touching
-/// who calls it. Today there are two layers: the dated changes that set the baseline, and overrides that replace one
-/// month on top of it.
+/// who calls it. Today there are three layers: the dated changes that set the baseline, the yearly changes that raise
+/// or lower it from a month, and overrides that replace one month on top of them.
 /// </summary>
 public static class PlanCalculator
 {
@@ -38,18 +38,41 @@ public static class PlanCalculator
     }
 
     /// <summary>
+    /// A line's baseline for a month with its yearly changes on top: the dated baseline, then every yearly change that
+    /// has started by the month, in the order of the months they start in.
+    /// </summary>
+    /// <param name="changes">The line's dated changes, in any order.</param>
+    /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public static Money BaselineFor(
+        IEnumerable<DatedChange> changes,
+        IEnumerable<YearlyChange> yearlyChanges,
+        int month)
+    {
+        Money baseline = BaselineFor(changes, month);
+        foreach (YearlyChange yearly in yearlyChanges.Where(y => y.FromMonth <= month).OrderBy(y => y.FromMonth))
+        {
+            baseline = yearly.Apply(baseline);
+        }
+
+        return baseline;
+    }
+
+    /// <summary>
     /// What a line plans for every month that is still open to change, from the current month to December. Months
     /// before the current month are left out: they are frozen and never recalculated. A budget of an earlier year has
     /// no open month, and one of a later year is open from January. An override replaces a month's amount, and the
     /// calculated amount beneath it is kept.
     /// </summary>
     /// <param name="changes">The line's dated changes, in any order.</param>
+    /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
     /// <param name="overrides">The line's overrides, at most one for a month, in any order.</param>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What each open month plans, earliest first.</returns>
     public static IReadOnlyList<PlannedMonth> Calculate(
         IReadOnlyCollection<DatedChange> changes,
+        IReadOnlyCollection<YearlyChange> yearlyChanges,
         IReadOnlyCollection<Override> overrides,
         int year,
         DateOnly currentMonth)
@@ -62,7 +85,7 @@ public static class PlanCalculator
                 continue;
             }
 
-            Money calculated = BaselineFor(changes, month);
+            Money calculated = BaselineFor(changes, yearlyChanges, month);
             Override? overridden = overrides.FirstOrDefault(o => o.Month == month);
             plan.Add(new PlannedMonth(month, overridden?.Amount ?? calculated, calculated));
         }
