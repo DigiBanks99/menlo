@@ -153,4 +153,87 @@ public sealed partial class Budget
 
         return planned;
     }
+
+    /// <summary>
+    /// Adds a yearly change to a line: its baseline rises (or falls) by a percentage or an amount from a month to
+    /// December, and the change keeps its rate so year copy can plan it again in next year. The line is recalculated
+    /// from the current month to December. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="fromMonth">The month, from 1 to 12, it starts in. It can't be before the current month.</param>
+    /// <param name="percent">The percentage, such as 10 for +10%. It can't take the line below zero, so not below
+    /// -100. Give this or <paramref name="amount"/>, not both.</param>
+    /// <param name="amount">The amount in rand the baseline rises by, or falls by when negative. Give this or
+    /// <paramref name="percent"/>, not both.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The yearly change, or why it was refused: the month isn't a month of the year or is frozen, it isn't
+    /// exactly one of a percentage or an amount, the percentage is below -100, or the budget has no such line.</returns>
+    public Result<YearlyChange, BudgetError> AddYearlyChange(
+        LineId lineId,
+        int fromMonth,
+        decimal? percent,
+        Money? amount,
+        DateOnly currentMonth)
+    {
+        if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(fromMonth);
+        }
+
+        if (BudgetCalendar.StateOf(Year, fromMonth, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new YearlyChangeMonthFrozenError(fromMonth);
+        }
+
+        if ((percent is null) == (amount is null))
+        {
+            return new InvalidYearlyChangeError("A yearly change is a percentage or an amount, not both and not neither.");
+        }
+
+        if (percent is < -100m)
+        {
+            return new InvalidYearlyChangeError("A yearly change can't take a line below zero, so a percentage can't be below -100.");
+        }
+
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        YearlyChange yearly = line.AddYearlyChange(fromMonth, percent, amount);
+        line.Replan(Year, currentMonth);
+
+        AddDomainEvent(new LineYearlyChangeAddedEvent(Id, lineId, yearly.Id, fromMonth));
+
+        return yearly;
+    }
+
+    /// <summary>
+    /// Removes a yearly change from a line and recalculates the line from the current month to December. Months
+    /// before the current month are frozen and keep what they planned. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="yearlyChangeId">The yearly change.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Success, or why it was refused: the budget has no such line, or the line has no such yearly change.</returns>
+    public UnitResult<BudgetError> RemoveYearlyChange(LineId lineId, YearlyChangeId yearlyChangeId, DateOnly currentMonth)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (!line.RemoveYearlyChange(yearlyChangeId))
+        {
+            return new YearlyChangeNotFoundError(yearlyChangeId);
+        }
+
+        line.Replan(Year, currentMonth);
+
+        AddDomainEvent(new LineYearlyChangeRemovedEvent(Id, lineId, yearlyChangeId));
+
+        return UnitResult.Success<BudgetError>();
+    }
 }

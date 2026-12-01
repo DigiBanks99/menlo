@@ -331,6 +331,44 @@ public sealed class OverrideNotFoundError(LineId lineId, int month)
 }
 
 /// <summary>
+
+/// <summary>
+/// Error indicating a yearly change from a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class YearlyChangeMonthFrozenError(int month)
+    : BudgetError("Budget.YearlyChangeMonthFrozen", "A yearly change can only start in the current month or a later one.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+
+/// <summary>
+/// Error indicating a yearly change that isn't exactly one of a percentage or an amount, or whose percentage would take
+/// the line below zero.
+/// </summary>
+/// <param name="reason">Why the change is refused.</param>
+public sealed class InvalidYearlyChangeError(string reason)
+    : BudgetError("Budget.InvalidYearlyChange", reason);
+
+/// <summary>
+/// Error indicating the line has no yearly change with the ID given.
+/// </summary>
+/// <param name="yearlyChangeId">The ID given.</param>
+public sealed class YearlyChangeNotFoundError(YearlyChangeId yearlyChangeId)
+    : BudgetError("Budget.YearlyChangeNotFound", "The line has no such yearly change.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public YearlyChangeId YearlyChangeId { get; } = yearlyChangeId;
+}
+
+/// <summary>
 /// Error indicating the budget has no line with the ID given.
 /// </summary>
 /// <param name="lineId">The ID given.</param>

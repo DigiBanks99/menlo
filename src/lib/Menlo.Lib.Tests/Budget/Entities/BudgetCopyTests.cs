@@ -152,6 +152,76 @@ public sealed class BudgetCopyTests
     }
 
     [Test]
+    public void YearlyChangesArePlannedAgainAtLastYearsRate()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        Line rates = AddLine(budget, budget.AddCategory("Rates", null).Value, "Rates");
+        budget.Commit(1, [Amount(water, 1000), Amount(rates, 500)], January2027);
+        YearlyChange percentage = budget.AddYearlyChange(water.Id, 6, 10m, null, January2027).Value;
+        YearlyChange fixedAmount = budget.AddYearlyChange(rates.Id, 3, null, Money.Create(50, "ZAR").Value, January2027).Value;
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+        Line waterCopy = next.Lines.Single(l => l.CopiedFromLineId == water.Id);
+        Line ratesCopy = next.Lines.Single(l => l.CopiedFromLineId == rates.Id);
+
+        ItShouldPlanThePercentageAgainFromTheSameMonth();
+        ItShouldPlanTheAmountAgainFromTheSameMonth();
+        ItShouldGiveTheNewChangesTheirOwnIds();
+        ItShouldStartNextYearAtThisYearsDecemberAmount();
+        ItShouldRaiseNextYearAtTheSameRateOnTopOfIt();
+        ItShouldLeaveThisYearsChangesAlone();
+
+        void ItShouldPlanThePercentageAgainFromTheSameMonth() => waterCopy.YearlyChanges.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(y => y.FromMonth.ShouldBe(6), y => y.Percent.ShouldBe(10m), y => y.Amount.ShouldBeNull());
+
+        void ItShouldPlanTheAmountAgainFromTheSameMonth() => ratesCopy.YearlyChanges.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(
+                y => y.FromMonth.ShouldBe(3),
+                y => y.Percent.ShouldBeNull(),
+                y => y.Amount.ShouldBe(Money.Create(50, "ZAR").Value));
+
+        void ItShouldGiveTheNewChangesTheirOwnIds() => waterCopy.YearlyChanges.Concat(ratesCopy.YearlyChanges)
+            .Select(y => y.Id).Intersect([percentage.Id, fixedAmount.Id]).ShouldBeEmpty();
+
+        void ItShouldStartNextYearAtThisYearsDecemberAmount() => waterCopy.Changes.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(c => c.Month.ShouldBe(1), c => c.Amount.Amount.ShouldBe(1100m));
+
+        void ItShouldRaiseNextYearAtTheSameRateOnTopOfIt() => Planned(waterCopy)
+            .ShouldBe([1100m, 1100m, 1100m, 1100m, 1100m, 1210m, 1210m, 1210m, 1210m, 1210m, 1210m, 1210m]);
+
+        void ItShouldLeaveThisYearsChangesAlone() => water.YearlyChanges.ShouldHaveSingleItem().Id.ShouldBe(percentage.Id);
+    }
+
+    [Test]
+    public void ALineWithoutYearlyChangesCopiesWithoutAny()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        copy.YearlyChanges.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ACopiedYearlyChangeCanBeRemovedFromNextYearWithoutTouchingThisYear()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 1000)], January2027);
+        budget.AddYearlyChange(water.Id, 6, 10m, null, January2027);
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+        Line copy = next.Lines.Single();
+
+        next.RemoveYearlyChange(copy.Id, copy.YearlyChanges.Single().Id, new DateOnly(2028, 1, 1));
+
+        Planned(copy).ShouldAllBe(amount => amount == 1100m);
+        water.YearlyChanges.ShouldHaveSingleItem();
+    }
+
+    [Test]
     public void AllTwelveMonthsArePlannedAtTheBaseline()
     {
         BudgetAggregate budget = NewBudget();
@@ -279,6 +349,9 @@ public sealed class BudgetCopyTests
 
         void ItShouldBeRefused() => result.Error.ShouldBeOfType<InvalidBudgetYearError>().Year.ShouldBe(BudgetAggregate.MaxYear + 1);
     }
+
+    private static decimal[] Planned(Line line) =>
+        [.. line.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)];
 
     private static LineAmount Amount(Line line, decimal amount) =>
         new(line.Id, Money.Create(amount, "ZAR").Value);
