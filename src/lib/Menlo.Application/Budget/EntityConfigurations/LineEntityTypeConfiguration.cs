@@ -14,6 +14,8 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
     private const int EnumColumnLength = 20;
     private const int AmountPrecision = 18;
     private const int AmountScale = 2;
+    private const int PercentPrecision = 9;
+    private const int PercentScale = 4;
 
     // Amounts are rand, so only the decimal is stored
     private static readonly ValueConverter<Money, decimal> MoneyConverter = new(
@@ -143,6 +145,19 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             changes.HasKey("LineId", nameof(DatedChange.Month));
             changes.Property(change => change.Month).ValueGeneratedNever();
             changes.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+        });
+
+        // A yearly change raises or lowers the baseline from a month, by a percentage or an amount (never both), and keeps its rate
+        builder.OwnsMany(line => line.YearlyChanges, yearly =>
+        {
+            yearly.ToTable("line_yearly_changes", "budget", table =>
+                table.HasCheckConstraint("ck_line_yearly_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)"));
+            yearly.WithOwner().HasForeignKey("LineId");
+            yearly.HasKey(change => change.Id);
+            yearly.Property(change => change.Id).ValueGeneratedNever();
+            yearly.Property(change => change.FromMonth).IsRequired();
+            yearly.Property(change => change.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
+            yearly.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
         });
 
         builder.OwnsMany(line => line.PlannedAmounts, planned =>

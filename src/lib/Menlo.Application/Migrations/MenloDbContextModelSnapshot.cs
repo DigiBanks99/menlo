@@ -784,6 +784,46 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_planned_amounts_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.YearlyChange", "YearlyChanges", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.Property<int>("FromMonth")
+                                .HasColumnType("integer")
+                                .HasColumnName("from_month");
+
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<decimal?>("Percent")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_line_yearly_changes");
+
+                            b1.HasIndex("LineId")
+                                .HasDatabaseName("ix_line_yearly_changes_line_id");
+
+                            b1.ToTable("line_yearly_changes", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_yearly_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_yearly_changes_lines_line_id");
+                        });
+
                     b.Navigation("Changes");
 
                     b.Navigation("Overrides");
@@ -791,6 +831,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Payers");
 
                     b.Navigation("PlannedAmounts");
+
+                    b.Navigation("YearlyChanges");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>
