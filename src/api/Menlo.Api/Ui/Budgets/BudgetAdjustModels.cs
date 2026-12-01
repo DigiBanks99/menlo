@@ -1,5 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using System.Globalization;
@@ -26,13 +27,19 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
 
     /// <summary>The panel for a line.</summary>
     public static BudgetAdjustPanelModel For(int year, PlanLineDto line) =>
-        new(
-            line.Name,
-            "Choose how to change this line's plan.",
-            [
-                new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
-                new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id))
-            ]);
+        line.LineType == LineType.Event
+            // An event line has no baseline to change: it has amounts in chosen months
+            ? new(
+                line.Name,
+                "Choose how to change this line's plan.",
+                [new BudgetAdjustAction("Event amounts", "event-amounts", BudgetAdjustEventAmountsFormModel.FormUrl(year, line.Id))])
+            : new(
+                line.Name,
+                "Choose how to change this line's plan.",
+                [
+                    new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id))
+                ]);
 }
 
 /// <summary>A kind of change on the Adjust menu.</summary>
@@ -156,3 +163,70 @@ public sealed record BudgetAdjustOneMonthFormModel(
 /// <param name="RemoveUrl">The address that removes the override.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 public sealed record BudgetAdjustOverride(string MonthName, string Amount, string Calculated, string RemoveUrl, string RemoveLabel);
+
+/// <summary>
+/// The "Event amounts" form of an event line: the amount it plans in a month, with the amounts it already has and a way
+/// to remove each. Months without an amount plan R0.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The months it can set: the current month to December.</param>
+/// <param name="Month">The month chosen, as the form sends it.</param>
+/// <param name="Amount">The amount typed.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+/// <param name="Amounts">The line's event amounts in months that can still change, earliest first.</param>
+public sealed record BudgetAdjustEventAmountsFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Months,
+    string Month,
+    string Amount,
+    string? Message,
+    FormErrors Errors,
+    IReadOnlyList<BudgetAdjustEventAmount> Amounts)
+{
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/event-amounts";
+
+    /// <summary>The address that removes the amount in a month.</summary>
+    public static string RemoveUrl(int year, Guid lineId, int month) =>
+        $"{FormUrl(year, lineId)}/{month.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The form for an event line, with what was typed and what was wrong with it.</summary>
+    public static BudgetAdjustEventAmountsFormModel For(
+        int year,
+        PlanLineDto line,
+        DateOnly currentMonth,
+        string? month = null,
+        string? amount = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosen = month is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == month)
+            ? month
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+
+        return new BudgetAdjustEventAmountsFormModel(
+            FormUrl(year, line.Id),
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            chosen,
+            amount ?? string.Empty,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: its plan can no longer change." : null,
+            errors ?? FormErrors.None,
+            [
+                .. open
+                    .Where(m => line.MonthLayers?.FirstOrDefault(l => l.Month == m)?.Layers.Contains("Event") == true)
+                    .Select(m => new BudgetAdjustEventAmount(
+                        BudgetPlanFormModel.MonthName(year, m),
+                        MoneyFormat.Number(line.Months[m - 1]),
+                        RemoveUrl(year, line.Id, m),
+                        $"Remove the event amount in {BudgetPlanFormModel.MonthName(year, m)}"))
+            ]);
+    }
+}
+
+/// <summary>An amount an event line already has, shown in the "Event amounts" form.</summary>
+/// <param name="MonthName">The month, such as "September 2026".</param>
+/// <param name="Amount">What the month plans, such as "2 500.00".</param>
+/// <param name="RemoveUrl">The address that removes the amount.</param>
+/// <param name="RemoveLabel">The remove button's accessible name.</param>
+public sealed record BudgetAdjustEventAmount(string MonthName, string Amount, string RemoveUrl, string RemoveLabel);

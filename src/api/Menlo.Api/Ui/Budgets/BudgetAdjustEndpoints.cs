@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
@@ -26,6 +27,9 @@ internal static class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonthForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonth);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/one-month/{month:int}", RemoveOverride);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/event-amounts", EventAmountsForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/event-amounts", EventAmount);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/event-amounts/{month:int}", RemoveEventAmount);
 
         return budgets;
     }
@@ -218,6 +222,111 @@ internal static class BudgetAdjustEndpoints
         return removed.IsSuccess
             ? new HxResponse()
                 .Toast($"Removed the override on {line.Name} for {BudgetPlanFormModel.MonthName(year, month)}.")
+                .ClosePanel()
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context)
+            : Gone(context, removed.Error);
+    }
+
+    private static async Task<IResult> EventAmountsForm(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        return line.LineType == LineType.Event
+            ? Render.Fragment<BudgetAdjustEventAmountsForm>(
+                BudgetAdjustEventAmountsFormModel.For(year, line, BudgetCalendar.CurrentMonth(time.GetUtcNow())))
+            : Gone(context, new NotAnEventLineError(new LineId(lineId)));
+    }
+
+    private static async Task<IResult> EventAmount(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        string monthText = form["month"].ToString();
+        string amountText = form["amount"].ToString();
+        FormErrors errors = FormErrors.None;
+
+        bool monthOk = int.TryParse(monthText, NumberStyles.None, CultureInfo.InvariantCulture, out int month) && month is >= 1 and <= 12;
+        if (!monthOk)
+        {
+            errors = errors.Add("month", "Choose a month from this month to December.");
+        }
+
+        if (!MoneyFormat.TryParse(amountText, out decimal amount))
+        {
+            errors = errors.Add("amount", "Enter an amount in rand, such as 2 200.00.");
+        }
+        else if (amount < 0)
+        {
+            errors = errors.Add("amount", "An amount can't be below zero.");
+        }
+
+        if (errors.IsValid)
+        {
+            Result<EventAmountDto, BudgetError> set = await planHandlers.SetEventAmountAsync(
+                year,
+                lineId,
+                month,
+                new EventAmountRequest(amount),
+                cancellationToken);
+            if (set.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Saved {line.Name} for {BudgetPlanFormModel.MonthName(year, month)}.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            errors = set.Error is EventAmountMonthFrozenError
+                ? FormErrors.None.Add("month", set.Error.Message)
+                : FormErrors.None.AddForm(set.Error.Message);
+        }
+
+        return Render.Invalid<BudgetAdjustEventAmountsForm>(
+            BudgetAdjustEventAmountsFormModel.For(year, line, currentMonth, monthText, amountText, errors));
+    }
+
+    private static async Task<IResult> RemoveEventAmount(
+        int year,
+        Guid lineId,
+        int month,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        UnitResult<BudgetError> removed = await planHandlers.RemoveEventAmountAsync(year, lineId, month, cancellationToken);
+        return removed.IsSuccess
+            ? new HxResponse()
+                .Toast($"Removed the event amount on {line.Name} for {BudgetPlanFormModel.MonthName(year, month)}.")
                 .ClosePanel()
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context)

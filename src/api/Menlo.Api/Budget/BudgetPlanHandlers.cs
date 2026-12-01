@@ -436,7 +436,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             months.Sum(),
             [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))],
             [.. line.ConditionalChanges.Select(c => ToDto(c, line, months: []))],
-            [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))]);
+            [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))],
+            line.LineType);
     }
 
     private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths)
