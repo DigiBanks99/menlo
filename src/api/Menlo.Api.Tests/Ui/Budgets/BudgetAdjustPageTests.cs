@@ -112,10 +112,101 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
     }
 
-    private async Task<Setup> SetupAsync()
+    [Test]
+    public async Task TheFormRefusesANegativeAmountAndKeepsWhatWasTyped()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
+            [new("fromMonth", "10"), new("amount", "-5")]);
+        IHtmlDocument form = await response.DocumentAsync();
+        PlanDto plan = (await setup.Client.GetFromJsonAsync<PlanDto>($"/api/budgets/{setup.Year}/plan", Cancellation))!;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-from-form").TextContent.ShouldContain("An amount can't be below zero.");
+        ((IHtmlSelectElement)form.ByTestId("adjust-from-month")).Value.ShouldBe("10");
+        plan.Categories.Single().Lines.Single().Months[9].ShouldBe(0m);
+    }
+
+    [Test]
+    public async Task TheFormRefusesAMissingMonthAndAMissingAmount()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month", []);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        string text = (await response.DocumentAsync()).ByTestId("budget-adjust-from-form").TextContent;
+        text.ShouldContain("Choose a month from this month to December.");
+        text.ShouldContain("Enter an amount in rand");
+    }
+
+    [Test]
+    public async Task AMonthAfterDecemberIsRefused()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
+            [new("fromMonth", "13"), new("amount", "100")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+    }
+
+    [Test]
+    public async Task AMissingLineCannotOpenOrSaveTheForm()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/from-month";
+
+        HttpResponseMessage opened = await setup.Client.HtmxAsync(HttpMethod.Get, url);
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, url, [new("fromMonth", "8"), new("amount", "100")]);
+
+        foreach (HttpResponseMessage response in new[] { opened, saved })
+        {
+            using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldNotBeNullOrEmpty();
+            triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+            triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        }
+    }
+
+    [Test]
+    public async Task AYearWithNoBudgetCannotOpenThePanel()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year + 5000}/lines/{setup.Line}/adjust");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task AFrozenYearOffersNoMonthAndNoSave()
+    {
+        await using Setup setup = await SetupAsync(currentYearOffset: 1);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month")).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
+            [new("fromMonth", "7"), new("amount", "100")]);
+
+        form.ByTestId("budget-adjust-form-message").TextContent.ShouldContain("frozen");
+        form.FindByTestId("adjust-save").ShouldBeNull();
+        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+    }
+
+    private async Task<Setup> SetupAsync(int currentYearOffset = 0)
     {
         int year = Interlocked.Increment(ref _lastYear);
-        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 7, 15, 10, 0, 0, TimeSpan.Zero));
+        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year + currentYearOffset, 7, 15, 10, 0, 0, TimeSpan.Zero));
         HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         User member = await UserApiTestData.ProvisionUserAsync(
