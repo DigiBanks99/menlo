@@ -1,0 +1,68 @@
+@*
+    A yearly change to one line: a percentage or an amount from a month onwards, planned again each year. Changes the
+    line already has are listed first, each with a button that removes it. It answers 422 with this form again, and its
+    errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-yearly-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Changes.Count > 0)
+            {
+                <ul class="budget-adjust-changes" aria-label="Yearly changes on this line" data-testid="adjust-yearly-changes">
+                    @foreach (BudgetAdjustYearlyChange item in Model.Changes)
+                    {
+                        BudgetAdjustYearlyChange current = item;
+                        <li class="budget-adjust-changes__item" data-testid="adjust-yearly-change">
+                            <span>
+                                <span data-testid="adjust-yearly-change-rate">@current.Rate</span>
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-yearly-change-month">from @current.MonthName</MnlText>
+                            </span>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                       hx-delete="@current.RemoveUrl" hx-target="this" hx-swap="none"
+                                       data-testid="adjust-yearly-change-remove" />
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="From" For="adjust-yearly-month" Error="@Model.Errors.For("fromMonth")"
+                              Hint="The change starts in this month and is planned again every year.">
+                    <MnlSelect Name="fromMonth" Id="adjust-yearly-month" Value="@Model.FromMonth" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("fromMonth")" data-testid="adjust-yearly-from" />
+                </MnlFormField>
+                <MnlFormField Label="Change by" For="adjust-yearly-kind" Error="@Model.Errors.For("kind")">
+                    <MnlSelect Name="kind" Id="adjust-yearly-kind" Value="@Model.Kind" Options="Model.Kinds"
+                               Invalid="@Model.Errors.Has("kind")" data-testid="adjust-yearly-kind" />
+                </MnlFormField>
+                <MnlFormField Label="Rise or fall" For="adjust-yearly-value" Error="@Model.Errors.For("value")"
+                              Hint="Use a minus sign for a fall, such as -5.">
+                    <MnlInput Name="value" Id="adjust-yearly-value" Value="@Model.Value" Invalid="@Model.Errors.Has("value")"
+                              inputmode="decimal" autocomplete="off" data-testid="adjust-yearly-value" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustYearlyFormModel Model { get; set; } = null!;
+}

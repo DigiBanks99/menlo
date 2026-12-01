@@ -28,6 +28,12 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* A planned amount can hold visually hidden labels (its layers), which are absolutely positioned: the cell holds them, so they
+   scroll with the grid instead of widening the page */
+.budget-grid__table td {
+    position: relative;
+}
+
 .budget-grid__table th,
 .budget-grid__table td {
     padding: var(--mnl-space-2);
@@ -146,8 +152,6 @@
 /* An overridden amount is marked with a dotted underline in the accent colour, and the amount the plan works out
    sits beneath it in subtle text */
 .budget-grid__table td[data-overridden="true"] {
-    /* The visually hidden labels are absolutely positioned: the cell holds them, so they scroll with the grid */
-    position: relative;
     color: var(--mnl-accent-strong);
 }
 
