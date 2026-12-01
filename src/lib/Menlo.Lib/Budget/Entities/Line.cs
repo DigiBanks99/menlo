@@ -349,6 +349,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
+    /// Removes the override on one month. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    /// <returns>Whether the month had an override to remove.</returns>
+    internal bool RemoveOverride(int month) => _overrides.RemoveAll(o => o.Month == month) > 0;
+
+    /// <summary>
     /// Recalculates the planned amounts from the current month to December, overrides on top, and stores them. A frozen
     /// month is never written. Only the budget calls this.
     /// </summary>
