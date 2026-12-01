@@ -64,6 +64,8 @@ From [Task: Override one month](https://github.com/DigiBanks99/menlo/issues/690)
 
 `PUT /api/budgets/{year}/lines/{id}/overrides/{month}` takes `{ amount }` and answers 200 with `{ lineId, month, amount, calculatedAmount }`; 400 `Budget.InvalidMonth` or `Budget.InvalidOverride` (an amount below zero); 404 `Budget.NotFound` or `Budget.LineNotFound`; 422 `Budget.OverrideMonthFrozen` before the current month. `BudgetPlanHandlers.OverrideAsync` does the work.
 
+From [Task: Remove an override](https://github.com/DigiBanks99/menlo/issues/691). `Budget.RemoveOverride` takes the override off a month, the current month or a later one, and recalculates the line, so the month plans the calculated amount again: the latest one, including commits made after the override. An override on a frozen month stays. `DELETE /api/budgets/{year}/lines/{id}/overrides/{month}` answers 204; 400 `Budget.InvalidMonth`; 404 `Budget.NotFound`, `Budget.LineNotFound` or `Budget.OverrideNotFound` (the month has no override, so removing twice answers 404 the second time); 422 `Budget.OverrideMonthFrozen` before the current month. `BudgetPlanHandlers.RemoveOverrideAsync` does the work.
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) built it. The checklist of triggers, event lines and all-year-R0 lines, and yearly changes planned again, come with later Tasks.
