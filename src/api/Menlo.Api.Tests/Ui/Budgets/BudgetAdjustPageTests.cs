@@ -314,6 +314,98 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     }
 
     [Test]
+    public async Task AnOverriddenMonthShowsBaselineAndOverrideLettersAndNoOtherMonthShowsAny()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(9, 2500m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        cells[8].ByTestId("budget-line-layers").TextContent.ShouldBe("B O");
+        cells[8].ByTestId("budget-line-layers-description").TextContent.ShouldContain("baseline, override");
+        cells[8].ByTestId("budget-line-layers").GetAttribute("aria-hidden").ShouldBe("true");
+        foreach (int index in new[] { 0, 5, 6, 7, 9, 11 })
+        {
+            // Baseline alone, and frozen months with nothing planned, show no letters
+            cells[index].QuerySelector("[data-testid='budget-line-layers']").ShouldBeNull();
+            cells[index].QuerySelector("[data-testid='budget-line-layers-description']").ShouldBeNull();
+        }
+
+        cells[7].TextContent.Trim().ShouldBe("2\u00a0200.00");
+        page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task AGridWithOnlyBaselineAmountsShowsNoLetters()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+
+        page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
+        page.QuerySelectorAll("[data-testid='budget-line-layers-description']").Length.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task RemovingAnOverrideTakesItsLetterAwayFromTheGrid()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(9, 2500m);
+        (await setup.Client.DeleteAsync($"/api/budgets/{setup.Year}/lines/{setup.Line}/overrides/9", Cancellation)).EnsureSuccessStatusCode();
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+
+        page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
+        page.QuerySelectorAll("[data-overridden]").Length.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task AnEventLinesMonthShowsAnELetterAndItsEmptyMonthsShowNone()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+        await setup.SetEventAmountAsync(9, 500m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        cells[8].ByTestId("budget-line-layers").TextContent.ShouldBe("E");
+        cells[8].ByTestId("budget-line-layers-description").TextContent.ShouldContain("event");
+        page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(1);
+        cells[9].QuerySelector("[data-testid='budget-line-layers']").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheKeyExplainsEveryLetterInHowToReadTheGrid()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key", Cancellation)).DocumentAsync();
+
+        IElement key = page.ByTestId("budget-rail-panel").ByTestId("budget-key");
+        key.ByTestId("budget-key-months").TextContent.ShouldContain("frozen");
+        key.QuerySelectorAll("[data-testid='budget-key-letter']").Select(e => e.TextContent).ShouldBe(["B", "Y", "C", "E", "O"]);
+        key.QuerySelectorAll("[data-testid='budget-key-name']").Select(e => e.TextContent)
+            .ShouldBe(["Baseline", "Yearly change", "Conditional change", "Event", "Override"]);
+    }
+
+    [Test]
+    public async Task OtherRailSectionsDoNotShowTheKey()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument triggers = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+
+        closed.FindByTestId("budget-key").ShouldBeNull();
+        triggers.FindByTestId("budget-key").ShouldBeNull();
+        triggers.FindByTestId("budget-key-layers").ShouldBeNull();
+    }
+
+    [Test]
     public async Task TheOneMonthFormListsAnOverrideWithTheCalculatedAmountAndARemoveButton()
     {
         await using Setup setup = await SetupAsync();

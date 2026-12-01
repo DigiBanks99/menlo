@@ -39,6 +39,10 @@
                 {
                     <BudgetChecklist Model="checklist" />
                 }
+                else if (open.Section.Key == BudgetRailSection.KeyKey)
+                {
+                    <BudgetKey />
+                }
                 else
                 {
                     <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@open.Section.Empty</MnlText>

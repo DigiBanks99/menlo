@@ -1,0 +1,22 @@
+.budget-key__layers {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--mnl-space-2);
+}
+
+.budget-key__layer {
+    display: flex;
+    gap: var(--mnl-space-2);
+    align-items: baseline;
+}
+
+.budget-key__letter {
+    font-weight: var(--mnl-weight-semibold);
+    min-width: 1.5ch;
+}
+
+.budget-key__meaning {
+    margin: 0;
+    color: var(--mnl-subtext);
+}
