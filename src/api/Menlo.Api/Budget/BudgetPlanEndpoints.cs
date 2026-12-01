@@ -7,7 +7,8 @@ namespace Menlo.Api.Budget;
 
 /// <summary>
 /// The JSON endpoints for a budget's plan: committing monthly amounts to its lines, overriding one month of a line or
-/// removing that override, adding and removing a line's yearly changes, and reading what they plan. Like the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
+/// removing that override, adding and removing a line's yearly changes, giving an event line amounts in chosen months, and reading what they
+/// plan. Like the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
 /// </summary>
 public static class BudgetPlanEndpoints
 {
@@ -61,6 +62,22 @@ public static class BudgetPlanEndpoints
             .WithSummary("Removes a yearly change and recalculates the line from the current month only.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        budgets.MapPut("/lines/{lineId:guid}/event-amounts/{month:int}", SetEventAmount)
+            .WithName("SetBudgetLineEventAmount")
+            .WithSummary("Gives an event line an amount in one month, the current month or later. Months without an amount plan R0.")
+            .Produces<EventAmountDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapDelete("/lines/{lineId:guid}/event-amounts/{month:int}", RemoveEventAmount)
+            .WithName("RemoveBudgetLineEventAmount")
+            .WithSummary("Removes an event line's amount in one month, the current month or later, so the month plans R0 again.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         budgets.MapGet("/plan", GetPlan)
             .WithName("GetBudgetPlan")
@@ -181,6 +198,54 @@ public static class BudgetPlanEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             _ => BudgetEndpoints.Problem(removed.Error, "The line has no such yearly change", StatusCodes.Status404NotFound)
+        };
+    }
+
+    private static async Task<IResult> SetEventAmount(
+        int year,
+        Guid lineId,
+        int month,
+        EventAmountRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<EventAmountDto, BudgetError> set = await handlers.SetEventAmountAsync(year, lineId, month, request, cancellationToken);
+        if (set.IsSuccess)
+        {
+            return Results.Ok(set.Value);
+        }
+
+        return set.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(set.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(set.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            EventAmountMonthFrozenError or NotAnEventLineError =>
+                BudgetEndpoints.Problem(set.Error, "The event amount can't be set", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(set.Error, "The event amount can't be set", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveEventAmount(
+        int year,
+        Guid lineId,
+        int month,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveEventAmountAsync(year, lineId, month, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            EventAmountNotFoundError => BudgetEndpoints.Problem(removed.Error, "The month has no event amount", StatusCodes.Status404NotFound),
+            EventAmountMonthFrozenError or NotAnEventLineError =>
+                BudgetEndpoints.Problem(removed.Error, "The event amount can't be removed", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(removed.Error, "The event amount can't be removed", StatusCodes.Status400BadRequest)
         };
     }
 

@@ -113,3 +113,17 @@ public sealed record YearlyChangeDto(
     decimal? Percent,
     decimal? Amount,
     IReadOnlyList<PlannedMonthDto> Months);
+
+/// <summary>
+/// The body of <c>PUT /api/budgets/{year}/lines/{id}/event-amounts/{month}</c>: what an event line plans in a month.
+/// </summary>
+/// <param name="Amount">The amount in rand, not below zero.</param>
+public sealed record EventAmountRequest(decimal Amount);
+
+/// <summary>
+/// An event line's amount in one month.
+/// </summary>
+/// <param name="LineId">The event line's ID.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Amount">What the month now plans, in rand.</param>
+public sealed record EventAmountDto(Guid LineId, int Month, decimal Amount);
