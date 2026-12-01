@@ -1,0 +1,165 @@
+using CSharpFunctionalExtensions;
+using Menlo.Application.Budget;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// What can be done with a budget's triggers: add one, move or rename it, mark it as happened, remove it, and list
+/// them. The JSON endpoints call these, and so will the budget page.
+/// </summary>
+public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider time)
+{
+    /// <summary>
+    /// Adds a trigger that is still expected.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="request">The trigger's name and expected month.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The new trigger, or why it is refused: the year has no budget, the name is blank or too long, or the
+    /// month isn't a month or is before the current month.</returns>
+    public async Task<Result<TriggerDto, BudgetError>> AddAsync(
+        int year,
+        AddTriggerRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Trigger, BudgetError> added = budget.AddTrigger(
+            request.Name,
+            request.ExpectedMonth,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(added.Value);
+    }
+
+    /// <summary>
+    /// Renames a trigger, moves it to another month, or both.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="triggerId">The trigger's ID.</param>
+    /// <param name="request">What to change.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The changed trigger, or why it is refused: the year has no budget or no such trigger, the name is blank
+    /// or too long, or the month isn't a month or is before the current month.</returns>
+    public async Task<Result<TriggerDto, BudgetError>> UpdateAsync(
+        int year,
+        Guid triggerId,
+        UpdateTriggerRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Trigger, BudgetError> updated = budget.UpdateTrigger(
+            new TriggerId(triggerId),
+            request.Name,
+            request.ExpectedMonth,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (updated.IsFailure)
+        {
+            return updated.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(updated.Value);
+    }
+
+    /// <summary>
+    /// Marks a trigger as happened.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="triggerId">The trigger's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The trigger, or why it is refused: the year has no budget or no such trigger.</returns>
+    public async Task<Result<TriggerDto, BudgetError>> RealizeAsync(
+        int year,
+        Guid triggerId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Trigger, BudgetError> realized = budget.RealizeTrigger(new TriggerId(triggerId));
+        if (realized.IsFailure)
+        {
+            return realized.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(realized.Value);
+    }
+
+    /// <summary>
+    /// Removes a trigger.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="triggerId">The trigger's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Nothing on success, or why it is refused: the year has no budget or no such trigger.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveAsync(int year, Guid triggerId, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> removed = budget.RemoveTrigger(new TriggerId(triggerId));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
+    /// Lists a year's triggers.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The triggers, earliest month first, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<IReadOnlyList<TriggerDto>?> ListAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+
+        return budget?.Triggers
+            .OrderBy(t => t.ExpectedMonth)
+            .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(ToDto)
+            .ToList();
+    }
+
+    private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
+        context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+
+    private static TriggerDto ToDto(Trigger trigger) => new(trigger.Id.Value, trigger.Name, trigger.ExpectedMonth, trigger.State);
+}

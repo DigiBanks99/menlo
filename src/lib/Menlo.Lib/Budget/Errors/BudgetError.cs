@@ -518,3 +518,43 @@ public sealed class PayslipHasLinesError(PayslipId payslipId)
     /// </summary>
     public PayslipId PayslipId { get; } = payslipId;
 }
+
+/// <summary>
+/// Error indicating a name that can't be a trigger's: it is blank, or longer than
+/// <see cref="Trigger.MaxNameLength"/> characters.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class InvalidTriggerNameError(string? name)
+    : BudgetError("Budget.InvalidTriggerName", $"A trigger needs a name, of at most {Trigger.MaxNameLength} characters.")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string? Name { get; } = name;
+}
+
+/// <summary>
+/// Error indicating a trigger set or moved to a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class TriggerMonthFrozenError(int month)
+    : BudgetError("Budget.TriggerMonthFrozen", "A trigger can only be expected in the current month or a later one.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating the budget has no trigger with the ID given.
+/// </summary>
+/// <param name="triggerId">The ID given.</param>
+public sealed class TriggerNotFoundError(TriggerId triggerId)
+    : BudgetError("Budget.TriggerNotFound", "The budget has no such trigger.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public TriggerId TriggerId { get; } = triggerId;
+}

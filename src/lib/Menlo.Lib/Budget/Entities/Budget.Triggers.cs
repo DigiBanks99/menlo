@@ -1,0 +1,161 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The budget's triggers: things the household expects to happen, each with a month that can move.
+/// </summary>
+public sealed partial class Budget
+{
+    private readonly List<Trigger> _triggers = [];
+
+    /// <summary>
+    /// Gets the budget's triggers, expected and realized.
+    /// </summary>
+    public IReadOnlyCollection<Trigger> Triggers => _triggers.AsReadOnly();
+
+    /// <summary>
+    /// Adds a trigger that is still expected, in a month that is the current month or later.
+    /// </summary>
+    /// <param name="name">The trigger's name. Spaces around it are dropped.</param>
+    /// <param name="expectedMonth">The month, from 1 to 12, it is expected in. It can't be before the current month.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The new trigger, or why it can't be added: its name is blank or too long, or the month isn't a month of
+    /// the year or is frozen.</returns>
+    public Result<Trigger, BudgetError> AddTrigger(string? name, int expectedMonth, DateOnly currentMonth)
+    {
+        string? trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Trigger.MaxNameLength)
+        {
+            return new InvalidTriggerNameError(name);
+        }
+
+        UnitResult<BudgetError> month = CheckTriggerMonth(expectedMonth, currentMonth);
+        if (month.IsFailure)
+        {
+            return month.Error;
+        }
+
+        Trigger trigger = Trigger.Create(Id, trimmed, expectedMonth);
+        _triggers.Add(trigger);
+        AddDomainEvent(new TriggerAddedEvent(Id, trigger.Id, expectedMonth));
+
+        return trigger;
+    }
+
+    /// <summary>
+    /// Renames a trigger, moves it to another month, or both. Moving it is a commit, so lines that follow the trigger
+    /// are recalculated from the current month onwards once conditional changes exist. The trigger keeps its ID and its
+    /// state. Nothing changes unless every change is allowed.
+    /// </summary>
+    /// <param name="triggerId">The trigger to change.</param>
+    /// <param name="name">The new name, or <see langword="null"/> to keep the name.</param>
+    /// <param name="expectedMonth">The new month, from 1 to 12, or <see langword="null"/> to keep the month. It can't be
+    /// before the current month.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The changed trigger, or why it can't change: the budget has no such trigger, the name is blank or too
+    /// long, or the month isn't a month of the year or is frozen.</returns>
+    public Result<Trigger, BudgetError> UpdateTrigger(
+        TriggerId triggerId,
+        string? name,
+        int? expectedMonth,
+        DateOnly currentMonth)
+    {
+        Trigger? trigger = _triggers.Find(t => t.Id == triggerId);
+        if (trigger is null)
+        {
+            return new TriggerNotFoundError(triggerId);
+        }
+
+        string? trimmed = name?.Trim();
+        if (name is not null && (string.IsNullOrEmpty(trimmed) || trimmed.Length > Trigger.MaxNameLength))
+        {
+            return new InvalidTriggerNameError(name);
+        }
+
+        if (expectedMonth is { } month)
+        {
+            UnitResult<BudgetError> checkedMonth = CheckTriggerMonth(month, currentMonth);
+            if (checkedMonth.IsFailure)
+            {
+                return checkedMonth.Error;
+            }
+        }
+
+        bool renamed = trimmed is not null && trimmed != trigger.Name;
+        bool moved = expectedMonth is { } to && to != trigger.ExpectedMonth;
+        if (renamed)
+        {
+            trigger.Rename(trimmed!);
+        }
+
+        if (moved)
+        {
+            trigger.MoveTo(expectedMonth!.Value);
+        }
+
+        if (renamed || moved)
+        {
+            AddDomainEvent(new TriggerChangedEvent(Id, triggerId, trigger.ExpectedMonth));
+        }
+
+        return trigger;
+    }
+
+    /// <summary>
+    /// Marks a trigger as happened. It doesn't move the trigger's month and doesn't change the plan by itself. Realizing
+    /// a trigger that has already happened changes nothing.
+    /// </summary>
+    /// <param name="triggerId">The trigger.</param>
+    /// <returns>The trigger, or why it can't be realized: the budget has no such trigger.</returns>
+    public Result<Trigger, BudgetError> RealizeTrigger(TriggerId triggerId)
+    {
+        Trigger? trigger = _triggers.Find(t => t.Id == triggerId);
+        if (trigger is null)
+        {
+            return new TriggerNotFoundError(triggerId);
+        }
+
+        if (trigger.State == TriggerState.Expected)
+        {
+            trigger.Realize();
+            AddDomainEvent(new TriggerRealizedEvent(Id, triggerId));
+        }
+
+        return trigger;
+    }
+
+    /// <summary>
+    /// Removes a trigger from the budget, for good.
+    /// </summary>
+    /// <param name="triggerId">The trigger to remove.</param>
+    /// <returns>Nothing on success, or why it can't be removed: the budget has no such trigger.</returns>
+    public UnitResult<BudgetError> RemoveTrigger(TriggerId triggerId)
+    {
+        Trigger? trigger = _triggers.Find(t => t.Id == triggerId);
+        if (trigger is null)
+        {
+            return new TriggerNotFoundError(triggerId);
+        }
+
+        _triggers.Remove(trigger);
+        AddDomainEvent(new TriggerRemovedEvent(Id, triggerId));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    private UnitResult<BudgetError> CheckTriggerMonth(int month, DateOnly currentMonth)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        return BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen
+            ? new TriggerMonthFrozenError(month)
+            : UnitResult.Success<BudgetError>();
+    }
+}

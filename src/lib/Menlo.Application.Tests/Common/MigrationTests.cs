@@ -442,6 +442,43 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheTriggersHangOffTheirBudget()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "triggers", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "triggers", ct);
+
+        ItShouldHaveTheTriggerColumns();
+        ItShouldPointEachTriggerToItsBudget();
+
+        void ItShouldHaveTheTriggerColumns() => columns.ShouldBe(
+            ["budget_id", "created_at", "created_by", "expected_month", "id", "modified_at", "modified_by", "name", "state"]);
+
+        void ItShouldPointEachTriggerToItsBudget() => foreignKeys.ShouldBe(["fk_triggers_budgets_budget_id"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddTriggers_ThenTheTriggersAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddLineYearlyChangesMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+
+        tables.ShouldNotContain("triggers");
+        tables.ShouldContain("line_yearly_changes");
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineCopiedFrom_ThenOnlyTheLineItCameFromIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -658,6 +695,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddBudgetPlanMigration = "20261129150120_AddBudgetPlan";
     private const string AddPaymentsMigration = "20261129153712_AddPayments";
     private const string AddPayslipsMigration = "20261129165543_AddPayslips";
+    private const string AddLineYearlyChangesMigration = "20261201035136_AddLineYearlyChanges";
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
 
