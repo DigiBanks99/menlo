@@ -38,7 +38,8 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                 "Choose how to change this line's plan.",
                 [
                     new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
-                    new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id))
+                    new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id))
                 ]);
 }
 
@@ -230,3 +231,87 @@ public sealed record BudgetAdjustEventAmountsFormModel(
 /// <param name="RemoveUrl">The address that removes the amount.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 public sealed record BudgetAdjustEventAmount(string MonthName, string Amount, string RemoveUrl, string RemoveLabel);
+
+/// <summary>
+/// The "Every year from a month" form: a yearly change to one line, a percentage or an amount from a month onwards,
+/// with the yearly changes the line already has and a way to remove each.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The months it can start in: the current month to December.</param>
+/// <param name="FromMonth">The month chosen, as the form sends it.</param>
+/// <param name="Kinds">The two ways to give the change: a percentage or an amount.</param>
+/// <param name="Kind">The way chosen, <c>percent</c> or <c>amount</c>.</param>
+/// <param name="Value">What was typed: the percentage or the amount.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+/// <param name="Changes">The line's yearly changes, earliest month first.</param>
+public sealed record BudgetAdjustYearlyFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Months,
+    string FromMonth,
+    IReadOnlyList<MnlOption> Kinds,
+    string Kind,
+    string Value,
+    string? Message,
+    FormErrors Errors,
+    IReadOnlyList<BudgetAdjustYearlyChange> Changes)
+{
+    /// <summary>The form value of a percentage.</summary>
+    public const string Percent = "percent";
+
+    /// <summary>The form value of an amount.</summary>
+    public const string Amount = "amount";
+
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/yearly";
+
+    /// <summary>The address that removes a yearly change.</summary>
+    public static string RemoveUrl(int year, Guid lineId, Guid changeId) => $"{FormUrl(year, lineId)}/{changeId}";
+
+    /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    public static BudgetAdjustYearlyFormModel For(
+        int year,
+        PlanLineDto line,
+        DateOnly currentMonth,
+        string? fromMonth = null,
+        string? kind = null,
+        string? value = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosen = fromMonth is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == fromMonth)
+            ? fromMonth
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+
+        return new BudgetAdjustYearlyFormModel(
+            FormUrl(year, line.Id),
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            chosen,
+            [new MnlOption(Percent, "Percentage (%)"), new MnlOption(Amount, "Amount (rand)")],
+            kind == Amount ? Amount : Percent,
+            value ?? string.Empty,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: its plan can no longer change." : null,
+            errors ?? FormErrors.None,
+            [
+                .. (line.YearlyChanges ?? [])
+                    .OrderBy(c => c.FromMonth)
+                    .Select(c =>
+                    {
+                        string rate = c.Percent is { } percent
+                            ? $"{Sign(percent)}{MoneyFormat.Editable(percent)}%"
+                            : $"{Sign(c.Amount ?? 0m)}{MoneyFormat.Number(c.Amount ?? 0m)}";
+                        string month = BudgetPlanFormModel.MonthName(year, c.FromMonth);
+                        return new BudgetAdjustYearlyChange(month, rate, RemoveUrl(year, line.Id, c.Id), $"Remove the yearly change from {month}");
+                    })
+            ]);
+    }
+
+    private static string Sign(decimal value) => value > 0 ? "+" : string.Empty;
+}
+
+/// <summary>A yearly change a line already has, shown in the "Every year from a month" form.</summary>
+/// <param name="MonthName">The month it starts in, such as "September 2026".</param>
+/// <param name="Rate">The change, such as "+10%" or "-150.00".</param>
+/// <param name="RemoveUrl">The address that removes the change.</param>
+/// <param name="RemoveLabel">The remove button's accessible name.</param>
+public sealed record BudgetAdjustYearlyChange(string MonthName, string Rate, string RemoveUrl, string RemoveLabel);

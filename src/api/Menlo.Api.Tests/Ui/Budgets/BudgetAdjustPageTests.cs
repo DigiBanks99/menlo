@@ -220,7 +220,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     }
 
     [Test]
-    public async Task TheAdjustPanelOffersOnlyInOneMonthBesideFromAMonthOnwards()
+    public async Task TheAdjustPanelOffersOnlyInOneMonthBesideTheOtherActions()
     {
         await using Setup setup = await SetupAsync();
 
@@ -231,7 +231,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         action.TextContent.Trim().ShouldBe("Only in one month");
         action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
         action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
-        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(2);
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(3);
         IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-one-month");
         month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
         month.Value.ShouldBe("7");
@@ -627,6 +627,316 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         ((IHtmlSelectElement)form.ByTestId("adjust-one-month")).Options.Select(o => o.Value).ShouldNotContain("7");
     }
 
+    private string YearlyUrl(Setup setup) => $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/yearly";
+
+    [Test]
+    public async Task TheAdjustPanelOffersEveryYearFromAMonthAndItsFormListsTheOpenMonths()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, YearlyUrl(setup))).DocumentAsync();
+
+        IElement action = panel.ByTestId("adjust-action-yearly");
+        action.TextContent.Trim().ShouldBe("Every year from a month");
+        action.GetAttribute("hx-get").ShouldBe(YearlyUrl(setup));
+        action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
+        form.ByTestId("budget-adjust-yearly-form").GetAttribute("hx-post").ShouldBe(YearlyUrl(setup));
+        ((IHtmlSelectElement)form.ByTestId("adjust-yearly-from")).Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
+        ((IHtmlSelectElement)form.ByTestId("adjust-yearly-kind")).Options.Select(o => o.Value).ShouldBe(["percent", "amount"]);
+        ((IHtmlSelectElement)form.ByTestId("adjust-yearly-kind")).Value.ShouldBe("percent");
+        form.FindByTestId("adjust-yearly-changes").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AMemberRaisesALineByAPercentageFromAMonthAndTheGridShowsTheYLetter()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")]);
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("yearly change on Rates from September");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[7].ShouldBe(2000m); // August is before the change
+        line.Months[8].ShouldBe(2200m);
+        line.Months[11].ShouldBe(2200m);
+        page.QuerySelectorAll("[data-testid='budget-line-layers']").Select(e => e.TextContent).ShouldAllBe(t => t.Contains('Y'));
+        page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(4); // September to December only
+    }
+
+    [Test]
+    public async Task AMemberLowersALineByAnAmountWithACommaAndASpaceInIt()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "10"), new("kind", "amount"), new("value", "-1 150,50")]);
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        line.Months[8].ShouldBe(2000m);
+        line.Months[9].ShouldBe(849.5m);
+        line.YearlyChanges!.Single().Amount.ShouldBe(-1150.5m);
+        line.YearlyChanges!.Single().Percent.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheYearlyFormListsEachChangeWithItsRateAndMonthAndARemoveButton()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddYearlyAsync(9, percent: 10m);
+        await setup.AddYearlyAsync(11, amount: -150m);
+        Guid first = (await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges![0].Id;
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, YearlyUrl(setup))).DocumentAsync();
+
+        IElement[] items = [.. form.QuerySelectorAll("[data-testid='adjust-yearly-change']")];
+        items.Length.ShouldBe(2);
+        items[0].ByTestId("adjust-yearly-change-rate").TextContent.ShouldBe("+10%");
+        items[0].ByTestId("adjust-yearly-change-month").TextContent.ShouldBe($"from September {setup.Year}");
+        items[1].ByTestId("adjust-yearly-change-rate").TextContent.ShouldBe("-150.00");
+        IElement remove = items[0].ByTestId("adjust-yearly-change-remove");
+        remove.GetAttribute("hx-delete").ShouldBe($"{YearlyUrl(setup)}/{first}");
+        remove.GetAttribute("aria-label").ShouldBe($"Remove the yearly change from September {setup.Year}");
+    }
+
+    [Test]
+    public async Task RemovingAYearlyChangeRestoresTheBaselineAndTheGridDropsTheLetter()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddYearlyAsync(9, percent: 10m);
+        Guid change = (await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges!.Single().Id;
+
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{YearlyUrl(setup)}/{change}");
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, YearlyUrl(setup))).DocumentAsync();
+        using JsonDocument triggers = JsonDocument.Parse(removed.Triggers());
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("Removed the yearly change on Rates");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[8].ShouldBe(2000m);
+        page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
+        form.FindByTestId("adjust-yearly-changes").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheYearlyFormRefusesABadMonthKindAndValueAndSavesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "x"), new("kind", "fraction"), new("value", "lots")]);
+        string text = (await response.DocumentAsync()).ByTestId("budget-adjust-yearly-form").TextContent;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        text.ShouldContain("Choose a month from this month to December.");
+        text.ShouldContain("Choose whether the change is a percentage or an amount.");
+        text.ShouldContain("Enter an amount in rand");
+        ((await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task TheYearlyFormRefusesAMissingMonthKindAndValue()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, YearlyUrl(setup), []);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        string text = form.ByTestId("budget-adjust-yearly-form").TextContent;
+        text.ShouldContain("Choose a month from this month to December.");
+        text.ShouldContain("Choose whether the change is a percentage or an amount.");
+        form.ByTestId("adjust-save").ShouldNotBeNull();
+        ((await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task APercentageBelowMinusOneHundredIsRefusedAndTheFormKeepsWhatWasTyped()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "10"), new("kind", "percent"), new("value", "-101")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-yearly-form").TextContent.ShouldContain("A percentage can't be below -100");
+        ((IHtmlSelectElement)form.ByTestId("adjust-yearly-from")).Value.ShouldBe("10");
+        ((IHtmlSelectElement)form.ByTestId("adjust-yearly-kind")).Value.ShouldBe("percent");
+        ((IHtmlInputElement)form.ByTestId("adjust-yearly-value")).Value.ShouldBe("-101");
+        form.ByTestId("adjust-yearly-value").GetAttribute("aria-invalid").ShouldBe("true");
+        ((await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AnAmountIsNotHeldToTheMinusOneHundredLimitOfAPercentage()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "10"), new("kind", "amount"), new("value", "-101")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task ATextTypedAsAPercentageKeepsTheKindAndShowsAPercentageHint()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "8"), new("kind", "amount"), new("value", "ten")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((IHtmlSelectElement)form.ByTestId("adjust-yearly-kind")).Value.ShouldBe("amount");
+        form.ByTestId("budget-adjust-yearly-form").TextContent.ShouldContain("Enter an amount in rand");
+        form.ByTestId("budget-adjust-yearly-form").TextContent.ShouldNotContain("Enter a percentage");
+        ((IHtmlInputElement)form.ByTestId("adjust-yearly-value")).Value.ShouldBe("ten");
+    }
+
+    [Test]
+    [Arguments("0")]
+    [Arguments("13")]
+    [Arguments("-1")]
+    public async Task AMonthOutsideTheYearIsRefusedForAYearlyChange(string month)
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", month), new("kind", "percent"), new("value", "10")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AYearlyChangeBeforeTheCurrentMonthIsRefusedWithTheReasonAndKeepsWhatWasTyped()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "3"), new("kind", "percent"), new("value", "10")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-yearly-form").TextContent.ShouldContain("current month or a later one");
+        ((IHtmlInputElement)form.ByTestId("adjust-yearly-value")).Value.ShouldBe("10");
+        form.FindByTestId("adjust-save").ShouldNotBeNull();
+        ((await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARefusedYearlyChangeShowsNoYLetterInTheGrid()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        await setup.Client.HtmxAsync(HttpMethod.Post, YearlyUrl(setup), [new("fromMonth", "9"), new("kind", "percent"), new("value", "-500")]);
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+
+        page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[8].ShouldBe(2000m);
+    }
+
+    [Test]
+    public async Task ARemovedYearlyChangeIsNotRemovedTwiceOrWhenItDoesNotExist()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddYearlyAsync(9, percent: 10m);
+        Guid change = (await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges!.Single().Id;
+        (await setup.Client.HtmxAsync(HttpMethod.Delete, $"{YearlyUrl(setup)}/{change}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpResponseMessage again = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{YearlyUrl(setup)}/{change}");
+        HttpResponseMessage unknown = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{YearlyUrl(setup)}/{Guid.NewGuid()}");
+
+        AssertGone(again);
+        AssertGone(unknown);
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[8].ShouldBe(2000m);
+    }
+
+    [Test]
+    public async Task AMissingLineCannotOpenSaveOrRemoveAYearlyChange()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/yearly";
+
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Get, url));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Post, url, [new("fromMonth", "8"), new("kind", "percent"), new("value", "10")]));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"{url}/{Guid.NewGuid()}"));
+    }
+
+    [Test]
+    public async Task AYearWithNoBudgetCannotOpenSaveOrRemoveAYearlyChange()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year + 5000}/lines/{setup.Line}/adjust/yearly";
+
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Get, url));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Post, url, [new("fromMonth", "8"), new("kind", "percent"), new("value", "10")]));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"{url}/{Guid.NewGuid()}"));
+    }
+
+    [Test]
+    public async Task AFrozenYearOffersNoMonthNoSaveAndRefusesAYearlyChange()
+    {
+        await using Setup setup = await SetupAsync(currentYearOffset: 1);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, YearlyUrl(setup))).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            YearlyUrl(setup),
+            [new("fromMonth", "7"), new("kind", "percent"), new("value", "10")]);
+
+        form.ByTestId("budget-adjust-form-message").TextContent.ShouldContain("frozen");
+        form.FindByTestId("adjust-save").ShouldBeNull();
+        form.FindByTestId("adjust-yearly-from").ShouldBeNull();
+        form.FindByTestId("adjust-yearly-value").ShouldBeNull();
+        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((await setup.PlanAsync()).Categories.Single().Lines.Single().YearlyChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AnEventLineDoesNotOfferAYearlyChange()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+
+        panel.FindByTestId("adjust-action-yearly").ShouldBeNull();
+    }
+
     private static void AssertGone(HttpResponseMessage response)
     {
         using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
@@ -866,6 +1176,9 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         public async Task SetEventAmountAsync(int month, decimal amount) =>
             (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{line}/event-amounts/{month}", new EventAmountRequest(amount), Cancellation)).EnsureSuccessStatusCode();
+
+        public async Task AddYearlyAsync(int fromMonth, decimal? percent = null, decimal? amount = null) =>
+            (await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{line}/yearly-changes", new YearlyChangeRequest(fromMonth, percent, amount), Cancellation)).EnsureSuccessStatusCode();
 
         public async Task OverrideAsync(int month, decimal amount) =>
             (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{line}/overrides/{month}", new OverrideRequest(amount), Cancellation)).EnsureSuccessStatusCode();

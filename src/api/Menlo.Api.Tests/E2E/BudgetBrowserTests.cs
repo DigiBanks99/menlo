@@ -706,6 +706,104 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberAddsAYearlyChangeSeesItsLetterAndRemovesIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-yearly").ClickAsync();
+        await ItShouldRefuseAPercentageBelowMinusOneHundredAndKeepTheForm();
+        await panel.GetByTestId("adjust-yearly-from").SelectOptionAsync("5");
+        await panel.GetByTestId("adjust-yearly-value").FillAsync("10");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldRaiseMayOnwardsWithTheYLetter();
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-yearly").ClickAsync();
+        await Expect(panel.GetByTestId("adjust-yearly-change-rate")).ToHaveTextAsync("+10%");
+        await panel.GetByTestId("adjust-yearly-change-remove").ClickAsync();
+        await ItShouldRestoreTheBaselineAndDropTheLetter();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task OpenRatesAdjust()
+        {
+            if (await page.GetByTestId("budget-plan-form").CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-category-edit").First.ClickAsync();
+            }
+
+            await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Rates");
+        }
+
+        async Task ItShouldRefuseAPercentageBelowMinusOneHundredAndKeepTheForm()
+        {
+            await panel.GetByTestId("adjust-yearly-value").FillAsync("-150");
+            await panel.GetByTestId("adjust-save").ClickAsync();
+            await Expect(panel.GetByTestId("budget-adjust-yearly-form")).ToContainTextAsync("A percentage can't be below -100");
+            await Expect(panel.GetByTestId("adjust-yearly-value")).ToHaveValueAsync("-150");
+            await Expect(panel.GetByTestId("adjust-yearly-value")).ToHaveAttributeAsync("aria-invalid", "true");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldRaiseMayOnwardsWithTheYLetter()
+        {
+            await Expect(page.GetByText($"Saved a yearly change on Rates from May {year}.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(3)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(3).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+            await Expect(rates.Nth(4)).ToContainTextAsync("1\u00a0980.00");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveTextAsync("B Y");
+            await Expect(rates.Nth(11)).ToContainTextAsync("1\u00a0980.00");
+        }
+
+        async Task ItShouldRestoreTheBaselineAndDropTheLetter()
+        {
+            await Expect(page.GetByText("Removed the yearly change on Rates.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(4)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+    }
+
+    [Test]
+    public async Task TheYearlyChangeFormIsLegibleOnAPhoneInTheDarkTheme()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 },
+            colorScheme: ColorScheme.Dark);
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, TestContext.Current!.Execution.CancellationToken))!
+                .Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            (await plan.AddYearlyChangeAsync(year, rates, new YearlyChangeRequest(5, 10m, null), TestContext.Current.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-yearly").ClickAsync();
+
+        await Expect(panel.GetByTestId("adjust-yearly-change")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-yearly-change-remove")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-yearly-value")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-save")).ToBeVisibleAsync();
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AnOverriddenMonthIsLegibleOnAPhoneInTheDarkTheme()
     {
         int year = TestYears.Next();
