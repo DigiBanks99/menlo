@@ -402,6 +402,46 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheYearlyChangesHangOffTheirLine()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "line_yearly_changes", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "line_yearly_changes", ct);
+
+        ItShouldHaveTheYearlyChangeColumns();
+        ItShouldPointEachYearlyChangeToItsLine();
+
+        void ItShouldHaveTheYearlyChangeColumns() => columns.ShouldBe(["amount", "from_month", "id", "line_id", "percent"]);
+
+        void ItShouldPointEachYearlyChangeToItsLine() => foreignKeys.ShouldBe(["fk_line_yearly_changes_lines_line_id"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineYearlyChanges_ThenTheYearlyChangesAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddLineCopiedFromMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+
+        ItShouldHaveDroppedTheYearlyChangesTable();
+        ItShouldKeepTheOverridesTable();
+
+        void ItShouldHaveDroppedTheYearlyChangesTable() => tables.ShouldNotContain("line_yearly_changes");
+
+        void ItShouldKeepTheOverridesTable() => tables.ShouldContain("line_overrides");
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineCopiedFrom_ThenOnlyTheLineItCameFromIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -619,6 +659,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddPaymentsMigration = "20261129153712_AddPayments";
     private const string AddPayslipsMigration = "20261129165543_AddPayslips";
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
+    private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)

@@ -85,6 +85,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<PaymentSplitIdValueConverter>();
 
         configurationBuilder
+            .Properties<YearlyChangeId>()
+            .HaveConversion<YearlyChangeIdValueConverter>();
+
+        configurationBuilder
             .Properties<BeneficiaryTagId>()
             .HaveConversion<BeneficiaryTagIdValueConverter>();
 
