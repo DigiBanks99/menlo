@@ -6,9 +6,8 @@ using IResult = Microsoft.AspNetCore.Http.IResult;
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// The JSON endpoints for a budget's plan: committing monthly amounts to its lines, overriding one month of a line,
-/// and reading what they plan. Like
-/// the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
+/// The JSON endpoints for a budget's plan: committing monthly amounts to its lines, overriding one month of a line or
+/// removing that override, and reading what they plan. Like the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
 /// </summary>
 public static class BudgetPlanEndpoints
 {
@@ -37,6 +36,14 @@ public static class BudgetPlanEndpoints
             .WithName("OverrideBudgetLineMonth")
             .WithSummary("Overrides one month of a line, the current month or later. The override survives later recalculations, and the calculated amount beneath it is kept.")
             .Produces<OverrideDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapDelete("/lines/{lineId:guid}/overrides/{month:int}", RemoveOverride)
+            .WithName("RemoveBudgetLineOverride")
+            .WithSummary("Removes the override on one month of a line, the current month or later, so the month plans its calculated amount again.")
+            .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -92,6 +99,30 @@ public static class BudgetPlanEndpoints
             OverrideMonthFrozenError =>
                 BudgetEndpoints.Problem(overridden.Error, "The month can't be overridden", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(overridden.Error, "The month can't be overridden", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveOverride(
+        int year,
+        Guid lineId,
+        int month,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveOverrideAsync(year, lineId, month, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            OverrideNotFoundError => BudgetEndpoints.Problem(removed.Error, "The month has no override", StatusCodes.Status404NotFound),
+            OverrideMonthFrozenError =>
+                BudgetEndpoints.Problem(removed.Error, "The override can't be removed", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(removed.Error, "The override can't be removed", StatusCodes.Status400BadRequest)
         };
     }
 

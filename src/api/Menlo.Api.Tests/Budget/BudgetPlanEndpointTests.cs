@@ -13,9 +13,8 @@ using System.Text.Json;
 namespace Menlo.Api.Tests.Budget;
 
 /// <summary>
-/// <c>POST /api/budgets/{year}/commits</c>, <c>PUT /api/budgets/{year}/lines/{id}/overrides/{month}</c> and
-/// <c>GET /api/budgets/{year}/plan</c> against a real PostgreSQL
-/// database, with the current month pinned to May of the budget's year.
+/// <c>POST /api/budgets/{year}/commits</c>, <c>PUT</c> and <c>DELETE /api/budgets/{year}/lines/{id}/overrides/{month}</c>
+/// and <c>GET /api/budgets/{year}/plan</c> against a real PostgreSQL database, with the current month pinned to May of the budget's year.
 /// </summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
 public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFixture
@@ -305,6 +304,142 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
         void ItShouldNotFindIt() => response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Test]
+    public async Task AMemberRemovesAnOverrideAndTheMonthPlansTheLatestCalculationAgain()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 1000m))).EnsureSuccessStatusCode();
+        (await OverrideAsync(client, year, water.Id, 8, 2500m)).EnsureSuccessStatusCode();
+        (await OverrideAsync(client, year, water.Id, 10, 300m)).EnsureSuccessStatusCode();
+        (await CommitAsync(client, year, 6, (water.Id, 1200m))).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await RemoveOverrideAsync(client, year, water.Id, 8);
+        string body = await response.Content.ReadAsStringAsync(Cancellation);
+        PlanDto plan = await GetPlanAsync(client, year);
+        Line stored = await StoredLineAsync(factory, year, water.Id);
+
+        ItShouldAnswerWithNoContent();
+        ItShouldPlanTheCalculatedAmountInAugustAndKeepOctobersOverride();
+        ItShouldDeleteTheStoredOverrideAndRestoreThePlannedAmount();
+
+        void ItShouldAnswerWithNoContent() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.NoContent),
+            _ => body.ShouldBeEmpty());
+
+        void ItShouldPlanTheCalculatedAmountInAugustAndKeepOctobersOverride() => Months(plan, home, water)
+            .ShouldBe([0m, 0m, 0m, 0m, 1000m, 1200m, 1200m, 1200m, 1200m, 300m, 1200m, 1200m]);
+
+        void ItShouldDeleteTheStoredOverrideAndRestoreThePlannedAmount() => stored.ShouldSatisfyAllConditions(
+            l => l.Overrides.ShouldHaveSingleItem().Month.ShouldBe(10),
+            l => l.PlannedAmounts.Single(p => p.Month == 8).Amount.Amount.ShouldBe(1200m),
+            l => l.PlannedAmounts.Single(p => p.Month == 8).CalculatedAmount.Amount.ShouldBe(1200m));
+    }
+
+    [Test]
+    public async Task RemovingAnOverrideOnAFrozenMonthIsRefusedWith422AndKeepsIt()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory march = fixture.CreateFactory(
+            BudgetOn, new DateTimeOffset(year, 3, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient marchClient = await march.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, LineDto water, _) = await SetUpHomeAsync(march, marchClient, year);
+        (await CommitAsync(marchClient, year, 3, (water.Id, 100m))).EnsureSuccessStatusCode();
+        (await OverrideAsync(marchClient, year, water.Id, 3, 250m)).EnsureSuccessStatusCode();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient mayClient = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+
+        HttpResponseMessage response = await RemoveOverrideAsync(mayClient, year, water.Id, 3);
+        using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        Line stored = await StoredLineAsync(may, year, water.Id);
+
+        ItShouldBeUnprocessable();
+        ItShouldSayWhy();
+        ItShouldKeepTheOverrideAndWhatMarchPlans();
+
+        void ItShouldBeUnprocessable() => response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+
+        void ItShouldSayWhy() => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.OverrideMonthFrozen");
+
+        void ItShouldKeepTheOverrideAndWhatMarchPlans() => stored.ShouldSatisfyAllConditions(
+            l => l.Overrides.ShouldHaveSingleItem().Amount.Amount.ShouldBe(250m),
+            l => l.PlannedAmounts.Single(p => p.Month == 3).Amount.Amount.ShouldBe(250m));
+    }
+
+    [Test]
+    public async Task RemovingAnOverrideTwiceAnswers404TheSecondTime()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
+        (await OverrideAsync(client, year, water.Id, 6, 300m)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage first = await RemoveOverrideAsync(client, year, water.Id, 6);
+        HttpResponseMessage second = await RemoveOverrideAsync(client, year, water.Id, 6);
+        using JsonDocument problem = JsonDocument.Parse(await second.Content.ReadAsStringAsync(Cancellation));
+
+        ItShouldRemoveItOnce();
+        ItShouldSayThereIsNoOverrideTheSecondTime();
+
+        void ItShouldRemoveItOnce() => first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        void ItShouldSayThereIsNoOverrideTheSecondTime() => second.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.NotFound),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.OverrideNotFound"));
+    }
+
+    [Test]
+    public async Task RemovingAnOverrideIsRefusedForAMissingBudgetOrLineOrAMonthOutsideTheYear()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, LineDto water, LineDto rates) = await SetUpHomeAsync(factory, client, year);
+        (await OverrideAsync(client, year, rates.Id, 6, 300m)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage noBudget = await RemoveOverrideAsync(client, TestYears.Next(), water.Id, 6);
+        HttpResponseMessage unknownLine = await RemoveOverrideAsync(client, year, Guid.NewGuid(), 6);
+        HttpResponseMessage otherLinesOverride = await RemoveOverrideAsync(client, year, water.Id, 6);
+        HttpResponseMessage zero = await RemoveOverrideAsync(client, year, water.Id, 0);
+        HttpResponseMessage thirteen = await RemoveOverrideAsync(client, year, water.Id, 13);
+        HttpResponseMessage[] responses = [noBudget, unknownLine, otherLinesOverride, zero, thirteen];
+        string?[] codes = await Task.WhenAll(responses.Select(CodeOfAsync));
+        Line storedRates = await StoredLineAsync(factory, year, rates.Id);
+
+        ItShouldRefuseEachOfThem();
+        ItShouldSayWhyForEach();
+        ItShouldKeepTheOtherLinesOverride();
+
+        void ItShouldRefuseEachOfThem() => responses.Select(r => r.StatusCode).ShouldBe([
+            HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound,
+            HttpStatusCode.BadRequest, HttpStatusCode.BadRequest
+        ]);
+
+        void ItShouldSayWhyForEach() => codes.ShouldBe([
+            "Budget.NotFound", "Budget.LineNotFound", "Budget.OverrideNotFound",
+            "Budget.InvalidMonth", "Budget.InvalidMonth"
+        ]);
+
+        void ItShouldKeepTheOtherLinesOverride() => storedRates.Overrides.ShouldHaveSingleItem().Month.ShouldBe(6);
+    }
+
+    [Test]
+    public async Task WhileTheBudgetFeatureIsOffRemovingAnOverrideAnswers404()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
+            new Dictionary<string, string?> { ["Features:Budget"] = "false" });
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+
+        HttpResponseMessage response = await RemoveOverrideAsync(client, 2027, Guid.NewGuid(), 6);
+
+        ItShouldNotFindIt();
+
+        void ItShouldNotFindIt() => response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
     private static decimal[] Months(PlanDto plan, CategoryDto category, LineDto line) =>
         [.. plan.Categories.Single(c => c.Id == category.Id).Lines.Single(l => l.Id == line.Id).Months];
 
@@ -355,6 +490,15 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
 
     private static Task<HttpResponseMessage> OverrideAsync(HttpClient client, int year, Guid lineId, int month, decimal amount) =>
         client.PutAsJsonAsync($"/api/budgets/{year}/lines/{lineId}/overrides/{month}", new OverrideRequest(amount), Cancellation);
+
+    private static Task<HttpResponseMessage> RemoveOverrideAsync(HttpClient client, int year, Guid lineId, int month) =>
+        client.DeleteAsync($"/api/budgets/{year}/lines/{lineId}/overrides/{month}", Cancellation);
+
+    private static async Task<string?> CodeOfAsync(HttpResponseMessage response)
+    {
+        using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        return problem.RootElement.GetProperty("code").GetString();
+    }
 
     private static async Task<PlanDto> GetPlanAsync(HttpClient client, int year)
     {
