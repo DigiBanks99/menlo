@@ -180,6 +180,16 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             overrides.Property(o => o.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
         });
 
+        // An event line's amount in one chosen month; every other month plans R0
+        builder.OwnsMany(line => line.EventAmounts, eventAmounts =>
+        {
+            eventAmounts.ToTable("line_event_amounts", "budget");
+            eventAmounts.WithOwner().HasForeignKey("LineId");
+            eventAmounts.HasKey("LineId", nameof(EventAmount.Month));
+            eventAmounts.Property(e => e.Month).ValueGeneratedNever();
+            eventAmounts.Property(e => e.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+        });
+
         builder.Property(line => line.CreatedBy)
             .IsRequired(false);
 

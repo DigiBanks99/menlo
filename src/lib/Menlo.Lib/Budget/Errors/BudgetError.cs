@@ -365,6 +365,58 @@ public sealed class YearlyChangeNotFoundError(YearlyChangeId yearlyChangeId)
 }
 
 /// <summary>
+/// Error indicating an event amount set or removed on a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class EventAmountMonthFrozenError(int month)
+    : BudgetError("Budget.EventAmountMonthFrozen", "Event amounts can only be set or removed from the current month onwards.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating an event amount below zero.
+/// </summary>
+public sealed class InvalidEventAmountError()
+    : BudgetError("Budget.InvalidEventAmount", "An event amount can't be below zero.");
+
+/// <summary>
+/// Error indicating an event amount set or removed on a line that isn't an event line. Only event lines have amounts
+/// in chosen months.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class NotAnEventLineError(LineId lineId)
+    : BudgetError("Budget.NotAnEventLine", "Only an event line has amounts in chosen months.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a month of an event line has no amount to remove.
+/// </summary>
+/// <param name="lineId">The line.</param>
+/// <param name="month">The month given.</param>
+public sealed class EventAmountNotFoundError(LineId lineId, int month)
+    : BudgetError("Budget.EventAmountNotFound", "The month has no event amount to remove.")
+{
+    /// <summary>
+    /// Gets the line.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
 /// Error indicating the budget has no line with the ID given.
 /// </summary>
 /// <param name="lineId">The ID given.</param>

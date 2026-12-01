@@ -695,6 +695,31 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_changes_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.EventAmount", "EventAmounts", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<int>("Month")
+                                .HasColumnType("integer")
+                                .HasColumnName("month");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.HasKey("LineId", "Month")
+                                .HasName("pk_line_event_amounts");
+
+                            b1.ToTable("line_event_amounts", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_event_amounts_lines_line_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Override", "Overrides", b1 =>
                         {
                             b1.Property<Guid>("LineId")
@@ -825,6 +850,8 @@ namespace Menlo.Application.Migrations
                         });
 
                     b.Navigation("Changes");
+
+                    b.Navigation("EventAmounts");
 
                     b.Navigation("Overrides");
 

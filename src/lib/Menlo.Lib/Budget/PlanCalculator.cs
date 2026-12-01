@@ -62,11 +62,14 @@ public static class PlanCalculator
     /// What a line plans for every month that is still open to change, from the current month to December. Months
     /// before the current month are left out: they are frozen and never recalculated. A budget of an earlier year has
     /// no open month, and one of a later year is open from January. An override replaces a month's amount, and the
-    /// calculated amount beneath it is kept.
+    /// calculated amount beneath it is kept. An event line has no baseline: it plans its event amount in the months
+    /// chosen for it and R0 in every other month.
     /// </summary>
     /// <param name="changes">The line's dated changes, in any order.</param>
     /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
     /// <param name="overrides">The line's overrides, at most one for a month, in any order.</param>
+    /// <param name="eventAmounts">An event line's amounts, at most one for a month, in any order; <see langword="null"/>
+    /// for a line that isn't an event line, which plans its baseline.</param>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What each open month plans, earliest first.</returns>
@@ -74,6 +77,7 @@ public static class PlanCalculator
         IReadOnlyCollection<DatedChange> changes,
         IReadOnlyCollection<YearlyChange> yearlyChanges,
         IReadOnlyCollection<Override> overrides,
+        IReadOnlyCollection<EventAmount>? eventAmounts,
         int year,
         DateOnly currentMonth)
     {
@@ -85,7 +89,9 @@ public static class PlanCalculator
                 continue;
             }
 
-            Money calculated = BaselineFor(changes, yearlyChanges, month);
+            Money calculated = eventAmounts is null
+                ? BaselineFor(changes, yearlyChanges, month)
+                : eventAmounts.FirstOrDefault(e => e.Month == month)?.Amount ?? Money.Zero(Currency);
             Override? overridden = overrides.FirstOrDefault(o => o.Month == month);
             plan.Add(new PlannedMonth(month, overridden?.Amount ?? calculated, calculated));
         }
