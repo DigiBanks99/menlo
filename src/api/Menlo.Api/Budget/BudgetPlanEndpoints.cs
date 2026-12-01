@@ -7,7 +7,7 @@ namespace Menlo.Api.Budget;
 
 /// <summary>
 /// The JSON endpoints for a budget's plan: committing monthly amounts to its lines, overriding one month of a line or
-/// removing that override, and reading what they plan. Like the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
+/// removing that override, adding and removing a line's yearly changes, and reading what they plan. Like the other budget endpoints, they answer 404 while <c>Features:Budget</c> is off.
 /// </summary>
 public static class BudgetPlanEndpoints
 {
@@ -47,6 +47,20 @@ public static class BudgetPlanEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapPost("/lines/{lineId:guid}/yearly-changes", AddYearlyChange)
+            .WithName("AddBudgetLineYearlyChange")
+            .WithSummary("Raises or lowers a line's baseline from a month onwards, by a percentage or an amount, and keeps the rate so year copy can plan it again.")
+            .Produces<YearlyChangeDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapDelete("/lines/{lineId:guid}/yearly-changes/{changeId:guid}", RemoveYearlyChange)
+            .WithName("RemoveBudgetLineYearlyChange")
+            .WithSummary("Removes a yearly change and recalculates the line from the current month only.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         budgets.MapGet("/plan", GetPlan)
             .WithName("GetBudgetPlan")
@@ -123,6 +137,50 @@ public static class BudgetPlanEndpoints
             OverrideMonthFrozenError =>
                 BudgetEndpoints.Problem(removed.Error, "The override can't be removed", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(removed.Error, "The override can't be removed", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> AddYearlyChange(
+        int year,
+        Guid lineId,
+        YearlyChangeRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<YearlyChangeDto, BudgetError> added = await handlers.AddYearlyChangeAsync(year, lineId, request, cancellationToken);
+        if (added.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/yearly-changes/{added.Value.Id}", added.Value);
+        }
+
+        return added.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            YearlyChangeMonthFrozenError =>
+                BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveYearlyChange(
+        int year,
+        Guid lineId,
+        Guid changeId,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveYearlyChangeAsync(year, lineId, changeId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(removed.Error, "The line has no such yearly change", StatusCodes.Status404NotFound)
         };
     }
 

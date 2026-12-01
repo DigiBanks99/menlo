@@ -62,7 +62,14 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// <param name="Direction">Whether it is income or an expense.</param>
 /// <param name="Months">What it plans for each of the twelve months, January first. A month nothing has planned is 0.</param>
 /// <param name="Total">The year's total, the twelve months added.</param>
-public sealed record PlanLineDto(Guid Id, string Name, LineDirection Direction, IReadOnlyList<decimal> Months, decimal Total);
+/// <param name="YearlyChanges">The yearly changes on the line, earliest month first.</param>
+public sealed record PlanLineDto(
+    Guid Id,
+    string Name,
+    LineDirection Direction,
+    IReadOnlyList<decimal> Months,
+    decimal Total,
+    IReadOnlyList<YearlyChangeDto>? YearlyChanges = null);
 
 /// <summary>
 /// The body of <c>PUT /api/budgets/{year}/lines/{id}/overrides/{month}</c>: the amount a month plans instead of what
@@ -79,3 +86,30 @@ public sealed record OverrideRequest(decimal Amount);
 /// <param name="Amount">What the month now plans, the override's amount, in rand.</param>
 /// <param name="CalculatedAmount">What the plan works out for the month beneath the override, in rand.</param>
 public sealed record OverrideDto(Guid LineId, int Month, decimal Amount, decimal CalculatedAmount);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/yearly-changes</c>: a rise or fall in the line's baseline from a
+/// month onwards, as a percentage or an amount.
+/// </summary>
+/// <param name="FromMonth">The month, from 1 to 12, the change starts in. It can't be before the current month.</param>
+/// <param name="Percent">The percentage, such as 10 for +10%, not below -100. Give this or <paramref name="Amount"/>.</param>
+/// <param name="Amount">The amount in rand, negative for a fall. Give this or <paramref name="Percent"/>.</param>
+public sealed record YearlyChangeRequest(int FromMonth, decimal? Percent, decimal? Amount);
+
+/// <summary>
+/// A yearly change on a line, with the rate it keeps for year copy.
+/// </summary>
+/// <param name="Id">The yearly change's ID.</param>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="FromMonth">The month, from 1 to 12, it starts in.</param>
+/// <param name="Percent">The percentage, or <see langword="null"/> when it is an amount.</param>
+/// <param name="Amount">The amount in rand, or <see langword="null"/> when it is a percentage.</param>
+/// <param name="Months">What the line now plans for each month from the current month to December. It is empty when
+/// the change was read rather than made.</param>
+public sealed record YearlyChangeDto(
+    Guid Id,
+    Guid LineId,
+    int FromMonth,
+    decimal? Percent,
+    decimal? Amount,
+    IReadOnlyList<PlannedMonthDto> Months);
