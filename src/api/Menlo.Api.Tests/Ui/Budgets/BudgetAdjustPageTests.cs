@@ -219,6 +219,331 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
     }
 
+    [Test]
+    public async Task TheAdjustPanelOffersOnlyInOneMonthBesideFromAMonthOnwards()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month")).DocumentAsync();
+
+        IElement action = panel.ByTestId("adjust-action-one-month");
+        action.TextContent.Trim().ShouldBe("Only in one month");
+        action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
+        action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(2);
+        IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-one-month");
+        month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
+        month.Value.ShouldBe("7");
+        form.FindByTestId("adjust-overrides").ShouldBeNull();
+        form.ByTestId("budget-adjust-one-month-form").GetAttribute("hx-post").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
+    }
+
+    [Test]
+    public async Task AMemberChangesOneMonthOnlyAndTheOtherMonthsKeepTheirPlan()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month",
+            [new("month", "9"), new("amount", "2 500.00")]);
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("Saved Rates for September");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[7].ShouldBe(2200m); // August
+        line.Months[8].ShouldBe(2500m); // September
+        line.Months[9].ShouldBe(2200m); // October
+        line.MonthLayers!.Single(m => m.Month == 9).CalculatedAmount.ShouldBe(2200m);
+    }
+
+    [Test]
+    public async Task AnOverriddenMonthShowsItsMarkerAndTheCalculatedAmountBeneathInTheGrid()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(9, 2500m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        cells.Length.ShouldBe(12);
+        IElement overridden = cells[8];
+        overridden.GetAttribute("data-overridden").ShouldBe("true");
+        overridden.ByTestId("budget-line-override").TextContent.ShouldContain("2\u00a0500.00");
+        overridden.ByTestId("budget-line-override").TextContent.ShouldContain("overridden");
+        overridden.ByTestId("budget-line-calculated").TextContent.ShouldContain("2\u00a0200.00");
+    }
+
+    [Test]
+    public async Task AMonthThatIsNotOverriddenShowsNoMarkerAndNoCalculatedAmount()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(9, 2500m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        foreach (int index in new[] { 0, 6, 7, 9, 11 })
+        {
+            cells[index].HasAttribute("data-overridden").ShouldBeFalse();
+            cells[index].QuerySelector("[data-testid='budget-line-override']").ShouldBeNull();
+            cells[index].QuerySelector("[data-testid='budget-line-calculated']").ShouldBeNull();
+        }
+
+        cells[7].TextContent.Trim().ShouldBe("2\u00a0200.00");
+        page.ByTestId("budget-line-row").QuerySelectorAll("[data-overridden]").Length.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task AGridWithNoOverridesShowsNoMarkers()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+
+        page.QuerySelectorAll("[data-overridden]").Length.ShouldBe(0);
+        page.QuerySelectorAll("[data-testid='budget-line-calculated']").Length.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task TheOneMonthFormListsAnOverrideWithTheCalculatedAmountAndARemoveButton()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(9, 2500m);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month")).DocumentAsync();
+
+        IElement item = form.ByTestId("adjust-override");
+        item.ByTestId("adjust-override-month").TextContent.ShouldBe($"September {setup.Year}");
+        item.ByTestId("adjust-override-amount").TextContent.ShouldBe("2\u00a0500.00");
+        item.ByTestId("adjust-override-calculated").TextContent.ShouldContain("2\u00a0200.00");
+        IElement remove = item.ByTestId("adjust-override-remove");
+        remove.GetAttribute("hx-delete").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/9");
+        remove.GetAttribute("aria-label").ShouldBe($"Remove the override on September {setup.Year}");
+    }
+
+    [Test]
+    public async Task RemovingAnOverrideRestoresTheCalculatedAmountAndTheGridDropsTheMarker()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(9, 2500m);
+
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/9");
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month")).DocumentAsync();
+        using JsonDocument triggers = JsonDocument.Parse(removed.Triggers());
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("Removed the override");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[8].ShouldBe(2200m);
+        page.QuerySelectorAll("[data-overridden]").Length.ShouldBe(0);
+        form.FindByTestId("adjust-overrides").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheOneMonthFormRefusesABadMonthOrAmountAndSavesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month",
+            [new("month", "x"), new("amount", "lots")]);
+        string text = (await response.DocumentAsync()).ByTestId("budget-adjust-one-month-form").TextContent;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        text.ShouldContain("Choose a month from this month to December.");
+        text.ShouldContain("Enter an amount in rand");
+        (await setup.OverridesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task TheOneMonthFormRefusesANegativeAmountAndKeepsWhatWasTyped()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month",
+            [new("month", "10"), new("amount", "-5")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-one-month-form").TextContent.ShouldContain("An amount can't be below zero.");
+        ((IHtmlSelectElement)form.ByTestId("adjust-one-month")).Value.ShouldBe("10");
+        (await setup.OverridesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task TheOneMonthFormRefusesAMissingMonthAndAMissingAmount()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month", []);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        string text = (await response.DocumentAsync()).ByTestId("budget-adjust-one-month-form").TextContent;
+        text.ShouldContain("Choose a month from this month to December.");
+        text.ShouldContain("Enter an amount in rand");
+    }
+
+    [Test]
+    [Arguments("0")]
+    [Arguments("13")]
+    [Arguments("-1")]
+    public async Task AMonthOutsideTheYearIsRefused(string month)
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month",
+            [new("month", month), new("amount", "100")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await setup.OverridesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AMonthBeforeTheCurrentMonthCannotBeOverriddenAndShowsTheReason()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month",
+            [new("month", "3"), new("amount", "100")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-one-month-form").TextContent.ShouldContain("current month onwards");
+        form.FindByTestId("adjust-save").ShouldNotBeNull();
+        (await setup.OverridesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AnOverrideBeforeTheCurrentMonthCannotBeRemoved()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/3");
+
+        AssertGone(response);
+    }
+
+    [Test]
+    public async Task AMonthWithNoOverrideCannotBeRemovedAndSaysSo()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/9");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+
+        AssertGone(response);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("The month has no override to remove.");
+        line.Months[8].ShouldBe(2200m);
+    }
+
+    [Test]
+    public async Task AMonthPastDecemberCannotBeRemoved()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/13");
+
+        AssertGone(response);
+    }
+
+    [Test]
+    public async Task AMissingLineCannotOpenSaveOrRemoveAnOverride()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/one-month";
+
+        HttpResponseMessage opened = await setup.Client.HtmxAsync(HttpMethod.Get, url);
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, url, [new("month", "8"), new("amount", "100")]);
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{url}/8");
+
+        AssertGone(opened);
+        AssertGone(saved);
+        AssertGone(removed);
+    }
+
+    [Test]
+    public async Task AYearWithNoBudgetCannotOpenSaveOrRemoveAnOverride()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year + 5000}/lines/{setup.Line}/adjust/one-month";
+
+        HttpResponseMessage opened = await setup.Client.HtmxAsync(HttpMethod.Get, url);
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, url, [new("month", "8"), new("amount", "100")]);
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{url}/8");
+
+        AssertGone(opened);
+        AssertGone(saved);
+        AssertGone(removed);
+    }
+
+    [Test]
+    public async Task AFrozenYearOffersNoMonthNoSaveAndNoOverridesToRemove()
+    {
+        await using Setup setup = await SetupAsync(currentYearOffset: 1);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month")).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month",
+            [new("month", "7"), new("amount", "100")]);
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/7");
+
+        form.ByTestId("budget-adjust-form-message").TextContent.ShouldContain("frozen");
+        form.FindByTestId("adjust-save").ShouldBeNull();
+        form.FindByTestId("adjust-one-month").ShouldBeNull();
+        form.FindByTestId("adjust-overrides").ShouldBeNull();
+        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        AssertGone(removed);
+    }
+
+    [Test]
+    public async Task AnOverrideInAFrozenMonthIsNotListedForRemoval()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2200m);
+        await setup.OverrideAsync(7, 2500m);
+        // The clock moves on to August: July is now frozen, and its override can no longer change
+        await using Setup later = await setup.AtAsync(new DateTimeOffset(setup.Year, 8, 15, 10, 0, 0, TimeSpan.Zero));
+
+        IHtmlDocument form = await (await later.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month")).DocumentAsync();
+
+        form.FindByTestId("adjust-overrides").ShouldBeNull();
+        ((IHtmlSelectElement)form.ByTestId("adjust-one-month")).Options.Select(o => o.Value).ShouldNotContain("7");
+    }
+
+    private static void AssertGone(HttpResponseMessage response)
+    {
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldNotBeNullOrEmpty();
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+    }
+
     private async Task<Setup> SetupAsync(int currentYearOffset = 0)
     {
         int year = Interlocked.Increment(ref _lastYear);
@@ -239,10 +564,11 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
             new AddLineRequest(categoryId, "Rates", LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
             Cancellation);
         line.EnsureSuccessStatusCode();
-        return new Setup(factory, client, year, categoryId, (await line.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id);
+        return new Setup(factory, client, year, categoryId, (await line.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id, fixture);
     }
 
-    private sealed class Setup(PostgresTestWebApplicationFactory factory, HttpClient client, int year, Guid category, Guid line) : IAsyncDisposable
+    private sealed class Setup(PostgresTestWebApplicationFactory factory, HttpClient client, int year, Guid category, Guid line, PostgresApiFixture fixture)
+        : IAsyncDisposable
     {
         public HttpClient Client => client;
 
@@ -251,6 +577,27 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         public Guid Category => category;
 
         public Guid Line => line;
+
+        public async Task<PlanDto> PlanAsync() =>
+            (await client.GetFromJsonAsync<PlanDto>($"/api/budgets/{year}/plan", Cancellation))!;
+
+        // The months of the line that carry an override
+        public async Task<int[]> OverridesAsync() =>
+            [.. (await PlanAsync()).Categories.Single().Lines.Single().MonthLayers!.Where(m => m.CalculatedAmount is not null).Select(m => m.Month)];
+
+        public async Task CommitAsync(int fromMonth, decimal amount) =>
+            (await client.PostAsJsonAsync($"/api/budgets/{year}/commits", new CommitRequest(fromMonth, [new LineAmountDto(line, amount)]), Cancellation)).EnsureSuccessStatusCode();
+
+        public async Task OverrideAsync(int month, decimal amount) =>
+            (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{line}/overrides/{month}", new OverrideRequest(amount), Cancellation)).EnsureSuccessStatusCode();
+
+        // Another app over the same database, with the clock at a different time
+        public async Task<Setup> AtAsync(DateTimeOffset now)
+        {
+            PostgresTestWebApplicationFactory other = fixture.CreateFactory(BudgetOn, now);
+            HttpClient otherClient = await other.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
+            return new Setup(other, otherClient, year, category, line, fixture);
+        }
 
         public async ValueTask DisposeAsync()
         {

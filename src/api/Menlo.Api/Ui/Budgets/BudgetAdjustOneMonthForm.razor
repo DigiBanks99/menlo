@@ -1,0 +1,65 @@
+@*
+    Changes one line in one month only (an override): the month plans the amount typed instead of what the plan works
+    out. The calculated amount beneath is kept, and removing the override restores it. Overrides the line already has
+    are listed first, each with a button that removes it. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-one-month-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Overrides.Count > 0)
+            {
+                <ul class="budget-adjust-overrides" aria-label="Overrides on this line" data-testid="adjust-overrides">
+                    @foreach (BudgetAdjustOverride item in Model.Overrides)
+                    {
+                        BudgetAdjustOverride current = item;
+                        <li class="budget-adjust-overrides__item" data-testid="adjust-override">
+                            <span>
+                                <span data-testid="adjust-override-month">@current.MonthName</span>:
+                                <span data-testid="adjust-override-amount">@current.Amount</span>
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-override-calculated">Calculated @current.Calculated</MnlText>
+                            </span>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                       hx-delete="@current.RemoveUrl" hx-target="this" hx-swap="none"
+                                       data-testid="adjust-override-remove" />
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="Month" For="adjust-one-month" Error="@Model.Errors.For("month")"
+                              Hint="Only this month changes. Every other month keeps its plan.">
+                    <MnlSelect Name="month" Id="adjust-one-month" Value="@Model.Month" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("month")" data-testid="adjust-one-month" />
+                </MnlFormField>
+                <MnlFormField Label="Amount" For="adjust-one-month-amount" Error="@Model.Errors.For("amount")"
+                              Hint="Enter 0 to plan nothing in this month.">
+                    <MnlAmountInput Name="amount" Id="adjust-one-month-amount" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
+                                    data-testid="adjust-amount" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustOneMonthFormModel Model { get; set; } = null!;
+}

@@ -23,6 +23,9 @@ internal static class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust", Panel);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/from-month", FromMonthForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/from-month", FromMonth);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonthForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonth);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/one-month/{month:int}", RemoveOverride);
 
         return budgets;
     }
@@ -116,6 +119,109 @@ internal static class BudgetAdjustEndpoints
         }
 
         return Render.Invalid<BudgetAdjustFromForm>(BudgetAdjustFromFormModel.For(year, line, currentMonth, fromText, amountText, errors));
+    }
+
+    private static async Task<IResult> OneMonthForm(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        return Render.Fragment<BudgetAdjustOneMonthForm>(
+            BudgetAdjustOneMonthFormModel.For(year, line, BudgetCalendar.CurrentMonth(time.GetUtcNow())));
+    }
+
+    private static async Task<IResult> OneMonth(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        string monthText = form["month"].ToString();
+        string amountText = form["amount"].ToString();
+        FormErrors errors = FormErrors.None;
+
+        // The handler refuses a frozen month; here only a value that isn't a month at all is refused
+        bool monthOk = int.TryParse(monthText, NumberStyles.None, CultureInfo.InvariantCulture, out int month) && month is >= 1 and <= 12;
+        if (!monthOk)
+        {
+            errors = errors.Add("month", "Choose a month from this month to December.");
+        }
+
+        if (!MoneyFormat.TryParse(amountText, out decimal amount))
+        {
+            errors = errors.Add("amount", "Enter an amount in rand, such as 2 200.00.");
+        }
+        else if (amount < 0)
+        {
+            errors = errors.Add("amount", "An amount can't be below zero.");
+        }
+
+        if (errors.IsValid)
+        {
+            Result<OverrideDto, BudgetError> overridden = await planHandlers.OverrideAsync(
+                year,
+                lineId,
+                month,
+                new OverrideRequest(amount),
+                cancellationToken);
+            if (overridden.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Saved {line.Name} for {BudgetPlanFormModel.MonthName(year, month)} only.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            errors = overridden.Error is OverrideMonthFrozenError
+                ? FormErrors.None.Add("month", overridden.Error.Message)
+                : FormErrors.None.AddForm(overridden.Error.Message);
+        }
+
+        return Render.Invalid<BudgetAdjustOneMonthForm>(BudgetAdjustOneMonthFormModel.For(year, line, currentMonth, monthText, amountText, errors));
+    }
+
+    private static async Task<IResult> RemoveOverride(
+        int year,
+        Guid lineId,
+        int month,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        UnitResult<BudgetError> removed = await planHandlers.RemoveOverrideAsync(year, lineId, month, cancellationToken);
+        return removed.IsSuccess
+            ? new HxResponse()
+                .Toast($"Removed the override on {line.Name} for {BudgetPlanFormModel.MonthName(year, month)}.")
+                .ClosePanel()
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context)
+            : Gone(context, removed.Error);
     }
 
     private static async Task<(PlanDto? Plan, PlanLineDto? Line)> FindAsync(

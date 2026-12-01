@@ -456,6 +456,8 @@ public sealed record BudgetCategoryRow(
 /// <param name="DirectionLabel">"Income" for an income line, shown beside its name; null for an expense.</param>
 /// <param name="Months">What it plans for each of the twelve months, January first, such as "2 200.00".</param>
 /// <param name="Total">The year's total, such as "26 400.00".</param>
+/// <param name="Calculated">For each month, the amount the plan works out beneath an override, such as "2 200.00", or
+/// null when the month isn't overridden.</param>
 public sealed record BudgetLineRow(
     Guid Id,
     string Name,
@@ -463,7 +465,8 @@ public sealed record BudgetLineRow(
     string Direction,
     string? DirectionLabel,
     IReadOnlyList<string> Months,
-    string Total)
+    string Total,
+    IReadOnlyList<string?> Calculated)
 {
     /// <summary>The row for a line in the plan, under a category of a level.</summary>
     public static BudgetLineRow From(PlanLineDto line, string under) => new(
@@ -473,7 +476,11 @@ public sealed record BudgetLineRow(
         line.Direction == LineDirection.Income ? "income" : "expense",
         line.Direction == LineDirection.Income ? "Income" : null,
         [.. line.Months.Select(MoneyFormat.Number)],
-        MoneyFormat.Number(line.Total));
+        MoneyFormat.Number(line.Total),
+        [.. Enumerable.Range(1, line.Months.Count).Select(month =>
+            line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.CalculatedAmount is { } calculated
+                ? MoneyFormat.Number(calculated)
+                : null)]);
 }
 
 /// <summary>

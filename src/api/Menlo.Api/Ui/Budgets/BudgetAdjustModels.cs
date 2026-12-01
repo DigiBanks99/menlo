@@ -1,6 +1,7 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -28,7 +29,10 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
         new(
             line.Name,
             "Choose how to change this line's plan.",
-            [new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id))]);
+            [
+                new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
+                new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id))
+            ]);
 }
 
 /// <summary>A kind of change on the Adjust menu.</summary>
@@ -81,3 +85,74 @@ public sealed record BudgetAdjustFromFormModel(
             errors ?? FormErrors.None);
     }
 }
+
+/// <summary>
+/// The "Only in one month" form: an override of one month of one line, with the overrides the line already has, each
+/// with the amount beneath it and a way to remove it.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The months it can override: the current month to December.</param>
+/// <param name="Month">The month chosen, as the form sends it.</param>
+/// <param name="Amount">The amount typed, or the line's planned amount in the first month offered.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+/// <param name="Overrides">The line's overrides in months that can still change, earliest first.</param>
+public sealed record BudgetAdjustOneMonthFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Months,
+    string Month,
+    string Amount,
+    string? Message,
+    FormErrors Errors,
+    IReadOnlyList<BudgetAdjustOverride> Overrides)
+{
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/one-month";
+
+    /// <summary>The address that removes the override on a month.</summary>
+    public static string RemoveUrl(int year, Guid lineId, int month) =>
+        $"{FormUrl(year, lineId)}/{month.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    public static BudgetAdjustOneMonthFormModel For(
+        int year,
+        PlanLineDto line,
+        DateOnly currentMonth,
+        string? month = null,
+        string? amount = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosen = month is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == month)
+            ? month
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+        string text = amount ?? (open.Length > 0 ? line.Months[open[0] - 1].ToString("0.00", CultureInfo.InvariantCulture) : string.Empty);
+
+        return new BudgetAdjustOneMonthFormModel(
+            FormUrl(year, line.Id),
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            chosen,
+            text,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: its plan can no longer change." : null,
+            errors ?? FormErrors.None,
+            [
+                .. open
+                    .Select(m => (Month: m, Layer: line.MonthLayers?.FirstOrDefault(l => l.Month == m)))
+                    .Where(x => x.Layer?.CalculatedAmount is not null)
+                    .Select(x => new BudgetAdjustOverride(
+                        BudgetPlanFormModel.MonthName(year, x.Month),
+                        MoneyFormat.Number(line.Months[x.Month - 1]),
+                        MoneyFormat.Number(x.Layer!.CalculatedAmount!.Value),
+                        RemoveUrl(year, line.Id, x.Month),
+                        $"Remove the override on {BudgetPlanFormModel.MonthName(year, x.Month)}"))
+            ]);
+    }
+}
+
+/// <summary>An override a line already has, shown in the "Only in one month" form.</summary>
+/// <param name="MonthName">The month, such as "September 2026".</param>
+/// <param name="Amount">What the month plans, such as "2 500.00".</param>
+/// <param name="Calculated">What it would plan without the override, such as "2 200.00".</param>
+/// <param name="RemoveUrl">The address that removes the override.</param>
+/// <param name="RemoveLabel">The remove button's accessible name.</param>
+public sealed record BudgetAdjustOverride(string MonthName, string Amount, string Calculated, string RemoveUrl, string RemoveLabel);
