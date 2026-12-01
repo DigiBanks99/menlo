@@ -215,6 +215,81 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     }
 
     /// <summary>
+    /// Gives an event line an amount in one month. The amount and the line's recalculated planned amounts are saved
+    /// together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="request">The amount the month plans.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The month's amount, or why it is refused: the year has no budget or no such line, the line isn't an
+    /// event line, the month isn't a month or is before the current month, or the amount is below zero.</returns>
+    public async Task<Result<EventAmountDto, BudgetError>> SetEventAmountAsync(
+        int year,
+        Guid lineId,
+        int month,
+        EventAmountRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<PlannedAmount, BudgetError> set = budget.SetEventAmount(
+            new LineId(lineId),
+            month,
+            Money.Create(request.Amount, PlanCalculator.Currency).Value,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (set.IsFailure)
+        {
+            return set.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new EventAmountDto(lineId, set.Value.Month, set.Value.Amount.Amount);
+    }
+
+    /// <summary>
+    /// Removes an event line's amount in one month, so the month plans R0 again. The removal and the line's
+    /// recalculated planned amounts are saved together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it is refused: the year has no budget or no such line, the line isn't an event line,
+    /// the month isn't a month or is before the current month, or the month has no amount.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveEventAmountAsync(
+        int year,
+        Guid lineId,
+        int month,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<PlannedAmount, BudgetError> removed = budget.RemoveEventAmount(
+            new LineId(lineId),
+            month,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Gets a year's plan.
     /// </summary>
     /// <param name="year">The calendar year.</param>
