@@ -1,0 +1,44 @@
+@*
+    Changes one line from a month onwards: the amount it plans from that month to December. Earlier months keep their
+    plan. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-from-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="From" For="adjust-from-month" Error="@Model.Errors.For("fromMonth")"
+                              Hint="The amount applies from this month to December. Earlier months keep their plan.">
+                    <MnlSelect Name="fromMonth" Id="adjust-from-month" Value="@Model.FromMonth" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("fromMonth")" data-testid="adjust-from-month" />
+                </MnlFormField>
+                <MnlFormField Label="Amount" For="adjust-amount" Error="@Model.Errors.For("amount")"
+                              Hint="Enter 0 to end the line.">
+                    <MnlAmountInput Name="amount" Id="adjust-amount" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
+                                    data-testid="adjust-amount" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustFromFormModel Model { get; set; } = null!;
+}

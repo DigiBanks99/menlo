@@ -90,7 +90,8 @@ public sealed record BudgetPlanFormModel(
                     line.Direction == LineDirection.Income ? "Income" : null,
                     from is { } month ? line.Months[month - 1] : null,
                     typed?.GetValueOrDefault(line.Id),
-                    BudgetLinePanelModel.EditUrl(query.Year, line.Id)))
+                    BudgetLinePanelModel.EditUrl(query.Year, line.Id),
+                    BudgetAdjustPanelModel.Url(query.Year, line.Id)))
             ],
             (query with { Edit = null }).Url(),
             message,
@@ -138,10 +139,14 @@ public sealed record BudgetPlanFormModel(
 /// <param name="Amount">What it plans for the chosen month, or null when no month can be chosen.</param>
 /// <param name="Text">What was typed for it, shown instead of the amount; null when nothing was.</param>
 /// <param name="EditUrl">The address of the panel that changes, moves or removes it.</param>
-public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionLabel, decimal? Amount, string? Text, string EditUrl)
+/// <param name="AdjustUrl">The address of the panel that adjusts its plan.</param>
+public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionLabel, decimal? Amount, string? Text, string EditUrl, string AdjustUrl)
 {
     /// <summary>The accessible name of the button that opens its panel.</summary>
     public string EditLabel => $"Change or remove {Name}";
+
+    /// <summary>The accessible name of the button that opens its Adjust panel.</summary>
+    public string AdjustLabel => $"Adjust {Name}";
 
     /// <summary>The id of its amount input.</summary>
     public string InputId => $"plan-amount-{Id}";

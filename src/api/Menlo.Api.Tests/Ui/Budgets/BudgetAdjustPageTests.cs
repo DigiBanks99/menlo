@@ -1,0 +1,154 @@
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+using Menlo.Api.Budget;
+using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
+using Microsoft.AspNetCore.Mvc.Testing;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Menlo.Api.Tests.Ui.Budgets;
+
+/// <summary>
+/// The Adjust panel a line in the category's form opens, and its "From a month onwards" form, against a real
+/// PostgreSQL database. The current month is July.
+/// </summary>
+[ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
+public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixture
+{
+    private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
+    private static readonly WebApplicationFactoryClientOptions NoRedirects = new() { AllowAutoRedirect = false };
+
+    // Years no other test class takes: this class takes 1000 to 1999 downwards of the others' ranges
+    private static int _lastYear = Random.Shared.Next(1100, 1900);
+
+    private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
+
+    [Test]
+    public async Task TheCategorysFormOffersAdjustOnEachLine()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&edit={setup.Category}", Cancellation)).DocumentAsync();
+
+        IElement button = page.ByTestId("budget-plan-form").ByTestId("plan-line-adjust");
+        button.GetAttribute("aria-label").ShouldBe("Adjust Rates");
+        button.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust");
+        button.GetAttribute("hx-target").ShouldBe("#mnl-panel-host");
+    }
+
+    [Test]
+    public async Task TheAdjustPanelListsFromAMonthOnwards()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust");
+        IHtmlDocument panel = await response.DocumentAsync();
+        HttpResponseMessage formResponse = await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month");
+        IHtmlDocument form = await formResponse.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        panel.ByTestId("budget-adjust-panel-title").TextContent.Trim().ShouldBe("Rates");
+        IElement action = panel.ByTestId("adjust-action-from-month");
+        action.TextContent.Trim().ShouldBe("From a month onwards");
+        action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month");
+        action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
+
+        IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-from-month");
+        month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
+        month.Value.ShouldBe("7");
+    }
+
+    [Test]
+    public async Task AMemberChangesALineFromAMonthOnwards()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
+            [new("fromMonth", "9"), new("amount", "2 500.00")]);
+        PlanDto plan = (await setup.Client.GetFromJsonAsync<PlanDto>($"/api/budgets/{setup.Year}/plan", Cancellation))!;
+        PlanLineDto line = plan.Categories.Single().Lines.Single();
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("Saved Rates from September");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[7].ShouldBe(0m); // August keeps its plan
+        line.Months[8].ShouldBe(2500m);
+        line.Months[11].ShouldBe(2500m);
+    }
+
+    [Test]
+    public async Task TheFormRefusesABadMonthOrAmount()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
+            [new("fromMonth", "3"), new("amount", "lots")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-from-form").TextContent.ShouldContain("Choose a month from this month to December.");
+        form.ByTestId("budget-adjust-from-form").TextContent.ShouldContain("Enter an amount in rand");
+    }
+
+    [Test]
+    public async Task AMissingLineClosesThePanelWithAnErrorToast()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+    }
+
+    private async Task<Setup> SetupAsync()
+    {
+        int year = Interlocked.Increment(ref _lastYear);
+        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 7, 15, 10, 0, 0, TimeSpan.Zero));
+        HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
+        (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
+        User member = await UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Adjust Member");
+
+        HttpResponseMessage category = await client.PostAsJsonAsync($"/api/budgets/{year}/categories", new AddCategoryRequest("Home", null), Cancellation);
+        category.EnsureSuccessStatusCode();
+        Guid categoryId = (await category.Content.ReadFromJsonAsync<CategoryDto>(Cancellation))!.Id;
+        HttpResponseMessage line = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(categoryId, "Rates", LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            Cancellation);
+        line.EnsureSuccessStatusCode();
+        return new Setup(factory, client, year, categoryId, (await line.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id);
+    }
+
+    private sealed class Setup(PostgresTestWebApplicationFactory factory, HttpClient client, int year, Guid category, Guid line) : IAsyncDisposable
+    {
+        public HttpClient Client => client;
+
+        public int Year => year;
+
+        public Guid Category => category;
+
+        public Guid Line => line;
+
+        public async ValueTask DisposeAsync()
+        {
+            client.Dispose();
+            await factory.DisposeAsync();
+        }
+    }
+}

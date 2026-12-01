@@ -39,6 +39,10 @@
                                 <MnlAmountInput Name="amount" Id="@current.InputId" Value="current.Amount" Text="@current.Text"
                                                 Invalid="@Model.Errors.Has(current.ErrorKey)" data-testid="plan-line-amount" />
                             </MnlFormField>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" aria-label="@current.AdjustLabel"
+                                       title="@current.AdjustLabel" aria-haspopup="dialog"
+                                       hx-get="@current.AdjustUrl" hx-target="@MnlPanel.HostSelector"
+                                       data-testid="plan-line-adjust">Adjust</MnlButton>
                             <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Ellipsis"
                                        aria-label="@current.EditLabel" title="@current.EditLabel" aria-haspopup="dialog"
                                        hx-get="@current.EditUrl" hx-target="@MnlPanel.HostSelector"
