@@ -222,6 +222,91 @@ public sealed class BudgetCopyTests
     }
 
     [Test]
+    public void SeasonalVariationsAreCarriedInTheSameMonthsAtTheSameRate()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line power = AddLine(budget, budget.AddCategory("Home", null).Value, "Electricity");
+        budget.Commit(1, [Amount(power, 1000)], January2027);
+        SeasonalVariation winter = budget.AddSeasonalVariation(power.Id, [6, 7, 8], 25m, null, January2027).Value;
+        SeasonalVariation december = budget.AddSeasonalVariation(power.Id, [12], null, Money.Create(300, "ZAR").Value, January2027).Value;
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+        Line copy = next.Lines.Single();
+
+        ItShouldCarryBoth();
+        ItShouldGiveTheCopiesTheirOwnIds();
+        ItShouldStartNextYearAtTheBaselineWithoutTheSeasonalRise();
+        ItShouldShapeTheSameMonthsAgain();
+        ItShouldLeaveThisYearsVariationsAlone();
+
+        void ItShouldCarryBoth() => copy.SeasonalVariations.OrderBy(v => v.Months[0]).ShouldSatisfyAllConditions(
+            v => v.Count().ShouldBe(2),
+            v => v.First().Months.ShouldBe([6, 7, 8]),
+            v => v.First().Percent.ShouldBe(25m),
+            v => v.First().Amount.ShouldBeNull(),
+            v => v.Last().Months.ShouldBe([12]),
+            v => v.Last().Percent.ShouldBeNull(),
+            v => v.Last().Amount.ShouldBe(Money.Create(300, "ZAR").Value));
+
+        void ItShouldGiveTheCopiesTheirOwnIds() => copy.SeasonalVariations.Select(v => v.Id)
+            .Intersect([winter.Id, december.Id]).ShouldBeEmpty();
+
+        // December is a seasonal month, but its R300 isn't part of the baseline: it comes round again in December
+        void ItShouldStartNextYearAtTheBaselineWithoutTheSeasonalRise() => copy.Changes.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(c => c.Month.ShouldBe(1), c => c.Amount.Amount.ShouldBe(1000m));
+
+        void ItShouldShapeTheSameMonthsAgain() => Planned(copy)
+            .ShouldBe([1000m, 1000m, 1000m, 1000m, 1000m, 1250m, 1250m, 1250m, 1000m, 1000m, 1000m, 1300m]);
+
+        void ItShouldLeaveThisYearsVariationsAlone() => power.SeasonalVariations.Select(v => v.Id)
+            .ShouldBe([winter.Id, december.Id], ignoreOrder: true);
+    }
+
+    [Test]
+    public void ACopiedVariationShapesEveryChosenMonthEvenOnesThatWereFrozenWhenItWasAdded()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line power = AddLine(budget, budget.AddCategory("Home", null).Value, "Electricity");
+        budget.Commit(1, [Amount(power, 1000)], January2027);
+        budget.AddSeasonalVariation(power.Id, [3, 7], 10m, null, new DateOnly(2027, 7, 1));
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        Planned(copy)[2].ShouldBe(1100m);
+        Planned(copy)[6].ShouldBe(1100m);
+        copy.SeasonalVariations.Single().AppliesIn(3).ShouldBeTrue();
+    }
+
+    [Test]
+    public void ALineWithoutSeasonalVariationsCopiesWithoutAny()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+
+        Line copy = budget.CopyToNextYear().Value.Lines.Single();
+
+        copy.SeasonalVariations.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ACopiedSeasonalVariationCanBeRemovedFromNextYearWithoutTouchingThisYear()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line power = AddLine(budget, budget.AddCategory("Home", null).Value, "Electricity");
+        budget.Commit(1, [Amount(power, 1000)], January2027);
+        budget.AddSeasonalVariation(power.Id, [6], 10m, null, January2027);
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+        Line copy = next.Lines.Single();
+
+        next.RemoveSeasonalVariation(copy.Id, copy.SeasonalVariations.Single().Id, new DateOnly(2028, 1, 1));
+
+        Planned(copy).ShouldAllBe(amount => amount == 1000m);
+        power.SeasonalVariations.ShouldHaveSingleItem();
+        Planned(power)[5].ShouldBe(1100m);
+    }
+
+    [Test]
     public void AllTwelveMonthsArePlannedAtTheBaseline()
     {
         BudgetAggregate budget = NewBudget();

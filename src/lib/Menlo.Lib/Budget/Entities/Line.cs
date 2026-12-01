@@ -19,6 +19,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     private readonly List<DatedChange> _changes = [];
     private readonly List<YearlyChange> _yearlyChanges = [];
     private readonly List<ConditionalChange> _conditionalChanges = [];
+    private readonly List<SeasonalVariation> _seasonalVariations = [];
     private readonly List<Override> _overrides = [];
     private readonly List<EventAmount> _eventAmounts = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
@@ -159,6 +160,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public IReadOnlyList<ConditionalChange> ConditionalChanges => _conditionalChanges.AsReadOnly();
 
     /// <summary>
+    /// Gets the line's seasonal variations: rises or falls in chosen months only. Each
+    /// keeps its months and its rate so year copy can carry it.
+    /// </summary>
+    public IReadOnlyList<SeasonalVariation> SeasonalVariations => _seasonalVariations.AsReadOnly();
+
+    /// <summary>
     /// Gets the line's overrides: amounts that replace what the plan works out for a month. There is at most one for a
     /// month.
     /// </summary>
@@ -250,7 +257,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// this one. Its baseline is this line's December baseline, with every dated change and yearly change applied, and
     /// the conditional changes of triggers that have happened folded in, from January. Its yearly changes are planned
     /// again at the same rate, and the conditional changes of triggers still expected carry, following next year's
-    /// copy of the trigger. All twelve months are planned, since next year is entirely open. Overrides and actuals stay
+    /// copy of the trigger. Its seasonal variations are carried, in the same months at the same rate. All twelve months are planned, since next year is entirely open. Overrides and actuals stay
     /// behind. Only the budget calls this.
     /// </summary>
     /// <param name="budgetId">Next year's budget.</param>
@@ -293,6 +300,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
         copy._conditionalChanges.AddRange(_conditionalChanges
             .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
             .Select(c => c.CopyToNextYear(triggers.Carried[c.TriggerId].Id)));
+
+        // A seasonal variation isn't part of the baseline, however it shapes December: it comes round again in its months
+        copy._seasonalVariations.AddRange(_seasonalVariations.Select(v => v.CopyToNextYear()));
         Dictionary<TriggerId, int> nextMonths = triggers.Carried.Values.ToDictionary(t => t.Id, t => t.Month);
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
@@ -301,6 +311,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
                 copy._yearlyChanges,
                 copy._conditionalChanges,
                 nextMonths,
+                copy._seasonalVariations,
                 month);
             copy._plannedAmounts.Add(new PlannedAmount(month, planned, planned));
         }
@@ -380,6 +391,22 @@ public sealed class Line : IEntity<LineId>, IAuditable
         _yearlyChanges.Add(yearly);
         return yearly;
     }
+
+    /// <summary>
+    /// Adds a seasonal variation. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal SeasonalVariation AddSeasonalVariation(IEnumerable<int> months, int appliesFromMonth, decimal? percent, Money? amount)
+    {
+        SeasonalVariation variation = new(SeasonalVariationId.NewId(), [.. months], appliesFromMonth, percent, amount);
+        _seasonalVariations.Add(variation);
+        return variation;
+    }
+
+    /// <summary>
+    /// Removes a seasonal variation. Only the budget calls this.
+    /// </summary>
+    /// <returns>Whether the line had it.</returns>
+    internal bool RemoveSeasonalVariation(SeasonalVariationId id) => _seasonalVariations.RemoveAll(v => v.Id == id) > 0;
 
     /// <summary>
     /// Adds a conditional change. Only the budget calls this, once it has checked its rules.
@@ -467,7 +494,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
                      _overrides,
                      LineType == LineType.Event ? _eventAmounts : null,
                      year,
-                     currentMonth))
+                     currentMonth,
+                     _seasonalVariations))
         {
             PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month.Month);
             if (planned is null)
