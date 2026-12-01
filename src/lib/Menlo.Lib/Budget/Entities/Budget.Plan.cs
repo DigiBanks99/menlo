@@ -410,6 +410,118 @@ public sealed partial class Budget
         return UnitResult.Success<BudgetError>();
     }
 
+    /// <summary>
+    /// Adds a seasonal variation to a line: its amount rises (or falls) by a percentage or an amount in the chosen
+    /// months only, and every other month plans what it would without it. The variation keeps its months and rate so
+    /// year copy can carry it. The line is recalculated from the current month to December: a variation naming some
+    /// months before the current month applies to its open months only, and the frozen ones keep what they planned.
+    /// Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line, which can't be an event line: it has no baseline to vary.</param>
+    /// <param name="months">The months, each from 1 to 12, at least one and none twice. At least one can't be before
+    /// the current month.</param>
+    /// <param name="percent">The percentage, such as 25 for +25%. It can't take the line below zero, so not below
+    /// -100. Give this or <paramref name="amount"/>, not both.</param>
+    /// <param name="amount">The amount in rand the line rises by, or falls by when negative. Give this or
+    /// <paramref name="percent"/>, not both.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The seasonal variation, or why it was refused: a month isn't a month of the year, no month is open, the
+    /// months are none or repeat, it isn't exactly one of a percentage or an amount, the percentage is below -100, the
+    /// line is an event line, or the budget has no such line.</returns>
+    public Result<SeasonalVariation, BudgetError> AddSeasonalVariation(
+        LineId lineId,
+        IReadOnlyCollection<int> months,
+        decimal? percent,
+        Money? amount,
+        DateOnly currentMonth)
+    {
+        foreach (int month in months)
+        {
+            if (month is < 1 or > PlanCalculator.MonthsInYear)
+            {
+                return new InvalidMonthError(month);
+            }
+        }
+
+        if (months.Count == 0)
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation needs at least one month.");
+        }
+
+        if (months.Distinct().Count() != months.Count)
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation can't name the same month twice.");
+        }
+
+        if ((percent is null) == (amount is null))
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation is a percentage or an amount, not both and not neither.");
+        }
+
+        if (percent is < -100m)
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation can't take a line below zero, so a percentage can't be below -100.");
+        }
+
+        if (months.All(month => BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen))
+        {
+            return new SeasonalVariationMonthsFrozenError();
+        }
+
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (line.LineType == LineType.Event)
+        {
+            return new InvalidSeasonalVariationError("An event line plans its own amounts in chosen months, so it has no baseline to vary.");
+        }
+
+        // The variation can't reach back: months that are frozen now were never shaped by it
+        int firstOpenMonth = Enumerable.Range(1, PlanCalculator.MonthsInYear)
+            .First(month => BudgetCalendar.StateOf(Year, month, currentMonth) != BudgetMonthState.Frozen);
+        SeasonalVariation variation = line.AddSeasonalVariation(months, firstOpenMonth, percent, amount);
+        Replan(line, currentMonth);
+
+        AddDomainEvent(new LineSeasonalVariationAddedEvent(Id, lineId, variation.Id, variation.Months));
+
+        return variation;
+    }
+
+    /// <summary>
+    /// Removes a seasonal variation from a line and recalculates the line from the current month to December. Months
+    /// before the current month are frozen and keep what they planned. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="seasonalVariationId">The seasonal variation.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Success, or why it was refused: the budget has no such line, or the line has no such seasonal
+    /// variation.</returns>
+    public UnitResult<BudgetError> RemoveSeasonalVariation(
+        LineId lineId,
+        SeasonalVariationId seasonalVariationId,
+        DateOnly currentMonth)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (!line.RemoveSeasonalVariation(seasonalVariationId))
+        {
+            return new SeasonalVariationNotFoundError(seasonalVariationId);
+        }
+
+        Replan(line, currentMonth);
+
+        AddDomainEvent(new LineSeasonalVariationRemovedEvent(Id, lineId, seasonalVariationId));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
     // Recalculates a line from the current month with every trigger at the month it is expected in now
     private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth) =>
         line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));

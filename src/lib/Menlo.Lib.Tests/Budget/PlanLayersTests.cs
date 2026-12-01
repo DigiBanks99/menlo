@@ -98,7 +98,23 @@ public sealed class PlanLayersTests
     }
 
     [Test]
-    public void AnEventLineNeverReportsABaseline()
+    public void ASeasonalVariationIsReportedInItsMonthsOnlyAndRemovingItDropsTheLayer()
+    {
+        (BudgetAggregate budget, Line power) = BudgetWithLine(LineType.Fixed);
+        budget.Commit(5, [new LineAmount(power.Id, Rand(1000))], May2027);
+        SeasonalVariation variation = budget.AddSeasonalVariation(power.Id, [6, 7], 25m, null, May2027).Value;
+
+        IReadOnlyList<PlanLayer> inSeason = LayersOf(power, 6);
+        IReadOnlyList<PlanLayer> outOfSeason = LayersOf(power, 9);
+        budget.RemoveSeasonalVariation(power.Id, variation.Id, May2027);
+
+        inSeason.ShouldBe([PlanLayer.Baseline, PlanLayer.SeasonalVariation]);
+        outOfSeason.ShouldBe([PlanLayer.Baseline]);
+        LayersOf(power, 6).ShouldBe([PlanLayer.Baseline]);
+    }
+
+    [Test]
+    public void AnEventLineNeverReportsABaselineOrASeasonalVariation()
     {
         (BudgetAggregate budget, Line service) = BudgetWithLine(LineType.Event);
         budget.SetEventAmount(service.Id, 6, Rand(100), May2027);
@@ -106,6 +122,9 @@ public sealed class PlanLayersTests
         Enumerable.Range(1, 12)
             .SelectMany(month => LayersOf(service, month))
             .ShouldNotContain(PlanLayer.Baseline);
+        Enumerable.Range(1, 12)
+            .SelectMany(month => LayersOf(service, month))
+            .ShouldNotContain(PlanLayer.SeasonalVariation);
     }
 
     private static IReadOnlyList<PlanLayer> LayersOf(Line line, int month, IReadOnlyDictionary<TriggerId, int>? triggerMonths = null) => PlanCalculator.LayersFor(
@@ -115,7 +134,8 @@ public sealed class PlanLayersTests
         triggerMonths ?? new Dictionary<TriggerId, int>(),
         line.Overrides,
         line.LineType == LineType.Event ? line.EventAmounts : null,
-        month);
+        month,
+        line.SeasonalVariations);
 
     private static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
 

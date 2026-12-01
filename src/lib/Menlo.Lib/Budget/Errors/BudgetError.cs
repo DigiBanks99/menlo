@@ -331,6 +331,34 @@ public sealed class OverrideNotFoundError(LineId lineId, int month)
 }
 
 /// <summary>
+/// Error indicating a seasonal variation whose months are all before the current month. A frozen month never changes,
+/// so a variation with at least one open month applies to its open months only, and one with none has nothing to do.
+/// </summary>
+public sealed class SeasonalVariationMonthsFrozenError()
+    : BudgetError("Budget.SeasonalVariationMonthsFrozen", "A seasonal variation needs at least one month that is the current month or a later one.");
+
+/// <summary>
+/// Error indicating a seasonal variation that has no months or a month twice, isn't exactly one of a percentage or an
+/// amount, would take the line below zero, or is on a line that has no baseline to vary.
+/// </summary>
+/// <param name="reason">Why the variation is refused.</param>
+public sealed class InvalidSeasonalVariationError(string reason)
+    : BudgetError("Budget.InvalidSeasonalVariation", reason);
+
+/// <summary>
+/// Error indicating the line has no seasonal variation with the ID given.
+/// </summary>
+/// <param name="seasonalVariationId">The ID given.</param>
+public sealed class SeasonalVariationNotFoundError(SeasonalVariationId seasonalVariationId)
+    : BudgetError("Budget.SeasonalVariationNotFound", "The line has no such seasonal variation.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public SeasonalVariationId SeasonalVariationId { get; } = seasonalVariationId;
+}
+
+/// <summary>
 /// Error indicating a yearly change from a month before the current month. A frozen month never changes.
 /// </summary>
 /// <param name="month">The month given.</param>

@@ -5,10 +5,10 @@ namespace Menlo.Lib.Budget;
 
 /// <summary>
 /// Works out what a line plans for each month. It is a pure function of the plan's layers and the current month, so
-/// later layers (overrides, yearly changes, seasonal variations, conditional changes) can add to it without touching
-/// who calls it. Today there are four layers: the dated changes that set the baseline, the yearly changes that raise
-/// or lower it from a month, the conditional changes that do the same from a trigger's month, and overrides that
-/// replace one month on top of them.
+/// later layers can add to it without touching who calls it. Today there are five layers, lowest first: the dated
+/// changes that set the baseline, the yearly changes that raise or lower it from a month, the conditional changes that
+/// do the same from a trigger's month, the seasonal variations that do it in chosen months only, and overrides that
+/// replace one month on top of them (ADR-008).
 /// </summary>
 public static class PlanCalculator
 {
@@ -79,9 +79,44 @@ public static class PlanCalculator
         WithConditionalChanges(BaselineFor(changes, yearlyChanges, month), conditionalChanges, triggerMonths, month);
 
     /// <summary>
+    /// A line's amount for a month with every layer beneath an override: the dated baseline, the yearly changes that
+    /// have started, the conditional changes whose trigger's month has come, and then the seasonal variations that
+    /// shape the month. A variation is relative, so it moves with everything beneath it, and in a month it doesn't
+    /// shape the amount is what it would be without it. Variations stack by their first month, a percentage before an
+    /// amount when those tie, so the result never depends on the order they were stored or loaded in.
+    /// </summary>
+    /// <param name="changes">The line's dated changes, in any order.</param>
+    /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
+    /// <param name="conditionalChanges">The line's conditional changes, in any order.</param>
+    /// <param name="triggerMonths">The month each trigger is expected in. A conditional change whose trigger isn't in
+    /// it doesn't apply.</param>
+    /// <param name="seasonalVariations">The line's seasonal variations, in any order.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public static Money BaselineFor(
+        IEnumerable<DatedChange> changes,
+        IEnumerable<YearlyChange> yearlyChanges,
+        IReadOnlyCollection<ConditionalChange> conditionalChanges,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        IReadOnlyCollection<SeasonalVariation> seasonalVariations,
+        int month)
+    {
+        Money amount = BaselineFor(changes, yearlyChanges, conditionalChanges, triggerMonths, month);
+        foreach (SeasonalVariation variation in seasonalVariations
+                     .Where(v => v.AppliesIn(month))
+                     .OrderBy(v => v.Months[0])
+                     .ThenBy(v => v.Percent is null)
+                     .ThenBy(v => v.Id.Value))
+        {
+            amount = variation.Apply(amount);
+        }
+
+        return amount;
+    }
+
+    /// <summary>
     /// Which layers shape what a line plans for a month, lowest first. An event line has no baseline, so it reports
     /// only its event amount and any override; any other line reports its baseline once a dated change has started,
-    /// the yearly changes and conditional changes that have started, and any override.
+    /// the yearly changes, conditional changes and seasonal variations that shape the month, and any override.
     /// </summary>
     /// <param name="changes">The line's dated changes, in any order.</param>
     /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
@@ -91,6 +126,7 @@ public static class PlanCalculator
     /// <param name="overrides">The line's overrides, in any order.</param>
     /// <param name="eventAmounts">An event line's amounts; <see langword="null"/> for a line that isn't an event line.</param>
     /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="seasonalVariations">The line's seasonal variations; none when left out.</param>
     public static IReadOnlyList<PlanLayer> LayersFor(
         IReadOnlyCollection<DatedChange> changes,
         IReadOnlyCollection<YearlyChange> yearlyChanges,
@@ -98,7 +134,8 @@ public static class PlanCalculator
         IReadOnlyDictionary<TriggerId, int> triggerMonths,
         IReadOnlyCollection<Override> overrides,
         IReadOnlyCollection<EventAmount>? eventAmounts,
-        int month)
+        int month,
+        IReadOnlyCollection<SeasonalVariation>? seasonalVariations = null)
     {
         List<PlanLayer> layers = [];
         if (eventAmounts is null)
@@ -116,6 +153,11 @@ public static class PlanCalculator
             if (conditionalChanges.Any(c => triggerMonths.TryGetValue(c.TriggerId, out int from) && from <= month))
             {
                 layers.Add(PlanLayer.ConditionalChange);
+            }
+
+            if (seasonalVariations is not null && seasonalVariations.Any(v => v.AppliesIn(month)))
+            {
+                layers.Add(PlanLayer.SeasonalVariation);
             }
         }
         else if (eventAmounts.Any(e => e.Month == month))
@@ -168,6 +210,7 @@ public static class PlanCalculator
     /// for a line that isn't an event line, which plans its baseline.</param>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="seasonalVariations">The line's seasonal variations, in any order; none when left out. A variation shapes only its open months, so a frozen month keeps what it planned.</param>
     /// <returns>What each open month plans, earliest first.</returns>
     public static IReadOnlyList<PlannedMonth> Calculate(
         IReadOnlyCollection<DatedChange> changes,
@@ -177,8 +220,10 @@ public static class PlanCalculator
         IReadOnlyCollection<Override> overrides,
         IReadOnlyCollection<EventAmount>? eventAmounts,
         int year,
-        DateOnly currentMonth)
+        DateOnly currentMonth,
+        IReadOnlyCollection<SeasonalVariation>? seasonalVariations = null)
     {
+        seasonalVariations ??= [];
         List<PlannedMonth> plan = [];
         for (int month = 1; month <= MonthsInYear; month++)
         {
@@ -188,7 +233,7 @@ public static class PlanCalculator
             }
 
             Money calculated = eventAmounts is null
-                ? BaselineFor(changes, yearlyChanges, conditionalChanges, triggerMonths, month)
+                ? BaselineFor(changes, yearlyChanges, conditionalChanges, triggerMonths, seasonalVariations, month)
                 : eventAmounts.FirstOrDefault(e => e.Month == month)?.Amount ?? Money.Zero(Currency);
             Override? overridden = overrides.FirstOrDefault(o => o.Month == month);
             plan.Add(new PlannedMonth(month, overridden?.Amount ?? calculated, calculated));
@@ -211,6 +256,9 @@ public enum PlanLayer
 
     /// <summary>A conditional change whose trigger's month has come.</summary>
     ConditionalChange,
+
+    /// <summary>A seasonal variation that shapes the month.</summary>
+    SeasonalVariation,
 
     /// <summary>An event line's amount for the month.</summary>
     Event,
