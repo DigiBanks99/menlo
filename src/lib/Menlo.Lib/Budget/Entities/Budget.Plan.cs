@@ -113,4 +113,44 @@ public sealed partial class Budget
 
         return planned;
     }
+
+    /// <summary>
+    /// Removes the override on one month of a line, so the month plans what the plan works out again. The line is
+    /// recalculated from the current month to December. Only the current month or a later one can change: an override
+    /// on a frozen month stays. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="month">The month, from 1 to 12. It can't be before the current month.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>What the month now plans, the calculated amount, or why it was refused: the month isn't a month of the
+    /// year or is frozen, the budget has no such line, or the month has no override.</returns>
+    public Result<PlannedAmount, BudgetError> RemoveOverride(LineId lineId, int month, DateOnly currentMonth)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        if (BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new OverrideMonthFrozenError(month);
+        }
+
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (!line.RemoveOverride(month))
+        {
+            return new OverrideNotFoundError(lineId, month);
+        }
+
+        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+
+        AddDomainEvent(new LineOverrideRemovedEvent(Id, lineId, month));
+
+        return planned;
+    }
 }
