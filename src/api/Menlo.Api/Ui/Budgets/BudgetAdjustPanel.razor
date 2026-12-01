@@ -1,0 +1,32 @@
+@*
+    The panel a line's Adjust button opens: one button per kind of change. A button loads that change's form into the
+    slot beneath the list, and the form answers on its own: 422 swaps it alone, with its errors; a save closes the
+    panel and reloads the budget frame.
+*@
+<MnlPanel data-testid="budget-adjust-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2" data-testid="budget-adjust-panel-title">@Model.Title</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">@Model.Subtitle</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <MnlStack Gap="MnlGap.Lg">
+            <MnlCluster>
+                @foreach (BudgetAdjustAction action in Model.Actions)
+                {
+                    BudgetAdjustAction current = action;
+                    <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                               hx-get="@current.Url" hx-target="@BudgetAdjustPanelModel.SlotSelector" hx-swap="innerHTML"
+                               data-testid="@($"adjust-action-{current.Key}")">@current.Label</MnlButton>
+                }
+            </MnlCluster>
+            <div id="@BudgetAdjustPanelModel.SlotId" data-testid="budget-adjust-slot"></div>
+        </MnlStack>
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustPanelModel Model { get; set; } = null!;
+}

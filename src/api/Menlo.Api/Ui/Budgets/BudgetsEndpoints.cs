@@ -36,6 +36,7 @@ internal static class BudgetsEndpoints
         budgets.MapGet("{year:int}/categories/{categoryId:guid}/commits/form", PlanForm);
         budgets.MapPost("{year:int}/categories/{categoryId:guid}/commits", CommitCategory);
         budgets.MapBudgetLinePages();
+        budgets.MapBudgetAdjustPages();
 
         return app;
     }
