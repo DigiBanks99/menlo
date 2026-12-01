@@ -60,6 +60,25 @@ public static class PlanCalculator
     }
 
     /// <summary>
+    /// A line's baseline for a month with its yearly changes and its conditional changes on top: the dated baseline,
+    /// then every yearly change that has started by the month, then every conditional change whose trigger's month is
+    /// at or before it, in the order of those months.
+    /// </summary>
+    /// <param name="changes">The line's dated changes, in any order.</param>
+    /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
+    /// <param name="conditionalChanges">The line's conditional changes, in any order.</param>
+    /// <param name="triggerMonths">The month each trigger is expected in. A conditional change whose trigger isn't in
+    /// it doesn't apply.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public static Money BaselineFor(
+        IEnumerable<DatedChange> changes,
+        IEnumerable<YearlyChange> yearlyChanges,
+        IReadOnlyCollection<ConditionalChange> conditionalChanges,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        int month) =>
+        WithConditionalChanges(BaselineFor(changes, yearlyChanges, month), conditionalChanges, triggerMonths, month);
+
+    /// <summary>
     /// A baseline with the conditional changes on top that have started by the month: those whose trigger's month is at
     /// or before it, in the order of those months.
     /// </summary>
@@ -116,7 +135,7 @@ public static class PlanCalculator
             }
 
             Money calculated = eventAmounts is null
-                ? WithConditionalChanges(BaselineFor(changes, yearlyChanges, month), conditionalChanges, triggerMonths, month)
+                ? BaselineFor(changes, yearlyChanges, conditionalChanges, triggerMonths, month)
                 : eventAmounts.FirstOrDefault(e => e.Month == month)?.Amount ?? Money.Zero(Currency);
             Override? overridden = overrides.FirstOrDefault(o => o.Month == month);
             plan.Add(new PlannedMonth(month, overridden?.Amount ?? calculated, calculated));

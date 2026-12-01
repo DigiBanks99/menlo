@@ -54,4 +54,10 @@ public sealed class ConditionalChange
 
         return changed.Amount < 0 ? Money.Zero(before.Currency) : changed;
     }
+
+    /// <summary>
+    /// Makes the same change, under a new ID, following a trigger of next year's budget.
+    /// </summary>
+    /// <param name="triggerId">Next year's copy of the trigger.</param>
+    internal ConditionalChange CopyToNextYear(TriggerId triggerId) => new(ConditionalChangeId.NewId(), triggerId, Percent, Amount);
 }

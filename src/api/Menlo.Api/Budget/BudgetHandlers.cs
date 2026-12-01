@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Application.Budget;
 using Menlo.Application.Budget.EntityConfigurations;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
@@ -13,7 +14,7 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with the household's budgets. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetHandlers(IBudgetContext context)
+public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
 {
     /// <summary>
     /// Creates the budget for a calendar year.
@@ -54,10 +55,16 @@ public sealed class BudgetHandlers(IBudgetContext context)
     /// December, from January, and all twelve months planned. Overrides and actuals stay behind.
     /// </summary>
     /// <param name="year">The calendar year to copy.</param>
+    /// <param name="request">The checklist's answers, or <see langword="null"/> to take what the budget records: a
+    /// trigger that has happened folds into the baseline, and one still expected carries.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>Next year's budget, or why it can't be made: the year has no budget, next year isn't a budget year,
-    /// or next year already has a budget. There is no merging into one.</returns>
-    public async Task<Result<BudgetDto, BudgetError>> CopyToNextYearAsync(int year, CancellationToken cancellationToken)
+    /// <returns>Next year's budget, or why it can't be made: the year has no budget, next year isn't a budget year, a
+    /// choice names a trigger the budget doesn't have, or next year already has a budget. There is no merging into
+    /// one.</returns>
+    public async Task<Result<BudgetDto, BudgetError>> CopyToNextYearAsync(
+        int year,
+        CopyBudgetRequest? request,
+        CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await context.Budgets
             .AsNoTracking()
@@ -67,7 +74,9 @@ public sealed class BudgetHandlers(IBudgetContext context)
             return new BudgetNotFoundError(year);
         }
 
-        Result<BudgetAggregate, BudgetError> copied = budget.CopyToNextYear();
+        Result<BudgetAggregate, BudgetError> copied = budget.CopyToNextYear(
+            [.. (request?.Triggers ?? []).Select(t => new TriggerChoice(new TriggerId(t.Id), t.Realized))],
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
         if (copied.IsFailure)
         {
             return copied.Error;
@@ -92,6 +101,29 @@ public sealed class BudgetHandlers(IBudgetContext context)
         }
 
         return ToDto(next);
+    }
+
+    /// <summary>
+    /// Reads what a year copy asks about: the triggers, each with its month and whether it has happened.
+    /// </summary>
+    /// <param name="year">The calendar year to copy.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The checklist, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<CopyChecklistDto?> GetCopyChecklistAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+
+        return budget is null
+            ? null
+            : new CopyChecklistDto(
+            [
+                .. budget.Triggers
+                    .OrderBy(t => t.ExpectedMonth)
+                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
+            ]);
     }
 
     /// <summary>
