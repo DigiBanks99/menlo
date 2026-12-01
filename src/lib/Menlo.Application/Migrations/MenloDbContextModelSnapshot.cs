@@ -913,6 +913,53 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_planned_amounts_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.SeasonalVariation", "SeasonalVariations", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.Property<int>("AppliesFromMonth")
+                                .HasColumnType("integer")
+                                .HasColumnName("applies_from_month");
+
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.PrimitiveCollection<int[]>("Months")
+                                .IsRequired()
+                                .HasColumnType("integer[]")
+                                .HasColumnName("months");
+
+                            b1.Property<decimal?>("Percent")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_line_seasonal_variations");
+
+                            b1.HasIndex("LineId")
+                                .HasDatabaseName("ix_line_seasonal_variations_line_id");
+
+                            b1.ToTable("line_seasonal_variations", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_seasonal_variations_has_months", "cardinality(months) > 0");
+
+                                    t.HasCheckConstraint("ck_line_seasonal_variations_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_seasonal_variations_lines_line_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.YearlyChange", "YearlyChanges", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -964,6 +1011,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Payers");
 
                     b.Navigation("PlannedAmounts");
+
+                    b.Navigation("SeasonalVariations");
 
                     b.Navigation("YearlyChanges");
                 });

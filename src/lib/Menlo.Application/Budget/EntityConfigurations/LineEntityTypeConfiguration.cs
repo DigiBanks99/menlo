@@ -174,6 +174,23 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             conditional.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
         });
 
+        // A seasonal variation raises or lowers the amount in its chosen months only, by a percentage or an amount (never both)
+        builder.OwnsMany(line => line.SeasonalVariations, seasonal =>
+        {
+            seasonal.ToTable("line_seasonal_variations", "budget", table =>
+            {
+                table.HasCheckConstraint("ck_line_seasonal_variations_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                table.HasCheckConstraint("ck_line_seasonal_variations_has_months", "cardinality(months) > 0");
+            });
+            seasonal.WithOwner().HasForeignKey("LineId");
+            seasonal.HasKey(variation => variation.Id);
+            seasonal.Property(variation => variation.Id).ValueGeneratedNever();
+            seasonal.Property(variation => variation.Months).HasField("_months").IsRequired();
+            seasonal.Property(variation => variation.AppliesFromMonth).IsRequired();
+            seasonal.Property(variation => variation.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
+            seasonal.Property(variation => variation.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
+        });
+
         builder.OwnsMany(line => line.PlannedAmounts, planned =>
         {
             planned.ToTable("line_planned_amounts", "budget");

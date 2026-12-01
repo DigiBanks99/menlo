@@ -89,6 +89,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<YearlyChangeIdValueConverter>();
 
         configurationBuilder
+            .Properties<SeasonalVariationId>()
+            .HaveConversion<SeasonalVariationIdValueConverter>();
+
+        configurationBuilder
             .Properties<ConditionalChangeId>()
             .HaveConversion<ConditionalChangeIdValueConverter>();
 
