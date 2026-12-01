@@ -64,6 +64,15 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
         builder.Navigation(budget => budget.Payslips)
             .AutoInclude();
 
+        // ... and its triggers, which the lines' conditional changes will follow
+        builder.HasMany(budget => budget.Triggers)
+            .WithOne()
+            .HasForeignKey(trigger => trigger.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.Triggers)
+            .AutoInclude();
+
         builder.Ignore(budget => budget.DomainEvents);
     }
 }

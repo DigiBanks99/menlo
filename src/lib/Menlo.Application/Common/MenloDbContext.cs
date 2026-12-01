@@ -89,6 +89,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<YearlyChangeIdValueConverter>();
 
         configurationBuilder
+            .Properties<TriggerId>()
+            .HaveConversion<TriggerIdValueConverter>();
+
+        configurationBuilder
             .Properties<BeneficiaryTagId>()
             .HaveConversion<BeneficiaryTagIdValueConverter>();
 

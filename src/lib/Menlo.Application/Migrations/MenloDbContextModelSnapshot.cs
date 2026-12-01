@@ -520,6 +520,60 @@ namespace Menlo.Application.Migrations
                     b.ToTable("rental_units", "budget");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Trigger", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("ExpectedMonth")
+                        .HasColumnType("integer")
+                        .HasColumnName("expected_month");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_triggers");
+
+                    b.HasIndex("BudgetId")
+                        .HasDatabaseName("ix_triggers_budget_id");
+
+                    b.ToTable("triggers", "budget", t =>
+                        {
+                            t.HasCheckConstraint("ck_triggers_expected_month", "expected_month BETWEEN 1 AND 12");
+                        });
+                });
+
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -918,6 +972,16 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_payslips_users_owner_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Trigger", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("Triggers")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_triggers_budgets_budget_id");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.ReceiptPhoto", b =>
                 {
                     b.HasOne("Menlo.Lib.Receipts.Entities.Receipt", null)
@@ -935,6 +999,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Lines");
 
                     b.Navigation("Payslips");
+
+                    b.Navigation("Triggers");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>

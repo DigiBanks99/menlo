@@ -76,6 +76,14 @@ From [Task: Event line amounts](https://github.com/DigiBanks99/menlo/issues/692)
 
 `PUT /api/budgets/{year}/lines/{id}/event-amounts/{month}` takes `{ amount }` and answers 200 with `{ lineId, month, amount }`; 400 `Budget.InvalidMonth` or `Budget.InvalidEventAmount` (an amount below zero); 404 `Budget.NotFound` or `Budget.LineNotFound`; 422 `Budget.EventAmountMonthFrozen` before the current month, or `Budget.NotAnEventLine`. `DELETE` on the same route answers 204; 400 `Budget.InvalidMonth`; 404 `Budget.NotFound`, `Budget.LineNotFound` or `Budget.EventAmountNotFound` (removing twice answers 404 the second time); 422 `Budget.EventAmountMonthFrozen` or `Budget.NotAnEventLine`. `BudgetPlanHandlers.SetEventAmountAsync` and `RemoveEventAmountAsync` do the work.
 
+### Triggers
+
+From [Task: Triggers](https://github.com/DigiBanks99/menlo/issues/704). A **trigger** (`Trigger`) is something the household expects to happen, such as a new school: a name of at most 90 characters, an expected month from 1 to 12 that is the current month or later, and a state, `Expected` or `Realized`. There is one kind of trigger. It belongs to its budget, is stored in `budget.triggers` and is only changed through the budget: `AddTrigger`, `UpdateTrigger` (rename, move or both), `RealizeTrigger` and `RemoveTrigger`. Realizing a trigger doesn't move its month and doesn't change the plan by itself, and realizing one that has happened changes nothing. A trigger can't be set or moved before the current month, since those months are frozen.
+
+Moving a trigger is a commit that recalculates the lines that follow it from the current month, and a trigger with conditional changes can't be removed. Both arrive with [Task: Conditional changes on a trigger](https://github.com/DigiBanks99/menlo/issues/705); until then nothing follows a trigger.
+
+`POST /api/budgets/{year}/triggers` takes `{ name, expectedMonth }` and answers 201 with `{ id, name, expectedMonth, state }`. `PATCH …/{id}` takes `{ name?, expectedMonth? }` and answers 200. `POST …/{id}/realize` answers 200 with the trigger, and `DELETE …/{id}` answers 204. `GET …/triggers` lists them, earliest month first. Refusals are 400 `Budget.InvalidTriggerName` or `Budget.InvalidMonth`; 404 `Budget.NotFound` or `Budget.TriggerNotFound`; and 422 `Budget.TriggerMonthFrozen` for a month before the current one. `BudgetTriggerHandlers` does the work.
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) and [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) built it. The checklist of triggers, event lines and all-year-R0 lines come with later Tasks.
