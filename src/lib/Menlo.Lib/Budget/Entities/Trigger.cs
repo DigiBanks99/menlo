@@ -91,6 +91,11 @@ public sealed class Trigger : IEntity<TriggerId>, IAuditable
         modifiedAt: null);
 
     /// <summary>
+    /// Makes next year's copy of a trigger that is still expected, in the month given. Only the budget calls this.
+    /// </summary>
+    internal Trigger CopyToNextYear(BudgetId budgetId, int expectedMonth) => Create(budgetId, Name, expectedMonth);
+
+    /// <summary>
     /// Renames the trigger. Only the budget calls this, once it has checked the name.
     /// </summary>
     internal void Rename(string name) => Name = name;

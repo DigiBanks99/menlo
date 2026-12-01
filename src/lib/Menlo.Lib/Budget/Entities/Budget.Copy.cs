@@ -17,9 +17,29 @@ public sealed partial class Budget
     /// carry with their lines. Overrides and actuals stay behind. This budget doesn't change. Whether next year
     /// already has a budget is checked where budgets are stored, since one budget can't see the others.
     /// </summary>
-    /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year.</returns>
-    public Result<Budget, BudgetError> CopyToNextYear()
+    /// <remarks>
+    /// Triggers are decided by the checklist. A trigger that has happened is folded into the baseline: its conditional
+    /// changes become part of next year's baseline and the trigger doesn't carry. A trigger still expected carries
+    /// with its conditional changes, in the same month, or in January when its month has passed. A trigger the
+    /// choices leave out keeps what the budget records of it.
+    /// </remarks>
+    /// <param name="triggerChoices">Which triggers have happened, from the checklist; <see langword="null"/> for none.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. A trigger expected
+    /// in a month before it has passed. When omitted, no month has passed.</param>
+    /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year, or a choice names a trigger
+    /// the budget doesn't have.</returns>
+    public Result<Budget, BudgetError> CopyToNextYear(
+        IReadOnlyCollection<TriggerChoice>? triggerChoices = null,
+        DateOnly? currentMonth = null)
     {
+        foreach (TriggerChoice choice in triggerChoices ?? [])
+        {
+            if (!_triggers.Exists(t => t.Id == choice.TriggerId))
+            {
+                return new TriggerNotFoundError(choice.TriggerId);
+            }
+        }
+
         Result<Budget, BudgetError> created = Create(Year + 1);
         if (created.IsFailure)
         {
@@ -27,6 +47,27 @@ public sealed partial class Budget
         }
 
         Budget next = created.Value;
+
+        // Triggers that have happened fold into the baseline; the rest carry, a passed month moving to January
+        Dictionary<TriggerId, bool> happened = _triggers.ToDictionary(t => t.Id, t => t.State == TriggerState.Realized);
+        foreach (TriggerChoice choice in triggerChoices ?? [])
+        {
+            happened[choice.TriggerId] = choice.Realized;
+        }
+
+        Dictionary<TriggerId, (TriggerId Id, int Month)> carried = [];
+        foreach (Trigger trigger in _triggers.Where(t => !happened[t.Id]))
+        {
+            bool passed = currentMonth is { } now && BudgetCalendar.StateOf(Year, trigger.ExpectedMonth, now) == BudgetMonthState.Frozen;
+            Trigger copy = trigger.CopyToNextYear(next.Id, passed ? 1 : trigger.ExpectedMonth);
+            next._triggers.Add(copy);
+            carried[trigger.Id] = (copy.Id, copy.ExpectedMonth);
+        }
+
+        TriggerCopy triggers = new(
+            _triggers.Where(t => happened[t.Id]).Select(t => t.Id).ToHashSet(),
+            _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth),
+            carried);
 
         // Top-level categories first, so a subcategory's parent has its copy when the subcategory is copied
         Dictionary<CategoryId, CategoryId> categories = [];
@@ -44,7 +85,7 @@ public sealed partial class Budget
         HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
         foreach (Line line in _lines.Where(l => netPays.Contains(l.Id)))
         {
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId: null);
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId: null, triggers);
         }
 
         Dictionary<PayslipId, PayslipId> payslips = [];
@@ -58,7 +99,7 @@ public sealed partial class Budget
         foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId);
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers);
         }
 
         // In the order this budget holds them
@@ -68,3 +109,21 @@ public sealed partial class Budget
         return next;
     }
 }
+
+/// <summary>
+/// What year copy decided about a year's triggers.
+/// </summary>
+/// <param name="Realized">The triggers that have happened, whose conditional changes fold into the baseline.</param>
+/// <param name="Months">The month each of the year's triggers is expected in.</param>
+/// <param name="Carried">The triggers still expected, each with next year's copy of it and the month that has.</param>
+internal sealed record TriggerCopy(
+    IReadOnlySet<TriggerId> Realized,
+    IReadOnlyDictionary<TriggerId, int> Months,
+    IReadOnlyDictionary<TriggerId, (TriggerId Id, int Month)> Carried);
+
+/// <summary>
+/// The checklist's answer for one trigger: whether it has happened.
+/// </summary>
+/// <param name="TriggerId">The trigger.</param>
+/// <param name="Realized">Whether it has happened.</param>
+public sealed record TriggerChoice(TriggerId TriggerId, bool Realized);

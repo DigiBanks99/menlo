@@ -61,3 +61,24 @@ public sealed record BudgetDto(Guid Id, int Year, IReadOnlyList<CategoryDto> Cat
 /// top-level.</param>
 /// <param name="Children">Its subcategories, by name. A subcategory has none.</param>
 public sealed record CategoryDto(Guid Id, string Name, Guid? ParentId, IReadOnlyList<CategoryDto> Children);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/copy</c>: the checklist's answers. The body can be left out, and so can any
+/// trigger in it: the budget's own record of the trigger stands.
+/// </summary>
+/// <param name="Triggers">Which triggers have happened. One that has is folded into next year's baseline; one that
+/// hasn't carries into next year, in January when its month has passed.</param>
+public sealed record CopyBudgetRequest(IReadOnlyList<CopyTriggerChoiceDto>? Triggers);
+
+/// <summary>
+/// One trigger's answer on the checklist.
+/// </summary>
+/// <param name="Id">The trigger's ID.</param>
+/// <param name="Realized">Whether it has happened.</param>
+public sealed record CopyTriggerChoiceDto(Guid Id, bool Realized);
+
+/// <summary>
+/// What a year copy asks about, from <c>GET /api/budgets/{year}/copy-checklist</c>.
+/// </summary>
+/// <param name="Triggers">The year's triggers, earliest month first, each with whether it has happened.</param>
+public sealed record CopyChecklistDto(IReadOnlyList<TriggerDto> Triggers);

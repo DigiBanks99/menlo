@@ -247,14 +247,17 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
     /// <summary>
     /// Makes next year's copy of this line, in next year's budget: the same line, under a new ID that points back at
-    /// this one. Its baseline is this line's December baseline, with every dated change and yearly change applied, from
-    /// January, and its yearly changes are planned again at the same rate. All twelve months are planned, since next
-    /// year is entirely open. Overrides and actuals stay behind. Only the budget calls this.
+    /// this one. Its baseline is this line's December baseline, with every dated change and yearly change applied, and
+    /// the conditional changes of triggers that have happened folded in, from January. Its yearly changes are planned
+    /// again at the same rate, and the conditional changes of triggers still expected carry, following next year's
+    /// copy of the trigger. All twelve months are planned, since next year is entirely open. Overrides and actuals stay
+    /// behind. Only the budget calls this.
     /// </summary>
     /// <param name="budgetId">Next year's budget.</param>
     /// <param name="categoryId">Next year's copy of this line's category.</param>
     /// <param name="payslipId">Next year's copy of this line's payslip, when it is a payslip line.</param>
-    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId)
+    /// <param name="triggers">What year copy decided about the triggers.</param>
+    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId, TriggerCopy triggers)
     {
         Line copy = new(
             id: LineId.NewId(),
@@ -278,12 +281,27 @@ public sealed class Line : IEntity<LineId>, IAuditable
             modifiedAt: null);
         copy._payers.AddRange(_payers.Select(payer => payer with { }));
 
-        Money baseline = PlanCalculator.BaselineFor(_changes, _yearlyChanges, PlanCalculator.MonthsInYear);
+        // A trigger that has happened is part of the baseline now; one still expected carries with its changes
+        Money baseline = PlanCalculator.BaselineFor(
+            _changes,
+            _yearlyChanges,
+            [.. _conditionalChanges.Where(c => triggers.Realized.Contains(c.TriggerId))],
+            triggers.Months,
+            PlanCalculator.MonthsInYear);
         copy._changes.Add(new DatedChange(1, baseline));
         copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
+        copy._conditionalChanges.AddRange(_conditionalChanges
+            .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
+            .Select(c => c.CopyToNextYear(triggers.Carried[c.TriggerId].Id)));
+        Dictionary<TriggerId, int> nextMonths = triggers.Carried.Values.ToDictionary(t => t.Id, t => t.Month);
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
-            Money planned = PlanCalculator.BaselineFor(copy._changes, copy._yearlyChanges, month);
+            Money planned = PlanCalculator.BaselineFor(
+                copy._changes,
+                copy._yearlyChanges,
+                copy._conditionalChanges,
+                nextMonths,
+                month);
             copy._plannedAmounts.Add(new PlannedAmount(month, planned, planned));
         }
 

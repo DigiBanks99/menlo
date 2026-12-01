@@ -46,11 +46,18 @@ public static class BudgetEndpoints
         budgets
             .MapPost("/{year:int}/copy", CopyToNextYear)
             .WithName("CopyBudgetToNextYear")
-            .WithSummary("Copies a year's budget to next year: its categories and lines, each line's baseline from December, and all twelve months planned. Overrides and actuals stay behind.")
+            .WithSummary("Copies a year's budget to next year: its categories and lines, each line's baseline from December, and all twelve months planned. A trigger that has happened folds into the baseline; one still expected carries. Overrides and actuals stay behind.")
             .Produces<BudgetDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        budgets
+            .MapGet("/{year:int}/copy-checklist", GetCopyChecklist)
+            .WithName("GetBudgetCopyChecklist")
+            .WithSummary("Reads what copying a year to next year asks about: the triggers, each with its month and whether it has happened.")
+            .Produces<CopyChecklistDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         budgets
             .MapPost("/{year:int}/categories", AddCategory)
@@ -109,9 +116,22 @@ public static class BudgetEndpoints
             ? Results.Ok(budget)
             : Results.NotFound();
 
-    private static async Task<IResult> CopyToNextYear(int year, BudgetHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> GetCopyChecklist(int year, BudgetHandlers handlers, CancellationToken cancellationToken) =>
+        await handlers.GetCopyChecklistAsync(year, cancellationToken) is { } checklist
+            ? Results.Ok(checklist)
+            : Problem(new BudgetNotFoundError(year), "The year has no budget", StatusCodes.Status404NotFound);
+
+    private static async Task<IResult> CopyToNextYear(
+        int year,
+        HttpRequest httpRequest,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
     {
-        Result<BudgetDto, BudgetError> copied = await handlers.CopyToNextYearAsync(year, cancellationToken);
+        // The checklist's answers are optional: a copy with no body takes what the budget records
+        CopyBudgetRequest? request = httpRequest.HasJsonContentType() && httpRequest.ContentLength != 0
+            ? await httpRequest.ReadFromJsonAsync<CopyBudgetRequest>(cancellationToken)
+            : null;
+        Result<BudgetDto, BudgetError> copied = await handlers.CopyToNextYearAsync(year, request, cancellationToken);
         if (copied.IsSuccess)
         {
             return Results.Created($"/api/budgets/{copied.Value.Year}", copied.Value);
@@ -121,6 +141,7 @@ public static class BudgetEndpoints
         {
             BudgetNotFoundError => Problem(copied.Error, "The year has no budget", StatusCodes.Status404NotFound),
             BudgetYearTakenError => Problem(copied.Error, "Next year already has a budget", StatusCodes.Status409Conflict),
+            TriggerNotFoundError => Problem(copied.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
             _ => Problem(copied.Error, "The budget can't be copied", StatusCodes.Status400BadRequest)
         };
     }
