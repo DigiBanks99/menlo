@@ -1,0 +1,69 @@
+@*
+    Sets what an event line plans in a month; every month without an amount plans R0. The amounts the line already has
+    are listed first, each with a button that removes it. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-event-amounts-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Amounts.Count > 0)
+            {
+                <ul class="budget-adjust-overrides" aria-label="Event amounts on this line" data-testid="adjust-event-amounts">
+                    @foreach (BudgetAdjustEventAmount item in Model.Amounts)
+                    {
+                        BudgetAdjustEventAmount current = item;
+                        <li class="budget-adjust-overrides__item" data-testid="adjust-event-amount">
+                            <span>
+                                <span data-testid="adjust-event-amount-month">@current.MonthName</span>:
+                                <span data-testid="adjust-event-amount-value">@current.Amount</span>
+                            </span>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                       hx-delete="@current.RemoveUrl" hx-target="this" hx-swap="none"
+                                       data-testid="adjust-event-amount-remove" />
+                        </li>
+                    }
+                </ul>
+            }
+            else if (Model.Message is null)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-event-amounts-empty">
+                    No month has an amount yet, so every month plans R0.
+                </MnlText>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="Month" For="adjust-event-month" Error="@Model.Errors.For("month")"
+                              Hint="Other months keep what they plan.">
+                    <MnlSelect Name="month" Id="adjust-event-month" Value="@Model.Month" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("month")" data-testid="adjust-event-month" />
+                </MnlFormField>
+                <MnlFormField Label="Amount" For="adjust-event-amount" Error="@Model.Errors.For("amount")"
+                              Hint="Enter 0 to plan nothing in this month.">
+                    <MnlAmountInput Name="amount" Id="adjust-event-amount" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
+                                    data-testid="adjust-amount" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustEventAmountsFormModel Model { get; set; } = null!;
+}

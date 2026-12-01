@@ -66,6 +66,8 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// <param name="ConditionalChanges">The conditional changes on the line, earliest trigger month first.</param>
 /// <param name="MonthLayers">For each of the twelve months, January first, the layers that shaped its amount and, when
 /// it is overridden, the calculated amount beneath the override.</param>
+/// <param name="LineType">Whether the line is fixed, variable, a provision or an event line. Event lines have amounts
+/// in chosen months instead of a baseline.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -74,7 +76,8 @@ public sealed record PlanLineDto(
     decimal Total,
     IReadOnlyList<YearlyChangeDto>? YearlyChanges = null,
     IReadOnlyList<ConditionalChangeDto>? ConditionalChanges = null,
-    IReadOnlyList<PlanMonthDto>? MonthLayers = null);
+    IReadOnlyList<PlanMonthDto>? MonthLayers = null,
+    LineType? LineType = null);
 
 /// <summary>
 /// One month of a line in the plan.

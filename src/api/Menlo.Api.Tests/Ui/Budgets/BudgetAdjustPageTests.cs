@@ -544,7 +544,191 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
     }
 
-    private async Task<Setup> SetupAsync(int currentYearOffset = 0)
+    [Test]
+    public async Task AnEventLinesAdjustPanelOffersOnlyEventAmounts()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+
+        panel.ByTestId("adjust-action-event-amounts").TextContent.Trim().ShouldBe("Event amounts");
+        panel.ByTestId("adjust-action-event-amounts").GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts");
+        panel.FindByTestId("adjust-action-from-month").ShouldBeNull();
+        panel.FindByTestId("adjust-action-one-month").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task ALineThatIsNotAnEventLineDoesNotOfferEventAmounts()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+        HttpResponseMessage form = await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts");
+
+        panel.FindByTestId("adjust-action-event-amounts").ShouldBeNull();
+        panel.FindByTestId("adjust-action-from-month").ShouldNotBeNull();
+        AssertGone(form);
+    }
+
+    [Test]
+    public async Task TheEventAmountsFormOffersTheOpenMonthsAndSaysEveryMonthPlansNothing()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts")).DocumentAsync();
+
+        ((IHtmlSelectElement)form.ByTestId("adjust-event-month")).Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
+        form.ByTestId("adjust-event-amounts-empty").TextContent.ShouldContain("R0");
+        form.FindByTestId("adjust-event-amounts").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AMemberSetsAnEventLinesAmountInOneMonth()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts",
+            [new("month", "10"), new("amount", "1 800.00")]);
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("Saved Rates for October");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[9].ShouldBe(1800m);
+        line.Months.Where((_, i) => i != 9).ShouldAllBe(m => m == 0m); // every other month stays R0
+    }
+
+    [Test]
+    public async Task TheEventAmountsFormListsTheAmountsTheLineHasAndRemovesOne()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+        await setup.SetEventAmountAsync(9, 500m);
+        await setup.SetEventAmountAsync(11, 750m);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts")).DocumentAsync();
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts/9");
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+
+        form.QuerySelectorAll("[data-testid='adjust-event-amount-month']").Select(e => e.TextContent.Trim()).ShouldBe([$"September {setup.Year}", $"November {setup.Year}"]);
+        form.ByTestId("adjust-event-amount-remove").GetAttribute("hx-delete")
+            .ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts/9");
+        form.FindByTestId("adjust-event-amounts-empty").ShouldBeNull();
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        line.Months[8].ShouldBe(0m);
+        line.Months[10].ShouldBe(750m);
+    }
+
+    [Test]
+    public async Task TheEventAmountsFormRefusesABadMonthOrAmountAndKeepsWhatWasTyped()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts",
+            [new("month", "x"), new("amount", "lots")]);
+        HttpResponseMessage negative = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts",
+            [new("month", "10"), new("amount", "-5")]);
+        IHtmlDocument form = await response.DocumentAsync();
+        IHtmlDocument negativeForm = await negative.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-event-amounts-form").TextContent.ShouldContain("Choose a month from this month to December.");
+        form.ByTestId("budget-adjust-event-amounts-form").TextContent.ShouldContain("Enter an amount in rand");
+        negative.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        negativeForm.ByTestId("budget-adjust-event-amounts-form").TextContent.ShouldContain("An amount can't be below zero.");
+        negativeForm.ByTestId("adjust-amount").GetAttribute("value").ShouldBe("-5");
+        ((IHtmlSelectElement)negativeForm.ByTestId("adjust-event-month")).Value.ShouldBe("10");
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months.ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task AFrozenMonthIsRefusedOnTheMonthFieldAndSavesNothing()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts",
+            [new("month", "3"), new("amount", "100")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-event-amounts-form").TextContent.ShouldContain("Event amounts can only be set or removed from the current month onwards.");
+        ((IHtmlSelectElement)form.ByTestId("adjust-event-month")).Options.Select(o => o.Value).ShouldNotContain("3");
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months.ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task AnEventAmountCannotBeSetOnALineThatIsNotAnEventLine()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts",
+            [new("month", "9"), new("amount", "100")]);
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-form-error").TextContent.ShouldContain("Only an event line has amounts in chosen months.");
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months.ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task AMonthWithNoEventAmountCannotBeRemovedAndSaysSo()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+        await setup.SetEventAmountAsync(9, 500m);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts/10");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        AssertGone(response);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("The month has no event amount to remove.");
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[8].ShouldBe(500m);
+    }
+
+    [Test]
+    public async Task AFrozenOrPastDecemberMonthCannotBeRemoved()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts/3"));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts/13"));
+    }
+
+    [Test]
+    public async Task EventAmountsOnAMissingLineOrYearCloseThePanel()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/event-amounts"));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/event-amounts", [new("month", "9"), new("amount", "1")]));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/event-amounts/9"));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year + 5000}/lines/{setup.Line}/adjust/event-amounts"));
+    }
+
+    [Test]
+    public async Task EveryMonthFrozenLeavesAMessageAndNoSaveButton()
+    {
+        await using Setup setup = await SetupAsync(currentYearOffset: 1, lineType: LineType.Event);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts")).DocumentAsync();
+
+        form.ByTestId("budget-adjust-form-message").TextContent.ShouldContain("frozen");
+        form.FindByTestId("adjust-save").ShouldBeNull();
+        form.FindByTestId("adjust-event-month").ShouldBeNull();
+        form.FindByTestId("adjust-event-amounts-empty").ShouldBeNull();
+    }
+
+    private async Task<Setup> SetupAsync(int currentYearOffset = 0, LineType lineType = LineType.Fixed)
     {
         int year = Interlocked.Increment(ref _lastYear);
         PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year + currentYearOffset, 7, 15, 10, 0, 0, TimeSpan.Zero));
@@ -561,7 +745,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         Guid categoryId = (await category.Content.ReadFromJsonAsync<CategoryDto>(Cancellation))!.Id;
         HttpResponseMessage line = await client.PostAsJsonAsync(
             $"/api/budgets/{year}/lines",
-            new AddLineRequest(categoryId, "Rates", LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            new AddLineRequest(categoryId, "Rates", LineDirection.Expense, lineType, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
             Cancellation);
         line.EnsureSuccessStatusCode();
         return new Setup(factory, client, year, categoryId, (await line.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id, fixture);
@@ -587,6 +771,9 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         public async Task CommitAsync(int fromMonth, decimal amount) =>
             (await client.PostAsJsonAsync($"/api/budgets/{year}/commits", new CommitRequest(fromMonth, [new LineAmountDto(line, amount)]), Cancellation)).EnsureSuccessStatusCode();
+
+        public async Task SetEventAmountAsync(int month, decimal amount) =>
+            (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{line}/event-amounts/{month}", new EventAmountRequest(amount), Cancellation)).EnsureSuccessStatusCode();
 
         public async Task OverrideAsync(int month, decimal amount) =>
             (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{line}/overrides/{month}", new OverrideRequest(amount), Cancellation)).EnsureSuccessStatusCode();

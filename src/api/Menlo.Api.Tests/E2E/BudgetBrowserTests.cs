@@ -644,6 +644,65 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberGivesAnEventLineAnAmountInOneMonthAndRemovesIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+            Guid categoryId = (await scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>().GetAsync(year, TestContext.Current!.Execution.CancellationToken))!
+                .Categories.Single().Id;
+            User member = await UserApiTestData.ProvisionUserAsync(
+                app.Services,
+                externalId: $"external-{Guid.NewGuid():N}",
+                email: $"member-{Guid.NewGuid():N}@menlo.app",
+                displayName: "Event Member");
+            (await lines.AddLineAsync(
+                year,
+                new AddLineRequest(categoryId, "Holiday", LineDirection.Expense, LineType.Event, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+                TestContext.Current.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator holiday = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Holiday" }).GetByTestId("budget-line-amount");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        ILocator form = page.GetByTestId("budget-plan-form");
+
+        await OpenHolidayAdjust();
+        await Expect(panel.GetByTestId("adjust-action-from-month")).ToHaveCountAsync(0);
+        await panel.GetByTestId("adjust-action-event-amounts").ClickAsync();
+        await Expect(panel.GetByTestId("adjust-event-amounts-empty")).ToBeVisibleAsync();
+        await panel.GetByTestId("adjust-event-month").SelectOptionAsync("6");
+        await panel.GetByTestId("adjust-amount").FillAsync("4000");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await Expect(page.GetByText($"Saved Holiday for June {year}.")).ToBeVisibleAsync();
+        await Expect(holiday.Nth(5)).ToHaveTextAsync("4\u00a0000.00");
+        await Expect(holiday.Nth(4)).ToHaveTextAsync("0.00");
+
+        await OpenHolidayAdjust();
+        await panel.GetByTestId("adjust-action-event-amounts").ClickAsync();
+        await Expect(panel.GetByTestId("adjust-event-amount-month")).ToHaveTextAsync($"June {year}");
+        await panel.GetByTestId("adjust-event-amount-remove").ClickAsync();
+        await Expect(page.GetByText($"Removed the event amount on Holiday for June {year}.")).ToBeVisibleAsync();
+        await Expect(holiday.Nth(5)).ToHaveTextAsync("0.00");
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task OpenHolidayAdjust()
+        {
+            if (await form.CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-category-edit").First.ClickAsync();
+            }
+
+            await form.GetByTestId("plan-line-adjust").First.ClickAsync(); // lines are in name order: Holiday, Rates, Water
+            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Holiday");
+        }
+    }
+
+    [Test]
     public async Task AnOverriddenMonthIsLegibleOnAPhoneInTheDarkTheme()
     {
         int year = TestYears.Next();
