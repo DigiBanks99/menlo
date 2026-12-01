@@ -103,6 +103,42 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     }
 
     /// <summary>
+    /// Removes the override on one month of a line, so the month plans its calculated amount again. The removal and the
+    /// line's recalculated planned amounts are saved together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it is refused: the year has no budget or no such line, the month isn't a month or is
+    /// before the current month, or the month has no override.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveOverrideAsync(
+        int year,
+        Guid lineId,
+        int month,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<PlannedAmount, BudgetError> removed = budget.RemoveOverride(
+            new LineId(lineId),
+            month,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Gets a year's plan.
     /// </summary>
     /// <param name="year">The calendar year.</param>
