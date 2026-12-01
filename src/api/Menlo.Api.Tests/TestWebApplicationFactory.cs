@@ -145,8 +145,13 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((context, config) => config.AddInMemoryCollection());
 
         // Only warnings and errors: at Information every SQL command and request is logged, which buries the
-        // output of a failing test in CI
-        builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
+        // output of a failing test in CI. The Default rule in appsettings.json outranks the minimum level, so the
+        // SQL commands get their own rule
+        builder.ConfigureLogging(logging =>
+        {
+            logging.SetMinimumLevel(LogLevel.Warning);
+            logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+        });
 
         builder.ConfigureServices(services =>
         {
