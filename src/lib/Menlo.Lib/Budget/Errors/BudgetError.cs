@@ -331,8 +331,6 @@ public sealed class OverrideNotFoundError(LineId lineId, int month)
 }
 
 /// <summary>
-
-/// <summary>
 /// Error indicating a yearly change from a month before the current month. A frozen month never changes.
 /// </summary>
 /// <param name="month">The month given.</param>
@@ -344,8 +342,6 @@ public sealed class YearlyChangeMonthFrozenError(int month)
     /// </summary>
     public int Month { get; } = month;
 }
-
-/// <summary>
 
 /// <summary>
 /// Error indicating a yearly change that isn't exactly one of a percentage or an amount, or whose percentage would take

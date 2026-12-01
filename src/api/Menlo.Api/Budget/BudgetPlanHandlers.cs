@@ -139,6 +139,82 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     }
 
     /// <summary>
+    /// Adds a yearly change to a line. The change and the line's recalculated planned amounts are saved together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The month it starts in, and its percentage or amount.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The yearly change and what the line now plans, or why it is refused: the year has no budget or no such
+    /// line, the month isn't a month or is before the current month, or it isn't exactly one of a valid percentage
+    /// or an amount.</returns>
+    public async Task<Result<YearlyChangeDto, BudgetError>> AddYearlyChangeAsync(
+        int year,
+        Guid lineId,
+        YearlyChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Money? amount = request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
+        Result<YearlyChange, BudgetError> added = budget.AddYearlyChange(
+            new LineId(lineId),
+            request.FromMonth,
+            request.Percent,
+            amount,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        Line line = budget.Lines.Single(l => l.Id.Value == lineId);
+        return ToDto(added.Value, line, BudgetCalendar.CurrentMonth(time.GetUtcNow()), year);
+    }
+
+    /// <summary>
+    /// Removes a yearly change from a line, recalculating the line from the current month only. The removal and the
+    /// recalculated planned amounts are saved together.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="yearlyChangeId">The yearly change's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
+    /// such yearly change.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveYearlyChangeAsync(
+        int year,
+        Guid lineId,
+        Guid yearlyChangeId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> removed = budget.RemoveYearlyChange(
+            new LineId(lineId),
+            new YearlyChangeId(yearlyChangeId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Gets a year's plan.
     /// </summary>
     /// <param name="year">The calendar year.</param>
@@ -188,6 +264,30 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             months[planned.Month - 1] = planned.Amount.Amount;
         }
 
-        return new PlanLineDto(line.Id.Value, line.Name, line.Direction, months, months.Sum());
+        return new PlanLineDto(
+            line.Id.Value,
+            line.Name,
+            line.Direction,
+            months,
+            months.Sum(),
+            [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))]);
     }
+
+    private static YearlyChangeDto ToDto(YearlyChange yearly, Line line, IReadOnlyList<PlannedMonthDto> months) => new(
+        yearly.Id.Value,
+        line.Id.Value,
+        yearly.FromMonth,
+        yearly.Percent,
+        yearly.Amount?.Amount,
+        months);
+
+    private static YearlyChangeDto ToDto(YearlyChange yearly, Line line, DateOnly currentMonth, int year) => ToDto(
+        yearly,
+        line,
+        [
+            .. line.PlannedAmounts
+                .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
+                .OrderBy(p => p.Month)
+                .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
+        ]);
 }
