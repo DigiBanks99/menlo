@@ -64,6 +64,8 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// <param name="Total">The year's total, the twelve months added.</param>
 /// <param name="YearlyChanges">The yearly changes on the line, earliest month first.</param>
 /// <param name="ConditionalChanges">The conditional changes on the line, earliest trigger month first.</param>
+/// <param name="MonthLayers">For each of the twelve months, January first, the layers that shaped its amount and, when
+/// it is overridden, the calculated amount beneath the override.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -71,7 +73,18 @@ public sealed record PlanLineDto(
     IReadOnlyList<decimal> Months,
     decimal Total,
     IReadOnlyList<YearlyChangeDto>? YearlyChanges = null,
-    IReadOnlyList<ConditionalChangeDto>? ConditionalChanges = null);
+    IReadOnlyList<ConditionalChangeDto>? ConditionalChanges = null,
+    IReadOnlyList<PlanMonthDto>? MonthLayers = null);
+
+/// <summary>
+/// One month of a line in the plan.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Layers">The layers that shaped the month's amount, lowest first: <c>Baseline</c>, <c>YearlyChange</c>,
+/// <c>ConditionalChange</c>, <c>Event</c> or <c>Override</c>. Empty when nothing has planned the month.</param>
+/// <param name="CalculatedAmount">What the layers beneath the override work out, in rand, when the month is overridden;
+/// otherwise <see langword="null"/>.</param>
+public sealed record PlanMonthDto(int Month, IReadOnlyList<string> Layers, decimal? CalculatedAmount);
 
 /// <summary>
 /// The body of <c>PUT /api/budgets/{year}/lines/{id}/overrides/{month}</c>: the amount a month plans instead of what

@@ -163,6 +163,87 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task ThePlanReportsEachMonthsLayersAndAnOverridesCalculatedAmount()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, LineDto rates) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 1000m))).EnsureSuccessStatusCode();
+        (await OverrideAsync(client, year, water.Id, 8, 2500m)).EnsureSuccessStatusCode();
+
+        PlanDto plan = await GetPlanAsync(client, year);
+        PlanLineDto line = plan.Categories.Single(c => c.Id == home.Id).Lines.Single(l => l.Id == water.Id);
+        PlanLineDto untouched = plan.Categories.Single(c => c.Id == home.Id).Lines.Single(l => l.Id == rates.Id);
+
+        ItShouldReportTwelveMonths();
+        ItShouldNameTheBaselineFromMay();
+        ItShouldNameTheOverrideAndKeepTheCalculatedAmountBeneathIt();
+        ItShouldReportNoLayersForALineNothingHasPlanned();
+
+        void ItShouldReportTwelveMonths() => line.MonthLayers.ShouldNotBeNull().Select(m => m.Month).ShouldBe(Enumerable.Range(1, 12));
+
+        void ItShouldNameTheBaselineFromMay() => line.MonthLayers!.ShouldSatisfyAllConditions(
+            m => m[3].Layers.ShouldBeEmpty(),
+            m => m[4].Layers.ShouldBe(["Baseline"]),
+            m => m[4].CalculatedAmount.ShouldBeNull(),
+            m => m[9].Layers.ShouldBe(["Baseline"]));
+
+        void ItShouldNameTheOverrideAndKeepTheCalculatedAmountBeneathIt() => line.MonthLayers![7].ShouldSatisfyAllConditions(
+            m => m.Layers.ShouldBe(["Baseline", "Override"]),
+            m => m.CalculatedAmount.ShouldBe(1000m),
+            _ => line.Months[7].ShouldBe(2500m));
+
+        void ItShouldReportNoLayersForALineNothingHasPlanned() => untouched.MonthLayers.ShouldNotBeNull()
+            .ShouldAllBe(m => m.Layers.Count == 0 && m.CalculatedAmount == null);
+    }
+
+    [Test]
+    public async Task RemovingAnOverrideTakesItsLayerAndCalculatedAmountOutOfThePlan()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 1000m))).EnsureSuccessStatusCode();
+        (await OverrideAsync(client, year, water.Id, 8, 2500m)).EnsureSuccessStatusCode();
+        (await RemoveOverrideAsync(client, year, water.Id, 8)).EnsureSuccessStatusCode();
+
+        PlanDto plan = await GetPlanAsync(client, year);
+        PlanMonthDto august = plan.Categories.Single(c => c.Id == home.Id).Lines.Single(l => l.Id == water.Id).MonthLayers.ShouldNotBeNull()[7];
+
+        ItShouldBeBackToTheBaseline();
+
+        void ItShouldBeBackToTheBaseline() => august.ShouldSatisfyAllConditions(
+            m => m.Layers.ShouldBe(["Baseline"]),
+            m => m.CalculatedAmount.ShouldBeNull());
+    }
+
+    [Test]
+    public async Task ARefusedOverrideLeavesTheLayersInThePlanUnchanged()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 1000m))).EnsureSuccessStatusCode();
+
+        HttpResponseMessage frozen = await OverrideAsync(client, year, water.Id, 3, 10m);
+        HttpResponseMessage negative = await OverrideAsync(client, year, water.Id, 8, -1m);
+        PlanDto plan = await GetPlanAsync(client, year);
+        PlanLineDto line = plan.Categories.Single(c => c.Id == home.Id).Lines.Single(l => l.Id == water.Id);
+
+        ItShouldRefuseBoth();
+        ItShouldReportNoOverrideLayer();
+
+        void ItShouldRefuseBoth() => new[] { frozen.StatusCode, negative.StatusCode }
+            .ShouldBe([HttpStatusCode.UnprocessableEntity, HttpStatusCode.BadRequest]);
+
+        void ItShouldReportNoOverrideLayer() => line.MonthLayers.ShouldNotBeNull()
+            .ShouldAllBe(m => !m.Layers.Contains("Override") && m.CalculatedAmount == null);
+    }
+
+    [Test]
     public async Task AYearWithoutABudgetAnswers404()
     {
         int year = TestYears.Next();
