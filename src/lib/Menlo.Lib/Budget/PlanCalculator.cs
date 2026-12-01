@@ -6,8 +6,9 @@ namespace Menlo.Lib.Budget;
 /// <summary>
 /// Works out what a line plans for each month. It is a pure function of the plan's layers and the current month, so
 /// later layers (overrides, yearly changes, seasonal variations, conditional changes) can add to it without touching
-/// who calls it. Today there are three layers: the dated changes that set the baseline, the yearly changes that raise
-/// or lower it from a month, and overrides that replace one month on top of them.
+/// who calls it. Today there are four layers: the dated changes that set the baseline, the yearly changes that raise
+/// or lower it from a month, the conditional changes that do the same from a trigger's month, and overrides that
+/// replace one month on top of them.
 /// </summary>
 public static class PlanCalculator
 {
@@ -59,6 +60,26 @@ public static class PlanCalculator
     }
 
     /// <summary>
+    /// A baseline with the conditional changes on top that have started by the month: those whose trigger's month is at
+    /// or before it, in the order of those months.
+    /// </summary>
+    private static Money WithConditionalChanges(
+        Money baseline,
+        IReadOnlyCollection<ConditionalChange> conditionalChanges,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        int month)
+    {
+        foreach (ConditionalChange change in conditionalChanges
+                     .Where(c => triggerMonths.TryGetValue(c.TriggerId, out int from) && from <= month)
+                     .OrderBy(c => triggerMonths[c.TriggerId]))
+        {
+            baseline = change.Apply(baseline);
+        }
+
+        return baseline;
+    }
+
+    /// <summary>
     /// What a line plans for every month that is still open to change, from the current month to December. Months
     /// before the current month are left out: they are frozen and never recalculated. A budget of an earlier year has
     /// no open month, and one of a later year is open from January. An override replaces a month's amount, and the
@@ -68,6 +89,9 @@ public static class PlanCalculator
     /// <param name="changes">The line's dated changes, in any order.</param>
     /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
     /// <param name="overrides">The line's overrides, at most one for a month, in any order.</param>
+    /// <param name="conditionalChanges">The line's conditional changes, in any order.</param>
+    /// <param name="triggerMonths">The month each trigger is expected in. A conditional change whose trigger isn't in
+    /// it doesn't apply.</param>
     /// <param name="eventAmounts">An event line's amounts, at most one for a month, in any order; <see langword="null"/>
     /// for a line that isn't an event line, which plans its baseline.</param>
     /// <param name="year">The calendar year of the budget.</param>
@@ -76,6 +100,8 @@ public static class PlanCalculator
     public static IReadOnlyList<PlannedMonth> Calculate(
         IReadOnlyCollection<DatedChange> changes,
         IReadOnlyCollection<YearlyChange> yearlyChanges,
+        IReadOnlyCollection<ConditionalChange> conditionalChanges,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
         IReadOnlyCollection<Override> overrides,
         IReadOnlyCollection<EventAmount>? eventAmounts,
         int year,
@@ -90,7 +116,7 @@ public static class PlanCalculator
             }
 
             Money calculated = eventAmounts is null
-                ? BaselineFor(changes, yearlyChanges, month)
+                ? WithConditionalChanges(BaselineFor(changes, yearlyChanges, month), conditionalChanges, triggerMonths, month)
                 : eventAmounts.FirstOrDefault(e => e.Month == month)?.Amount ?? Money.Zero(Currency);
             Override? overridden = overrides.FirstOrDefault(o => o.Month == month);
             plan.Add(new PlannedMonth(month, overridden?.Amount ?? calculated, calculated));

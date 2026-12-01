@@ -160,6 +160,20 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             yearly.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
         });
 
+        // A conditional change does the same from a trigger's month; its trigger can't be removed while it follows it
+        builder.OwnsMany(line => line.ConditionalChanges, conditional =>
+        {
+            conditional.ToTable("line_conditional_changes", "budget", table =>
+                table.HasCheckConstraint("ck_line_conditional_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)"));
+            conditional.WithOwner().HasForeignKey("LineId");
+            conditional.HasKey(change => change.Id);
+            conditional.Property(change => change.Id).ValueGeneratedNever();
+            conditional.Property(change => change.TriggerId).IsRequired();
+            conditional.HasOne<Trigger>().WithMany().HasForeignKey(change => change.TriggerId).OnDelete(DeleteBehavior.NoAction);
+            conditional.Property(change => change.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
+            conditional.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
+        });
+
         builder.OwnsMany(line => line.PlannedAmounts, planned =>
         {
             planned.ToTable("line_planned_amounts", "budget");

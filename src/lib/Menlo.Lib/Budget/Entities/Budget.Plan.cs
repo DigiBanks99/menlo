@@ -63,7 +63,7 @@ public sealed partial class Budget
         foreach ((Line line, Money amount) in lines)
         {
             line.SetBaseline(fromMonth, amount);
-            committed.Add(new CommittedLine(line.Id, line.Replan(Year, currentMonth)));
+            committed.Add(new CommittedLine(line.Id, Replan(line, currentMonth)));
             _categories.Find(c => c.Id == line.CategoryId)?.MarkSetUp();
         }
 
@@ -107,7 +107,7 @@ public sealed partial class Budget
         }
 
         line.SetOverride(month, amount);
-        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+        PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
         AddDomainEvent(new LineOverriddenEvent(Id, lineId, month));
 
@@ -147,7 +147,7 @@ public sealed partial class Budget
             return new OverrideNotFoundError(lineId, month);
         }
 
-        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+        PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
         AddDomainEvent(new LineOverrideRemovedEvent(Id, lineId, month));
 
@@ -202,7 +202,7 @@ public sealed partial class Budget
         }
 
         YearlyChange yearly = line.AddYearlyChange(fromMonth, percent, amount);
-        line.Replan(Year, currentMonth);
+        Replan(line, currentMonth);
 
         AddDomainEvent(new LineYearlyChangeAddedEvent(Id, lineId, yearly.Id, fromMonth));
 
@@ -230,7 +230,7 @@ public sealed partial class Budget
             return new YearlyChangeNotFoundError(yearlyChangeId);
         }
 
-        line.Replan(Year, currentMonth);
+        Replan(line, currentMonth);
 
         AddDomainEvent(new LineYearlyChangeRemovedEvent(Id, lineId, yearlyChangeId));
 
@@ -277,7 +277,7 @@ public sealed partial class Budget
         }
 
         line.SetEventAmount(month, amount);
-        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+        PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
         AddDomainEvent(new LineEventAmountSetEvent(Id, lineId, month));
 
@@ -321,10 +321,96 @@ public sealed partial class Budget
             return new EventAmountNotFoundError(lineId, month);
         }
 
-        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+        PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
         AddDomainEvent(new LineEventAmountRemovedEvent(Id, lineId, month));
 
         return planned;
     }
+
+    /// <summary>
+    /// Adds a conditional change to a line: its amount rises (or falls) by a percentage or an amount from the month of
+    /// a trigger onwards, and moves when the trigger moves. The line is recalculated from the current month to
+    /// December. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="triggerId">The trigger whose month it starts in.</param>
+    /// <param name="percent">The percentage, such as 10 for +10%. It can't take the line below zero, so not below
+    /// -100. Give this or <paramref name="amount"/>, not both.</param>
+    /// <param name="amount">The amount in rand the line rises by, or falls by when negative. Give this or
+    /// <paramref name="percent"/>, not both.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The conditional change, or why it was refused: it isn't exactly one of a percentage or an amount, the
+    /// percentage is below -100, or the budget has no such line or trigger.</returns>
+    public Result<ConditionalChange, BudgetError> AddConditionalChange(
+        LineId lineId,
+        TriggerId triggerId,
+        decimal? percent,
+        Money? amount,
+        DateOnly currentMonth)
+    {
+        if ((percent is null) == (amount is null))
+        {
+            return new InvalidConditionalChangeError("A conditional change is a percentage or an amount, not both and not neither.");
+        }
+
+        if (percent is < -100m)
+        {
+            return new InvalidConditionalChangeError("A conditional change can't take a line below zero, so a percentage can't be below -100.");
+        }
+
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (!_triggers.Exists(t => t.Id == triggerId))
+        {
+            return new TriggerNotFoundError(triggerId);
+        }
+
+        ConditionalChange conditional = line.AddConditionalChange(triggerId, percent, amount);
+        Replan(line, currentMonth);
+
+        AddDomainEvent(new LineConditionalChangeAddedEvent(Id, lineId, conditional.Id, triggerId));
+
+        return conditional;
+    }
+
+    /// <summary>
+    /// Removes a conditional change from a line and recalculates the line from the current month to December. Months
+    /// before the current month are frozen and keep what they planned. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="conditionalChangeId">The conditional change.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Success, or why it was refused: the budget has no such line, or the line has no such conditional
+    /// change.</returns>
+    public UnitResult<BudgetError> RemoveConditionalChange(
+        LineId lineId,
+        ConditionalChangeId conditionalChangeId,
+        DateOnly currentMonth)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (!line.RemoveConditionalChange(conditionalChangeId))
+        {
+            return new ConditionalChangeNotFoundError(conditionalChangeId);
+        }
+
+        Replan(line, currentMonth);
+
+        AddDomainEvent(new LineConditionalChangeRemovedEvent(Id, lineId, conditionalChangeId));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    // Recalculates a line from the current month with every trigger at the month it is expected in now
+    private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth) =>
+        line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
 }

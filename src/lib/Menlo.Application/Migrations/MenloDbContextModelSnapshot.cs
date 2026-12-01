@@ -724,6 +724,56 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_lines_rental_units_rental_unit_id");
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.ConditionalChange", "ConditionalChanges", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<decimal?>("Percent")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("percent");
+
+                            b1.Property<Guid>("TriggerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("trigger_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_line_conditional_changes");
+
+                            b1.HasIndex("LineId")
+                                .HasDatabaseName("ix_line_conditional_changes_line_id");
+
+                            b1.HasIndex("TriggerId")
+                                .HasDatabaseName("ix_line_conditional_changes_trigger_id");
+
+                            b1.ToTable("line_conditional_changes", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_conditional_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_conditional_changes_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.Trigger", null)
+                                .WithMany()
+                                .HasForeignKey("TriggerId")
+                                .OnDelete(DeleteBehavior.NoAction)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_conditional_changes_triggers_trigger_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.DatedChange", "Changes", b1 =>
                         {
                             b1.Property<Guid>("LineId")
@@ -904,6 +954,8 @@ namespace Menlo.Application.Migrations
                         });
 
                     b.Navigation("Changes");
+
+                    b.Navigation("ConditionalChanges");
 
                     b.Navigation("EventAmounts");
 

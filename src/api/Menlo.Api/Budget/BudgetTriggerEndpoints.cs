@@ -54,9 +54,10 @@ public static class BudgetTriggerEndpoints
 
         triggers.MapDelete("/{triggerId:guid}", Remove)
             .WithName("RemoveBudgetTrigger")
-            .WithSummary("Removes a trigger.")
+            .WithSummary("Removes a trigger. A trigger with conditional changes can't be removed: remove its changes first.")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return api;
     }
@@ -144,6 +145,8 @@ public static class BudgetTriggerEndpoints
             : removed.Error switch
             {
                 BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+                TriggerHasConditionalChangesError =>
+                    BudgetEndpoints.Problem(removed.Error, "The trigger can't be removed", StatusCodes.Status409Conflict),
                 _ => BudgetEndpoints.Problem(removed.Error, "The budget has no such trigger", StatusCodes.Status404NotFound)
             };
     }

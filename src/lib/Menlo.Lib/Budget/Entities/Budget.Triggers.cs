@@ -47,9 +47,9 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Renames a trigger, moves it to another month, or both. Moving it is a commit, so lines that follow the trigger
-    /// are recalculated from the current month onwards once conditional changes exist. The trigger keeps its ID and its
-    /// state. Nothing changes unless every change is allowed.
+    /// Renames a trigger, moves it to another month, or both. Moving it is a commit: the lines whose conditional changes
+    /// follow the trigger are recalculated from the current month onwards, and months before it keep what they
+    /// planned. The trigger keeps its ID and its state. Nothing changes unless every change is allowed.
     /// </summary>
     /// <param name="triggerId">The trigger to change.</param>
     /// <param name="name">The new name, or <see langword="null"/> to keep the name.</param>
@@ -95,6 +95,12 @@ public sealed partial class Budget
         if (moved)
         {
             trigger.MoveTo(expectedMonth!.Value);
+
+            // Moving a trigger is a commit: the lines that follow it are recalculated from the current month
+            foreach (Line line in _lines.Where(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId)))
+            {
+                Replan(line, currentMonth);
+            }
         }
 
         if (renamed || moved)
@@ -129,16 +135,23 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Removes a trigger from the budget, for good.
+    /// Removes a trigger from the budget, for good. A trigger that conditional changes follow can't go: they have to be
+    /// removed first.
     /// </summary>
     /// <param name="triggerId">The trigger to remove.</param>
-    /// <returns>Nothing on success, or why it can't be removed: the budget has no such trigger.</returns>
+    /// <returns>Nothing on success, or why it can't be removed: the budget has no such trigger, or conditional changes
+    /// still follow it.</returns>
     public UnitResult<BudgetError> RemoveTrigger(TriggerId triggerId)
     {
         Trigger? trigger = _triggers.Find(t => t.Id == triggerId);
         if (trigger is null)
         {
             return new TriggerNotFoundError(triggerId);
+        }
+
+        if (_lines.Exists(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId)))
+        {
+            return new TriggerHasConditionalChangesError(triggerId);
         }
 
         _triggers.Remove(trigger);

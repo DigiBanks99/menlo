@@ -558,3 +558,38 @@ public sealed class TriggerNotFoundError(TriggerId triggerId)
     /// </summary>
     public TriggerId TriggerId { get; } = triggerId;
 }
+
+/// <summary>
+/// Error indicating a conditional change that isn't exactly one of a percentage or an amount, or whose percentage would
+/// take the line below zero.
+/// </summary>
+/// <param name="reason">Why the change is refused.</param>
+public sealed class InvalidConditionalChangeError(string reason)
+    : BudgetError("Budget.InvalidConditionalChange", reason);
+
+/// <summary>
+/// Error indicating the line has no conditional change with the ID given.
+/// </summary>
+/// <param name="conditionalChangeId">The ID given.</param>
+public sealed class ConditionalChangeNotFoundError(ConditionalChangeId conditionalChangeId)
+    : BudgetError("Budget.ConditionalChangeNotFound", "The line has no such conditional change.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public ConditionalChangeId ConditionalChangeId { get; } = conditionalChangeId;
+}
+
+/// <summary>
+/// Error indicating a trigger can't be removed because lines still have conditional changes that follow it. They
+/// have to be removed first.
+/// </summary>
+/// <param name="triggerId">The trigger given.</param>
+public sealed class TriggerHasConditionalChangesError(TriggerId triggerId)
+    : BudgetError("Budget.TriggerHasConditionalChanges", "A trigger with conditional changes can't be removed. Remove its changes first.")
+{
+    /// <summary>
+    /// Gets the trigger given.
+    /// </summary>
+    public TriggerId TriggerId { get; } = triggerId;
+}
