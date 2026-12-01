@@ -236,4 +236,95 @@ public sealed partial class Budget
 
         return UnitResult.Success<BudgetError>();
     }
+
+    /// <summary>
+    /// Gives an event line an amount in one month: the month plans the amount, and every month without one plans R0.
+    /// Setting the month again replaces its amount. The line is recalculated from the current month to December.
+    /// Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line, which must be an event line.</param>
+    /// <param name="month">The month, from 1 to 12. It can't be before the current month.</param>
+    /// <param name="amount">The amount the month plans, not below zero.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>What the month now plans, or why it was refused: the month isn't a month of the year or is frozen, the
+    /// amount is below zero, the budget has no such line, or the line isn't an event line.</returns>
+    public Result<PlannedAmount, BudgetError> SetEventAmount(LineId lineId, int month, Money amount, DateOnly currentMonth)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        if (BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new EventAmountMonthFrozenError(month);
+        }
+
+        if (amount.Amount < 0)
+        {
+            return new InvalidEventAmountError();
+        }
+
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (line.LineType != LineType.Event)
+        {
+            return new NotAnEventLineError(lineId);
+        }
+
+        line.SetEventAmount(month, amount);
+        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+
+        AddDomainEvent(new LineEventAmountSetEvent(Id, lineId, month));
+
+        return planned;
+    }
+
+    /// <summary>
+    /// Removes an event line's amount in one month, so the month plans R0 again. The line is recalculated from the
+    /// current month to December. Only the current month or a later one can change. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line, which must be an event line.</param>
+    /// <param name="month">The month, from 1 to 12. It can't be before the current month.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>What the month now plans, or why it was refused: the month isn't a month of the year or is frozen, the
+    /// budget has no such line, the line isn't an event line, or the month has no amount.</returns>
+    public Result<PlannedAmount, BudgetError> RemoveEventAmount(LineId lineId, int month, DateOnly currentMonth)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        if (BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new EventAmountMonthFrozenError(month);
+        }
+
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (line.LineType != LineType.Event)
+        {
+            return new NotAnEventLineError(lineId);
+        }
+
+        if (!line.RemoveEventAmount(month))
+        {
+            return new EventAmountNotFoundError(lineId, month);
+        }
+
+        PlannedAmount planned = line.Replan(Year, currentMonth).Single(p => p.Month == month);
+
+        AddDomainEvent(new LineEventAmountRemovedEvent(Id, lineId, month));
+
+        return planned;
+    }
 }

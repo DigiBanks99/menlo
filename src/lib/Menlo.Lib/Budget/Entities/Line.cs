@@ -19,6 +19,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     private readonly List<DatedChange> _changes = [];
     private readonly List<YearlyChange> _yearlyChanges = [];
     private readonly List<Override> _overrides = [];
+    private readonly List<EventAmount> _eventAmounts = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
 
     /// <summary>
@@ -156,6 +157,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// month.
     /// </summary>
     public IReadOnlyList<Override> Overrides => _overrides.AsReadOnly();
+
+    /// <summary>
+    /// Gets an event line's amounts: what it plans in the months chosen for it. Every other month plans R0. There is
+    /// at most one for a month, and a line that isn't an event line has none.
+    /// </summary>
+    public IReadOnlyList<EventAmount> EventAmounts => _eventAmounts.AsReadOnly();
 
     /// <summary>
     /// Gets the amount the line plans for each month that has been planned. A month that no commit has reached has
@@ -380,13 +387,42 @@ public sealed class Line : IEntity<LineId>, IAuditable
     internal bool RemoveOverride(int month) => _overrides.RemoveAll(o => o.Month == month) > 0;
 
     /// <summary>
+    /// Sets an event line's amount in one month, replacing the amount already on it. Only the budget calls this, once
+    /// it has checked its rules.
+    /// </summary>
+    internal void SetEventAmount(int month, Money amount)
+    {
+        EventAmount? existing = _eventAmounts.Find(e => e.Month == month);
+        if (existing is null)
+        {
+            _eventAmounts.Add(new EventAmount(month, amount));
+        }
+        else
+        {
+            existing.Amount = amount;
+        }
+    }
+
+    /// <summary>
+    /// Removes an event line's amount in one month. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    /// <returns>Whether the month had an amount to remove.</returns>
+    internal bool RemoveEventAmount(int month) => _eventAmounts.RemoveAll(e => e.Month == month) > 0;
+
+    /// <summary>
     /// Recalculates the planned amounts from the current month to December, overrides on top, and stores them. A frozen
     /// month is never written. Only the budget calls this.
     /// </summary>
     internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth)
     {
         List<PlannedAmount> written = [];
-        foreach (PlannedMonth month in PlanCalculator.Calculate(_changes, _yearlyChanges, _overrides, year, currentMonth))
+        foreach (PlannedMonth month in PlanCalculator.Calculate(
+                     _changes,
+                     _yearlyChanges,
+                     _overrides,
+                     LineType == LineType.Event ? _eventAmounts : null,
+                     year,
+                     currentMonth))
         {
             PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month.Month);
             if (planned is null)
