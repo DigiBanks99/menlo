@@ -498,6 +498,51 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheSeasonalVariationsHangOffTheirLineAndRefuseABadRate()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "line_seasonal_variations", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "line_seasonal_variations", ct);
+        List<string> checks = await ctx.Database
+            .SqlQuery<string>($@"SELECT conname AS ""Value"" FROM pg_constraint
+                WHERE contype = 'c' AND conrelid = 'budget.line_seasonal_variations'::regclass ORDER BY conname")
+            .ToListAsync(ct);
+
+        ItShouldHaveTheSeasonalVariationColumns();
+        ItShouldPointEachVariationToItsLine();
+        ItShouldRefuseAVariationWithBothOrNeitherOfAPercentageAndAnAmountAndOneWithNoMonths();
+
+        void ItShouldHaveTheSeasonalVariationColumns() => columns.ShouldBe(
+            ["amount", "applies_from_month", "id", "line_id", "months", "percent"]);
+
+        void ItShouldPointEachVariationToItsLine() => foreignKeys.ShouldBe(["fk_line_seasonal_variations_lines_line_id"]);
+
+        void ItShouldRefuseAVariationWithBothOrNeitherOfAPercentageAndAnAmountAndOneWithNoMonths() => checks.ShouldBe(
+            ["ck_line_seasonal_variations_has_months", "ck_line_seasonal_variations_percent_or_amount"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineSeasonalVariations_ThenTheSeasonalVariationsAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddLineConditionalChangesMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+
+        tables.ShouldNotContain("line_seasonal_variations");
+        tables.ShouldContain("line_conditional_changes");
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddTriggers_ThenTheTriggersAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -733,6 +778,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddPaymentsMigration = "20261129153712_AddPayments";
     private const string AddPayslipsMigration = "20261129165543_AddPayslips";
     private const string AddTriggersMigration = "20261201044421_AddTriggers";
+    private const string AddLineConditionalChangesMigration = "20261201051657_AddLineConditionalChanges";
     private const string AddLineYearlyChangesMigration = "20261201035136_AddLineYearlyChanges";
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
