@@ -461,6 +461,43 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheConditionalChangesHangOffTheirLineAndTrigger()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "line_conditional_changes", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "line_conditional_changes", ct);
+
+        ItShouldHaveTheConditionalChangeColumns();
+        ItShouldPointEachChangeToItsLineAndItsTrigger();
+
+        void ItShouldHaveTheConditionalChangeColumns() => columns.ShouldBe(["amount", "id", "line_id", "percent", "trigger_id"]);
+
+        void ItShouldPointEachChangeToItsLineAndItsTrigger() => foreignKeys.ShouldBe(
+            ["fk_line_conditional_changes_lines_line_id", "fk_line_conditional_changes_triggers_trigger_id"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineConditionalChanges_ThenTheConditionalChangesAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddTriggersMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+
+        tables.ShouldNotContain("line_conditional_changes");
+        tables.ShouldContain("triggers");
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddTriggers_ThenTheTriggersAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -695,6 +732,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddBudgetPlanMigration = "20261129150120_AddBudgetPlan";
     private const string AddPaymentsMigration = "20261129153712_AddPayments";
     private const string AddPayslipsMigration = "20261129165543_AddPayslips";
+    private const string AddTriggersMigration = "20261201044421_AddTriggers";
     private const string AddLineYearlyChangesMigration = "20261201035136_AddLineYearlyChanges";
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";

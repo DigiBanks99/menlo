@@ -63,13 +63,15 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// <param name="Months">What it plans for each of the twelve months, January first. A month nothing has planned is 0.</param>
 /// <param name="Total">The year's total, the twelve months added.</param>
 /// <param name="YearlyChanges">The yearly changes on the line, earliest month first.</param>
+/// <param name="ConditionalChanges">The conditional changes on the line, earliest trigger month first.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
     LineDirection Direction,
     IReadOnlyList<decimal> Months,
     decimal Total,
-    IReadOnlyList<YearlyChangeDto>? YearlyChanges = null);
+    IReadOnlyList<YearlyChangeDto>? YearlyChanges = null,
+    IReadOnlyList<ConditionalChangeDto>? ConditionalChanges = null);
 
 /// <summary>
 /// The body of <c>PUT /api/budgets/{year}/lines/{id}/overrides/{month}</c>: the amount a month plans instead of what
@@ -127,3 +129,30 @@ public sealed record EventAmountRequest(decimal Amount);
 /// <param name="Month">The month, from 1 to 12.</param>
 /// <param name="Amount">What the month now plans, in rand.</param>
 public sealed record EventAmountDto(Guid LineId, int Month, decimal Amount);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/conditional-changes</c>: a rise or fall in the line's amount from
+/// a trigger's month onwards, as a percentage or an amount.
+/// </summary>
+/// <param name="TriggerId">The trigger whose month the change starts in.</param>
+/// <param name="Percent">The percentage, such as 10 for +10%, not below -100. Give this or <paramref name="Amount"/>.</param>
+/// <param name="Amount">The amount in rand, negative for a fall. Give this or <paramref name="Percent"/>.</param>
+public sealed record ConditionalChangeRequest(Guid TriggerId, decimal? Percent, decimal? Amount);
+
+/// <summary>
+/// A conditional change on a line.
+/// </summary>
+/// <param name="Id">The conditional change's ID.</param>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="TriggerId">The trigger whose month it starts in.</param>
+/// <param name="Percent">The percentage, or <see langword="null"/> when it is an amount.</param>
+/// <param name="Amount">The amount in rand, or <see langword="null"/> when it is a percentage.</param>
+/// <param name="Months">What the line now plans for each month from the current month to December. It is empty when
+/// the change was read rather than made.</param>
+public sealed record ConditionalChangeDto(
+    Guid Id,
+    Guid LineId,
+    Guid TriggerId,
+    decimal? Percent,
+    decimal? Amount,
+    IReadOnlyList<PlannedMonthDto> Months);

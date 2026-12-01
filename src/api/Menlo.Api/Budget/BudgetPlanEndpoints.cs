@@ -79,6 +79,19 @@ public static class BudgetPlanEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        budgets.MapPost("/lines/{lineId:guid}/conditional-changes", AddConditionalChange)
+            .WithName("AddBudgetLineConditionalChange")
+            .WithSummary("Raises or lowers a line's amount from a trigger's month onwards, by a percentage or an amount. The change moves when the trigger moves.")
+            .Produces<ConditionalChangeDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        budgets.MapDelete("/lines/{lineId:guid}/conditional-changes/{changeId:guid}", RemoveConditionalChange)
+            .WithName("RemoveBudgetLineConditionalChange")
+            .WithSummary("Removes a conditional change and recalculates the line from the current month only.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         budgets.MapGet("/plan", GetPlan)
             .WithName("GetBudgetPlan")
             .WithSummary("Gets a year's categories, their lines and each line's planned amount for each month, with each category's set-up state.")
@@ -246,6 +259,49 @@ public static class BudgetPlanEndpoints
             EventAmountMonthFrozenError or NotAnEventLineError =>
                 BudgetEndpoints.Problem(removed.Error, "The event amount can't be removed", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(removed.Error, "The event amount can't be removed", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> AddConditionalChange(
+        int year,
+        Guid lineId,
+        ConditionalChangeRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<ConditionalChangeDto, BudgetError> added = await handlers.AddConditionalChangeAsync(year, lineId, request, cancellationToken);
+        if (added.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/conditional-changes/{added.Value.Id}", added.Value);
+        }
+
+        return added.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            TriggerNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(added.Error, "The conditional change can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveConditionalChange(
+        int year,
+        Guid lineId,
+        Guid changeId,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveConditionalChangeAsync(year, lineId, changeId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return removed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(removed.Error, "The line has no such conditional change", StatusCodes.Status404NotFound)
         };
     }
 

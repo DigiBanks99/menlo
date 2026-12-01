@@ -18,6 +18,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     private readonly List<Payer> _payers = [];
     private readonly List<DatedChange> _changes = [];
     private readonly List<YearlyChange> _yearlyChanges = [];
+    private readonly List<ConditionalChange> _conditionalChanges = [];
     private readonly List<Override> _overrides = [];
     private readonly List<EventAmount> _eventAmounts = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
@@ -151,6 +152,11 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// year copy can plan it again.
     /// </summary>
     public IReadOnlyList<YearlyChange> YearlyChanges => _yearlyChanges.AsReadOnly();
+
+    /// <summary>
+    /// Gets the line's conditional changes: rises or falls from a trigger's month onwards, which move with the trigger.
+    /// </summary>
+    public IReadOnlyList<ConditionalChange> ConditionalChanges => _conditionalChanges.AsReadOnly();
 
     /// <summary>
     /// Gets the line's overrides: amounts that replace what the plan works out for a month. There is at most one for a
@@ -358,6 +364,22 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
+    /// Adds a conditional change. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal ConditionalChange AddConditionalChange(TriggerId triggerId, decimal? percent, Money? amount)
+    {
+        ConditionalChange conditional = new(ConditionalChangeId.NewId(), triggerId, percent, amount);
+        _conditionalChanges.Add(conditional);
+        return conditional;
+    }
+
+    /// <summary>
+    /// Removes a conditional change. Only the budget calls this.
+    /// </summary>
+    /// <returns>Whether the line had it.</returns>
+    internal bool RemoveConditionalChange(ConditionalChangeId id) => _conditionalChanges.RemoveAll(c => c.Id == id) > 0;
+
+    /// <summary>
     /// Removes a yearly change. Only the budget calls this.
     /// </summary>
     /// <returns>Whether the line had it.</returns>
@@ -413,12 +435,17 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// Recalculates the planned amounts from the current month to December, overrides on top, and stores them. A frozen
     /// month is never written. Only the budget calls this.
     /// </summary>
-    internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth)
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="currentMonth">The current month.</param>
+    /// <param name="triggerMonths">The month each of the budget's triggers is expected in.</param>
+    internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth, IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
         List<PlannedAmount> written = [];
         foreach (PlannedMonth month in PlanCalculator.Calculate(
                      _changes,
                      _yearlyChanges,
+                     _conditionalChanges,
+                     triggerMonths,
                      _overrides,
                      LineType == LineType.Event ? _eventAmounts : null,
                      year,
