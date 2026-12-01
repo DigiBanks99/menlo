@@ -79,6 +79,59 @@ public static class PlanCalculator
         WithConditionalChanges(BaselineFor(changes, yearlyChanges, month), conditionalChanges, triggerMonths, month);
 
     /// <summary>
+    /// Which layers shape what a line plans for a month, lowest first. An event line has no baseline, so it reports
+    /// only its event amount and any override; any other line reports its baseline once a dated change has started,
+    /// the yearly changes and conditional changes that have started, and any override.
+    /// </summary>
+    /// <param name="changes">The line's dated changes, in any order.</param>
+    /// <param name="yearlyChanges">The line's yearly changes, in any order.</param>
+    /// <param name="conditionalChanges">The line's conditional changes, in any order.</param>
+    /// <param name="triggerMonths">The month each trigger is expected in. A conditional change whose trigger isn't in
+    /// it doesn't apply.</param>
+    /// <param name="overrides">The line's overrides, in any order.</param>
+    /// <param name="eventAmounts">An event line's amounts; <see langword="null"/> for a line that isn't an event line.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public static IReadOnlyList<PlanLayer> LayersFor(
+        IReadOnlyCollection<DatedChange> changes,
+        IReadOnlyCollection<YearlyChange> yearlyChanges,
+        IReadOnlyCollection<ConditionalChange> conditionalChanges,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        IReadOnlyCollection<Override> overrides,
+        IReadOnlyCollection<EventAmount>? eventAmounts,
+        int month)
+    {
+        List<PlanLayer> layers = [];
+        if (eventAmounts is null)
+        {
+            if (changes.Any(c => c.Month <= month))
+            {
+                layers.Add(PlanLayer.Baseline);
+            }
+
+            if (yearlyChanges.Any(y => y.FromMonth <= month))
+            {
+                layers.Add(PlanLayer.YearlyChange);
+            }
+
+            if (conditionalChanges.Any(c => triggerMonths.TryGetValue(c.TriggerId, out int from) && from <= month))
+            {
+                layers.Add(PlanLayer.ConditionalChange);
+            }
+        }
+        else if (eventAmounts.Any(e => e.Month == month))
+        {
+            layers.Add(PlanLayer.Event);
+        }
+
+        if (overrides.Any(o => o.Month == month))
+        {
+            layers.Add(PlanLayer.Override);
+        }
+
+        return layers;
+    }
+
+    /// <summary>
     /// A baseline with the conditional changes on top that have started by the month: those whose trigger's month is at
     /// or before it, in the order of those months.
     /// </summary>
@@ -143,6 +196,27 @@ public static class PlanCalculator
 
         return plan;
     }
+}
+
+/// <summary>
+/// A layer that shapes what a line plans for a month.
+/// </summary>
+public enum PlanLayer
+{
+    /// <summary>The dated changes a commit wrote: the line's baseline.</summary>
+    Baseline,
+
+    /// <summary>A yearly change that raised or lowered the baseline.</summary>
+    YearlyChange,
+
+    /// <summary>A conditional change whose trigger's month has come.</summary>
+    ConditionalChange,
+
+    /// <summary>An event line's amount for the month.</summary>
+    Event,
+
+    /// <summary>An override that replaces the calculated amount.</summary>
+    Override
 }
 
 /// <summary>

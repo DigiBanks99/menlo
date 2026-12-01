@@ -391,20 +391,24 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             return null;
         }
 
+        IReadOnlyDictionary<TriggerId, int> triggerMonths = budget.Triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
         List<PlanCategoryDto> categories = [];
         foreach (Category top in budget.Categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
         {
-            categories.Add(ToDto(top, budget));
+            categories.Add(ToDto(top, budget, triggerMonths));
             categories.AddRange(budget.Categories
                 .Where(c => c.ParentId == top.Id)
                 .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(child => ToDto(child, budget)));
+                .Select(child => ToDto(child, budget, triggerMonths)));
         }
 
         return new PlanDto(budget.Year, categories);
     }
 
-    private static PlanCategoryDto ToDto(Category category, BudgetAggregate budget) => new(
+    private static PlanCategoryDto ToDto(
+        Category category,
+        BudgetAggregate budget,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths) => new(
         category.Id.Value,
         category.Name,
         category.ParentId?.Value,
@@ -413,10 +417,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             .. budget.Lines
                 .Where(line => line.CategoryId == category.Id)
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(ToDto)
+                .Select(line => ToDto(line, triggerMonths))
         ]);
 
-    private static PlanLineDto ToDto(Line line)
+    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
         decimal[] months = new decimal[PlanCalculator.MonthsInYear];
         foreach (PlannedAmount planned in line.PlannedAmounts)
@@ -431,7 +435,23 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             months,
             months.Sum(),
             [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))],
-            [.. line.ConditionalChanges.Select(c => ToDto(c, line, months: []))]);
+            [.. line.ConditionalChanges.Select(c => ToDto(c, line, months: []))],
+            [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))]);
+    }
+
+    private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        IReadOnlyCollection<EventAmount>? eventAmounts = line.LineType == LineType.Event ? line.EventAmounts : null;
+        bool overridden = line.Overrides.Any(o => o.Month == month);
+        PlannedAmount? planned = line.PlannedAmounts.FirstOrDefault(p => p.Month == month);
+        return new PlanMonthDto(
+            month,
+            [
+                .. PlanCalculator
+                    .LayersFor(line.Changes, line.YearlyChanges, line.ConditionalChanges, triggerMonths, line.Overrides, eventAmounts, month)
+                    .Select(l => l.ToString())
+            ],
+            overridden ? planned?.CalculatedAmount.Amount : null);
     }
 
     private static ConditionalChangeDto ToDto(ConditionalChange conditional, Line line, IReadOnlyList<PlannedMonthDto> months) => new(

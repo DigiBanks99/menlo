@@ -58,6 +58,32 @@ public sealed class BudgetEventAmountEndpointTests(PostgresApiFixture fixture) :
     }
 
     [Test]
+    public async Task ThePlanReportsTheEventLayerOnlyInMonthsWithAnAmountAndNoBaseline()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto service, _) = await SetUpHomeAsync(factory, client, year);
+        (await SetAsync(client, year, service.Id, 9, 2400m)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(
+            $"/api/budgets/{year}/lines/{service.Id}/overrides/9", new OverrideRequest(3000m), Cancellation)).EnsureSuccessStatusCode();
+
+        PlanDto plan = await GetPlanAsync(client, year);
+        IReadOnlyList<PlanMonthDto> layers = plan.Categories.Single(c => c.Id == home.Id).Lines.Single(l => l.Id == service.Id)
+            .MonthLayers.ShouldNotBeNull();
+
+        ItShouldNameTheEventAndOverrideInSeptember();
+        ItShouldReportNothingInOtherMonths();
+
+        void ItShouldNameTheEventAndOverrideInSeptember() => layers[8].ShouldSatisfyAllConditions(
+            m => m.Layers.ShouldBe(["Event", "Override"]),
+            m => m.CalculatedAmount.ShouldBe(2400m));
+
+        void ItShouldReportNothingInOtherMonths() => layers.Where(m => m.Month != 9)
+            .ShouldAllBe(m => m.Layers.Count == 0 && m.CalculatedAmount == null);
+    }
+
+    [Test]
     public async Task SettingAMonthAgainReplacesItsAmount()
     {
         int year = TestYears.Next();
