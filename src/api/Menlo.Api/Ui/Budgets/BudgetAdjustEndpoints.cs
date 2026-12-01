@@ -78,8 +78,8 @@ internal static class BudgetAdjustEndpoints
         string amountText = form["amount"].ToString();
         FormErrors errors = FormErrors.None;
 
-        bool monthOk = int.TryParse(fromText, NumberStyles.None, CultureInfo.InvariantCulture, out int fromMonth)
-            && BudgetPlanFormModel.OpenMonths(year, currentMonth).Contains(fromMonth);
+        // The handler refuses a frozen month; here only a value that isn't a month at all is refused
+        bool monthOk = int.TryParse(fromText, NumberStyles.None, CultureInfo.InvariantCulture, out int fromMonth) && fromMonth is >= 1 and <= 12;
         if (!monthOk)
         {
             errors = errors.Add("fromMonth", "Choose a month from this month to December.");
@@ -110,16 +110,9 @@ internal static class BudgetAdjustEndpoints
                     .NoContent(context);
             }
 
-            if (committed.Error is BudgetNotFoundError or LineNotFoundError)
-            {
-                return Gone(context, committed.Error);
-            }
-
-            errors = committed.Error switch
-            {
-                InvalidMonthError or CommitMonthFrozenError => FormErrors.None.Add("fromMonth", committed.Error.Message),
-                _ => FormErrors.None.AddForm(committed.Error.Message)
-            };
+            errors = committed.Error is CommitMonthFrozenError
+                ? FormErrors.None.Add("fromMonth", committed.Error.Message)
+                : FormErrors.None.AddForm(committed.Error.Message);
         }
 
         return Render.Invalid<BudgetAdjustFromForm>(BudgetAdjustFromFormModel.For(year, line, currentMonth, fromText, amountText, errors));

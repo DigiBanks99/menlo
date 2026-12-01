@@ -92,12 +92,28 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         HttpResponseMessage response = await setup.Client.HtmxAsync(
             HttpMethod.Post,
             $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
-            [new("fromMonth", "3"), new("amount", "lots")]);
+            [new("fromMonth", "x"), new("amount", "lots")]);
         IHtmlDocument form = await response.DocumentAsync();
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
         form.ByTestId("budget-adjust-from-form").TextContent.ShouldContain("Choose a month from this month to December.");
         form.ByTestId("budget-adjust-from-form").TextContent.ShouldContain("Enter an amount in rand");
+    }
+
+    [Test]
+    public async Task AMonthBeforeTheCurrentMonthIsRefusedAndSavesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/from-month",
+            [new("fromMonth", "3"), new("amount", "100")]);
+        PlanDto plan = (await setup.Client.GetFromJsonAsync<PlanDto>($"/api/budgets/{setup.Year}/plan", Cancellation))!;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await response.DocumentAsync()).FindByTestId("budget-adjust-from-form").ShouldNotBeNull();
+        plan.Categories.Single().Lines.Single().Months.ShouldAllBe(m => m == 0m);
     }
 
     [Test]
