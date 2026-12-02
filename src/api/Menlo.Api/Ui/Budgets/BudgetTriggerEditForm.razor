@@ -1,0 +1,39 @@
+@*
+    Renames a trigger or moves it, in place of its row. It answers 422 with this form again, and its errors; Cancel
+    brings the row back.
+*@
+<li class="budget-triggers__item--editing" data-testid="budget-trigger-editing">
+    <form class="budget-triggers__form" hx-put="@Model.Action" hx-target="closest li" hx-swap="outerHTML" novalidate
+          data-testid="budget-trigger-edit-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="budget-trigger-form-error">@problem</MnlAlert>
+                }
+                <MnlFormField Label="Name" For="@NameId" Error="@Model.Errors.For("name")">
+                    <MnlInput Name="name" Id="@NameId" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              maxlength="90" autocomplete="off" data-testid="budget-trigger-edit-name" />
+                </MnlFormField>
+                <MnlFormField Label="Expected in" For="@MonthId" Error="@Model.Errors.For("month")">
+                    <MnlSelect Name="month" Id="@MonthId" Value="@Model.Month" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("month")" data-testid="budget-trigger-edit-month" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-trigger-edit-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-trigger-edit-save">Save</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTriggerEditFormModel Model { get; set; } = null!;
+
+    private string NameId => $"trigger-name-{Model.Id}";
+
+    private string MonthId => $"trigger-month-{Model.Id}";
+}

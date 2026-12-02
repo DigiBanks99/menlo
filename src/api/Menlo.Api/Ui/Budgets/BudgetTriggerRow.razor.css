@@ -1,0 +1,21 @@
+/* One trigger: name and month, the state, then the buttons */
+.budget-triggers__item {
+    display: flex;
+    align-items: center;
+    gap: var(--mnl-space-2);
+    padding-block-end: var(--mnl-space-2);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+}
+
+.budget-triggers__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.budget-triggers__actions {
+    display: flex;
+    gap: var(--mnl-space-1);
+}

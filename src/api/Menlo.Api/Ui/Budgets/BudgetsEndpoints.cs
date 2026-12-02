@@ -37,6 +37,7 @@ internal static class BudgetsEndpoints
         budgets.MapPost("{year:int}/categories/{categoryId:guid}/commits", CommitCategory);
         budgets.MapBudgetLinePages();
         budgets.MapBudgetAdjustPages();
+        budgets.MapBudgetTriggerPages();
 
         return app;
     }
@@ -45,6 +46,7 @@ internal static class BudgetsEndpoints
         HttpContext context,
         BudgetHandlers handlers,
         BudgetPlanHandlers planHandlers,
+        BudgetTriggerHandlers triggerHandlers,
         ReceiptHandlers receiptHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -61,9 +63,14 @@ internal static class BudgetsEndpoints
             ? ReceiptListModel.From(await receiptHandlers.ListAllAsync(cancellationToken))
             : null;
 
+        // Likewise the triggers, only while the Triggers section is open
+        IReadOnlyList<TriggerDto>? triggers = budget is not null && query.Panel == BudgetRailSection.TriggersKey
+            ? await triggerHandlers.ListAsync(query.Year, cancellationToken)
+            : null;
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

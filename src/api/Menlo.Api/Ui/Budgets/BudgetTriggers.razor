@@ -1,0 +1,26 @@
+@*
+    The side rail's Triggers section: the year's triggers, earliest month first, each with its month and whether it is
+    still expected, and the form that adds one. A trigger that is still expected can be edited in place or marked as
+    happened; the frame reloads when either saves.
+*@
+<MnlStack Gap="MnlGap.Md" data-testid="budget-triggers">
+    @if (Model.Empty is { } empty)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-triggers-empty">@empty</MnlText>
+    }
+    else
+    {
+        <ul class="budget-triggers__list" aria-label="Triggers" data-testid="budget-triggers-list">
+            @foreach (BudgetTriggerItem item in Model.Items)
+            {
+                <BudgetTriggerRow Model="item" />
+            }
+        </ul>
+    }
+    <BudgetTriggerAddForm Model="Model.Add" />
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTriggersModel Model { get; set; } = null!;
+}

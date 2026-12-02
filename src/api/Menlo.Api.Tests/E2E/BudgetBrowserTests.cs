@@ -155,6 +155,126 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberAddsMovesAndRealizesATriggerInTheRail()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        ILocator rows = page.GetByTestId("budget-trigger");
+
+        await page.GotoAsync("/budgets");
+        await page.GetByTestId("budget-create").ClickAsync();
+        await page.GetByTestId("budget-rail-triggers").ClickAsync();
+        await ItShouldSayThereAreNoTriggersYet();
+
+        await AddTrigger("   ", "6");
+        await ItShouldRefuseABlankName();
+
+        await AddTrigger("New school", "6");
+        await ItShouldListTheTriggerAsExpectedInJune();
+
+        await rows.First.GetByTestId("budget-trigger-edit").ClickAsync();
+        await page.GetByTestId("budget-trigger-edit-name").FillAsync("");
+        await page.GetByTestId("budget-trigger-edit-save").ClickAsync();
+        await ItShouldRefuseABlankNameWhileEditing();
+
+        await page.GetByTestId("budget-trigger-edit-cancel").ClickAsync();
+        await ItShouldBringBackTheUnchangedRow();
+
+        await rows.First.GetByTestId("budget-trigger-edit").ClickAsync();
+        await page.GetByTestId("budget-trigger-edit-name").FillAsync("Big school");
+        await page.GetByTestId("budget-trigger-edit-month").SelectOptionAsync("9");
+        await page.GetByTestId("budget-trigger-edit-save").ClickAsync();
+        await ItShouldShowTheTriggerRenamedAndMovedToSeptember();
+
+        await rows.First.GetByTestId("budget-trigger-realize").ClickAsync();
+        await ItShouldShowTheTriggerAsHappenedWithNoButtons();
+
+        await page.ReloadAsync();
+        await ItShouldKeepTheTriggerAfterAReload();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+
+        async Task AddTrigger(string name, string month)
+        {
+            await page.GetByTestId("budget-trigger-name-input").FillAsync(name);
+            await page.GetByTestId("budget-trigger-month-input").SelectOptionAsync(month);
+            await page.GetByTestId("budget-trigger-add").ClickAsync();
+        }
+
+        async Task ItShouldSayThereAreNoTriggersYet()
+        {
+            await Expect(page.GetByTestId("budget-triggers-empty")).ToContainTextAsync("No triggers yet");
+            await Expect(page.GetByTestId("budget-trigger-month-input").Locator("option")).ToHaveTextAsync(
+                Enumerable.Range(3, 10).Select(month => $"{new DateOnly(year, month, 1):MMMM yyyy}").ToArray());
+        }
+
+        async Task ItShouldRefuseABlankName()
+        {
+            await Expect(page.GetByTestId("error-trigger-add-name")).ToContainTextAsync("A trigger needs a name");
+            await Expect(page.GetByTestId("budget-trigger-month-input")).ToHaveValueAsync("6");
+            await Expect(rows).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldListTheTriggerAsExpectedInJune()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Added New school.");
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-trigger-name")).ToHaveTextAsync("New school");
+            await Expect(rows.First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"June {year}");
+            await Expect(rows.First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Expected");
+            await Expect(page.GetByTestId("budget-trigger-name-input")).ToHaveValueAsync(string.Empty);
+            await Expect(page.GetByTestId("budget-triggers-empty")).ToHaveCountAsync(0);
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=triggers$"));
+        }
+
+        async Task ItShouldRefuseABlankNameWhileEditing()
+        {
+            await Expect(page.GetByTestId("budget-trigger-editing").GetByTestId("error-trigger-name-" + await EditedId())).ToContainTextAsync("A trigger needs a name");
+            await Expect(page.GetByTestId("budget-trigger-edit-month")).ToHaveValueAsync("6");
+        }
+
+        async Task ItShouldBringBackTheUnchangedRow()
+        {
+            await Expect(page.GetByTestId("budget-trigger-editing")).ToHaveCountAsync(0);
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-trigger-name")).ToHaveTextAsync("New school");
+            await Expect(rows.First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"June {year}");
+        }
+
+        async Task ItShouldShowTheTriggerRenamedAndMovedToSeptember()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Saved Big school.");
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-trigger-name")).ToHaveTextAsync("Big school");
+            await Expect(rows.First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"September {year}");
+            await Expect(page.GetByTestId("budget-trigger-editing")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldShowTheTriggerAsHappenedWithNoButtons()
+        {
+            await Expect(rows.First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Happened");
+            await Expect(rows.First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"September {year}");
+            await Expect(rows.First.GetByTestId("budget-trigger-edit")).ToHaveCountAsync(0);
+            await Expect(rows.First.GetByTestId("budget-trigger-realize")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldKeepTheTriggerAfterAReload()
+        {
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Happened");
+        }
+
+        async Task<string> EditedId()
+        {
+            string? name = await page.GetByTestId("budget-trigger-edit-name").GetAttributeAsync("id");
+            return name!["trigger-name-".Length..];
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberRenamesAndRemovesACategory()
     {
         int year = TestYears.Next();

@@ -1,0 +1,42 @@
+@*
+    Adds a trigger: a name and the month it is expected in. It answers 422 with this form again, and its errors. A year
+    whose months have all passed says so instead of offering the form.
+*@
+<form class="budget-triggers__form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-trigger-add-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-trigger-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-trigger-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="Something expected" For="trigger-add-name" Error="@Model.Errors.For("name")"
+                              Hint="For example, a new job or a school starting.">
+                    <MnlInput Name="name" Id="trigger-add-name" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              maxlength="90" autocomplete="off" data-testid="budget-trigger-name-input" />
+                </MnlFormField>
+                <MnlFormField Label="Expected in" For="trigger-add-month" Error="@Model.Errors.For("month")">
+                    <MnlSelect Name="month" Id="trigger-add-month" Value="@Model.Month" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("month")" data-testid="budget-trigger-month-input" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="budget-trigger-add">Add trigger</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTriggerAddFormModel Model { get; set; } = null!;
+}

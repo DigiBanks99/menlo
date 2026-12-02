@@ -1,0 +1,29 @@
+@*
+    One trigger in the list: its name, its month and state, and, while it is still expected, buttons to edit it and to
+    mark it as happened. The edit button swaps this row for its form.
+*@
+<li class="budget-triggers__item" data-testid="budget-trigger" data-state="@Model.StateLabel.ToLowerInvariant()">
+    <span class="budget-triggers__text">
+        <span class="budget-triggers__name" data-testid="budget-trigger-name">@Model.Name</span>
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-trigger-month">@Model.MonthName</MnlText>
+    </span>
+    <MnlBadge Tone="Model.StateTone" Size="MnlSize.Sm" data-testid="budget-trigger-state">@Model.StateLabel</MnlBadge>
+    @if (!Model.IsRealized)
+    {
+        <span class="budget-triggers__actions">
+            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+                       aria-label="@Model.EditLabel" title="@Model.EditLabel"
+                       hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
+                       data-testid="budget-trigger-edit" />
+            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Check"
+                       aria-label="@Model.RealizeLabel" title="@Model.RealizeLabel"
+                       hx-post="@Model.RealizeUrl" hx-swap="none"
+                       data-testid="budget-trigger-realize" />
+        </span>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTriggerItem Model { get; set; } = null!;
+}
