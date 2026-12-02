@@ -106,6 +106,14 @@ A variation that names some frozen months isn't refused: it applies to its open 
 
 On the budget page, a line's Adjust panel offers "In the same months every year" ([Task: Page: in the same months every year](https://github.com/DigiBanks99/menlo/issues/702)): a checkbox for each of the twelve months, a percentage or an amount, and the line's seasonal variations, each with a remove button. Every month can be ticked, since the variation recurs each year; the hint says which months keep their amounts this year. It calls the same handlers, and shows the refusal on the months when every ticked month is frozen.
 
+### Proposals
+
+From [Task: Create, rename and drop a proposal](https://github.com/DigiBanks99/menlo/issues/709), the first Task of [Spec: Proposals](https://github.com/DigiBanks99/menlo/issues/708). A **proposal** (`Proposal`) is a named set of uncommitted changes, kept apart from the plan. It has an ID and a name of 1 to 90 characters, with leading and trailing spaces dropped; names don't have to be unique. It belongs to its budget, is stored in `budget.proposals` and is only changed through the budget: `CreateProposal`, `RenameProposal` and `DropProposal`. Renaming keeps its ID, and renaming it to the name it has changes nothing. Dropping deletes it, and the plan stays as it was. A proposal of another year's budget is never found. Proposals hold no changes yet; later Tasks add them, with previews, conflicts and commit. Which proposal a member is working on will be session state, not part of the proposal.
+
+`POST /api/budgets/{year}/proposals` takes `{ name }` and answers 201 with `{ id, name }` and a `Location` of `/api/budgets/{year}/proposals/{id}`. `PATCH …/{id}` takes `{ name }` and answers 200, and `DELETE …/{id}` answers 204. `GET …/proposals` lists them by name. Refusals are 400 `Budget.InvalidProposalName`, and 404 `Budget.NotFound` or `Budget.ProposalNotFound`. They answer 404 while `Features:Budget` is off. `BudgetProposalHandlers` does the work.
+
+Year copy carries each proposal as a new proposal, under a new ID with the same name; the proposals of the year copied from stay.
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) and [Task: Triggers at year copy](https://github.com/DigiBanks99/menlo/issues/720) built it. The checklist's event lines and all-year-R0 lines come with later Tasks.
@@ -168,4 +176,4 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 ## Not built yet
 
 - Rental shares, utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
-- Carrying proposals at year copy: they don't exist yet ([Task: Create, rename and drop a proposal](https://github.com/DigiBanks99/menlo/issues/709)), so year copy has nothing of them to carry. That Task adds its layer to `Budget.CopyToNextYear`.
+- Carrying a proposal's changes at year copy: proposals hold no changes yet, so year copy carries only their names. The Tasks that add changes extend `Budget.CopyToNextYear`.
