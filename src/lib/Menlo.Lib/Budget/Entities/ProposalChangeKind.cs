@@ -1,0 +1,22 @@
+using System.Text.Json.Serialization;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The kinds of change a proposal can hold.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ProposalChangeKind
+{
+    /// <summary>A line's baseline amount from a month onwards.</summary>
+    DatedChange = 1,
+
+    /// <summary>An event line's amount in one month.</summary>
+    EventAmount = 2,
+
+    /// <summary>A rise or fall in a line's amount from a trigger's month onwards.</summary>
+    ConditionalChange = 3,
+
+    /// <summary>A line that exists only inside the proposal until it is committed.</summary>
+    NewLine = 4
+}

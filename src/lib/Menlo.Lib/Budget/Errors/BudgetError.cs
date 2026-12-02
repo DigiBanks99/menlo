@@ -648,3 +648,24 @@ public sealed class ProposalNotFoundError(ProposalId proposalId)
     /// </summary>
     public ProposalId ProposalId { get; } = proposalId;
 }
+
+/// <summary>
+/// Error indicating the proposal has no change with the ID given.
+/// </summary>
+/// <param name="proposalChangeId">The ID given.</param>
+public sealed class ProposalChangeNotFoundError(ProposalChangeId proposalChangeId)
+    : BudgetError("Budget.ProposalChangeNotFound", "The proposal has no such change.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public ProposalChangeId ProposalChangeId { get; } = proposalChangeId;
+}
+
+/// <summary>
+/// Error indicating a change that can't be staged into a proposal, such as an amount below zero, or a dated change on
+/// an event line.
+/// </summary>
+/// <param name="reason">Why the change is refused.</param>
+public sealed class InvalidProposalChangeError(string reason)
+    : BudgetError("Budget.InvalidProposalChange", reason);

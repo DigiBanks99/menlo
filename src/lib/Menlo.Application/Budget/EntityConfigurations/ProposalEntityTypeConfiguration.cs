@@ -22,6 +22,15 @@ public sealed class ProposalEntityTypeConfiguration : IEntityTypeConfiguration<P
             .IsRequired()
             .HasMaxLength(Proposal.MaxNameLength);
 
+        // Its changes are always loaded with it, and go when it goes
+        builder.HasMany(proposal => proposal.Changes)
+            .WithOne()
+            .HasForeignKey(change => change.ProposalId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(proposal => proposal.Changes)
+            .AutoInclude();
+
         builder.Property(proposal => proposal.CreatedBy)
             .IsRequired(false);
 

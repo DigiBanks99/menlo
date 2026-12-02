@@ -105,6 +105,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<ProposalIdValueConverter>();
 
         configurationBuilder
+            .Properties<ProposalChangeId>()
+            .HaveConversion<ProposalChangeIdValueConverter>();
+
+        configurationBuilder
             .Properties<BeneficiaryTagId>()
             .HaveConversion<BeneficiaryTagIdValueConverter>();
 

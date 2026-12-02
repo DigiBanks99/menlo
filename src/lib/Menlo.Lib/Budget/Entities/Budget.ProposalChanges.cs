@@ -1,0 +1,287 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The changes staged into a budget's proposals. A staged change has the shape of the plan's change it becomes at
+/// commit, is checked against the plan as it is now, and never touches the plan or its planned amounts. A change names
+/// a line of the budget, or a new line staged in the same proposal, which exists only inside the proposal.
+/// </summary>
+public sealed partial class Budget
+{
+    /// <summary>
+    /// Stages a baseline amount for a line from a month onwards. Staging the same line and month again replaces the
+    /// amount. Unlike committing, an earlier month than the current one is allowed: a commit starts it in the current
+    /// month.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal. It can't be an event line.</param>
+    /// <param name="fromMonth">The month, from 1 to 12, the amount starts in.</param>
+    /// <param name="amount">The amount, not below zero.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal or line, the month isn't a
+    /// month of the year, the amount is below zero, or the line is an event line.</returns>
+    public Result<ProposalChange, BudgetError> StageDatedChange(
+        ProposalId proposalId,
+        LineId lineId,
+        int fromMonth,
+        Money amount)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(fromMonth);
+        }
+
+        if (amount.Amount < 0)
+        {
+            return new InvalidProposalChangeError("An amount can't be below zero.");
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        if (target.Value == LineType.Event)
+        {
+            return new InvalidProposalChangeError("An event line plans its own amounts in chosen months, so it has no baseline to change.");
+        }
+
+        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
+            c.Kind == ProposalChangeKind.DatedChange && c.LineId == lineId && c.Month == fromMonth);
+        if (existing is not null)
+        {
+            existing.ReplaceAmount(amount);
+            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
+            return existing;
+        }
+
+        return Stage(proposal, ProposalChange.DatedChange(proposalId, lineId, fromMonth, amount));
+    }
+
+    /// <summary>
+    /// Stages an event line's amount in one month. Staging the same line and month again replaces the amount.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal, which must be an event line.</param>
+    /// <param name="month">The month, from 1 to 12. It can't be before the current month.</param>
+    /// <param name="amount">The amount the month plans, not below zero.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal or line, the month isn't a
+    /// month of the year or is frozen, the amount is below zero, or the line isn't an event line.</returns>
+    public Result<ProposalChange, BudgetError> StageEventAmount(
+        ProposalId proposalId,
+        LineId lineId,
+        int month,
+        Money amount,
+        DateOnly currentMonth)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        if (BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new EventAmountMonthFrozenError(month);
+        }
+
+        if (amount.Amount < 0)
+        {
+            return new InvalidEventAmountError();
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        if (target.Value != LineType.Event)
+        {
+            return new NotAnEventLineError(lineId);
+        }
+
+        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
+            c.Kind == ProposalChangeKind.EventAmount && c.LineId == lineId && c.Month == month);
+        if (existing is not null)
+        {
+            existing.ReplaceAmount(amount);
+            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
+            return existing;
+        }
+
+        return Stage(proposal, ProposalChange.EventAmount(proposalId, lineId, month, amount));
+    }
+
+    /// <summary>
+    /// Stages a conditional change: a line's amount rises (or falls) by a percentage or an amount from the month of a
+    /// trigger onwards, and moves when the trigger moves.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal.</param>
+    /// <param name="triggerId">The trigger whose month it starts in.</param>
+    /// <param name="percent">The percentage, such as 10 for +10%, not below -100. Give this or
+    /// <paramref name="amount"/>, not both.</param>
+    /// <param name="amount">The amount in rand the line rises by, or falls by when negative. Give this or
+    /// <paramref name="percent"/>, not both.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal, line or trigger, or it isn't
+    /// exactly one of a percentage or an amount, or the percentage is below -100.</returns>
+    public Result<ProposalChange, BudgetError> StageConditionalChange(
+        ProposalId proposalId,
+        LineId lineId,
+        TriggerId triggerId,
+        decimal? percent,
+        Money? amount)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if ((percent is null) == (amount is null))
+        {
+            return new InvalidConditionalChangeError("A conditional change is a percentage or an amount, not both and not neither.");
+        }
+
+        if (percent is < -100m)
+        {
+            return new InvalidConditionalChangeError("A conditional change can't take a line below zero, so a percentage can't be below -100.");
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        if (!_triggers.Exists(t => t.Id == triggerId))
+        {
+            return new TriggerNotFoundError(triggerId);
+        }
+
+        return Stage(proposal, ProposalChange.ConditionalChange(proposalId, lineId, triggerId, percent, amount));
+    }
+
+    /// <summary>
+    /// Stages a new line: it exists only inside the proposal until the proposal is committed, so it can't conflict with
+    /// anything. Changes staged afterwards name it by the new change's ID. Payslip lines and utility recovery lines
+    /// can't be staged: they are added to the plan.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="line">The new line, checked as when a line is added to the plan.</param>
+    /// <param name="members">The members, among those the line names, who have signed in.</param>
+    /// <param name="beneficiaryTags">The beneficiary tags, among those the line names, that exist.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal, the line is part of a payslip
+    /// or tied to a rental unit, or it can't be added to the plan for the reasons <see cref="AddLine"/> gives.</returns>
+    public Result<ProposalChange, BudgetError> StageNewLine(
+        ProposalId proposalId,
+        NewLine line,
+        IReadOnlySet<UserId> members,
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (line.PayslipId is not null || line.PayslipKind is not null)
+        {
+            return new InvalidProposalChangeError("A payslip line can't be proposed: add it to the plan.");
+        }
+
+        if (line.RentalUnitId is not null)
+        {
+            return new InvalidProposalChangeError("A utility recovery line can't be proposed: add it to the plan.");
+        }
+
+        Result<CheckedNewLine, BudgetError> checkedLine = CheckNewLine(line, members, beneficiaryTags, null);
+        if (checkedLine.IsFailure)
+        {
+            return checkedLine.Error;
+        }
+
+        CheckedNewLine ok = checkedLine.Value;
+
+        return Stage(proposal, ProposalChange.NewLine(
+            proposalId, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, line.CanBeCut, ok.Payers, line.Beneficiary));
+    }
+
+    /// <summary>
+    /// Takes a change out of a proposal: it leaves the proposal and nothing else. Taking out a new line also takes out
+    /// the changes staged to it, which have nothing left to change.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="proposalChangeId">The change.</param>
+    /// <returns>Nothing on success, or why it was refused: the budget has no such proposal, or the proposal has no such
+    /// change.</returns>
+    public UnitResult<BudgetError> TakeOutProposalChange(ProposalId proposalId, ProposalChangeId proposalChangeId)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        ProposalChange? change = proposal.Changes.FirstOrDefault(c => c.Id == proposalChangeId);
+        if (change is null)
+        {
+            return new ProposalChangeNotFoundError(proposalChangeId);
+        }
+
+        if (change.NewLineId is { } newLineId)
+        {
+            proposal.TakeOutLine(newLineId);
+        }
+        else
+        {
+            proposal.TakeOut(proposalChangeId);
+        }
+
+        AddDomainEvent(new ProposalChangeTakenOutEvent(Id, proposalId, proposalChangeId));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    // The type of the line a change names: a line of the budget, or a new line staged in the same proposal
+    private Result<LineType, BudgetError> TargetLineType(Proposal proposal, LineId lineId)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is not null)
+        {
+            return line.LineType;
+        }
+
+        ProposalChange? staged = proposal.Changes.FirstOrDefault(c => c.NewLineId == lineId);
+
+        return staged is { LineType: { } stagedType }
+            ? stagedType
+            : new LineNotFoundError(lineId);
+    }
+
+    private ProposalChange Stage(Proposal proposal, ProposalChange change)
+    {
+        proposal.Stage(change);
+        AddDomainEvent(new ProposalChangeStagedEvent(Id, proposal.Id, change.Id));
+
+        return change;
+    }
+}

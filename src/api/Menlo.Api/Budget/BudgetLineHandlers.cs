@@ -192,18 +192,18 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         return removed;
     }
 
-    private static Result<Beneficiary, BudgetError> Choose(BeneficiaryDto? chosen) => chosen is null
+    internal static Result<Beneficiary, BudgetError> Choose(BeneficiaryDto? chosen) => chosen is null
         ? new InvalidBeneficiaryError()
         : Beneficiary.Choose(
             chosen.MemberId is { } member ? new UserId(member) : null,
             chosen.TagId is { } tag ? new BeneficiaryTagId(tag) : null,
             chosen.Household);
 
-    private static List<Payer> ToPayers(IReadOnlyList<PayerDto>? payers) =>
+    internal static List<Payer> ToPayers(IReadOnlyList<PayerDto>? payers) =>
         (payers ?? []).Select(p => new Payer(new UserId(p.UserId), p.Percent)).ToList();
 
     // The members among those a line names: its payers and a member beneficiary
-    private async Task<IReadOnlySet<UserId>> SignedInAsync(
+    internal async Task<IReadOnlySet<UserId>> SignedInAsync(
         IEnumerable<Payer> payers,
         Beneficiary? beneficiary,
         CancellationToken cancellationToken)
@@ -222,7 +222,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             .ToHashSet();
     }
 
-    private async Task<IReadOnlySet<BeneficiaryTagId>> ExistingAsync(
+    internal async Task<IReadOnlySet<BeneficiaryTagId>> ExistingAsync(
         Beneficiary? beneficiary,
         CancellationToken cancellationToken)
     {

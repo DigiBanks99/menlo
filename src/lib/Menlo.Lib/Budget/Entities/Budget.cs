@@ -247,7 +247,8 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     // The one place that decides whether a category may be removed. Unsorted splits join it in a later Spec.
     private bool IsEmpty(Category category) =>
         !_categories.Exists(other => other.ParentId == category.Id)
-        && !_lines.Exists(line => line.CategoryId == category.Id);
+        && !_lines.Exists(line => line.CategoryId == category.Id)
+        && !_proposals.Exists(proposal => proposal.Changes.Any(change => change.CategoryId == category.Id));
 
     /// <inheritdoc />
     public void AddDomainEvent<TEvent>(TEvent domainEvent) where TEvent : IDomainEvent
