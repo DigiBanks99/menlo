@@ -1,5 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
@@ -40,7 +41,8 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                     new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id)),
-                    new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id))
+                    new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Once something happens", "conditional", BudgetAdjustConditionalFormModel.FormUrl(year, line.Id))
                 ]);
 }
 
@@ -472,3 +474,123 @@ public sealed record BudgetAdjustSeasonalMonth(string Value, string Label, bool 
 /// <param name="RemoveUrl">The address that removes the variation.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 public sealed record BudgetAdjustSeasonalVariation(string MonthNames, string Rate, string RemoveUrl, string RemoveLabel);
+
+/// <summary>
+/// The "Once something happens" form: a conditional change to one line, a percentage or an amount that starts in the
+/// month a trigger is expected. The trigger is picked from the year's triggers or added in the same form. It lists the
+/// changes the line already has, with a way to remove each.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Triggers">What can be picked: each of the year's triggers, then "a new trigger".</param>
+/// <param name="Trigger">What was picked: a trigger's ID, or <see cref="NewTrigger"/>.</param>
+/// <param name="NewName">The name typed for a new trigger.</param>
+/// <param name="Months">The months a new trigger can be expected in: the current month to December.</param>
+/// <param name="NewMonth">The month chosen for a new trigger, as the form sends it.</param>
+/// <param name="Kinds">The two ways to give the change: a percentage or an amount.</param>
+/// <param name="Kind">The way chosen, <c>percent</c> or <c>amount</c>.</param>
+/// <param name="Value">What was typed: the percentage or the amount.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+/// <param name="Changes">The line's conditional changes, earliest trigger month first.</param>
+public sealed record BudgetAdjustConditionalFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Triggers,
+    string Trigger,
+    string NewName,
+    IReadOnlyList<MnlOption> Months,
+    string NewMonth,
+    IReadOnlyList<MnlOption> Kinds,
+    string Kind,
+    string Value,
+    string? Message,
+    FormErrors Errors,
+    IReadOnlyList<BudgetAdjustConditionalChange> Changes)
+{
+    /// <summary>The form value that adds a new trigger instead of picking one.</summary>
+    public const string NewTrigger = "new";
+
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/conditional";
+
+    /// <summary>The address that removes a conditional change.</summary>
+    public static string RemoveUrl(int year, Guid lineId, Guid changeId) => $"{FormUrl(year, lineId)}/{changeId}";
+
+    /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="triggers">The year's triggers, earliest month first.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="trigger">What was picked, as the form sent it.</param>
+    /// <param name="newName">The name typed for a new trigger.</param>
+    /// <param name="newMonth">The month chosen for a new trigger, as the form sent it.</param>
+    /// <param name="kind">The way chosen.</param>
+    /// <param name="value">What was typed.</param>
+    /// <param name="errors">What was wrong with the form.</param>
+    public static BudgetAdjustConditionalFormModel For(
+        int year,
+        PlanLineDto line,
+        IReadOnlyList<TriggerDto> triggers,
+        DateOnly currentMonth,
+        string? trigger = null,
+        string? newName = null,
+        string? newMonth = null,
+        string? kind = null,
+        string? value = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosenMonth = newMonth is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == newMonth)
+            ? newMonth
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+
+        TriggerDto[] ordered = [.. triggers.OrderBy(t => t.ExpectedMonth).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
+        MnlOption[] choices =
+        [
+            .. ordered.Select(t => new MnlOption(
+                t.Id.ToString(),
+                $"{t.Name}, {BudgetPlanFormModel.MonthName(year, t.ExpectedMonth)}{(t.State == TriggerState.Realized ? " (happened)" : string.Empty)}")),
+            new MnlOption(NewTrigger, "A new trigger")
+        ];
+
+        // Without a say from the member, the first trigger is offered; a year with none offers a new one
+        string picked = trigger is not null && choices.Any(c => c.Value == trigger)
+            ? trigger
+            : ordered.Length > 0 ? ordered[0].Id.ToString() : NewTrigger;
+
+        return new BudgetAdjustConditionalFormModel(
+            FormUrl(year, line.Id),
+            choices,
+            picked,
+            newName ?? string.Empty,
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            chosenMonth,
+            BudgetAdjustRate.Kinds,
+            BudgetAdjustRate.KindOrDefault(kind),
+            value ?? string.Empty,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: its plan can no longer change." : null,
+            errors ?? FormErrors.None,
+            [
+                .. (line.ConditionalChanges ?? [])
+                    .Select(c =>
+                    {
+                        TriggerDto? followed = triggers.FirstOrDefault(t => t.Id == c.TriggerId);
+                        string name = followed?.Name ?? "a trigger that has gone";
+                        string when = followed is null
+                            ? $"once {name} happens"
+                            : $"once {name} happens, expected {BudgetPlanFormModel.MonthName(year, followed.ExpectedMonth)}";
+                        return new BudgetAdjustConditionalChange(
+                            BudgetAdjustRate.Format(c.Percent, c.Amount),
+                            when,
+                            RemoveUrl(year, line.Id, c.Id),
+                            $"Remove the change that follows {name}");
+                    })
+            ]);
+    }
+}
+
+/// <summary>A conditional change a line already has, shown in the "Once something happens" form.</summary>
+/// <param name="Rate">The change, such as "+10%" or "-150.00".</param>
+/// <param name="When">What it follows, such as "once A new job happens, expected September 2026".</param>
+/// <param name="RemoveUrl">The address that removes the change.</param>
+/// <param name="RemoveLabel">The remove button's accessible name.</param>
+public sealed record BudgetAdjustConditionalChange(string Rate, string When, string RemoveUrl, string RemoveLabel);

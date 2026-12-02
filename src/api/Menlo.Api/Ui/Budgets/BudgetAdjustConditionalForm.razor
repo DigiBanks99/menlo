@@ -1,0 +1,77 @@
+@*
+    A conditional change to one line: a percentage or an amount that starts in the month a trigger is expected, and moves
+    with it. The trigger is picked from the year's triggers or added here. Changes the line already has are listed first,
+    each with a button that removes it. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-conditional-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Changes.Count > 0)
+            {
+                <ul class="budget-adjust-changes" aria-label="Changes that follow a trigger on this line" data-testid="adjust-conditional-changes">
+                    @foreach (BudgetAdjustConditionalChange item in Model.Changes)
+                    {
+                        BudgetAdjustConditionalChange current = item;
+                        <li class="budget-adjust-changes__item" data-testid="adjust-conditional-change">
+                            <span>
+                                <span data-testid="adjust-conditional-change-rate">@current.Rate</span>
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-conditional-change-trigger">@current.When</MnlText>
+                            </span>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                       hx-delete="@current.RemoveUrl" hx-target="this" hx-swap="none"
+                                       data-testid="adjust-conditional-change-remove" />
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="Once this happens" For="adjust-conditional-trigger" Error="@Model.Errors.For("trigger")"
+                              Hint="The change starts in the month it is expected, and follows it if it moves.">
+                    <MnlSelect Name="trigger" Id="adjust-conditional-trigger" Value="@Model.Trigger" Options="Model.Triggers"
+                               Invalid="@Model.Errors.Has("trigger")" data-testid="adjust-conditional-trigger" />
+                </MnlFormField>
+                <MnlFormField Label="New trigger's name" For="adjust-conditional-new-name" Error="@Model.Errors.For("newName")"
+                              Hint="Only used when you choose to add a new trigger. For example, a new job.">
+                    <MnlInput Name="newName" Id="adjust-conditional-new-name" Value="@Model.NewName" Invalid="@Model.Errors.Has("newName")"
+                              maxlength="90" autocomplete="off" data-testid="adjust-conditional-new-name" />
+                </MnlFormField>
+                <MnlFormField Label="New trigger expected in" For="adjust-conditional-new-month" Error="@Model.Errors.For("newMonth")">
+                    <MnlSelect Name="newMonth" Id="adjust-conditional-new-month" Value="@Model.NewMonth" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("newMonth")" data-testid="adjust-conditional-new-month" />
+                </MnlFormField>
+                <MnlFormField Label="Change by" For="adjust-conditional-kind" Error="@Model.Errors.For("kind")">
+                    <MnlSelect Name="kind" Id="adjust-conditional-kind" Value="@Model.Kind" Options="Model.Kinds"
+                               Invalid="@Model.Errors.Has("kind")" data-testid="adjust-conditional-kind" />
+                </MnlFormField>
+                <MnlFormField Label="Rise or fall" For="adjust-conditional-value" Error="@Model.Errors.For("value")"
+                              Hint="Use a minus sign for a fall, such as -5.">
+                    <MnlInput Name="value" Id="adjust-conditional-value" Value="@Model.Value" Invalid="@Model.Errors.Has("value")"
+                              inputmode="decimal" autocomplete="off" data-testid="adjust-conditional-value" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustConditionalFormModel Model { get; set; } = null!;
+}

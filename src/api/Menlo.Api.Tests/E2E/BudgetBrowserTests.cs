@@ -1137,4 +1137,127 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
+
+    [Test]
+    public async Task AMemberTiesAChangeToANewTriggerAndMovingTheTriggerMovesTheChange()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-conditional").ClickAsync();
+        await ItShouldOfferOnlyANewTriggerAndRefuseItWithoutANameOrAValue();
+        await panel.GetByTestId("adjust-conditional-new-name").FillAsync("New job");
+        await panel.GetByTestId("adjust-conditional-new-month").SelectOptionAsync("6");
+        await panel.GetByTestId("adjust-conditional-value").FillAsync("10");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldRaiseJuneOnwardsWithTheCLetter();
+
+        await page.GetByTestId("budget-rail-triggers").ClickAsync();
+        await Expect(page.GetByTestId("budget-trigger-name")).ToHaveTextAsync("New job");
+        await page.GetByTestId("budget-trigger-edit").ClickAsync();
+        await page.GetByTestId("budget-trigger-edit-month").SelectOptionAsync("8");
+        await page.GetByTestId("budget-trigger-edit-save").ClickAsync();
+        await ItShouldRaiseAugustOnwardsOnly();
+
+        await page.GetByTestId("budget-rail-triggers").ClickAsync(); // the open rail covers the form
+        await Expect(page.GetByTestId("budget-rail-panel")).ToHaveCountAsync(0);
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-conditional").ClickAsync();
+        await Expect(panel.GetByTestId("adjust-conditional-change-rate")).ToHaveTextAsync("+10%");
+        await Expect(panel.GetByTestId("adjust-conditional-change-trigger")).ToHaveTextAsync($"once New job happens, expected August {year}");
+        await Expect(panel.GetByTestId("adjust-conditional-trigger").Locator("option")).ToHaveTextAsync([$"New job, August {year}", "A new trigger"]);
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Remove the change that follows New job" }).ClickAsync();
+        await ItShouldRestoreTheBaselineAndDropTheLetter();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task OpenRatesAdjust()
+        {
+            if (await page.GetByTestId("budget-plan-form").CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-category-edit").First.ClickAsync();
+            }
+
+            await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Rates");
+        }
+
+        async Task ItShouldOfferOnlyANewTriggerAndRefuseItWithoutANameOrAValue()
+        {
+            await Expect(panel.GetByTestId("adjust-conditional-trigger").Locator("option")).ToHaveTextAsync(["A new trigger"]);
+            await panel.GetByTestId("adjust-save").ClickAsync();
+            await Expect(panel.GetByTestId("error-adjust-conditional-new-name")).ToContainTextAsync("Name the trigger");
+            await Expect(panel.GetByTestId("error-adjust-conditional-value")).ToContainTextAsync("Enter a percentage");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldRaiseJuneOnwardsWithTheCLetter()
+        {
+            await Expect(page.GetByText("Saved a change on Rates once New job happens.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(4)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(5)).ToContainTextAsync("1\u00a0980.00");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
+            await Expect(rates.Nth(11)).ToContainTextAsync("1\u00a0980.00");
+        }
+
+        async Task ItShouldRaiseAugustOnwardsOnly()
+        {
+            await Expect(page.GetByText("Saved New job.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(5)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(6)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(7)).ToContainTextAsync("1\u00a0980.00");
+            await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
+        }
+
+        async Task ItShouldRestoreTheBaselineAndDropTheLetter()
+        {
+            await Expect(page.GetByText("Removed the change on Rates that follows a trigger.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(7)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+    }
+
+    [Test]
+    public async Task TheConditionalChangeFormIsLegibleOnAPhoneInTheDarkTheme()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 },
+            colorScheme: ColorScheme.Dark);
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            BudgetTriggerHandlers triggers = scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            TriggerDto job = (await triggers.AddAsync(year, new AddTriggerRequest("A new job with a rather long name that could crowd the row", 6), cancellation)).Value;
+            (await plan.AddConditionalChangeAsync(year, rates, new ConditionalChangeRequest(job.Id, 10m, null), cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-conditional").ClickAsync();
+
+        await Expect(panel.GetByTestId("adjust-conditional-change")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-conditional-change-remove")).ToBeVisibleAsync();
+        await ItShouldBeAStyledChangeList(panel.GetByTestId("adjust-conditional-changes"));
+        await Expect(panel.GetByTestId("adjust-conditional-trigger")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-conditional-new-name")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-conditional-value")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-save")).ToBeVisibleAsync();
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        (await panel.GetByTestId("adjust-conditional-trigger").EvaluateAsync<bool>("e => e.scrollWidth <= e.parentElement.clientWidth")).ShouldBeTrue();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
 }

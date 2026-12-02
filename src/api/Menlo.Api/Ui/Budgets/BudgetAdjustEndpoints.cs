@@ -33,6 +33,9 @@ internal static class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/seasonal", SeasonalForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/seasonal", Seasonal);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/seasonal/{variationId:guid}", RemoveSeasonal);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/conditional", ConditionalForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/conditional", Conditional);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/conditional/{changeId:guid}", RemoveConditional);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/event-amounts", EventAmountsForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/event-amounts", EventAmount);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/event-amounts/{month:int}", RemoveEventAmount);
@@ -435,6 +438,151 @@ internal static class BudgetAdjustEndpoints
         return removed.IsSuccess
             ? new HxResponse()
                 .Toast($"Removed the seasonal variation on {line.Name}.")
+                .ClosePanel()
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context)
+            : Gone(context, removed.Error);
+    }
+
+    private static async Task<IResult> ConditionalForm(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        BudgetTriggerHandlers triggerHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        IReadOnlyList<TriggerDto> triggers = await triggerHandlers.ListAsync(year, cancellationToken) ?? [];
+        return Render.Fragment<BudgetAdjustConditionalForm>(
+            BudgetAdjustConditionalFormModel.For(year, line, triggers, BudgetCalendar.CurrentMonth(time.GetUtcNow())));
+    }
+
+    private static async Task<IResult> Conditional(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        BudgetTriggerHandlers triggerHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        IReadOnlyList<TriggerDto> triggers = await triggerHandlers.ListAsync(year, cancellationToken) ?? [];
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        string triggerText = form["trigger"].ToString();
+        string newName = form["newName"].ToString();
+        string newMonthText = form["newMonth"].ToString();
+        string kind = form["kind"].ToString();
+        string valueText = form["value"].ToString();
+        FormErrors errors = FormErrors.None;
+
+        // A new trigger is made only once everything else is fine, so a refused change leaves none behind
+        bool isNew = triggerText == BudgetAdjustConditionalFormModel.NewTrigger;
+        Guid triggerId = Guid.Empty;
+        int newMonth = 0;
+        if (isNew)
+        {
+            if (string.IsNullOrWhiteSpace(newName))
+            {
+                errors = errors.Add("newName", "Name the trigger, such as a new job.");
+            }
+
+            if (!int.TryParse(newMonthText, NumberStyles.None, CultureInfo.InvariantCulture, out newMonth) || newMonth is < 1 or > 12)
+            {
+                errors = errors.Add("newMonth", "Choose the month it is expected in.");
+            }
+        }
+        else if (!Guid.TryParse(triggerText, out triggerId) || triggers.All(t => t.Id != triggerId))
+        {
+            errors = errors.Add("trigger", "Choose what has to happen, or add a new trigger.");
+        }
+
+        (decimal? percent, decimal? amount, errors) = BudgetAdjustRate.Parse(kind, valueText, errors);
+
+        if (errors.IsValid && isNew)
+        {
+            Result<TriggerDto, BudgetError> trigger = await triggerHandlers.AddAsync(
+                year,
+                new AddTriggerRequest(newName, newMonth),
+                cancellationToken);
+            if (trigger.IsSuccess)
+            {
+                triggerId = trigger.Value.Id;
+            }
+            else
+            {
+                errors = trigger.Error switch
+                {
+                    InvalidTriggerNameError => errors.Add("newName", trigger.Error.Message),
+                    TriggerMonthFrozenError or InvalidMonthError => errors.Add("newMonth", trigger.Error.Message),
+                    _ => errors.AddForm(trigger.Error.Message)
+                };
+            }
+        }
+
+        if (errors.IsValid)
+        {
+            Result<ConditionalChangeDto, BudgetError> added = await planHandlers.AddConditionalChangeAsync(
+                year,
+                lineId,
+                new ConditionalChangeRequest(triggerId, percent, amount),
+                cancellationToken);
+            if (added.IsSuccess)
+            {
+                string followed = triggers.FirstOrDefault(t => t.Id == triggerId)?.Name ?? newName.Trim();
+                return new HxResponse()
+                    .Toast($"Saved a change on {line.Name} once {followed} happens.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            errors = added.Error is TriggerNotFoundError
+                ? FormErrors.None.Add("trigger", added.Error.Message)
+                : FormErrors.None.AddForm(added.Error.Message);
+        }
+
+        // A trigger made for a change that was then refused stays on offer, picked, so nothing is made twice
+        IReadOnlyList<TriggerDto> current = isNew && triggerId != Guid.Empty
+            ? await triggerHandlers.ListAsync(year, cancellationToken) ?? triggers
+            : triggers;
+        string picked = isNew && triggerId != Guid.Empty ? triggerId.ToString() : triggerText;
+
+        return Render.Invalid<BudgetAdjustConditionalForm>(
+            BudgetAdjustConditionalFormModel.For(year, line, current, currentMonth, picked, newName, newMonthText, kind, valueText, errors));
+    }
+
+    private static async Task<IResult> RemoveConditional(
+        int year,
+        Guid lineId,
+        Guid changeId,
+        HttpContext context,
+        BudgetPlanHandlers planHandlers,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        UnitResult<BudgetError> removed = await planHandlers.RemoveConditionalChangeAsync(year, lineId, changeId, cancellationToken);
+        return removed.IsSuccess
+            ? new HxResponse()
+                .Toast($"Removed the change on {line.Name} that follows a trigger.")
                 .ClosePanel()
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context)
