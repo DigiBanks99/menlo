@@ -39,7 +39,8 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                 [
                     new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
-                    new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id))
+                    new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id))
                 ]);
 }
 
@@ -257,10 +258,10 @@ public sealed record BudgetAdjustYearlyFormModel(
     IReadOnlyList<BudgetAdjustYearlyChange> Changes)
 {
     /// <summary>The form value of a percentage.</summary>
-    public const string Percent = "percent";
+    public const string Percent = BudgetAdjustRate.Percent;
 
     /// <summary>The form value of an amount.</summary>
-    public const string Amount = "amount";
+    public const string Amount = BudgetAdjustRate.Amount;
 
     /// <summary>The address of the form.</summary>
     public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/yearly";
@@ -287,8 +288,8 @@ public sealed record BudgetAdjustYearlyFormModel(
             FormUrl(year, line.Id),
             [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
             chosen,
-            [new MnlOption(Percent, "Percentage (%)"), new MnlOption(Amount, "Amount (rand)")],
-            kind == Amount ? Amount : Percent,
+            BudgetAdjustRate.Kinds,
+            BudgetAdjustRate.KindOrDefault(kind),
             value ?? string.Empty,
             open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: its plan can no longer change." : null,
             errors ?? FormErrors.None,
@@ -297,16 +298,12 @@ public sealed record BudgetAdjustYearlyFormModel(
                     .OrderBy(c => c.FromMonth)
                     .Select(c =>
                     {
-                        string rate = c.Percent is { } percent
-                            ? $"{Sign(percent)}{MoneyFormat.Editable(percent)}%"
-                            : $"{Sign(c.Amount ?? 0m)}{MoneyFormat.Number(c.Amount ?? 0m)}";
+                        string rate = BudgetAdjustRate.Format(c.Percent, c.Amount);
                         string month = BudgetPlanFormModel.MonthName(year, c.FromMonth);
                         return new BudgetAdjustYearlyChange(month, rate, RemoveUrl(year, line.Id, c.Id), $"Remove the yearly change from {month}");
                     })
             ]);
     }
-
-    private static string Sign(decimal value) => value > 0 ? "+" : string.Empty;
 }
 
 /// <summary>A yearly change a line already has, shown in the "Every year from a month" form.</summary>
@@ -315,3 +312,163 @@ public sealed record BudgetAdjustYearlyFormModel(
 /// <param name="RemoveUrl">The address that removes the change.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 public sealed record BudgetAdjustYearlyChange(string MonthName, string Rate, string RemoveUrl, string RemoveLabel);
+
+/// <summary>
+/// The rise or fall shared by the yearly change and seasonal variation forms: a percentage or an amount, how it is
+/// read from the form and how it is shown.
+/// </summary>
+public static class BudgetAdjustRate
+{
+    /// <summary>The form value of a percentage.</summary>
+    public const string Percent = "percent";
+
+    /// <summary>The form value of an amount.</summary>
+    public const string Amount = "amount";
+
+    /// <summary>The two ways to give the change.</summary>
+    public static IReadOnlyList<MnlOption> Kinds { get; } =
+        [new MnlOption(Percent, "Percentage (%)"), new MnlOption(Amount, "Amount (rand)")];
+
+    /// <summary>The way chosen, or a percentage when it is neither.</summary>
+    public static string KindOrDefault(string? kind) => kind == Amount ? Amount : Percent;
+
+    /// <summary>A change as the forms list it, such as "+10%" or "-150.00".</summary>
+    public static string Format(decimal? percent, decimal? amount) =>
+        percent is { } rate
+            ? $"{Sign(rate)}{MoneyFormat.Editable(rate)}%"
+            : $"{Sign(amount ?? 0m)}{MoneyFormat.Number(amount ?? 0m)}";
+
+    /// <summary>
+    /// Reads the kind and value of a change, adding what is wrong with them to <paramref name="errors"/>: a kind that
+    /// is neither, a value that isn't a number, or a percentage below -100.
+    /// </summary>
+    /// <returns>The percentage or the amount, whichever the kind names; both null when the kind or value is wrong.</returns>
+    public static (decimal? Percent, decimal? Amount, FormErrors Errors) Parse(string kind, string valueText, FormErrors errors)
+    {
+        bool isPercent = kind == Percent;
+        bool kindOk = isPercent || kind == Amount;
+        if (!kindOk)
+        {
+            errors = errors.Add("kind", "Choose whether the change is a percentage or an amount.");
+        }
+
+        if (!MoneyFormat.TryParse(valueText, out decimal value))
+        {
+            return (null, null, errors.Add(
+                "value",
+                isPercent ? "Enter a percentage, such as 10 or -5." : "Enter an amount in rand, such as 150.00 or -150.00."));
+        }
+
+        if (isPercent && value < -100m)
+        {
+            return (null, null, errors.Add("value", "A percentage can't be below -100: the line can't go below zero."));
+        }
+
+        return kindOk ? (isPercent ? value : null, isPercent ? null : value, errors) : (null, null, errors);
+    }
+
+    private static string Sign(decimal value) => value > 0 ? "+" : string.Empty;
+}
+
+/// <summary>
+/// The "In the same months every year" form: a seasonal variation on one line, a percentage or an amount in chosen
+/// months only, with the variations the line already has and a way to remove each.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The twelve months, each with whether it is chosen.</param>
+/// <param name="MonthsHint">What the months mean, including which keep their amounts this year.</param>
+/// <param name="Kinds">The two ways to give the change: a percentage or an amount.</param>
+/// <param name="Kind">The way chosen, <c>percent</c> or <c>amount</c>.</param>
+/// <param name="Value">What was typed: the percentage or the amount.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+/// <param name="Variations">The line's seasonal variations, earliest month first.</param>
+public sealed record BudgetAdjustSeasonalFormModel(
+    string Action,
+    IReadOnlyList<BudgetAdjustSeasonalMonth> Months,
+    string MonthsHint,
+    IReadOnlyList<MnlOption> Kinds,
+    string Kind,
+    string Value,
+    string? Message,
+    FormErrors Errors,
+    IReadOnlyList<BudgetAdjustSeasonalVariation> Variations)
+{
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/seasonal";
+
+    /// <summary>The address that removes a seasonal variation.</summary>
+    public static string RemoveUrl(int year, Guid lineId, Guid variationId) => $"{FormUrl(year, lineId)}/{variationId}";
+
+    /// <summary>The months of a variation as a sentence names them, such as "June, July and August".</summary>
+    public static string MonthList(IEnumerable<int> months)
+    {
+        string[] names = [.. months.Order().Select(MonthName)];
+        return names.Length switch
+        {
+            0 => string.Empty,
+            1 => names[0],
+            _ => $"{string.Join(", ", names[..^1])} and {names[^1]}"
+        };
+    }
+
+    /// <summary>The form for a line, with what was ticked and typed and what was wrong with it.</summary>
+    public static BudgetAdjustSeasonalFormModel For(
+        int year,
+        PlanLineDto line,
+        DateOnly currentMonth,
+        IReadOnlyCollection<string>? months = null,
+        string? kind = null,
+        string? value = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string hint = open.Length is > 0 and < 12
+            ? $"Other months keep their baseline. Months before {MonthName(open[0])} keep their amounts this year and take the variation from next year."
+            : "Other months keep their baseline.";
+
+        return new BudgetAdjustSeasonalFormModel(
+            FormUrl(year, line.Id),
+            [
+                .. Enumerable.Range(1, 12).Select(m =>
+                {
+                    string number = m.ToString(CultureInfo.InvariantCulture);
+                    return new BudgetAdjustSeasonalMonth(number, MonthName(m), months?.Contains(number) == true);
+                })
+            ],
+            hint,
+            BudgetAdjustRate.Kinds,
+            BudgetAdjustRate.KindOrDefault(kind),
+            value ?? string.Empty,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: its plan can no longer change." : null,
+            errors ?? FormErrors.None,
+            [
+                .. (line.SeasonalVariations ?? [])
+                    .OrderBy(v => v.Months.Min())
+                    .Select(v =>
+                    {
+                        string named = MonthList(v.Months);
+                        return new BudgetAdjustSeasonalVariation(
+                            named,
+                            BudgetAdjustRate.Format(v.Percent, v.Amount),
+                            RemoveUrl(year, line.Id, v.Id),
+                            $"Remove the seasonal variation in {named}");
+                    })
+            ]);
+    }
+
+    private static string MonthName(int month) => CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month);
+}
+
+/// <summary>A month on the "In the same months every year" form.</summary>
+/// <param name="Value">The month's number, as the form sends it.</param>
+/// <param name="Label">The month's name, such as "June".</param>
+/// <param name="Checked">Whether it is chosen.</param>
+public sealed record BudgetAdjustSeasonalMonth(string Value, string Label, bool Checked);
+
+/// <summary>A seasonal variation a line already has, shown in the "In the same months every year" form.</summary>
+/// <param name="MonthNames">The months it shapes, such as "June, July and August".</param>
+/// <param name="Rate">The change, such as "+25%" or "-200.00".</param>
+/// <param name="RemoveUrl">The address that removes the variation.</param>
+/// <param name="RemoveLabel">The remove button's accessible name.</param>
+public sealed record BudgetAdjustSeasonalVariation(string MonthNames, string Rate, string RemoveUrl, string RemoveLabel);

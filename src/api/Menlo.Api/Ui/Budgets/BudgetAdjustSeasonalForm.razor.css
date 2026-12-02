@@ -1,0 +1,56 @@
+/* The line's existing variations, one per row with its remove button at the end */
+.budget-adjust-variations {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mnl-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.budget-adjust-variations__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mnl-space-3);
+    padding-block-end: var(--mnl-space-2);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+}
+
+/* The twelve months as a group of checkboxes, laid out like a form field: legend, choices, then a hint or an error */
+.budget-adjust-months {
+    display: grid;
+    gap: var(--mnl-space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.budget-adjust-months__legend {
+    padding: 0;
+    margin-block-end: var(--mnl-space-2);
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-semibold);
+    color: var(--mnl-text);
+}
+
+/* Three columns fit a phone; months run across, January to March on the first row */
+.budget-adjust-months__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: var(--mnl-space-2) var(--mnl-space-3);
+}
+
+.budget-adjust-months__hint {
+    margin: 0;
+    font-size: var(--mnl-text-xs);
+    color: var(--mnl-subtext);
+}
+
+.budget-adjust-months__error {
+    margin: 0;
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-medium);
+    color: var(--mnl-error);
+}

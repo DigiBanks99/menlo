@@ -1,0 +1,84 @@
+@*
+    A seasonal variation on one line: a percentage or an amount in chosen months only, every year; the line keeps its
+    baseline in other months. Variations the line already has are listed first, each with a button that removes it. It
+    answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-seasonal-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Variations.Count > 0)
+            {
+                <ul class="budget-adjust-variations" aria-label="Seasonal variations on this line" data-testid="adjust-seasonal-variations">
+                    @foreach (BudgetAdjustSeasonalVariation item in Model.Variations)
+                    {
+                        BudgetAdjustSeasonalVariation current = item;
+                        <li class="budget-adjust-variations__item" data-testid="adjust-seasonal-variation">
+                            <span>
+                                <span data-testid="adjust-seasonal-variation-rate">@current.Rate</span>
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-seasonal-variation-months">in @current.MonthNames</MnlText>
+                            </span>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                       hx-delete="@current.RemoveUrl" hx-target="this" hx-swap="none"
+                                       data-testid="adjust-seasonal-variation-remove" />
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <fieldset class="budget-adjust-months"
+                          aria-describedby="@(Model.Errors.Has("months") ? "adjust-seasonal-months-error" : "adjust-seasonal-months-hint")"
+                          data-testid="adjust-seasonal-months">
+                    <legend class="budget-adjust-months__legend">In these months</legend>
+                    <div class="budget-adjust-months__grid">
+                        @foreach (BudgetAdjustSeasonalMonth item in Model.Months)
+                        {
+                            BudgetAdjustSeasonalMonth month = item;
+                            <MnlCheckbox Name="months" Id="@($"adjust-seasonal-month-{month.Value}")" Value="@month.Value"
+                                         Label="@month.Label" Checked="@month.Checked" data-testid="adjust-seasonal-month" />
+                        }
+                    </div>
+                    @if (Model.Errors.For("months") is { } monthsError)
+                    {
+                        <p class="budget-adjust-months__error" id="adjust-seasonal-months-error" data-testid="error-adjust-seasonal-months">@monthsError</p>
+                    }
+                    else
+                    {
+                        <p class="budget-adjust-months__hint" id="adjust-seasonal-months-hint" data-testid="adjust-seasonal-months-hint">@Model.MonthsHint</p>
+                    }
+                </fieldset>
+                <MnlFormField Label="Change by" For="adjust-seasonal-kind" Error="@Model.Errors.For("kind")">
+                    <MnlSelect Name="kind" Id="adjust-seasonal-kind" Value="@Model.Kind" Options="Model.Kinds"
+                               Invalid="@Model.Errors.Has("kind")" data-testid="adjust-seasonal-kind" />
+                </MnlFormField>
+                <MnlFormField Label="Rise or fall" For="adjust-seasonal-value" Error="@Model.Errors.For("value")"
+                              Hint="Use a minus sign for a fall, such as -5.">
+                    <MnlInput Name="value" Id="adjust-seasonal-value" Value="@Model.Value" Invalid="@Model.Errors.Has("value")"
+                              inputmode="decimal" autocomplete="off" data-testid="adjust-seasonal-value" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustSeasonalFormModel Model { get; set; } = null!;
+}

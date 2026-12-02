@@ -804,6 +804,112 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberAddsASeasonalVariationSeesItsLetterInItsMonthsOnlyAndRemovesIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-seasonal").ClickAsync();
+        await ItShouldRefuseNoMonthsAndKeepTheValue();
+        await panel.GetByLabel("June", new() { Exact = true }).CheckAsync();
+        await panel.GetByLabel("July", new() { Exact = true }).CheckAsync();
+        await panel.GetByLabel("August", new() { Exact = true }).CheckAsync();
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldRaiseOnlyJuneToAugustWithTheSLetter();
+
+        await OpenRatesAdjust();
+        await panel.GetByTestId("adjust-action-seasonal").ClickAsync();
+        await Expect(panel.GetByTestId("adjust-seasonal-variation-rate")).ToHaveTextAsync("+25%");
+        await Expect(panel.GetByTestId("adjust-seasonal-variation-months")).ToHaveTextAsync("in June, July and August");
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Remove the seasonal variation in June, July and August" }).ClickAsync();
+        await ItShouldRestoreTheBaselineAndDropTheLetter();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task OpenRatesAdjust()
+        {
+            if (await page.GetByTestId("budget-plan-form").CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-category-edit").First.ClickAsync();
+            }
+
+            await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Rates");
+        }
+
+        async Task ItShouldRefuseNoMonthsAndKeepTheValue()
+        {
+            await panel.GetByTestId("adjust-seasonal-value").FillAsync("25");
+            await panel.GetByTestId("adjust-save").ClickAsync();
+            await Expect(panel.GetByTestId("error-adjust-seasonal-months")).ToHaveTextAsync("Choose at least one month.");
+            await Expect(panel.GetByTestId("adjust-seasonal-value")).ToHaveValueAsync("25");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldRaiseOnlyJuneToAugustWithTheSLetter()
+        {
+            await Expect(page.GetByText("Saved a seasonal variation on Rates in June, July and August.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(4)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+            await Expect(rates.Nth(5)).ToContainTextAsync("2\u00a0250.00");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("B S");
+            await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B S");
+            await Expect(rates.Nth(8)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(8).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldRestoreTheBaselineAndDropTheLetter()
+        {
+            await Expect(page.GetByText("Removed the seasonal variation on Rates.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(5)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+        }
+    }
+
+    [Test]
+    public async Task TheSeasonalVariationFormIsLegibleOnAPhoneInTheDarkTheme()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 },
+            colorScheme: ColorScheme.Dark);
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, TestContext.Current!.Execution.CancellationToken))!
+                .Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            (await plan.AddSeasonalVariationAsync(year, rates, new SeasonalVariationRequest([6, 7, 8, 9], 25m, null), TestContext.Current.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-seasonal").ClickAsync();
+
+        await Expect(panel.GetByTestId("adjust-seasonal-variation")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-seasonal-variation-remove")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-seasonal-month")).ToHaveCountAsync(12);
+        await Expect(panel.GetByLabel("September", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(panel.GetByLabel("December", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-seasonal-value")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("adjust-save")).ToBeVisibleAsync();
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        (await panel.GetByTestId("adjust-seasonal-months").EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth")).ShouldBeTrue();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AnOverriddenMonthIsLegibleOnAPhoneInTheDarkTheme()
     {
         int year = TestYears.Next();
