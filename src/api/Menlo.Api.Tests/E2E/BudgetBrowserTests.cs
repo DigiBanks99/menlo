@@ -797,6 +797,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await Expect(panel.GetByTestId("adjust-yearly-change")).ToBeVisibleAsync();
         await Expect(panel.GetByTestId("adjust-yearly-change-remove")).ToBeVisibleAsync();
+        await ItShouldBeAStyledChangeList(panel.GetByTestId("adjust-yearly-changes"));
         await Expect(panel.GetByTestId("adjust-yearly-value")).ToBeVisibleAsync();
         await Expect(panel.GetByTestId("adjust-save")).ToBeVisibleAsync();
         (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
@@ -899,6 +900,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await Expect(panel.GetByTestId("adjust-seasonal-variation")).ToBeVisibleAsync();
         await Expect(panel.GetByTestId("adjust-seasonal-variation-remove")).ToBeVisibleAsync();
+        await ItShouldBeAStyledChangeList(panel.GetByTestId("adjust-seasonal-variations"));
         await Expect(panel.GetByTestId("adjust-seasonal-month")).ToHaveCountAsync(12);
         await Expect(panel.GetByLabel("September", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(panel.GetByLabel("December", new() { Exact = true })).ToBeVisibleAsync();
@@ -906,6 +908,63 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(panel.GetByTestId("adjust-save")).ToBeVisibleAsync();
         (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
         (await panel.GetByTestId("adjust-seasonal-months").EvaluateAsync<bool>("e => e.scrollWidth <= e.clientWidth")).ShouldBeTrue();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    // An Adjust list of a line's changes: no bullets or indent, each row a flex row with its remove button at the end and a
+    // line beneath it. Scoped CSS only reaches its own component, so a list whose rules live elsewhere fails this
+    private static async Task ItShouldBeAStyledChangeList(ILocator list)
+    {
+        (await list.EvaluateAsync<string>("e => getComputedStyle(e).listStyleType")).ShouldBe("none");
+        (await list.EvaluateAsync<string>("e => getComputedStyle(e).paddingLeft")).ShouldBe("0px");
+        (await list.EvaluateAsync<string>("e => getComputedStyle(e).display")).ShouldBe("flex");
+        ILocator item = list.Locator("li").First;
+        (await item.EvaluateAsync<string>("e => getComputedStyle(e).display")).ShouldBe("flex");
+        (await item.EvaluateAsync<string>("e => getComputedStyle(e).borderBottomStyle")).ShouldBe("solid");
+        (await item.EvaluateAsync<bool>(
+            "e => { const b = e.querySelector('button').getBoundingClientRect(); return Math.abs(e.getBoundingClientRect().right - b.right) < 1; }"))
+            .ShouldBeTrue("the remove button sits at the end of its row");
+    }
+
+    [Test]
+    public async Task TheEventAmountsListIsStyledOnAPhoneInTheDarkTheme()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 },
+            colorScheme: ColorScheme.Dark);
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid categoryId = (await plan.GetAsync(year, cancellation))!.Categories.Single().Id;
+            User member = await UserApiTestData.ProvisionUserAsync(
+                app.Services,
+                externalId: $"external-{Guid.NewGuid():N}",
+                email: $"member-{Guid.NewGuid():N}@menlo.app",
+                displayName: "Event Member");
+            Result<LineDto, BudgetError> holiday = await scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>().AddLineAsync(
+                year,
+                new AddLineRequest(categoryId, "Holiday", LineDirection.Expense, LineType.Event, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+                cancellation);
+            (await plan.SetEventAmountAsync(year, holiday.Value.Id, 6, new EventAmountRequest(4000m), cancellation)).IsSuccess.ShouldBeTrue();
+            (await plan.SetEventAmountAsync(year, holiday.Value.Id, 12, new EventAmountRequest(12500.5m), cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync(); // Holiday comes first by name
+        await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Holiday");
+        await panel.GetByTestId("adjust-action-event-amounts").ClickAsync();
+
+        await Expect(panel.GetByTestId("adjust-event-amount")).ToHaveCountAsync(2);
+        await ItShouldBeAStyledChangeList(panel.GetByTestId("adjust-event-amounts"));
+        await Expect(panel.GetByTestId("adjust-event-amount-remove").Last).ToBeVisibleAsync();
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
