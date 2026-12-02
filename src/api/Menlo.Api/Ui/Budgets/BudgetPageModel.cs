@@ -115,6 +115,7 @@ public sealed record BudgetPageModel(
     /// <param name="receipts">The receipts waiting to be checked, for the Payments section; none when it isn't loaded.</param>
     /// <param name="receiptCount">How many receipts are waiting, for the Payments icon.</param>
     /// <param name="plan">The year's plan: each category's lines and what they plan each month; none when the year has no budget.</param>
+    /// <param name="triggers">The year's triggers, for the Triggers section; none when it isn't loaded or the year has no budget.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -123,7 +124,8 @@ public sealed record BudgetPageModel(
         IReadOnlyList<CategoryDto>? categories = null,
         ReceiptListModel? receipts = null,
         ReceiptCountModel? receiptCount = null,
-        PlanDto? plan = null)
+        PlanDto? plan = null,
+        IReadOnlyList<TriggerDto>? triggers = null)
     {
         categories ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
@@ -149,7 +151,10 @@ public sealed record BudgetPageModel(
                     ? ReceiptRailModel.For(query.Year, query.Url(), receipts ?? new ReceiptListModel([]))
                     : null,
                 section.Key == BudgetRailSection.PaymentsKey ? receiptCount ?? new ReceiptCountModel(0) : null,
-                section.Key == BudgetRailSection.ChecklistKey ? BudgetChecklistModel.For(query, plan) : null))
+                section.Key == BudgetRailSection.ChecklistKey ? BudgetChecklistModel.For(query, plan) : null,
+                section.Key == BudgetRailSection.TriggersKey && triggers is not null
+                    ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty)
+                    : null))
         ];
 
         return new BudgetPageModel(
@@ -229,6 +234,9 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     /// <summary>The key of the Set-up checklist section: how many categories are set up, and the ones that aren't.</summary>
     public const string ChecklistKey = "checklist";
 
+    /// <summary>The key of the Triggers section: what is expected to happen, and when.</summary>
+    public const string TriggersKey = "triggers";
+
     /// <summary>The key of the "How to read the grid" section.</summary>
     public const string KeyKey = "key";
 
@@ -237,7 +245,7 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     [
         new(PaymentsKey, "Payments", MnlIconName.Receipt, "Nothing to show yet."),
         new("proposals", "Proposals", MnlIconName.Lightbulb, "No proposals yet. A proposal tries out changes without touching the plan."),
-        new("triggers", "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
+        new(TriggersKey, "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
         new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
         new("year", "Year tools", MnlIconName.Calendar, "No year tools yet."),
         new("who", "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
@@ -257,13 +265,15 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
 /// <param name="Receipts">What the Payments section shows when it is open; null for the other sections.</param>
 /// <param name="ReceiptCount">The count on the Payments icon; null for the other sections.</param>
 /// <param name="Checklist">What the Set-up checklist section shows; null for the other sections.</param>
+/// <param name="Triggers">What the Triggers section shows; null for the other sections, and while the triggers aren't loaded.</param>
 public sealed record BudgetRailItem(
     BudgetRailSection Section,
     string ToggleUrl,
     bool IsOpen,
     ReceiptRailModel? Receipts = null,
     ReceiptCountModel? ReceiptCount = null,
-    BudgetChecklistModel? Checklist = null)
+    BudgetChecklistModel? Checklist = null,
+    BudgetTriggersModel? Triggers = null)
 {
     /// <summary>The value of the icon link's aria-expanded.</summary>
     public string Expanded => IsOpen ? "true" : "false";

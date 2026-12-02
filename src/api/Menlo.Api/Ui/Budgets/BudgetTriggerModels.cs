@@ -1,0 +1,167 @@
+using Menlo.Api.Budget;
+using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Components;
+using System.Globalization;
+
+namespace Menlo.Api.Ui.Budgets;
+
+/// <summary>
+/// What the side rail's Triggers section shows: the year's triggers, earliest month first, and the form that adds one.
+/// </summary>
+/// <param name="Items">The triggers; empty while there are none.</param>
+/// <param name="Add">The form that adds a trigger.</param>
+/// <param name="Empty">What the list says while it is empty, or null while there are triggers.</param>
+public sealed record BudgetTriggersModel(IReadOnlyList<BudgetTriggerItem> Items, BudgetTriggerAddFormModel Add, string? Empty)
+{
+    /// <summary>The address of a year's triggers.</summary>
+    public static string BaseUrl(int year) => $"{BudgetQuery.Path}/{year.ToString(CultureInfo.InvariantCulture)}/triggers";
+
+    /// <summary>The address of one trigger.</summary>
+    public static string Url(int year, Guid triggerId) => $"{BaseUrl(year)}/{triggerId}";
+
+    /// <summary>The section for a year's triggers.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="triggers">The year's triggers.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="emptyText">What the list says while there are no triggers.</param>
+    public static BudgetTriggersModel For(int year, IReadOnlyList<TriggerDto> triggers, DateOnly currentMonth, string emptyText) =>
+        new(
+            [.. triggers.OrderBy(t => t.ExpectedMonth).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(t => BudgetTriggerItem.For(year, t, currentMonth))],
+            BudgetTriggerAddFormModel.For(year, currentMonth),
+            triggers.Count == 0 ? emptyText : null);
+}
+
+/// <summary>
+/// A trigger in the list.
+/// </summary>
+/// <param name="Id">The trigger's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="MonthName">The month it is expected in, such as "September 2026".</param>
+/// <param name="StateLabel">"Expected", "Overdue" (expected in a month that has passed) or "Happened".</param>
+/// <param name="StateTone">The tone of the state's badge.</param>
+/// <param name="IsRealized">Whether it has happened. A trigger that has happened has no buttons.</param>
+/// <param name="EditUrl">The address of its edit form.</param>
+/// <param name="RealizeUrl">The address that marks it as happened.</param>
+/// <param name="EditLabel">The edit button's accessible name.</param>
+/// <param name="RealizeLabel">The "happened" button's accessible name.</param>
+public sealed record BudgetTriggerItem(
+    Guid Id,
+    string Name,
+    string MonthName,
+    string StateLabel,
+    MnlTone StateTone,
+    bool IsRealized,
+    string EditUrl,
+    string RealizeUrl,
+    string EditLabel,
+    string RealizeLabel)
+{
+    /// <summary>The list row for a trigger.</summary>
+    public static BudgetTriggerItem For(int year, TriggerDto trigger, DateOnly currentMonth)
+    {
+        bool realized = trigger.State == TriggerState.Realized;
+        bool overdue = !realized && BudgetCalendar.StateOf(year, trigger.ExpectedMonth, currentMonth) == BudgetMonthState.Frozen;
+        string url = BudgetTriggersModel.Url(year, trigger.Id);
+
+        return new BudgetTriggerItem(
+            trigger.Id,
+            trigger.Name,
+            BudgetPlanFormModel.MonthName(year, trigger.ExpectedMonth),
+            realized ? "Happened" : overdue ? "Overdue" : "Expected",
+            realized ? MnlTone.Success : overdue ? MnlTone.Warning : MnlTone.Info,
+            realized,
+            $"{url}/edit",
+            $"{url}/realize",
+            $"Edit {trigger.Name}",
+            $"Mark {trigger.Name} as happened");
+    }
+}
+
+/// <summary>
+/// The form that adds a trigger: a name and the month it is expected in.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The months it can be expected in: the current month to December.</param>
+/// <param name="Name">The name typed.</param>
+/// <param name="Month">The month chosen, as the form sends it.</param>
+/// <param name="Message">Why a trigger can't be added, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+public sealed record BudgetTriggerAddFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Months,
+    string Name,
+    string Month,
+    string? Message,
+    FormErrors Errors)
+{
+    /// <summary>The empty form for a year.</summary>
+    public static BudgetTriggerAddFormModel For(
+        int year,
+        DateOnly currentMonth,
+        string? name = null,
+        string? month = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosen = month is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == month)
+            ? month
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+
+        return new BudgetTriggerAddFormModel(
+            BudgetTriggersModel.BaseUrl(year),
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            name ?? string.Empty,
+            chosen,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} has passed: nothing can be expected in it." : null,
+            errors ?? FormErrors.None);
+    }
+}
+
+/// <summary>
+/// The form that renames a trigger or moves it, in place of its row.
+/// </summary>
+/// <param name="Id">The trigger's ID.</param>
+/// <param name="Action">Where the form sends the change.</param>
+/// <param name="CancelUrl">The address of the trigger's row, which cancelling restores.</param>
+/// <param name="Months">The months it can move to: the current month to December, and the one it is in.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Month">The month chosen, as the form sends it.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+public sealed record BudgetTriggerEditFormModel(
+    Guid Id,
+    string Action,
+    string CancelUrl,
+    IReadOnlyList<MnlOption> Months,
+    string Name,
+    string Month,
+    FormErrors Errors)
+{
+    /// <summary>The form for a trigger, filled with what was typed, or with the trigger's own values.</summary>
+    public static BudgetTriggerEditFormModel For(
+        int year,
+        TriggerDto trigger,
+        DateOnly currentMonth,
+        string? name = null,
+        string? month = null,
+        FormErrors? errors = null)
+    {
+        // A month that has passed stays on offer while the trigger is in it, so saving a rename doesn't move it
+        int[] choices = [.. BudgetPlanFormModel.OpenMonths(year, currentMonth).Append(trigger.ExpectedMonth).Distinct().Order()];
+        string url = BudgetTriggersModel.Url(year, trigger.Id);
+        string chosen = month is not null && choices.Any(m => m.ToString(CultureInfo.InvariantCulture) == month)
+            ? month
+            : trigger.ExpectedMonth.ToString(CultureInfo.InvariantCulture);
+
+        return new BudgetTriggerEditFormModel(
+            trigger.Id,
+            url,
+            url,
+            [.. choices.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            name ?? trigger.Name,
+            chosen,
+            errors ?? FormErrors.None);
+    }
+}
