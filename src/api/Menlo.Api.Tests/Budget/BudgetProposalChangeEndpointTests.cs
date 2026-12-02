@@ -1,0 +1,642 @@
+using Menlo.Api.Budget;
+using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Application.Budget;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Api.Tests.Budget;
+
+/// <summary>
+/// <c>POST /api/budgets/{year}/proposals/{id}/changes</c> and <c>DELETE …/changes/{changeId}</c>, and how the changes
+/// show in the proposal list, against a real PostgreSQL database, with the current month pinned to May of the budget's
+/// year. A staged change never touches the plan.
+/// </summary>
+[ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
+public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture) : TestFixture
+{
+    private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
+
+    private static DateTimeOffset MayOf(int year) => new(year, 5, 10, 10, 0, 0, TimeSpan.Zero);
+
+    [Test]
+    public async Task ADatedChangeIsStagedAndShownInTheProposalWhileThePlanStays()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        PlanDto planBefore = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+        ProposalChangeDto? staged = await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation);
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+        Line stored = await StoredLineAsync(factory, year, s.Water.Id);
+
+        ItShouldAnswerCreatedWithTheChange();
+        ItShouldPointToTheChange();
+        ItShouldShowItInTheProposal();
+        ItShouldLeaveThePlanAsItWas();
+
+        void ItShouldAnswerCreatedWithTheChange() => response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        void ItShouldPointToTheChange() => response.Headers.Location.ShouldBe(
+            new Uri($"/api/budgets/{year}/proposals/{s.Proposal.Id}/changes/{staged!.Id}", UriKind.Relative));
+
+        void ItShouldShowItInTheProposal()
+        {
+            staged.ShouldNotBeNull().ShouldSatisfyAllConditions(
+                c => c.Kind.ShouldBe(ProposalChangeKind.DatedChange),
+                c => c.LineId.ShouldBe(s.Water.Id),
+                c => c.Month.ShouldBe(6),
+                c => c.Amount.ShouldBe(900m),
+                c => c.Percent.ShouldBeNull(),
+                c => c.TriggerId.ShouldBeNull(),
+                c => c.Line.ShouldBeNull());
+            listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(staged);
+        }
+
+        void ItShouldLeaveThePlanAsItWas()
+        {
+            planAfter.ShouldBe(planBefore, new PlanComparer());
+            stored.Changes.Select(c => (c.Month, c.Amount.Amount)).ShouldBe([(5, 500m)]);
+        }
+    }
+
+    [Test]
+    public async Task AnEventAmountIsStagedAndTheEventLineStillPlansR0()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, EventAmount(s.Service.Id, 9, 2400m));
+        ProposalChangeDto? staged = await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation);
+        PlanDto plan = await GetPlanAsync(client, year);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        staged.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.EventAmount),
+            c => c.LineId.ShouldBe(s.Service.Id),
+            c => c.Month.ShouldBe(9),
+            c => c.Amount.ShouldBe(2400m));
+        plan.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Service.Id).Months.ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task AConditionalChangeIsStagedByPercentOrByAmount()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+
+        ProposalChangeDto byPercent = await StagedAsync(client, year, s.Proposal.Id, Conditional(s.Water.Id, s.School.Id, percent: 10m));
+        ProposalChangeDto byAmount = await StagedAsync(client, year, s.Proposal.Id, Conditional(s.Water.Id, s.School.Id, amount: -50m));
+        PlanDto plan = await GetPlanAsync(client, year);
+
+        byPercent.ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.ConditionalChange),
+            c => c.TriggerId.ShouldBe(s.School.Id),
+            c => c.Percent.ShouldBe(10m),
+            c => c.Amount.ShouldBeNull());
+        byAmount.ShouldSatisfyAllConditions(c => c.Amount.ShouldBe(-50m), c => c.Percent.ShouldBeNull());
+        (plan.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id).ConditionalChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ANewLineIsStagedAndShownButNeverAddedToThePlan()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+
+        ProposalChangeDto gym = await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "  Gym "));
+        ProposalChangeDto dated = await StagedAsync(client, year, s.Proposal.Id, Dated(gym.LineId!.Value, 6, 450m));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto plan = await GetPlanAsync(client, year);
+
+        gym.ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.NewLine),
+            c => c.LineId.ShouldBe(gym.Id),
+            c => c.Line.ShouldNotBeNull().ShouldSatisfyAllConditions(
+                l => l.Name.ShouldBe("Gym"),
+                l => l.CategoryId.ShouldBe(s.Home.Id),
+                l => l.Direction.ShouldBe(LineDirection.Expense),
+                l => l.LineType.ShouldBe(LineType.Fixed),
+                l => l.Payers.ShouldBe([new PayerDto(s.Member.Id.Value, 100)]),
+                l => l.Beneficiary.ShouldBe(new BeneficiaryDto(Household: true)),
+                l => l.CanBeCut.ShouldBeTrue()));
+        dated.LineId.ShouldBe(gym.Id);
+        listed.Changes.ShouldNotBeNull().Select(c => c.Id).ShouldBe([gym.Id, dated.Id]);
+        plan.Categories.SelectMany(c => c.Lines).Select(l => l.Name).Order().ShouldBe(["Car service", "Water"]);
+    }
+
+    [Test]
+    public async Task TheListShowsEachProposalsOwnChangesInTheOrderTheyWereStaged()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalDto other = await CreatedAsync(client, year, "Zebra");
+        ProposalChangeDto a = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 9, 100m));
+        ProposalChangeDto b = await StagedAsync(client, year, other.Id, Dated(s.Water.Id, 6, 200m));
+        ProposalChangeDto c = await StagedAsync(client, year, s.Proposal.Id, EventAmount(s.Service.Id, 7, 300m));
+        ProposalChangeDto d = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 400m));
+
+        IReadOnlyList<ProposalDto> listed = (await client.GetFromJsonAsync<IReadOnlyList<ProposalDto>>(
+            $"/api/budgets/{year}/proposals", Json, Cancellation)).ShouldNotBeNull();
+
+        listed.Single(p => p.Id == s.Proposal.Id).Changes.ShouldNotBeNull().Select(x => x.Id).ShouldBe([a.Id, c.Id, d.Id]);
+        listed.Single(p => p.Id == other.Id).Changes.ShouldNotBeNull().Select(x => x.Id).ShouldBe([b.Id]);
+    }
+
+    [Test]
+    public async Task AProposalWithNoChangesListsAnEmptyList()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        listed.Changes.ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task StagingTheSameLineAndMonthAgainShowsOneChangeWithTheNewAmount()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto first = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+
+        ProposalChangeDto again = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 950m));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        again.Id.ShouldBe(first.Id);
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Amount.ShouldBe(950m);
+    }
+
+    [Test]
+    public async Task ADatedChangeBeforeTheCurrentMonthIsStagedAsGiven()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+
+        ProposalChangeDto staged = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 2, 900m));
+
+        staged.Month.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task ATakenOutChangeLeavesTheListAndTheRestStays()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto keep = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+        ProposalChangeDto drop = await StagedAsync(client, year, s.Proposal.Id, EventAmount(s.Service.Id, 9, 2400m));
+        PlanDto planBefore = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, drop.Id), Cancellation);
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe(keep.Id);
+        listed.Name.ShouldBe("Move to the new school");
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+    }
+
+    [Test]
+    public async Task TakingANewLineOutAlsoTakesOutTheChangesStagedToIt()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto gym = await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "Gym"));
+        await StagedAsync(client, year, s.Proposal.Id, Dated(gym.LineId!.Value, 6, 450m));
+        ProposalChangeDto water = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+
+        HttpResponseMessage response = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, gym.Id), Cancellation);
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe(water.Id);
+    }
+
+    [Test]
+    public async Task ADroppedProposalTakesItsStoredChangesWithIt()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "Gym"));
+        await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+
+        HttpResponseMessage dropped = await client.DeleteAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}", Cancellation);
+        int stored = await StoredChangeCountAsync(factory, year);
+
+        dropped.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        stored.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task ARefusedChangeIsNeverStagedOrShown()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        Guid stranger = Guid.NewGuid();
+
+        (StageProposalChangeRequest Request, HttpStatusCode Status, string Code)[] refusals =
+        [
+            (new StageProposalChangeRequest(null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (new StageProposalChangeRequest((ProposalChangeKind)99), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Dated(null, 6, 900m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Dated(s.Water.Id, null, 900m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Dated(s.Water.Id, 6, null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Dated(s.Water.Id, 0, 900m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (Dated(s.Water.Id, 13, 900m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (Dated(s.Water.Id, 6, -1m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Dated(s.Service.Id, 6, 900m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Dated(stranger, 6, 900m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (EventAmount(s.Service.Id, 4, 2400m), HttpStatusCode.UnprocessableEntity, "Budget.EventAmountMonthFrozen"),
+            (EventAmount(s.Service.Id, 13, 2400m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (EventAmount(s.Service.Id, 9, -5m), HttpStatusCode.BadRequest, "Budget.InvalidEventAmount"),
+            (EventAmount(s.Water.Id, 9, 2400m), HttpStatusCode.UnprocessableEntity, "Budget.NotAnEventLine"),
+            (EventAmount(stranger, 9, 2400m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (Conditional(s.Water.Id, s.School.Id), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
+            (Conditional(s.Water.Id, s.School.Id, percent: 10m, amount: 50m), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
+            (Conditional(s.Water.Id, s.School.Id, percent: -101m), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
+            (Conditional(s.Water.Id, stranger, percent: 10m), HttpStatusCode.NotFound, "Budget.TriggerNotFound"),
+            (Conditional(stranger, s.School.Id, percent: 10m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (Conditional(s.Water.Id, null, percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Conditional(null, s.School.Id, percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (new StageProposalChangeRequest(ProposalChangeKind.NewLine), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (NewLine(s, "   "), HttpStatusCode.BadRequest, "Budget.InvalidLineName"),
+            (NewLine(s, "Gym", categoryId: stranger), HttpStatusCode.UnprocessableEntity, "Budget.CategoryNotFound"),
+            (NewLine(s, "Gym", payer: stranger), HttpStatusCode.UnprocessableEntity, "Budget.PayerNotAMember"),
+            (NewLine(s, "Gym", share: 60), HttpStatusCode.BadRequest, "Budget.InvalidPayers"),
+            (NewLine(s, "Gym", withBeneficiary: false), HttpStatusCode.BadRequest, "Budget.InvalidBeneficiary"),
+            (NewLine(s, "Gym", payslip: true), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (NewLine(s, "Gym", rentalUnit: true), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange")
+        ];
+
+        List<string> problems = [];
+        foreach ((StageProposalChangeRequest request, HttpStatusCode status, string code) in refusals)
+        {
+            HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, request);
+            using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            string actual = $"{(int)response.StatusCode} {body.RootElement.GetProperty("code").GetString()}";
+            if (actual != $"{(int)status} {code}")
+            {
+                problems.Add($"{request.Kind} {request}: expected {(int)status} {code}, got {actual}");
+            }
+        }
+
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        int stored = await StoredChangeCountAsync(factory, year);
+
+        problems.ShouldBeEmpty();
+        listed.Changes.ShouldNotBeNull().ShouldBeEmpty();
+        stored.ShouldBe(0);
+    }
+
+    [Test]
+    public async Task AnUnknownKindOrANonsenseBodyIsRefusedWith400AndStagesNothing()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        string url = $"/api/budgets/{year}/proposals/{s.Proposal.Id}/changes";
+
+        HttpResponseMessage unknownKind = await client.PostAsync(
+            url, new StringContent("""{"kind":"bogus"}""", System.Text.Encoding.UTF8, "application/json"), Cancellation);
+        HttpResponseMessage notAMonth = await client.PostAsync(
+            url,
+            new StringContent($$"""{"kind":"datedChange","lineId":"{{s.Water.Id}}","month":"June","amount":1}""", System.Text.Encoding.UTF8, "application/json"),
+            Cancellation);
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        unknownKind.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        notAMonth.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        listed.Changes.ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AChangeToAMissingYearProposalOrChangeAnswers404WithAProblem()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Guid missing = Guid.NewGuid();
+        HttpResponseMessage noBudgetStage = await StageAsync(client, year, missing, Dated(missing, 6, 900m));
+        HttpResponseMessage noBudgetTakeOut = await client.DeleteAsync(ChangeUrl(year, missing, missing), Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto staged = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+        ProposalDto other = await CreatedAsync(client, year, "Other");
+
+        HttpResponseMessage noProposalStage = await StageAsync(client, year, missing, Dated(s.Water.Id, 6, 900m));
+        HttpResponseMessage noProposalTakeOut = await client.DeleteAsync(ChangeUrl(year, missing, staged.Id), Cancellation);
+        HttpResponseMessage noChange = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, missing), Cancellation);
+        HttpResponseMessage inAnotherProposal = await client.DeleteAsync(ChangeUrl(year, other.Id, staged.Id), Cancellation);
+        HttpResponseMessage malformedProposal = await client.DeleteAsync($"/api/budgets/{year}/proposals/not-a-guid/changes/{staged.Id}", Cancellation);
+        HttpResponseMessage malformedChange = await client.DeleteAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/changes/not-a-guid", Cancellation);
+        HttpResponseMessage wrongYear = await client.DeleteAsync(ChangeUrl(year + 1, s.Proposal.Id, staged.Id), Cancellation);
+        using JsonDocument noProposalProblem = JsonDocument.Parse(await noProposalStage.Content.ReadAsStringAsync(Cancellation));
+        using JsonDocument noChangeProblem = JsonDocument.Parse(await noChange.Content.ReadAsStringAsync(Cancellation));
+        using JsonDocument noBudgetProblem = JsonDocument.Parse(await noBudgetStage.Content.ReadAsStringAsync(Cancellation));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        new[]
+        {
+            noBudgetStage, noBudgetTakeOut, noProposalStage, noProposalTakeOut, noChange, inAnotherProposal,
+            malformedProposal, malformedChange, wrongYear
+        }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
+        noBudgetProblem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.NotFound");
+        noProposalProblem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.ProposalNotFound");
+        noChangeProblem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.ProposalChangeNotFound");
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe(staged.Id);
+    }
+
+    [Test]
+    public async Task ATakenOutChangeCantBeTakenOutTwice()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto staged = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+
+        HttpResponseMessage first = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, staged.Id), Cancellation);
+        HttpResponseMessage second = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, staged.Id), Cancellation);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        second.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task AChangeOfAnotherYearsProposalIsNeverFoundOrShown()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year + 1), Cancellation)).EnsureSuccessStatusCode();
+        await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+
+        HttpResponseMessage stage = await StageAsync(client, year + 1, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+        IReadOnlyList<ProposalDto> nextYear = (await client.GetFromJsonAsync<IReadOnlyList<ProposalDto>>(
+            $"/api/budgets/{year + 1}/proposals", Json, Cancellation)).ShouldNotBeNull();
+
+        stage.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        nextYear.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ATriggerAProposalFollowsCantBeRemovedUntilTheChangeIsTakenOut()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto staged = await StagedAsync(client, year, s.Proposal.Id, Conditional(s.Water.Id, s.School.Id, percent: 10m));
+
+        HttpResponseMessage refused = await client.DeleteAsync($"/api/budgets/{year}/triggers/{s.School.Id}", Cancellation);
+        await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, staged.Id), Cancellation);
+        HttpResponseMessage allowed = await client.DeleteAsync($"/api/budgets/{year}/triggers/{s.School.Id}", Cancellation);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        allowed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task ARemovedLineTakesItsStagedChangesOutOfTheList()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        await StagedAsync(client, year, s.Proposal.Id, EventAmount(s.Service.Id, 9, 2400m));
+        ProposalChangeDto water = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+
+        HttpResponseMessage removed = await client.DeleteAsync($"/api/budgets/{year}/lines/{s.Service.Id}", Cancellation);
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe(water.Id);
+    }
+
+    [Test]
+    public async Task YearCopyCarriesTheChangesWithNextYearsLines()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalChangeDto gym = await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "Gym"));
+        await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+        await StagedAsync(client, year, s.Proposal.Id, Dated(gym.LineId!.Value, 7, 450m));
+
+        HttpResponseMessage copy = await client.PostAsync($"/api/budgets/{year}/copy", null, Cancellation);
+        ProposalDto next = (await client.GetFromJsonAsync<IReadOnlyList<ProposalDto>>(
+            $"/api/budgets/{year + 1}/proposals", Json, Cancellation)).ShouldNotBeNull().ShouldHaveSingleItem();
+        PlanDto nextPlan = await GetPlanAsync(client, year + 1);
+        ProposalDto current = await ListedAsync(client, year, s.Proposal.Id);
+
+        copy.IsSuccessStatusCode.ShouldBeTrue();
+        Guid nextWater = nextPlan.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Water").Id;
+        next.Id.ShouldNotBe(s.Proposal.Id);
+        next.Changes.ShouldNotBeNull().Count.ShouldBe(3);
+        ProposalChangeDto nextGym = next.Changes.Single(c => c.Kind == ProposalChangeKind.NewLine);
+        nextGym.Id.ShouldNotBe(gym.Id);
+        next.Changes.Single(c => c.Kind == ProposalChangeKind.DatedChange && c.Month == 6).LineId.ShouldBe(nextWater);
+        next.Changes.Single(c => c.Kind == ProposalChangeKind.DatedChange && c.Month == 7).LineId.ShouldBe(nextGym.Id);
+        nextPlan.Categories.SelectMany(c => c.Lines).ShouldNotContain(l => l.Name == "Gym");
+        current.Changes.ShouldNotBeNull().Select(c => c.Id).ShouldContain(gym.Id);
+    }
+
+    [Test]
+    public async Task TheChangeEndpointsAnswer404WhileTheBudgetFeatureIsOff()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
+            new Dictionary<string, string?> { ["Features:Budget"] = "false" },
+            MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Guid id = Guid.NewGuid();
+
+        HttpResponseMessage[] responses =
+        [
+            await StageAsync(client, year, id, Dated(id, 6, 900m)),
+            await client.DeleteAsync(ChangeUrl(year, id, id), Cancellation)
+        ];
+
+        responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
+    }
+
+    // ---- requests
+
+    private static StageProposalChangeRequest Dated(Guid? lineId, int? month, decimal? amount) =>
+        new(ProposalChangeKind.DatedChange, lineId, month, amount);
+
+    private static StageProposalChangeRequest EventAmount(Guid lineId, int month, decimal amount) =>
+        new(ProposalChangeKind.EventAmount, lineId, month, amount);
+
+    private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
+        new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
+
+    private static StageProposalChangeRequest NewLine(
+        Setup s,
+        string name,
+        Guid? categoryId = null,
+        Guid? payer = null,
+        int share = 100,
+        bool withBeneficiary = true,
+        bool payslip = false,
+        bool rentalUnit = false) =>
+        new(
+            ProposalChangeKind.NewLine,
+            Line: new AddLineRequest(
+                categoryId ?? s.Home.Id,
+                name,
+                LineDirection.Expense,
+                LineType.Fixed,
+                [new PayerDto(payer ?? s.Member.Id.Value, share)],
+                withBeneficiary ? new BeneficiaryDto(Household: true) : null,
+                CanBeCut: true,
+                RentalUnitId: rentalUnit ? Guid.NewGuid() : null,
+                PayslipId: payslip ? Guid.NewGuid() : null,
+                PayslipKind: payslip ? Menlo.Lib.Budget.Entities.PayslipKind.Earning : null));
+
+    // ---- helpers
+
+    private static string ChangeUrl(int year, Guid proposalId, Guid changeId) =>
+        $"/api/budgets/{year}/proposals/{proposalId}/changes/{changeId}";
+
+    private static Task<HttpResponseMessage> StageAsync(HttpClient client, int year, Guid proposalId, StageProposalChangeRequest request) =>
+        client.PostAsJsonAsync($"/api/budgets/{year}/proposals/{proposalId}/changes", request, Json, Cancellation);
+
+    private static async Task<ProposalChangeDto> StagedAsync(HttpClient client, int year, Guid proposalId, StageProposalChangeRequest request)
+    {
+        HttpResponseMessage response = await StageAsync(client, year, proposalId, request);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Cancellation));
+        return (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private static async Task<ProposalDto> CreatedAsync(HttpClient client, int year, string name)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/proposals", new CreateProposalRequest(name), Cancellation);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<ProposalDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private static async Task<ProposalDto> ListedAsync(HttpClient client, int year, Guid proposalId)
+    {
+        IReadOnlyList<ProposalDto> all = (await client.GetFromJsonAsync<IReadOnlyList<ProposalDto>>(
+            $"/api/budgets/{year}/proposals", Json, Cancellation)).ShouldNotBeNull();
+        return all.Single(p => p.Id == proposalId);
+    }
+
+    private static async Task<PlanDto> GetPlanAsync(HttpClient client, int year)
+    {
+        HttpResponseMessage response = await client.GetAsync($"/api/budgets/{year}/plan", Cancellation);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<PlanDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private static async Task<Line> StoredLineAsync(PostgresTestWebApplicationFactory factory, int year, Guid lineId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == year, Cancellation);
+        return budget.Lines.Single(l => l.Id.Value == lineId);
+    }
+
+    private static async Task<int> StoredChangeCountAsync(PostgresTestWebApplicationFactory factory, int year)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == year, Cancellation);
+        return budget.Proposals.Sum(p => p.Changes.Count);
+    }
+
+    private static async Task<Setup> SetUpAsync(PostgresTestWebApplicationFactory factory, HttpClient client, int year)
+    {
+        (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
+        HttpResponseMessage categoryResponse = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/categories", new AddCategoryRequest("Home"), Cancellation);
+        categoryResponse.EnsureSuccessStatusCode();
+        CategoryDto home = (await categoryResponse.Content.ReadFromJsonAsync<CategoryDto>(Json, Cancellation)).ShouldNotBeNull();
+        User member = await UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Proposal Change Member");
+
+        LineDto water = await AddLineAsync(client, year, home.Id, member, "Water", LineType.Fixed);
+        LineDto service = await AddLineAsync(client, year, home.Id, member, "Car service", LineType.Event);
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits",
+            new CommitRequest(5, [new LineAmountDto(water.Id, 500m)]),
+            Cancellation)).EnsureSuccessStatusCode();
+        HttpResponseMessage triggerResponse = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/triggers", new AddTriggerRequest("New school", 8), Cancellation);
+        triggerResponse.EnsureSuccessStatusCode();
+        TriggerDto school = (await triggerResponse.Content.ReadFromJsonAsync<TriggerDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalDto proposal = await CreatedAsync(client, year, "Move to the new school");
+
+        return new Setup(home, water, service, school, proposal, member);
+    }
+
+    private static async Task<LineDto> AddLineAsync(HttpClient client, int year, Guid categoryId, User member, string name, LineType lineType)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(
+                categoryId,
+                name,
+                LineDirection.Expense,
+                lineType,
+                [new PayerDto(member.Id.Value, 100)],
+                new BeneficiaryDto(Household: true)),
+            Cancellation);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private sealed record Setup(CategoryDto Home, LineDto Water, LineDto Service, TriggerDto School, ProposalDto Proposal, User Member);
+
+    // Two plans are the same when every line shows the same months, layers and changes
+    private sealed class PlanComparer : IEqualityComparer<PlanDto>
+    {
+        public bool Equals(PlanDto? x, PlanDto? y) => JsonSerializer.Serialize(x, Json) == JsonSerializer.Serialize(y, Json);
+
+        public int GetHashCode(PlanDto obj) => JsonSerializer.Serialize(obj, Json).GetHashCode(StringComparison.Ordinal);
+    }
+}

@@ -1,3 +1,5 @@
+using Menlo.Lib.Budget.Entities;
+
 namespace Menlo.Api.Budget;
 
 /// <summary>
@@ -17,4 +19,71 @@ public sealed record RenameProposalRequest(string? Name);
 /// </summary>
 /// <param name="Id">The proposal's ID.</param>
 /// <param name="Name">Its name.</param>
-public sealed record ProposalDto(Guid Id, string Name);
+/// <param name="Changes">The changes staged into it, in the order they were staged. Empty when it has none.</param>
+public sealed record ProposalDto(Guid Id, string Name, IReadOnlyList<ProposalChangeDto>? Changes = null);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/proposals/{id}/changes</c>: one change to stage into the proposal. What is
+/// needed depends on <paramref name="Kind"/>, and the shapes are the plan's own change endpoints'.
+/// </summary>
+/// <param name="Kind">What kind of change: <c>datedChange</c> (a line's amount from a month onwards),
+/// <c>eventAmount</c> (an event line's amount in one month), <c>conditionalChange</c> (from a trigger's month onwards)
+/// or <c>newLine</c>.</param>
+/// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
+/// proposal. Not for a <c>newLine</c>.</param>
+/// <param name="Month">The month, from 1 to 12, a <c>datedChange</c> starts in or an <c>eventAmount</c> is planned in.
+/// A dated change may start before the current month: a commit starts it in the current month.</param>
+/// <param name="Amount">The amount in rand: a dated change's or an event amount's, not below zero, or a conditional
+/// change's rise, negative for a fall. A conditional change gives this or <paramref name="Percent"/>.</param>
+/// <param name="Percent">A conditional change's percentage, such as 10 for +10%, not below -100.</param>
+/// <param name="TriggerId">The trigger a <c>conditionalChange</c> follows.</param>
+/// <param name="Line">The new line, for a <c>newLine</c>, as when a line is added to the plan. A payslip line or utility
+/// recovery line can't be proposed.</param>
+public sealed record StageProposalChangeRequest(
+    ProposalChangeKind? Kind,
+    Guid? LineId = null,
+    int? Month = null,
+    decimal? Amount = null,
+    decimal? Percent = null,
+    Guid? TriggerId = null,
+    AddLineRequest? Line = null);
+
+/// <summary>
+/// A change staged into a proposal. The plan is not changed by it.
+/// </summary>
+/// <param name="Id">The change's ID, which takes it out again.</param>
+/// <param name="Kind">What kind of change it is.</param>
+/// <param name="LineId">The line it is to. For a new line this is the new line's own ID, which later changes name.</param>
+/// <param name="Month">The month a dated change starts in, or an event amount is planned in.</param>
+/// <param name="Amount">The amount in rand, or a conditional change's rise by an amount.</param>
+/// <param name="Percent">A conditional change's percentage.</param>
+/// <param name="TriggerId">The trigger a conditional change follows.</param>
+/// <param name="Line">The new line, for a new line.</param>
+public sealed record ProposalChangeDto(
+    Guid Id,
+    ProposalChangeKind Kind,
+    Guid? LineId,
+    int? Month,
+    decimal? Amount,
+    decimal? Percent,
+    Guid? TriggerId,
+    ProposedLineDto? Line);
+
+/// <summary>
+/// A new line staged into a proposal, which exists only inside it until it is committed.
+/// </summary>
+/// <param name="CategoryId">The category it sits in.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Direction">Whether it is income or an expense.</param>
+/// <param name="LineType">How it is judged.</param>
+/// <param name="Payers">Who pays for it, with their shares.</param>
+/// <param name="Beneficiary">Who it is for.</param>
+/// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
+public sealed record ProposedLineDto(
+    Guid CategoryId,
+    string Name,
+    LineDirection Direction,
+    LineType LineType,
+    IReadOnlyList<PayerDto> Payers,
+    BeneficiaryDto Beneficiary,
+    bool CanBeCut);

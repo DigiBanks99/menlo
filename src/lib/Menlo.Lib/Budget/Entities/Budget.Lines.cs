@@ -38,6 +38,31 @@ public sealed partial class Budget
         IReadOnlySet<BeneficiaryTagId> beneficiaryTags,
         IReadOnlySet<RentalUnitId>? rentalUnits = null)
     {
+        Result<CheckedNewLine, BudgetError> checkedLine = CheckNewLine(line, members, beneficiaryTags, rentalUnits);
+        if (checkedLine.IsFailure)
+        {
+            return checkedLine.Error;
+        }
+
+        CheckedNewLine ok = checkedLine.Value;
+
+        // A payslip line takes no payments: its plan stands in as its actual
+        Line added = Line.Create(
+            Id, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, ok.Payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
+            takesPayments: line.TakesPayments && ok.Payslip is null, line.PayslipId, line.PayslipKind);
+        _lines.Add(added);
+        AddDomainEvent(new LineAddedEvent(Id, added.Id, ok.Category.Id, added.Name));
+
+        return added;
+    }
+
+    // Checks a new line against the budget's rules, whether it is added now or staged into a proposal
+    private Result<CheckedNewLine, BudgetError> CheckNewLine(
+        NewLine line,
+        IReadOnlySet<UserId> members,
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags,
+        IReadOnlySet<RentalUnitId>? rentalUnits)
+    {
         string? name = line.Name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > Line.MaxNameLength)
         {
@@ -100,15 +125,16 @@ public sealed partial class Budget
             }
         }
 
-        // A payslip line takes no payments: its plan stands in as its actual
-        Line added = Line.Create(
-            Id, category.Id, name, direction, lineType, payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
-            takesPayments: line.TakesPayments && payslip is null, line.PayslipId, line.PayslipKind);
-        _lines.Add(added);
-        AddDomainEvent(new LineAddedEvent(Id, added.Id, category.Id, added.Name));
-
-        return added;
+        return new CheckedNewLine(name, direction, lineType, payers, category, payslip);
     }
+
+    private sealed record CheckedNewLine(
+        string Name,
+        LineDirection Direction,
+        LineType LineType,
+        IReadOnlyList<Payer> Payers,
+        Category Category,
+        Payslip? Payslip);
 
     /// <summary>
     /// Changes a line: its name, type, payers, beneficiary and can-be-cut flag, the category it sits in, and the
@@ -216,6 +242,9 @@ public sealed partial class Budget
         }
 
         _lines.Remove(line);
+
+        // What proposals staged to the line has nothing left to change
+        _proposals.ForEach(proposal => proposal.TakeOutLine(line.Id));
         AddDomainEvent(new LineRemovedEvent(Id, line.Id, line.CategoryId, line.Name));
 
         return UnitResult.Success<BudgetError>();

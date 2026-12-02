@@ -149,7 +149,8 @@ public sealed partial class Budget
             return new TriggerNotFoundError(triggerId);
         }
 
-        if (_lines.Exists(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId)))
+        if (_lines.Exists(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId))
+            || _proposals.Exists(p => p.Changes.Any(c => c.TriggerId == triggerId)))
         {
             return new TriggerHasConditionalChangesError(triggerId);
         }

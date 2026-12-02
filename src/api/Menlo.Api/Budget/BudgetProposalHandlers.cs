@@ -1,18 +1,20 @@
 using CSharpFunctionalExtensions;
 using Menlo.Application.Budget;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// What can be done with a budget's proposals: create one, rename it, drop it, and list them. The JSON endpoints call
-/// these, and so will the budget page.
+/// What can be done with a budget's proposals: create one, rename it, drop it, list them, and stage changes into one
+/// and take them out. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetProposalHandlers(IBudgetContext context)
+public sealed class BudgetProposalHandlers(IBudgetContext context, BudgetLineHandlers lines, TimeProvider time)
 {
     /// <summary>
     /// Creates a proposal.
@@ -102,6 +104,79 @@ public sealed class BudgetProposalHandlers(IBudgetContext context)
     }
 
     /// <summary>
+    /// Stages a change into a proposal. The plan and its planned amounts are not touched.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="proposalId">The proposal's ID.</param>
+    /// <param name="request">The change.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The staged change, or why it is refused: the year has no budget, proposal, line or trigger, the kind is
+    /// missing or what it needs is, or the change breaks the rule of its kind.</returns>
+    public async Task<Result<ProposalChangeDto, BudgetError>> StageAsync(
+        int year,
+        Guid proposalId,
+        StageProposalChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        ProposalId id = new(proposalId);
+        Result<ProposalChange, BudgetError> staged = request.Kind switch
+        {
+            ProposalChangeKind.DatedChange => StageDatedChange(budget, id, request),
+            ProposalChangeKind.EventAmount => StageEventAmount(budget, id, request),
+            ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
+            ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
+            _ => new InvalidProposalChangeError(
+                "A change is a datedChange, an eventAmount, a conditionalChange or a newLine.")
+        };
+        if (staged.IsFailure)
+        {
+            return staged.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(staged.Value);
+    }
+
+    /// <summary>
+    /// Takes a change out of a proposal. Only the change leaves: the rest of the proposal and the plan stay as they
+    /// are, except that taking out a new line also takes out the changes staged to it.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="proposalId">The proposal's ID.</param>
+    /// <param name="changeId">The change's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Nothing on success, or why it is refused: the year has no budget, or no such proposal or change.</returns>
+    public async Task<UnitResult<BudgetError>> TakeOutAsync(
+        int year,
+        Guid proposalId,
+        Guid changeId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> takenOut = budget.TakeOutProposalChange(new ProposalId(proposalId), new ProposalChangeId(changeId));
+        if (takenOut.IsFailure)
+        {
+            return takenOut.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Lists a year's proposals.
     /// </summary>
     /// <param name="year">The calendar year.</param>
@@ -116,12 +191,142 @@ public sealed class BudgetProposalHandlers(IBudgetContext context)
         return budget?.Proposals
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Id.Value)
-            .Select(ToDto)
+            .Select(proposal => ToDto(proposal))
             .ToList();
     }
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
         context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
 
-    private static ProposalDto ToDto(Proposal proposal) => new(proposal.Id.Value, proposal.Name);
+    private Result<ProposalChange, BudgetError> StageDatedChange(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (Missing(request) is { } missing)
+        {
+            return missing;
+        }
+
+        return budget.StageDatedChange(
+            proposalId,
+            new LineId(request.LineId!.Value),
+            request.Month!.Value,
+            Rand(request.Amount!.Value));
+    }
+
+    private Result<ProposalChange, BudgetError> StageEventAmount(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (Missing(request) is { } missing)
+        {
+            return missing;
+        }
+
+        return budget.StageEventAmount(
+            proposalId,
+            new LineId(request.LineId!.Value),
+            request.Month!.Value,
+            Rand(request.Amount!.Value),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+    }
+
+    private static Result<ProposalChange, BudgetError> StageConditionalChange(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (request.LineId is not { } lineId)
+        {
+            return new InvalidProposalChangeError("A conditional change needs a lineId.");
+        }
+
+        if (request.TriggerId is not { } triggerId)
+        {
+            return new InvalidProposalChangeError("A conditional change needs a triggerId.");
+        }
+
+        return budget.StageConditionalChange(
+            proposalId,
+            new LineId(lineId),
+            new TriggerId(triggerId),
+            request.Percent,
+            request.Amount is { } amount ? Rand(amount) : null);
+    }
+
+    private async Task<Result<ProposalChange, BudgetError>> StageNewLineAsync(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Line is not { } line)
+        {
+            return new InvalidProposalChangeError("A new line needs a line.");
+        }
+
+        Result<Beneficiary, BudgetError> beneficiary = BudgetLineHandlers.Choose(line.Beneficiary);
+        if (beneficiary.IsFailure)
+        {
+            return beneficiary.Error;
+        }
+
+        List<Payer> payers = BudgetLineHandlers.ToPayers(line.Payers);
+
+        return budget.StageNewLine(
+            proposalId,
+            new NewLine(
+                new CategoryId(line.CategoryId),
+                line.Name,
+                line.Direction,
+                line.LineType,
+                payers,
+                beneficiary.Value,
+                line.CanBeCut,
+                line.RentalUnitId is { } unit ? new RentalUnitId(unit) : null,
+                true,
+                line.PayslipId is { } payslip ? new PayslipId(payslip) : null,
+                line.PayslipKind),
+            await lines.SignedInAsync(payers, beneficiary.Value, cancellationToken),
+            await lines.ExistingAsync(beneficiary.Value, cancellationToken));
+    }
+
+    // What a dated change or an event amount needs that the request left out
+    private static InvalidProposalChangeError? Missing(StageProposalChangeRequest request) =>
+        request switch
+        {
+            { LineId: null } => new InvalidProposalChangeError("A change needs a lineId."),
+            { Month: null } => new InvalidProposalChangeError("A change needs a month."),
+            { Amount: null } => new InvalidProposalChangeError("A change needs an amount."),
+            _ => null
+        };
+
+    private static Money Rand(decimal amount) => Money.Create(amount, PlanCalculator.Currency).Value;
+
+    private static ProposalDto ToDto(Proposal proposal) =>
+        new(proposal.Id.Value, proposal.Name, [.. proposal.Changes.Select(ToDto)]);
+
+    private static ProposalChangeDto ToDto(ProposalChange change) => new(
+        change.Id.Value,
+        change.Kind,
+        change.Target?.Value,
+        change.Month,
+        change.Amount?.Amount,
+        change.Percent,
+        change.TriggerId?.Value,
+        change.Kind == ProposalChangeKind.NewLine ? ToProposedLine(change) : null);
+
+    private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
+        change.CategoryId!.Value.Value,
+        change.LineName!,
+        change.Direction!.Value,
+        change.LineType!.Value,
+        [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))],
+        new BeneficiaryDto(
+            change.BeneficiaryMemberId?.Value,
+            change.BeneficiaryTagId?.Value,
+            change.BeneficiaryKind == BeneficiaryKind.Household),
+        change.CanBeCut);
 }

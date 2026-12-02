@@ -108,11 +108,33 @@ On the budget page, a line's Adjust panel offers "In the same months every year"
 
 ### Proposals
 
-From [Task: Create, rename and drop a proposal](https://github.com/DigiBanks99/menlo/issues/709), the first Task of [Spec: Proposals](https://github.com/DigiBanks99/menlo/issues/708). A **proposal** (`Proposal`) is a named set of uncommitted changes, kept apart from the plan. It has an ID and a name of 1 to 90 characters, with leading and trailing spaces dropped; names don't have to be unique. It belongs to its budget, is stored in `budget.proposals` and is only changed through the budget: `CreateProposal`, `RenameProposal` and `DropProposal`. Renaming keeps its ID, and renaming it to the name it has changes nothing. Dropping deletes it, and the plan stays as it was. A proposal of another year's budget is never found. Proposals hold no changes yet; later Tasks add them, with previews, conflicts and commit. Which proposal a member is working on will be session state, not part of the proposal.
+From [Task: Create, rename and drop a proposal](https://github.com/DigiBanks99/menlo/issues/709), the first Task of [Spec: Proposals](https://github.com/DigiBanks99/menlo/issues/708). A **proposal** (`Proposal`) is a named set of uncommitted changes, kept apart from the plan. It has an ID and a name of 1 to 90 characters, with leading and trailing spaces dropped; names don't have to be unique. It belongs to its budget, is stored in `budget.proposals` and is only changed through the budget: `CreateProposal`, `RenameProposal` and `DropProposal`. Renaming keeps its ID, and renaming it to the name it has changes nothing. Dropping deletes it, and the plan stays as it was. A proposal of another year's budget is never found. Previews, conflicts and commit come with later Tasks. Which proposal a member is working on will be session state, not part of the proposal.
 
 `POST /api/budgets/{year}/proposals` takes `{ name }` and answers 201 with `{ id, name }` and a `Location` of `/api/budgets/{year}/proposals/{id}`. `PATCH …/{id}` takes `{ name }` and answers 200, and `DELETE …/{id}` answers 204. `GET …/proposals` lists them by name. Refusals are 400 `Budget.InvalidProposalName`, and 404 `Budget.NotFound` or `Budget.ProposalNotFound`. They answer 404 while `Features:Budget` is off. `BudgetProposalHandlers` does the work.
 
-Year copy carries each proposal as a new proposal, under a new ID with the same name; the proposals of the year copied from stay.
+Year copy carries each proposal as a new proposal, under a new ID with the same name and its changes; the proposals of the year copied from stay. See "Staging changes into a proposal".
+
+#### Staging changes into a proposal
+
+From [Task: Stage changes into a proposal](https://github.com/DigiBanks99/menlo/issues/710). A proposal holds **changes** (`ProposalChange`), staged through the budget and kept in `budget.proposal_changes`. Staging a change checks it against the plan as it is now and **never touches the plan**: no line, dated change or planned amount changes. There are four kinds, each with the shape of the plan's own change:
+
+- **Dated change** (`StageDatedChange`): a line's baseline amount from a month onwards, from 1 to 12. Unlike a commit it may start before the current month: a commit starts it in the current month (Spec "Proposals"). The amount can't be below zero, and an event line has no baseline to change. Staging the same line and month again replaces the amount and keeps the change.
+- **Event amount** (`StageEventAmount`): an event line's amount in one month. It follows `SetEventAmount`, so it can't be in a frozen month, below zero, or on a line that isn't an event line. Staging the same line and month again replaces the amount.
+- **Conditional change** (`StageConditionalChange`): a percentage (not below -100) or an amount, never both or neither, from a trigger's month, on a line and a trigger of the budget.
+- **New line** (`StageNewLine`): a line that exists only inside the proposal, checked as when a line is added to the plan (name, direction, type, payers, beneficiary, a lowest-level category). A payslip line or a utility recovery line can't be proposed. It is never added to `Lines`, so it can't conflict. Later changes name it by the new line's **change ID**, and changes to it are checked against its type.
+
+A change names a line of the budget, or a new line staged in the **same** proposal. A change is in one proposal only, and a proposal of another year's budget is never found. Changes keep the order they were staged in (`Position`), shown in the proposal list.
+
+**Taking a change out** (`TakeOutProposalChange`) removes it from the proposal and nothing else. Taking out a new line also takes out the changes staged to it. Elsewhere in the budget: removing a line takes the changes staged to it out of every proposal; a trigger a proposal's conditional change follows can't be removed (as for a line's); a category a proposed new line sits in is not empty, so it can't be removed.
+
+Endpoints, behind `Features:Budget`:
+
+- `POST /api/budgets/{year}/proposals/{id}/changes` takes `{ kind, lineId, month, amount, percent, triggerId, line }`, with what its `kind` needs: `datedChange` (`lineId`, `month`, `amount`), `eventAmount` (`lineId`, `month`, `amount`), `conditionalChange` (`lineId`, `triggerId`, and `percent` or `amount`) or `newLine` (`line`, the shape of `POST …/lines`). It answers 201 with the change and a `Location` of `…/changes/{changeId}`. The change shows `{ id, kind, lineId, month, amount, percent, triggerId, line }`; for a new line, `lineId` is the new line's own ID, which later changes use.
+- `DELETE …/changes/{changeId}` answers 204.
+- `GET /api/budgets/{year}/proposals` now lists each proposal with its `changes`.
+- Refusals are 400 (`Budget.InvalidProposalChange`, `Budget.InvalidMonth`, `Budget.InvalidEventAmount`, `Budget.InvalidConditionalChange`, and a new line's own: `Budget.InvalidLineName`, `Budget.InvalidPayers`, `Budget.InvalidBeneficiary`), 422 for a frozen event month, a line that isn't an event line, or a category, payer or beneficiary that isn't right, and 404 for `Budget.NotFound`, `Budget.ProposalNotFound`, `Budget.ProposalChangeNotFound`, `Budget.LineNotFound` or `Budget.TriggerNotFound`.
+
+Year copy carries each change with next year's copy of what it names: the line, the trigger and, for a new line, its category, with new IDs and the same months. A conditional change whose trigger has happened is dropped, as it is folded into the baseline.
 
 ### Year copy
 
@@ -176,4 +198,3 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 ## Not built yet
 
 - Rental shares, utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
-- Carrying a proposal's changes at year copy: proposals hold no changes yet, so year copy carries only their names. The Tasks that add changes extend `Budget.CopyToNextYear`.

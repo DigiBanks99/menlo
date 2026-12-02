@@ -14,7 +14,7 @@ public sealed partial class Budget
     /// Makes next year's budget from this one. It has the same categories, set up where these are, and the same lines,
     /// each pointing back at the line it came from. A line's baseline is its December baseline here, with every dated
     /// change applied, from January, and all twelve months are planned at it: next year is entirely open. Payslips
-    /// carry with their lines. Proposals carry with their names. Overrides and actuals stay behind. This budget doesn't change. Whether next year
+    /// carry with their lines. Proposals carry with their changes. Overrides and actuals stay behind. This budget doesn't change. Whether next year
     /// already has a budget is checked where budgets are stored, since one budget can't see the others.
     /// </summary>
     /// <remarks>
@@ -69,9 +69,6 @@ public sealed partial class Budget
             _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth),
             carried);
 
-        // Proposals carry as they are: a copy of each, with the same name
-        next._proposals.AddRange(_proposals.Select(p => p.CopyToNextYear(next.Id)));
-
         // Top-level categories first, so a subcategory's parent has its copy when the subcategory is copied
         Dictionary<CategoryId, CategoryId> categories = [];
         foreach (Category category in _categories.OrderBy(c => c.IsTopLevel ? 0 : 1))
@@ -107,9 +104,63 @@ public sealed partial class Budget
 
         // In the order this budget holds them
         next._lines.AddRange(_lines.Select(line => lines[line.Id]));
+
+        // Proposals carry with their changes, naming next year's lines, triggers and categories
+        foreach (Proposal proposal in _proposals)
+        {
+            Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
+            CarryProposalChanges(proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), categories);
+            next._proposals.Add(proposalCopy);
+        }
+
         next.AddDomainEvent(new BudgetCopiedEvent(next.Id, next.Year, Id));
 
         return next;
+    }
+
+    // A change is carried with next year's copy of what it names. One whose line has gone, or whose trigger has
+    // happened and folded into the baseline, has nothing left to change and is dropped
+    private static void CarryProposalChanges(
+        Proposal proposal,
+        Proposal copy,
+        IReadOnlyDictionary<LineId, Line> lines,
+        IReadOnlyDictionary<TriggerId, TriggerId> triggers,
+        IReadOnlyDictionary<CategoryId, CategoryId> categories)
+    {
+        // A new line's copy is known by its new change ID, so changes to it are re-pointed once every one has its ID
+        Dictionary<LineId, ProposalChangeId> newLines = proposal.Changes
+            .Where(change => change.NewLineId is not null)
+            .ToDictionary(change => change.NewLineId!.Value, _ => ProposalChangeId.NewId());
+
+        foreach (ProposalChange change in proposal.Changes)
+        {
+            if (change.Kind == ProposalChangeKind.NewLine)
+            {
+                ProposalChangeId id = newLines[change.NewLineId!.Value];
+                copy.CarryChange(change.CopyToNextYear(copy.Id, null, null, categories[change.CategoryId!.Value], id));
+                continue;
+            }
+
+            LineId target = change.LineId!.Value;
+            LineId? carriedLine = newLines.TryGetValue(target, out ProposalChangeId newLine) ? new LineId(newLine.Value)
+                : lines.TryGetValue(target, out Line? line) ? line.Id
+                : null;
+            TriggerId? carriedTrigger = null;
+            if (change.TriggerId is { } trigger)
+            {
+                if (!triggers.TryGetValue(trigger, out TriggerId nextTrigger))
+                {
+                    continue;
+                }
+
+                carriedTrigger = nextTrigger;
+            }
+
+            if (carriedLine is { } carriedTarget)
+            {
+                copy.CarryChange(change.CopyToNextYear(copy.Id, carriedTarget, carriedTrigger, null, ProposalChangeId.NewId()));
+            }
+        }
     }
 }
 

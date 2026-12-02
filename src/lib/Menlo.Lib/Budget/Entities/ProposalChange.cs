@@ -1,0 +1,279 @@
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.Enums;
+using Menlo.Lib.Common.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// One change staged into a proposal: a dated change, an event line amount, a conditional change or a new line. It
+/// has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is
+/// committed. A proposal is only changed through its budget, so a change is only made there.
+/// </summary>
+public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
+{
+    private readonly List<Payer> _payers = [];
+
+    /// <summary>
+    /// Private constructor for EF Core hydration.
+    /// </summary>
+    private ProposalChange(ProposalChangeId id, ProposalId proposalId, ProposalChangeKind kind)
+    {
+        Id = id;
+        ProposalId = proposalId;
+        Kind = kind;
+    }
+
+    /// <summary>
+    /// Gets the unique identifier for this change.
+    /// </summary>
+    public ProposalChangeId Id { get; }
+
+    /// <summary>
+    /// Gets the ID of the proposal this change is staged in.
+    /// </summary>
+    public ProposalId ProposalId { get; }
+
+    /// <summary>
+    /// Gets what kind of change this is.
+    /// </summary>
+    public ProposalChangeKind Kind { get; }
+
+    /// <summary>
+    /// Gets where the change comes in the proposal: the first one staged is 1, and a change keeps its place when it
+    /// is replaced or others are taken out.
+    /// </summary>
+    public int Position { get; private set; }
+
+    /// <summary>
+    /// Gets the line the change is to: a line of the budget, or a new line staged in the same proposal. It is empty
+    /// for a new line, which is the line other changes name.
+    /// </summary>
+    public LineId? LineId { get; private set; }
+
+    /// <summary>
+    /// Gets the month, from 1 to 12, a dated change starts in, or an event amount is planned in. It is empty for the
+    /// other kinds.
+    /// </summary>
+    public int? Month { get; private set; }
+
+    /// <summary>
+    /// Gets the amount of a dated change or an event amount, or the amount a conditional change rises by. It is empty
+    /// for a percentage and for a new line.
+    /// </summary>
+    public Money? Amount { get; private set; }
+
+    /// <summary>
+    /// Gets the trigger a conditional change follows. It is empty for the other kinds.
+    /// </summary>
+    public TriggerId? TriggerId { get; private set; }
+
+    /// <summary>
+    /// Gets the percentage a conditional change rises by, or falls by when negative. It is empty for an amount and for
+    /// the other kinds.
+    /// </summary>
+    public decimal? Percent { get; private set; }
+
+    /// <summary>
+    /// Gets the category a new line sits in. It is empty for the other kinds.
+    /// </summary>
+    public CategoryId? CategoryId { get; private set; }
+
+    /// <summary>
+    /// Gets a new line's name. It is empty for the other kinds.
+    /// </summary>
+    public string? LineName { get; private set; }
+
+    /// <summary>
+    /// Gets whether a new line is income or an expense. It is empty for the other kinds.
+    /// </summary>
+    public LineDirection? Direction { get; private set; }
+
+    /// <summary>
+    /// Gets a new line's type. It is empty for the other kinds.
+    /// </summary>
+    public LineType? LineType { get; private set; }
+
+    /// <summary>
+    /// Gets whether the agent may suggest cutting a new line.
+    /// </summary>
+    public bool CanBeCut { get; private set; }
+
+    /// <summary>
+    /// Gets the members who pay for a new line, with the share each pays. It is empty for the other kinds.
+    /// </summary>
+    public IReadOnlyList<Payer> Payers => _payers.AsReadOnly();
+
+    /// <summary>
+    /// Gets the kind of beneficiary a new line is for. It is empty for the other kinds.
+    /// </summary>
+    public BeneficiaryKind? BeneficiaryKind { get; private set; }
+
+    /// <summary>
+    /// Gets the member a new line is for, when its beneficiary is a member.
+    /// </summary>
+    public UserId? BeneficiaryMemberId { get; private set; }
+
+    /// <summary>
+    /// Gets the beneficiary tag a new line is for, when its beneficiary is a tag.
+    /// </summary>
+    public BeneficiaryTagId? BeneficiaryTagId { get; private set; }
+
+    /// <summary>
+    /// Gets who a new line is for. It is empty for the other kinds.
+    /// </summary>
+    public Beneficiary? Beneficiary => BeneficiaryKind is { } kind
+        ? Beneficiary.From(kind, BeneficiaryMemberId, BeneficiaryTagId)
+        : null;
+
+    /// <summary>
+    /// Gets the line ID other changes in the proposal use to name a new line: the change's own ID. It is empty for
+    /// the other kinds.
+    /// </summary>
+    public LineId? NewLineId => Kind == ProposalChangeKind.NewLine ? new LineId(Id.Value) : null;
+
+    /// <summary>
+    /// Gets the line the change is about: a line it names, or the new line it is.
+    /// </summary>
+    public LineId? Target => NewLineId ?? LineId;
+
+    /// <inheritdoc />
+    public UserId? CreatedBy { get; private set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset? CreatedAt { get; private set; }
+
+    /// <inheritdoc />
+    public UserId? ModifiedBy { get; private set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt { get; private set; }
+
+    /// <summary>
+    /// Stages a baseline amount from a month onwards. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange DatedChange(ProposalId proposalId, LineId lineId, int month, Money amount) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.DatedChange)
+        {
+            LineId = lineId,
+            Month = month,
+            Amount = amount
+        };
+
+    /// <summary>
+    /// Stages an event line's amount in a month. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange EventAmount(ProposalId proposalId, LineId lineId, int month, Money amount) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.EventAmount)
+        {
+            LineId = lineId,
+            Month = month,
+            Amount = amount
+        };
+
+    /// <summary>
+    /// Stages a change that starts in a trigger's month. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange ConditionalChange(
+        ProposalId proposalId,
+        LineId lineId,
+        TriggerId triggerId,
+        decimal? percent,
+        Money? amount) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.ConditionalChange)
+        {
+            LineId = lineId,
+            TriggerId = triggerId,
+            Percent = percent,
+            Amount = amount
+        };
+
+    /// <summary>
+    /// Stages a new line. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange NewLine(
+        ProposalId proposalId,
+        CategoryId categoryId,
+        string name,
+        LineDirection direction,
+        LineType lineType,
+        bool canBeCut,
+        IEnumerable<Payer> payers,
+        Beneficiary beneficiary)
+    {
+        ProposalChange change = new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.NewLine)
+        {
+            CategoryId = categoryId,
+            LineName = name,
+            Direction = direction,
+            LineType = lineType,
+            CanBeCut = canBeCut,
+            BeneficiaryKind = beneficiary.Kind,
+            BeneficiaryMemberId = beneficiary.MemberId,
+            BeneficiaryTagId = beneficiary.TagId
+        };
+        change._payers.AddRange(payers);
+        return change;
+    }
+
+    /// <summary>
+    /// Gives the change its place in its proposal. Only the proposal calls this.
+    /// </summary>
+    internal void Place(int position) => Position = position;
+
+    /// <summary>
+    /// Replaces the amount of a change that has one, such as the same line's dated change in the same month. Only the
+    /// budget calls this.
+    /// </summary>
+    internal void ReplaceAmount(Money amount) => Amount = amount;
+
+    /// <summary>
+    /// Makes the same change in another proposal of next year's budget, naming next year's copy of its line or
+    /// trigger. Only the budget calls this.
+    /// </summary>
+    /// <param name="proposalId">Next year's copy of the proposal.</param>
+    /// <param name="lineId">Next year's copy of the line the change names, when it names one.</param>
+    /// <param name="triggerId">Next year's copy of the trigger the change follows, when it follows one.</param>
+    /// <param name="categoryId">Next year's copy of the category a new line sits in, when it is one.</param>
+    /// <param name="newId">The ID of the copy, which a new line's copy is known by.</param>
+    internal ProposalChange CopyToNextYear(
+        ProposalId proposalId,
+        LineId? lineId,
+        TriggerId? triggerId,
+        CategoryId? categoryId,
+        ProposalChangeId newId)
+    {
+        ProposalChange copy = new(newId, proposalId, Kind)
+        {
+            LineId = lineId,
+            Month = Month,
+            Amount = Amount,
+            TriggerId = triggerId,
+            Percent = Percent,
+            CategoryId = categoryId,
+            LineName = LineName,
+            Direction = Direction,
+            LineType = LineType,
+            CanBeCut = CanBeCut,
+            BeneficiaryKind = BeneficiaryKind,
+            BeneficiaryMemberId = BeneficiaryMemberId,
+            BeneficiaryTagId = BeneficiaryTagId
+        };
+        copy._payers.AddRange(_payers.Select(payer => payer with { }));
+        return copy;
+    }
+
+    /// <inheritdoc />
+    public void Audit(IAuditStampFactory factory, AuditOperation operation)
+    {
+        AuditStamp stamp = factory.CreateStamp();
+        if (operation == AuditOperation.Create)
+        {
+            CreatedBy = stamp.ActorId;
+            CreatedAt = stamp.Timestamp;
+        }
+
+        ModifiedBy = stamp.ActorId;
+        ModifiedAt = stamp.Timestamp;
+    }
+}

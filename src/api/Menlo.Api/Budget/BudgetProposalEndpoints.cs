@@ -50,6 +50,20 @@ public static class BudgetProposalEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        proposals.MapPost("/{proposalId:guid}/changes", Stage)
+            .WithName("StageBudgetProposalChange")
+            .WithSummary("Stages a change into a proposal: a dated change, an event line amount, a conditional change or a new line. The plan stays as it was.")
+            .Produces<ProposalChangeDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        proposals.MapDelete("/{proposalId:guid}/changes/{changeId:guid}", TakeOut)
+            .WithName("TakeOutBudgetProposalChange")
+            .WithSummary("Takes a change out of a proposal. Only the change goes; the rest of the proposal and the plan stay.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return api;
     }
 
@@ -117,5 +131,52 @@ public static class BudgetProposalEndpoints
                 BudgetNotFoundError => BudgetEndpoints.Problem(dropped.Error, "The year has no budget", StatusCodes.Status404NotFound),
                 _ => BudgetEndpoints.Problem(dropped.Error, "The budget has no such proposal", StatusCodes.Status404NotFound)
             };
+    }
+
+    private static async Task<IResult> Stage(
+        int year,
+        Guid proposalId,
+        StageProposalChangeRequest request,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<ProposalChangeDto, BudgetError> staged = await handlers.StageAsync(year, proposalId, request, cancellationToken);
+        if (staged.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/proposals/{proposalId}/changes/{staged.Value.Id}", staged.Value);
+        }
+
+        return staged.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(staged.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            ProposalNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such proposal", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            TriggerNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
+            EventAmountMonthFrozenError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
+                or PayerNotAMemberError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
+                BudgetEndpoints.Problem(staged.Error, "The change can't be staged", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(staged.Error, "The change can't be staged", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> TakeOut(
+        int year,
+        Guid proposalId,
+        Guid changeId,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> takenOut = await handlers.TakeOutAsync(year, proposalId, changeId, cancellationToken);
+        if (takenOut.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return takenOut.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(takenOut.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            ProposalNotFoundError => BudgetEndpoints.Problem(takenOut.Error, "The budget has no such proposal", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(takenOut.Error, "The proposal has no such change", StatusCodes.Status404NotFound)
+        };
     }
 }

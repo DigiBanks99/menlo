@@ -527,6 +527,126 @@ namespace Menlo.Application.Migrations
                     b.ToTable("proposals", "budget");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.ProposalChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BeneficiaryKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("beneficiary_kind");
+
+                    b.Property<Guid?>("BeneficiaryMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beneficiary_member_id");
+
+                    b.Property<Guid?>("BeneficiaryTagId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("beneficiary_tag_id");
+
+                    b.Property<bool>("CanBeCut")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_be_cut");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Direction")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.Property<string>("LineName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("line_name");
+
+                    b.Property<string>("LineType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("line_type");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<int?>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("percent");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposal_id");
+
+                    b.Property<Guid?>("TriggerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trigger_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_proposal_changes");
+
+                    b.HasIndex("BeneficiaryMemberId")
+                        .HasDatabaseName("ix_proposal_changes_beneficiary_member_id");
+
+                    b.HasIndex("BeneficiaryTagId")
+                        .HasDatabaseName("ix_proposal_changes_beneficiary_tag_id");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_proposal_changes_category_id");
+
+                    b.HasIndex("ProposalId")
+                        .HasDatabaseName("ix_proposal_changes_proposal_id");
+
+                    b.HasIndex("TriggerId")
+                        .HasDatabaseName("ix_proposal_changes_trigger_id");
+
+                    b.ToTable("proposal_changes", "budget", t =>
+                        {
+                            t.HasCheckConstraint("ck_proposal_changes_month", "month IS NULL OR month BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("ck_proposal_changes_percent_or_amount", "percent IS NULL OR amount IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.RentalUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -765,6 +885,40 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_lines_rental_units_rental_unit_id");
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("LineId", "UserId")
+                                .HasName("pk_line_payers");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_line_payers_user_id");
+
+                            b1.ToTable("line_payers", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_payers_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_payers_users_user_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.ConditionalChange", "ConditionalChanges", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -888,40 +1042,6 @@ namespace Menlo.Application.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("LineId")
                                 .HasConstraintName("fk_line_overrides_lines_line_id");
-                        });
-
-                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
-                        {
-                            b1.Property<Guid>("LineId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("line_id");
-
-                            b1.Property<Guid>("UserId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("user_id");
-
-                            b1.Property<int>("Percent")
-                                .HasColumnType("integer")
-                                .HasColumnName("percent");
-
-                            b1.HasKey("LineId", "UserId")
-                                .HasName("pk_line_payers");
-
-                            b1.HasIndex("UserId")
-                                .HasDatabaseName("ix_line_payers_user_id");
-
-                            b1.ToTable("line_payers", "budget");
-
-                            b1.WithOwner()
-                                .HasForeignKey("LineId")
-                                .HasConstraintName("fk_line_payers_lines_line_id");
-
-                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
-                                .WithMany()
-                                .HasForeignKey("UserId")
-                                .OnDelete(DeleteBehavior.Restrict)
-                                .IsRequired()
-                                .HasConstraintName("fk_line_payers_users_user_id");
                         });
 
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.PlannedAmount", "PlannedAmounts", b1 =>
@@ -1124,6 +1244,76 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_proposals_budgets_budget_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.ProposalChange", b =>
+                {
+                    b.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("BeneficiaryMemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_proposal_changes_users_beneficiary_member_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.BeneficiaryTag", null)
+                        .WithMany()
+                        .HasForeignKey("BeneficiaryTagId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_proposal_changes_beneficiary_tags_beneficiary_tag_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_proposal_changes_categories_category_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Proposal", null)
+                        .WithMany("Changes")
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_proposal_changes_proposals_proposal_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Trigger", null)
+                        .WithMany()
+                        .HasForeignKey("TriggerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_proposal_changes_triggers_trigger_id");
+
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
+                        {
+                            b1.Property<Guid>("ProposalChangeId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("proposal_change_id");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("ProposalChangeId", "UserId")
+                                .HasName("pk_proposal_change_payers");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_proposal_change_payers_user_id");
+
+                            b1.ToTable("proposal_change_payers", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProposalChangeId")
+                                .HasConstraintName("fk_proposal_change_payers_proposal_changes_proposal_change_id");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_proposal_change_payers_users_user_id");
+                        });
+
+                    b.Navigation("Payers");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Trigger", b =>
                 {
                     b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
@@ -1160,6 +1350,11 @@ namespace Menlo.Application.Migrations
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Payment", b =>
                 {
                     b.Navigation("Splits");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Proposal", b =>
+                {
+                    b.Navigation("Changes");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>
