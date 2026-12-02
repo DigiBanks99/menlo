@@ -12,11 +12,11 @@
             }
             @if (Model.Amounts.Count > 0)
             {
-                <ul class="budget-adjust-overrides" aria-label="Event amounts on this line" data-testid="adjust-event-amounts">
+                <ul class="budget-adjust-amounts" aria-label="Event amounts on this line" data-testid="adjust-event-amounts">
                     @foreach (BudgetAdjustEventAmount item in Model.Amounts)
                     {
                         BudgetAdjustEventAmount current = item;
-                        <li class="budget-adjust-overrides__item" data-testid="adjust-event-amount">
+                        <li class="budget-adjust-amounts__item" data-testid="adjust-event-amount">
                             <span>
                                 <span data-testid="adjust-event-amount-month">@current.MonthName</span>:
                                 <span data-testid="adjust-event-amount-value">@current.Amount</span>
