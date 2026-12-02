@@ -181,6 +181,24 @@ public sealed class BudgetAdjustConditionalPageTests(PostgresApiFixture fixture)
     }
 
     [Test]
+    public async Task TheFormListsChangesByTheMonthTheirTriggerIsExpectedInWhateverOrderTheyWereAdded()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        TriggerDto late = await setup.AddTriggerAsync("Late", 11);
+        TriggerDto early = await setup.AddTriggerAsync("Early", 8);
+        await setup.AddChangeAsync(late.Id, amount: -150m);
+        await setup.AddChangeAsync(early.Id, percent: 10m);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, Url(setup))).DocumentAsync();
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+
+        IElement[] items = [.. form.QuerySelectorAll("[data-testid='adjust-conditional-change']")];
+        items.Select(i => i.ByTestId("adjust-conditional-change-rate").TextContent).ShouldBe(["+10%", "-150.00"]);
+        line.ConditionalChanges!.Select(c => c.TriggerId).ShouldBe([early.Id, late.Id]);
+    }
+
+    [Test]
     public async Task RemovingAChangeRestoresTheBaselineAndTheGridDropsTheLetterButTheTriggerStays()
     {
         await using Setup setup = await SetupAsync();

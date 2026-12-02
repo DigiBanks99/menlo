@@ -521,7 +521,13 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             months,
             months.Sum(),
             [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))],
-            [.. line.ConditionalChanges.Select(c => ToDto(c, line, months: []))],
+            [
+                // The database gives no order, so go by the month each change starts in, then by ID
+                .. line.ConditionalChanges
+                    .OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1))
+                    .ThenBy(c => c.Id.Value)
+                    .Select(c => ToDto(c, line, months: []))
+            ],
             [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))],
             line.LineType,
             [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))]);
