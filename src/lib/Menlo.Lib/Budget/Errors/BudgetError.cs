@@ -621,3 +621,30 @@ public sealed class TriggerHasConditionalChangesError(TriggerId triggerId)
     /// </summary>
     public TriggerId TriggerId { get; } = triggerId;
 }
+
+/// <summary>
+/// Error indicating a name that can't be a proposal's: it is blank, or longer than
+/// <see cref="Proposal.MaxNameLength"/> characters.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class InvalidProposalNameError(string? name)
+    : BudgetError("Budget.InvalidProposalName", $"A proposal needs a name, of at most {Proposal.MaxNameLength} characters.")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string? Name { get; } = name;
+}
+
+/// <summary>
+/// Error indicating the budget has no proposal with the ID given.
+/// </summary>
+/// <param name="proposalId">The ID given.</param>
+public sealed class ProposalNotFoundError(ProposalId proposalId)
+    : BudgetError("Budget.ProposalNotFound", "The budget has no such proposal.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public ProposalId ProposalId { get; } = proposalId;
+}

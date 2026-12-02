@@ -486,6 +486,47 @@ namespace Menlo.Application.Migrations
                     b.ToTable("payslips", "budget");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Proposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<DateTimeOffset?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_proposals");
+
+                    b.HasIndex("BudgetId")
+                        .HasDatabaseName("ix_proposals_budget_id");
+
+                    b.ToTable("proposals", "budget");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.RentalUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1073,6 +1114,16 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_payslips_users_owner_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.Proposal", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("Proposals")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_proposals_budgets_budget_id");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Trigger", b =>
                 {
                     b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
@@ -1100,6 +1151,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Lines");
 
                     b.Navigation("Payslips");
+
+                    b.Navigation("Proposals");
 
                     b.Navigation("Triggers");
                 });

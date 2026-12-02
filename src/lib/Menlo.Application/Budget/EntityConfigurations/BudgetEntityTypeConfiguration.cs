@@ -73,6 +73,15 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
         builder.Navigation(budget => budget.Triggers)
             .AutoInclude();
 
+        // ... and its proposals, kept apart from the plan until they are committed
+        builder.HasMany(budget => budget.Proposals)
+            .WithOne()
+            .HasForeignKey(proposal => proposal.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.Proposals)
+            .AutoInclude();
+
         builder.Ignore(budget => budget.DomainEvents);
     }
 }

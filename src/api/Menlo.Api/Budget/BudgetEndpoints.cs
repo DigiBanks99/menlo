@@ -17,6 +17,7 @@ public static class BudgetEndpoints
         builder.AddMenloBudgetLines();
         builder.AddMenloBudgetPlan();
         builder.AddMenloBudgetTriggers();
+        builder.AddMenloBudgetProposals();
         builder.AddMenloPayslips();
         return builder;
     }
@@ -90,6 +91,7 @@ public static class BudgetEndpoints
         api.MapBudgetLineEndpoints();
         api.MapBudgetPlanEndpoints();
         api.MapBudgetTriggerEndpoints();
+        api.MapBudgetProposalEndpoints();
         api.MapPayslipEndpoints();
 
         return api;

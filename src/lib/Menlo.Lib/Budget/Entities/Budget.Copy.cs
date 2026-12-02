@@ -14,7 +14,7 @@ public sealed partial class Budget
     /// Makes next year's budget from this one. It has the same categories, set up where these are, and the same lines,
     /// each pointing back at the line it came from. A line's baseline is its December baseline here, with every dated
     /// change applied, from January, and all twelve months are planned at it: next year is entirely open. Payslips
-    /// carry with their lines. Overrides and actuals stay behind. This budget doesn't change. Whether next year
+    /// carry with their lines. Proposals carry with their names. Overrides and actuals stay behind. This budget doesn't change. Whether next year
     /// already has a budget is checked where budgets are stored, since one budget can't see the others.
     /// </summary>
     /// <remarks>
@@ -68,6 +68,9 @@ public sealed partial class Budget
             _triggers.Where(t => happened[t.Id]).Select(t => t.Id).ToHashSet(),
             _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth),
             carried);
+
+        // Proposals carry as they are: a copy of each, with the same name
+        next._proposals.AddRange(_proposals.Select(p => p.CopyToNextYear(next.Id)));
 
         // Top-level categories first, so a subcategory's parent has its copy when the subcategory is copied
         Dictionary<CategoryId, CategoryId> categories = [];
