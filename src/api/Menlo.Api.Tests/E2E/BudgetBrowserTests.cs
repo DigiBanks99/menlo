@@ -425,6 +425,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldShowTheAmountsFromAprilInTheGrid();
         await ItShouldOpenTheNextCategoryNotYetSetUp();
 
+        // Let the frame reload that follows a save finish, so cancelling doesn't abort it
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await form.GetByTestId("plan-cancel").ClickAsync();
         await ItShouldCloseTheForm();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();

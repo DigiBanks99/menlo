@@ -226,5 +226,13 @@ public sealed class BudgetProposalTests
         next.Proposals.ShouldHaveSingleItem().Name.ShouldBe("Holiday");
     }
 
+    [Test]
+    public void AProposalIdPrintsAsItsGuid()
+    {
+        ProposalId id = ProposalId.NewId();
+
+        id.ToString().ShouldBe(id.Value.ToString());
+    }
+
     private static BudgetAggregate NewBudget() => BudgetAggregate.Create(2027).Value;
 }
