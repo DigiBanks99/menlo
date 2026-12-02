@@ -231,7 +231,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         action.TextContent.Trim().ShouldBe("Only in one month");
         action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
         action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
-        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(4);
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(5);
         IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-one-month");
         month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
         month.Value.ShouldBe("7");
