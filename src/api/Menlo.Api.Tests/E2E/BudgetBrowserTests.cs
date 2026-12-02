@@ -417,6 +417,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("1800");
         await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
+        // Changing the month reloads the form: let that finish, so the next click doesn't abort it
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await ItShouldKeepWhatWasTypedWhenTheMonthChanges();
 
         await form.GetByLabel("Water", new() { Exact = true }).FillAsync("650");
@@ -425,8 +427,6 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldShowTheAmountsFromAprilInTheGrid();
         await ItShouldOpenTheNextCategoryNotYetSetUp();
 
-        // Let the frame reload that follows a save finish, so cancelling doesn't abort it
-        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await form.GetByTestId("plan-cancel").ClickAsync();
         await ItShouldCloseTheForm();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
@@ -707,6 +707,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("2000");
         await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
+        // Changing the month reloads the form: let that finish, so the next click doesn't abort it
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Expect(form.GetByTestId("plan-from-month")).ToHaveValueAsync("4");
         await Expect(form.GetByLabel("Rates", new() { Exact = true })).ToHaveValueAsync("2000");
         await form.GetByTestId("plan-save").ClickAsync();
