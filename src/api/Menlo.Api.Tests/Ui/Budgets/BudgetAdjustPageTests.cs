@@ -231,7 +231,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         action.TextContent.Trim().ShouldBe("Only in one month");
         action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
         action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
-        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(3);
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(4);
         IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-one-month");
         month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
         month.Value.ShouldBe("7");
@@ -937,6 +937,463 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         panel.FindByTestId("adjust-action-yearly").ShouldBeNull();
     }
 
+    private static string SeasonalUrl(Setup setup) => $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/seasonal";
+
+    private static KeyValuePair<string, string>[] SeasonalForm(string kind, string value, params string[] months) =>
+        [.. months.Select(m => new KeyValuePair<string, string>("months", m)), new("kind", kind), new("value", value)];
+
+    private static IReadOnlyList<SeasonalVariationDto> Variations(PlanDto plan) =>
+        plan.Categories.Single().Lines.Single().SeasonalVariations ?? [];
+
+    // The layer letters of each of the twelve grid cells of the line, January first; empty where it has none
+    private static async Task<string[]> LettersAsync(Setup setup)
+    {
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        return
+        [
+            .. page.QuerySelectorAll("[data-testid='budget-line-amount']")
+                .Select(cell => cell.QuerySelector("[data-testid='budget-line-layers']")?.TextContent.Trim() ?? string.Empty)
+        ];
+    }
+
+    [Test]
+    public async Task TheAdjustPanelOffersInTheSameMonthsEveryYearAndItsFormOffersEveryMonthUnticked()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, SeasonalUrl(setup))).DocumentAsync();
+
+        IElement action = panel.ByTestId("adjust-action-seasonal");
+        action.TextContent.Trim().ShouldBe("In the same months every year");
+        action.GetAttribute("hx-get").ShouldBe(SeasonalUrl(setup));
+        action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
+        form.ByTestId("budget-adjust-seasonal-form").GetAttribute("hx-post").ShouldBe(SeasonalUrl(setup));
+        IHtmlInputElement[] months = [.. form.QuerySelectorAll("[data-testid='adjust-seasonal-month']").Cast<IHtmlInputElement>()];
+        months.Select(m => m.Value).ShouldBe(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]);
+        months.ShouldAllBe(m => m.Name == "months" && m.Type == "checkbox" && !m.IsChecked);
+        form.QuerySelector("label[for='adjust-seasonal-month-1']").ShouldBeNull(); // each label wraps its checkbox
+        months[5].ParentElement!.TextContent.Trim().ShouldBe("June");
+        form.ByTestId("adjust-seasonal-months").QuerySelector("legend")!.TextContent.ShouldBe("In these months");
+        form.ByTestId("adjust-seasonal-months").GetAttribute("aria-describedby").ShouldBe("adjust-seasonal-months-hint");
+        form.ByTestId("adjust-seasonal-months-hint").TextContent.ShouldContain("Months before July keep their amounts this year");
+        ((IHtmlSelectElement)form.ByTestId("adjust-seasonal-kind")).Options.Select(o => o.Value).ShouldBe(["percent", "amount"]);
+        ((IHtmlSelectElement)form.ByTestId("adjust-seasonal-kind")).Value.ShouldBe("percent");
+        ((IHtmlInputElement)form.ByTestId("adjust-seasonal-value")).Value.ShouldBeEmpty();
+        form.FindByTestId("adjust-seasonal-variations").ShouldBeNull();
+        form.FindByTestId("error-adjust-seasonal-months").ShouldBeNull();
+        form.FindByTestId("budget-adjust-form-error").ShouldBeNull();
+        form.ByTestId("adjust-save").ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task AYearNotYetStartedSaysNothingAboutMonthsKeepingTheirAmounts()
+    {
+        await using Setup setup = await SetupAsync(currentYearOffset: -1);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, SeasonalUrl(setup))).DocumentAsync();
+
+        form.ByTestId("adjust-seasonal-months-hint").TextContent.ShouldBe("Other months keep their baseline.");
+        form.QuerySelectorAll("[data-testid='adjust-seasonal-month']").Length.ShouldBe(12);
+    }
+
+    [Test]
+    public async Task AMemberRaisesALineByAPercentageInChosenMonthsAndOnlyThoseShowTheSLetter()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "25", "12", "8"));
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        string[] letters = await LettersAsync(setup);
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()
+            .ShouldBe("Saved a seasonal variation on Rates in August and December.");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[7].ShouldBe(2500m);
+        line.Months[11].ShouldBe(2500m);
+        line.Months[8].ShouldBe(2000m); // September returns to the baseline
+        line.Months[10].ShouldBe(2000m);
+        letters.Length.ShouldBe(12);
+        letters[7].ShouldContain("S");
+        letters[11].ShouldContain("S");
+        letters.Where((_, i) => i is not 7 and not 11).ShouldAllBe(l => !l.Contains('S'));
+    }
+
+    [Test]
+    public async Task AMemberLowersALineInOneMonthByAnAmountWithACommaAndASpaceInIt()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("amount", "-1 150,50", "10"));
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        line.Months[9].ShouldBe(849.5m);
+        line.Months[10].ShouldBe(2000m);
+        line.SeasonalVariations!.Single().Amount.ShouldBe(-1150.5m);
+        line.SeasonalVariations!.Single().Percent.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AVariationThatNamesAFrozenMonthShapesOnlyItsOpenMonthsAndFrozenMonthsShowNoSLetter()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        decimal[] before = (await setup.PlanAsync()).Categories.Single().Lines.Single().Months.ToArray();
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "1", "2", "9"));
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        string[] letters = await LettersAsync(setup);
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        line.SeasonalVariations!.Single().Months.ShouldBe([1, 2, 9]); // kept whole, so year copy carries January and February
+        line.Months[0].ShouldBe(before[0]);
+        line.Months[1].ShouldBe(before[1]);
+        line.Months[8].ShouldBe(2200m);
+        letters[0].ShouldNotContain("S");
+        letters[1].ShouldNotContain("S");
+        letters[8].ShouldContain("S");
+    }
+
+    [Test]
+    public async Task TheSeasonalFormListsEachVariationWithItsRateAndMonthsAndARemoveButton()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddSeasonalAsync([12, 11], amount: -200m);
+        await setup.AddSeasonalAsync([8], percent: 25m);
+        await setup.AddSeasonalAsync([6, 7, 9], percent: 7.5m);
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        Guid august = line.SeasonalVariations!.Single(v => v.Months.SequenceEqual([8])).Id;
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, SeasonalUrl(setup))).DocumentAsync();
+
+        form.ByTestId("adjust-seasonal-variations").GetAttribute("aria-label").ShouldBe("Seasonal variations on this line");
+        IElement[] items = [.. form.QuerySelectorAll("[data-testid='adjust-seasonal-variation']")];
+        items.Length.ShouldBe(3);
+        items.Select(i => i.ByTestId("adjust-seasonal-variation-rate").TextContent).ShouldBe(["+7.5%", "+25%", "-200.00"]);
+        items.Select(i => i.ByTestId("adjust-seasonal-variation-months").TextContent)
+            .ShouldBe(["in June, July and September", "in August", "in November and December"]);
+        IElement remove = items[1].ByTestId("adjust-seasonal-variation-remove");
+        remove.GetAttribute("hx-delete").ShouldBe($"{SeasonalUrl(setup)}/{august}");
+        remove.GetAttribute("aria-label").ShouldBe("Remove the seasonal variation in August");
+        remove.GetAttribute("title").ShouldBe("Remove the seasonal variation in August");
+        form.QuerySelectorAll("[data-testid='adjust-seasonal-month']").Cast<IHtmlInputElement>().ShouldAllBe(m => !m.IsChecked);
+    }
+
+    [Test]
+    public async Task RemovingASeasonalVariationRestoresTheBaselineAndTheGridDropsTheLetter()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddSeasonalAsync([9, 10], percent: 10m);
+        Guid variation = Variations(await setup.PlanAsync()).Single().Id;
+        (await LettersAsync(setup)).Count(l => l.Contains('S')).ShouldBe(2);
+
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{SeasonalUrl(setup)}/{variation}");
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        string[] letters = await LettersAsync(setup);
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, SeasonalUrl(setup))).DocumentAsync();
+        using JsonDocument triggers = JsonDocument.Parse(removed.Triggers());
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Removed the seasonal variation on Rates.");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Months[8].ShouldBe(2000m);
+        line.Months[9].ShouldBe(2000m);
+        letters.ShouldAllBe(l => l.Length == 0);
+        form.FindByTestId("adjust-seasonal-variations").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheSLetterIsHiddenFromScreenReadersAndItsMeaningIsReadInstead()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddSeasonalAsync([9], percent: 10m);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IElement september = page.QuerySelectorAll("[data-testid='budget-line-amount']")[8];
+        IElement october = page.QuerySelectorAll("[data-testid='budget-line-amount']")[9];
+
+        september.ByTestId("budget-line-layers").GetAttribute("aria-hidden").ShouldBe("true");
+        september.ByTestId("budget-line-layers-description").TextContent.ShouldContain("seasonal variation");
+        october.FindByTestId("budget-line-layers-description").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AnOverrideSitsAboveASeasonalVariationAndBothLettersShow()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddSeasonalAsync([9], percent: 10m);
+        await setup.OverrideAsync(9, 500m);
+
+        PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
+        string[] letters = await LettersAsync(setup);
+
+        line.Months[8].ShouldBe(500m);
+        line.MonthLayers![8].CalculatedAmount.ShouldBe(2200m);
+        letters[8].Split(' ').ShouldBe(["B", "S", "O"]);
+    }
+
+    [Test]
+    public async Task TheSeasonalFormRefusesNoMonthsABadKindAndABadValueAndSavesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("fraction", "lots"));
+        IHtmlDocument form = await response.DocumentAsync();
+        string text = form.ByTestId("budget-adjust-seasonal-form").TextContent;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("error-adjust-seasonal-months").TextContent.ShouldBe("Choose at least one month.");
+        form.ByTestId("adjust-seasonal-months").GetAttribute("aria-describedby").ShouldBe("adjust-seasonal-months-error");
+        form.FindByTestId("adjust-seasonal-months-hint").ShouldBeNull();
+        text.ShouldContain("Choose whether the change is a percentage or an amount.");
+        text.ShouldContain("Enter an amount in rand");
+        form.ByTestId("adjust-seasonal-kind").GetAttribute("aria-invalid").ShouldBe("true");
+        form.ByTestId("adjust-seasonal-value").GetAttribute("aria-invalid").ShouldBe("true");
+        ((IHtmlInputElement)form.ByTestId("adjust-seasonal-value")).Value.ShouldBe("lots");
+        form.ByTestId("adjust-save").ShouldNotBeNull();
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AnEmptyPostIsRefusedOnEveryField()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), []);
+        IHtmlDocument form = await response.DocumentAsync();
+        string text = form.ByTestId("budget-adjust-seasonal-form").TextContent;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        text.ShouldContain("Choose at least one month.");
+        text.ShouldContain("Choose whether the change is a percentage or an amount.");
+        text.ShouldContain("Enter an amount in rand");
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    [Arguments("0")]
+    [Arguments("13")]
+    [Arguments("-1")]
+    [Arguments("June")]
+    [Arguments("")]
+    [Arguments("6.5")]
+    public async Task AMonthThatIsNotAMonthOfTheYearIsRefusedAndTheMonthsStayTicked(string month)
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "8", month));
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("error-adjust-seasonal-months").TextContent.ShouldBe("Choose months from January to December.");
+        form.QuerySelectorAll("[data-testid='adjust-seasonal-month']").Cast<IHtmlInputElement>()
+            .Where(m => m.IsChecked).Select(m => m.Value).ShouldBe(["8"]);
+        ((IHtmlInputElement)form.ByTestId("adjust-seasonal-value")).Value.ShouldBe("10");
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AMonthNamedTwiceIsRefusedWithTheReason()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "8", "8"));
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-form-error").TextContent.ShouldContain("can't name the same month twice");
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task APercentageBelowMinusOneHundredIsRefusedAndTheFormKeepsWhatWasTickedAndTyped()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "-101", "9", "11"));
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("error-adjust-seasonal-value").TextContent.ShouldContain("A percentage can't be below -100");
+        form.FindByTestId("error-adjust-seasonal-months").ShouldBeNull();
+        form.QuerySelectorAll("[data-testid='adjust-seasonal-month']").Cast<IHtmlInputElement>()
+            .Where(m => m.IsChecked).Select(m => m.Value).ShouldBe(["9", "11"]);
+        ((IHtmlSelectElement)form.ByTestId("adjust-seasonal-kind")).Value.ShouldBe("percent");
+        ((IHtmlInputElement)form.ByTestId("adjust-seasonal-value")).Value.ShouldBe("-101");
+        form.ByTestId("adjust-seasonal-value").GetAttribute("aria-invalid").ShouldBe("true");
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task MinusOneHundredPercentTakesTheChosenMonthsToZero()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "-100", "12"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[11].ShouldBe(0m);
+    }
+
+    [Test]
+    public async Task ASeasonalAmountIsNotHeldToTheMinusOneHundredLimitOfAPercentage()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("amount", "-101", "10"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task ATextTypedAsAnAmountKeepsTheKindAndShowsAnAmountHint()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("amount", "ten", "8"));
+        IHtmlDocument form = await response.DocumentAsync();
+        string text = form.ByTestId("budget-adjust-seasonal-form").TextContent;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((IHtmlSelectElement)form.ByTestId("adjust-seasonal-kind")).Value.ShouldBe("amount");
+        text.ShouldContain("Enter an amount in rand");
+        text.ShouldNotContain("Enter a percentage");
+        form.FindByTestId("error-adjust-seasonal-kind").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task OnlyFrozenMonthsAreRefusedOnTheMonthsWithTheReasonAndKeepWhatWasTicked()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "2", "3"));
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("error-adjust-seasonal-months").TextContent.ShouldContain("current month or a later one");
+        form.FindByTestId("budget-adjust-form-error").ShouldBeNull();
+        form.QuerySelectorAll("[data-testid='adjust-seasonal-month']").Cast<IHtmlInputElement>()
+            .Where(m => m.IsChecked).Select(m => m.Value).ShouldBe(["2", "3"]);
+        ((IHtmlInputElement)form.ByTestId("adjust-seasonal-value")).Value.ShouldBe("10");
+        form.FindByTestId("adjust-save").ShouldNotBeNull();
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARefusedSeasonalVariationShowsNoSLetterInTheGrid()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+
+        await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "-500", "9"));
+        await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "3"));
+        string[] letters = await LettersAsync(setup);
+
+        letters.ShouldAllBe(l => !l.Contains('S'));
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[8].ShouldBe(2000m);
+    }
+
+    [Test]
+    public async Task ARemovedSeasonalVariationIsNotRemovedTwiceOrWhenItDoesNotExist()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddSeasonalAsync([9], percent: 10m);
+        Guid variation = Variations(await setup.PlanAsync()).Single().Id;
+        (await setup.Client.HtmxAsync(HttpMethod.Delete, $"{SeasonalUrl(setup)}/{variation}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpResponseMessage again = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{SeasonalUrl(setup)}/{variation}");
+        HttpResponseMessage unknown = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{SeasonalUrl(setup)}/{Guid.NewGuid()}");
+        using JsonDocument triggers = JsonDocument.Parse(unknown.Triggers());
+
+        AssertGone(again);
+        AssertGone(unknown);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("The line has no such seasonal variation.");
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
+        (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[8].ShouldBe(2000m);
+    }
+
+    [Test]
+    public async Task AMissingLineCannotOpenSaveOrRemoveASeasonalVariation()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/seasonal";
+
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Get, url));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Post, url, SeasonalForm("percent", "10", "8")));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"{url}/{Guid.NewGuid()}"));
+    }
+
+    [Test]
+    public async Task AYearWithNoBudgetCannotOpenSaveOrRemoveASeasonalVariation()
+    {
+        await using Setup setup = await SetupAsync();
+        string url = $"/budgets/{setup.Year + 5000}/lines/{setup.Line}/adjust/seasonal";
+
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Get, url));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Post, url, SeasonalForm("percent", "10", "8")));
+        AssertGone(await setup.Client.HtmxAsync(HttpMethod.Delete, $"{url}/{Guid.NewGuid()}"));
+    }
+
+    [Test]
+    public async Task AFrozenYearOffersNoMonthsNoSaveAndRefusesASeasonalVariation()
+    {
+        await using Setup setup = await SetupAsync(currentYearOffset: 1);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, SeasonalUrl(setup))).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "7", "12"));
+
+        form.ByTestId("budget-adjust-form-message").TextContent.ShouldContain("frozen");
+        form.FindByTestId("adjust-save").ShouldBeNull();
+        form.FindByTestId("adjust-seasonal-months").ShouldBeNull();
+        form.FindByTestId("adjust-seasonal-value").ShouldBeNull();
+        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AFrozenYearStillListsItsVariationsWithoutTheForm()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.CommitAsync(7, 2000m);
+        await setup.AddSeasonalAsync([12], percent: 10m);
+        await using Setup nextYear = await setup.AtAsync(new DateTimeOffset(setup.Year + 1, 2, 15, 10, 0, 0, TimeSpan.Zero));
+
+        IHtmlDocument form = await (await nextYear.Client.HtmxAsync(HttpMethod.Get, SeasonalUrl(nextYear))).DocumentAsync();
+
+        form.ByTestId("adjust-seasonal-variation-months").TextContent.ShouldBe("in December");
+        form.ByTestId("budget-adjust-form-message").TextContent.ShouldContain("frozen");
+        form.FindByTestId("adjust-seasonal-months").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AnEventLineDoesNotOfferASeasonalVariationAndRefusesOne()
+    {
+        await using Setup setup = await SetupAsync(lineType: LineType.Event);
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, SeasonalUrl(setup), SeasonalForm("percent", "10", "8"));
+        IHtmlDocument form = await saved.DocumentAsync();
+
+        panel.FindByTestId("adjust-action-seasonal").ShouldBeNull();
+        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-form-error").TextContent.ShouldContain("no baseline to vary");
+        Variations(await setup.PlanAsync()).ShouldBeEmpty();
+    }
+
     private static void AssertGone(HttpResponseMessage response)
     {
         using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
@@ -1179,6 +1636,9 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         public async Task AddYearlyAsync(int fromMonth, decimal? percent = null, decimal? amount = null) =>
             (await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{line}/yearly-changes", new YearlyChangeRequest(fromMonth, percent, amount), Cancellation)).EnsureSuccessStatusCode();
+
+        public async Task AddSeasonalAsync(int[] months, decimal? percent = null, decimal? amount = null) =>
+            (await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{line}/seasonal-variations", new SeasonalVariationRequest(months, percent, amount), Cancellation)).EnsureSuccessStatusCode();
 
         public async Task OverrideAsync(int month, decimal amount) =>
             (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{line}/overrides/{month}", new OverrideRequest(amount), Cancellation)).EnsureSuccessStatusCode();
