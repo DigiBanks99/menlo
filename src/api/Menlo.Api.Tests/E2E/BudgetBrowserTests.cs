@@ -16,6 +16,7 @@ namespace Menlo.Api.Tests.E2E;
 /// The budget page in a real browser, with the current month pinned: creating a year, its categories and lines, and the side rail.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
+[ParallelLimiter<BrowserParallelLimit>]
 [Category("E2E")]
 public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixture browser) : TestFixture
 {
