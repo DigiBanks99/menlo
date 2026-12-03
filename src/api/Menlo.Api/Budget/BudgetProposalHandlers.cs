@@ -11,10 +11,14 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// What can be done with a budget's proposals: create one, rename it, drop it, list them, and stage changes into one
-/// and take them out. The JSON endpoints call these, and so will the budget page.
+/// What can be done with a budget's proposals: create one, rename it, drop it, commit it, list them, and stage changes
+/// into one and take them out. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetProposalHandlers(IBudgetContext context, BudgetLineHandlers lines, TimeProvider time)
+public sealed class BudgetProposalHandlers(
+    IBudgetContext context,
+    BudgetLineHandlers lines,
+    BudgetPlanHandlers plans,
+    TimeProvider time)
 {
     /// <summary>
     /// Creates a proposal.
@@ -101,6 +105,40 @@ public sealed class BudgetProposalHandlers(IBudgetContext context, BudgetLineHan
         await context.SaveChangesAsync(cancellationToken);
 
         return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
+    /// Commits a proposal: every change in it is applied to the plan from the current month, as one commit, and the
+    /// proposal is deleted. The plan's new changes and lines, their recalculated planned amounts and the deletion are
+    /// saved together, in one transaction.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="proposalId">The proposal's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The recalculated plan, or why it is refused: the year has no budget or no such proposal, every month of
+    /// the year is frozen, or a change no longer fits its line.</returns>
+    public async Task<Result<PlanDto, BudgetError>> CommitAsync(
+        int year,
+        Guid proposalId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<IReadOnlyList<CommittedLine>, BudgetError> committed = budget.CommitProposal(
+            new ProposalId(proposalId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (committed.IsFailure)
+        {
+            return committed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return (await plans.GetAsync(year, cancellationToken))!;
     }
 
     /// <summary>
