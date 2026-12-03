@@ -6,6 +6,7 @@ Which hook does what for each agent, and for git. Claude Code and Copilot read d
 | --- | --- | --- | --- | --- |
 | Format staged files before a commit | [`.githooks/pre-commit`](../../.githooks/pre-commit) | `pre-commit` hook | runs through git | runs through git |
 | Block commits on `main` and `git checkout`/`git switch` forms that discard work | [`git-guard.cs`](git-guard.cs) | n/a | `PreToolUse` in [`.claude/settings.json`](../../.claude/settings.json) (Bash and PowerShell; a shell pre-filter skips payloads without `git`) | `PreToolUse` in [`git-guard.json`](git-guard.json) |
+| Start Docker, trust the dev certificate and set .NET/Aspire variables in cloud sessions | [`session-start.sh`](session-start.sh) | n/a | `SessionStart` in [`.claude/settings.json`](../../.claude/settings.json) | n/a |
 
 `.claude/settings.json` also holds the permission allowlist for `dotnet`, `aspire`, `gh`, read-only git and branch navigation. Its `ask` list keeps a prompt on destructive `gh` commands: issue delete and transfer, repo and release deletes, secrets, variables, rulesets, PR merges, and `gh api` DELETE/PUT.
 
@@ -29,6 +30,16 @@ A block exits 2 with the reason on stderr; both agents show that to the model. A
 The code avoids reflection-based serialization, so it stays AOT-safe. To use a native binary, `dotnet publish .github/hooks/git-guard.cs` (this needs the platform C++ linker) and point both configs at the output.
 
 Test it with `bash .github/hooks/tests/git-guard.tests.sh`.
+
+## Cloud session start
+
+`session-start.sh` runs at the start (and resume) of every Claude Code session, but does nothing unless `CLAUDE_CODE_REMOTE` is `true`, so local sessions are untouched. In a cloud session it:
+
+- writes `DOTNET_ROOT`, `DOTNET_CLI_TELEMETRY_OPTOUT`, `ASPIRE_BIN` and the dotnetup, .NET SDK and Aspire `PATH` entries to `$CLAUDE_ENV_FILE`, because the agent's shells don't read `~/.bashrc`;
+- runs `dotnet dev-certs https --trust` and adds `~/.aspnet/dev-certs/trust` to `SSL_CERT_DIR`, which OpenSSL clients need to trust the certificate;
+- starts `dockerd` if it isn't running (log in `/tmp/dockerd.log`), so Testcontainers can start PostgreSQL.
+
+The environment's setup script installs the tools; this hook can't live there, because the setup script runs only when a fresh container is built and shouldn't leave a daemon running. A failed step is reported on stderr and skipped, and the script always exits 0.
 
 ## Revisit
 
