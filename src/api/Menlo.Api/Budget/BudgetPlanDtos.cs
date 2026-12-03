@@ -38,11 +38,42 @@ public sealed record CommittedLineDto(Guid LineId, IReadOnlyList<PlannedMonthDto
 public sealed record PlannedMonthDto(int Month, decimal Amount);
 
 /// <summary>
-/// A year's plan: its categories with their lines and what each line plans for each month.
+/// A year's plan: its categories with their lines and what each line plans for each month. With proposals switched on
+/// it is a preview, worked out in memory and never stored.
 /// </summary>
 /// <param name="Year">The calendar year.</param>
 /// <param name="Categories">Every category, each top-level one followed by its subcategories, by name.</param>
-public sealed record PlanDto(int Year, IReadOnlyList<PlanCategoryDto> Categories);
+/// <param name="Proposals">The proposals switched on, in the order they were switched on, each applied or blocked;
+/// <see langword="null"/> when none is switched on.</param>
+public sealed record PlanDto(
+    int Year,
+    IReadOnlyList<PlanCategoryDto> Categories,
+    IReadOnlyList<PreviewProposalDto>? Proposals = null);
+
+/// <summary>
+/// A proposal switched on in a preview.
+/// </summary>
+/// <param name="Id">The proposal's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Blocked">Whether it is blocked by a conflict, so its changes aren't in the preview.</param>
+/// <param name="Conflict">What blocks it, or <see langword="null"/> when it is applied.</param>
+public sealed record PreviewProposalDto(Guid Id, string Name, bool Blocked, ProposalConflictDto? Conflict);
+
+/// <summary>
+/// Why a proposal is blocked: a proposal switched on before it changes the same line in at least one of the same
+/// months.
+/// </summary>
+/// <param name="ProposalId">The proposal it clashes with.</param>
+/// <param name="ProposalName">That proposal's name.</param>
+/// <param name="LineId">The line both change.</param>
+/// <param name="LineName">The line's name.</param>
+/// <param name="Months">The months, from 1 to 12, both change it in, earliest first.</param>
+public sealed record ProposalConflictDto(
+    Guid ProposalId,
+    string ProposalName,
+    Guid LineId,
+    string LineName,
+    IReadOnlyList<int> Months);
 
 /// <summary>
 /// A category in the plan.
@@ -69,6 +100,10 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// it is overridden, the calculated amount beneath the override.</param>
 /// <param name="LineType">Whether the line is fixed, variable, a provision or an event line. Event lines have amounts
 /// in chosen months instead of a baseline.</param>
+/// <param name="StoredMonths">In a preview, for a line a switched-on proposal changes, what each of the twelve months
+/// plans now, January first, to strike through; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">In a preview, the proposal a new line is staged in; <see langword="null"/> for a line of
+/// the plan.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -79,7 +114,9 @@ public sealed record PlanLineDto(
     IReadOnlyList<ConditionalChangeDto>? ConditionalChanges = null,
     IReadOnlyList<PlanMonthDto>? MonthLayers = null,
     LineType? LineType = null,
-    IReadOnlyList<SeasonalVariationDto>? SeasonalVariations = null);
+    IReadOnlyList<SeasonalVariationDto>? SeasonalVariations = null,
+    IReadOnlyList<decimal>? StoredMonths = null,
+    Guid? ProposalId = null);
 
 /// <summary>
 /// One month of a line in the plan.
@@ -89,7 +126,8 @@ public sealed record PlanLineDto(
 /// <c>ConditionalChange</c>, <c>SeasonalVariation</c>, <c>Event</c> or <c>Override</c>. Empty when nothing has planned the month.</param>
 /// <param name="CalculatedAmount">What the layers beneath the override work out, in rand, when the month is overridden;
 /// otherwise <see langword="null"/>.</param>
-public sealed record PlanMonthDto(int Month, IReadOnlyList<string> Layers, decimal? CalculatedAmount);
+/// <param name="Proposed">In a preview, whether a switched-on proposal changes the line in this month.</param>
+public sealed record PlanMonthDto(int Month, IReadOnlyList<string> Layers, decimal? CalculatedAmount, bool Proposed = false);
 
 /// <summary>
 /// The body of <c>PUT /api/budgets/{year}/lines/{id}/overrides/{month}</c>: the amount a month plans instead of what

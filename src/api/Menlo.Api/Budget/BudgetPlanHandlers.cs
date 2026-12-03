@@ -469,32 +469,84 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     /// budget.</returns>
     public async Task<PlanDto?> GetAsync(int year, CancellationToken cancellationToken)
     {
+        Result<PlanDto, BudgetError> plan = await GetAsync(year, [], cancellationToken);
+        return plan.IsSuccess ? plan.Value : null;
+    }
+
+    /// <summary>
+    /// Gets a year's plan, previewed with proposals switched on: the stored plan with the proposals' changes applied
+    /// for open months, in memory. Nothing is saved. A proposal that conflicts with one switched on before it is
+    /// reported as blocked and its changes are left out.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="proposalIds">The proposals switched on, first switched on first. None gives the stored plan.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The plan, or why it can't be read: the year has no budget, or the budget has no such proposal.</returns>
+    public async Task<Result<PlanDto, BudgetError>> GetAsync(
+        int year,
+        IReadOnlyList<Guid> proposalIds,
+        CancellationToken cancellationToken)
+    {
         BudgetAggregate? budget = await context.Budgets
             .AsNoTracking()
             .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
         if (budget is null)
         {
-            return null;
+            return new BudgetNotFoundError(year);
+        }
+
+        PlanPreview? preview = null;
+        if (proposalIds.Count > 0)
+        {
+            Result<PlanPreview, BudgetError> previewed = budget.Preview(
+                proposalIds.Select(id => new ProposalId(id)),
+                BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+            if (previewed.IsFailure)
+            {
+                return previewed.Error;
+            }
+
+            preview = previewed.Value;
         }
 
         IReadOnlyDictionary<TriggerId, int> triggerMonths = budget.Triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
+        Dictionary<LineId, PreviewedLine> previewedLines = preview?.Lines.Where(l => !l.IsNew).ToDictionary(l => l.Id) ?? [];
+        List<PreviewedLine> newLines = [.. preview?.Lines.Where(l => l.IsNew) ?? []];
         List<PlanCategoryDto> categories = [];
         foreach (Category top in budget.Categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
         {
-            categories.Add(ToDto(top, budget, triggerMonths));
+            categories.Add(ToDto(top, budget, triggerMonths, previewedLines, newLines));
             categories.AddRange(budget.Categories
                 .Where(c => c.ParentId == top.Id)
                 .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(child => ToDto(child, budget, triggerMonths)));
+                .Select(child => ToDto(child, budget, triggerMonths, previewedLines, newLines)));
         }
 
-        return new PlanDto(budget.Year, categories);
+        return new PlanDto(
+            budget.Year,
+            categories,
+            preview?.Proposals.Select(ToDto).ToList());
     }
+
+    private static PreviewProposalDto ToDto(PreviewedProposal proposal) => new(
+        proposal.Id.Value,
+        proposal.Name,
+        proposal.IsBlocked,
+        proposal.Conflict is { } conflict
+            ? new ProposalConflictDto(
+                conflict.ProposalId.Value,
+                conflict.ProposalName,
+                conflict.LineId.Value,
+                conflict.LineName,
+                conflict.Months)
+            : null);
 
     private static PlanCategoryDto ToDto(
         Category category,
         BudgetAggregate budget,
-        IReadOnlyDictionary<TriggerId, int> triggerMonths) => new(
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        IReadOnlyDictionary<LineId, PreviewedLine> previewedLines,
+        IReadOnlyList<PreviewedLine> newLines) => new(
         category.Id.Value,
         category.Name,
         category.ParentId?.Value,
@@ -502,11 +554,12 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
         [
             .. budget.Lines
                 .Where(line => line.CategoryId == category.Id)
+                .Select(line => ToDto(line, triggerMonths, previewedLines.GetValueOrDefault(line.Id)))
+                .Concat(newLines.Where(line => line.CategoryId == category.Id).Select(ToDto))
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(line => ToDto(line, triggerMonths))
         ]);
 
-    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths, PreviewedLine? previewed)
     {
         decimal[] months = new decimal[PlanCalculator.MonthsInYear];
         foreach (PlannedAmount planned in line.PlannedAmounts)
@@ -518,8 +571,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             line.Id.Value,
             line.Name,
             line.Direction,
-            months,
-            months.Sum(),
+            previewed is null ? months : [.. previewed.Months.Select(m => m.Amount.Amount)],
+            previewed is null ? months.Sum() : previewed.Months.Sum(m => m.Amount.Amount),
             [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))],
             [
                 // The database gives no order, so go by the month each change starts in, then by ID
@@ -528,10 +581,34 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
                     .ThenBy(c => c.Id.Value)
                     .Select(c => ToDto(c, line, months: []))
             ],
-            [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))],
+            previewed is null
+                ? [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))]
+                : [.. previewed.Months.Select(ToMonthDto)],
             line.LineType,
-            [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))]);
+            [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))],
+            previewed is null ? null : months);
     }
+
+    // A new line a switched-on proposal stages: it has none of the plan's own changes, and planned nothing before
+    private static PlanLineDto ToDto(PreviewedLine line) => new(
+        line.Id.Value,
+        line.Name,
+        line.Direction,
+        [.. line.Months.Select(m => m.Amount.Amount)],
+        line.Months.Sum(m => m.Amount.Amount),
+        [],
+        [],
+        [.. line.Months.Select(ToMonthDto)],
+        line.LineType,
+        [],
+        [.. line.Months.Select(m => m.StoredAmount.Amount)],
+        line.ProposalId?.Value);
+
+    private static PlanMonthDto ToMonthDto(PreviewedMonth month) => new(
+        month.Month,
+        [.. month.Layers.Select(l => l.ToString())],
+        month.CalculatedAmount?.Amount,
+        month.IsProposed);
 
     private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {

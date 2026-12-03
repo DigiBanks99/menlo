@@ -35,6 +35,20 @@ public static class BudgetCalendar
     }
 
     /// <summary>
+    /// The first month of a year that is still open to change: the current month in the current year, January in a
+    /// later year, and 13 in an earlier year, which has no open month.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="currentMonth">The current month, from <see cref="CurrentMonth"/>.</param>
+    public static int FirstOpenMonth(int year, DateOnly currentMonth) =>
+        year.CompareTo(currentMonth.Year) switch
+        {
+            < 0 => 13,
+            0 => currentMonth.Month,
+            _ => 1
+        };
+
+    /// <summary>
     /// Where a month of a year stands against the current month.
     /// </summary>
     /// <param name="year">The calendar year.</param>
