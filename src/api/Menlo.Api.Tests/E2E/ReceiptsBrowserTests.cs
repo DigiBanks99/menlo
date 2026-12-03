@@ -12,6 +12,7 @@ namespace Menlo.Api.Tests.E2E;
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 [NotInParallel("Receipts")]
+[ParallelLimiter<BrowserParallelLimit>]
 [Category("E2E")]
 public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixture browser) : TestFixture
 {
@@ -35,11 +36,6 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
             ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero), model));
         IPage page = app.Page;
         page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
-        List<string> diag = [];
-        page.Request += (_, r) => diag.Add($"req {r.Method} {r.Url}");
-        page.Response += (_, r) => diag.Add($"res {r.Status} {r.Url}");
-        page.RequestFailed += (_, r) => diag.Add($"fail {r.Url} {r.Failure}");
-        page.Console += (_, m) => diag.Add($"console {m.Type} {m.Text}");
         ILocator status = page.GetByTestId("receipt-status");
         ILocator navBadge = page.GetByTestId("mnl-nav-badge-/budgets");
 
@@ -66,18 +62,8 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
         await ItShouldDiscardItAndClearTheCount();
         await app.HtmxIdleAsync();
 
-        diag.Add("before " + await page.EvaluateAsync<string>("() => `${window.__menloXhrInFlight} ${document.querySelector('[data-testid=receipts-close]')?.outerHTML}`"));
         await page.GetByTestId("receipts-close").ClickAsync();
-        try
-        {
-            await ItShouldCloseBackToTheBudgetView();
-        }
-        catch (Exception e)
-        {
-            await Task.Delay(25000);
-            diag.Add("after25s " + page.Url + " " + await page.EvaluateAsync<string>("() => `${window.__menloXhrInFlight} ${document.body.className}`"));
-            throw new Exception("DIAG " + string.Join(" || ", diag), e);
-        }
+        await ItShouldCloseBackToTheBudgetView();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
         ItShouldHaveLoggedNoBrowserError();
