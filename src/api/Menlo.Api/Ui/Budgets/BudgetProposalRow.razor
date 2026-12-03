@@ -1,0 +1,25 @@
+@*
+    One proposal in the list: its name, how many changes it holds, and buttons to rename it and to drop it. The rename
+    button swaps this row for its form; the drop button asks first.
+*@
+<li class="budget-proposals__item" data-testid="budget-proposal">
+    <span class="budget-proposals__text">
+        <span class="budget-proposals__name" data-testid="budget-proposal-name">@Model.Name</span>
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposal-changes">@Model.ChangeSummary</MnlText>
+    </span>
+    <span class="budget-proposals__actions">
+        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+                   aria-label="@Model.EditLabel" title="@Model.EditLabel"
+                   hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
+                   data-testid="budget-proposal-edit" />
+        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                   aria-label="@Model.DropLabel" title="@Model.DropLabel"
+                   hx-delete="@Model.DropUrl" hx-confirm="@Model.DropConfirm" hx-swap="none"
+                   data-testid="budget-proposal-drop" />
+    </span>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetProposalItem Model { get; set; } = null!;
+}

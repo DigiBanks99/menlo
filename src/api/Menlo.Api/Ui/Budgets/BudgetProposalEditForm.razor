@@ -1,0 +1,33 @@
+@*
+    Renames a proposal, in place of its row. It answers 422 with this form again, and its errors; Cancel brings the row
+    back.
+*@
+<li class="budget-proposals__item--editing" data-testid="budget-proposal-editing">
+    <form class="budget-proposals__form" hx-put="@Model.Action" hx-target="closest li" hx-swap="outerHTML" novalidate
+          data-testid="budget-proposal-edit-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="budget-proposal-form-error">@problem</MnlAlert>
+                }
+                <MnlFormField Label="Name" For="@NameId" Error="@Model.Errors.For("name")">
+                    <MnlInput Name="name" Id="@NameId" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              maxlength="90" autocomplete="off" data-testid="budget-proposal-edit-name" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-proposal-edit-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-proposal-edit-save">Save</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetProposalEditFormModel Model { get; set; } = null!;
+
+    private string NameId => $"proposal-name-{Model.Id}";
+}
