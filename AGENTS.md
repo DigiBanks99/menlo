@@ -12,6 +12,15 @@ Menlo is an AI-enhanced household management application, built for one South Af
 - **Testing guide**: `docs/guides/testing-howto.md`
 - **Repo**: <https://github.com/DigiBanks99/menlo>
 
+## Documentation
+
+`docs/`, `README.md`, `GLOSSARY.md`, this file and the repo skills describe only what the code does today.
+
+- Don't write about planned, upcoming or future features, roadmaps, phases or "not yet" behaviour. That belongs in Requirement and Spec issues.
+- Don't list what is out of scope or not supported. If it isn't built, leave it out.
+- Don't track current state against future state: no status markers, "currently", "for now", TODOs or "will be" wording.
+- When a change ships, update the docs to the new reality and remove the old text. History lives in git and ADRs.
+
 ## Tech Stack
 
 - .NET 11 with C# `LangVersion=preview` (set in `Directory.Build.props`), Entity Framework Core, PostgreSQL
