@@ -1,34 +1,29 @@
 # Build stage
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 
-# Set working directory
 WORKDIR /app
 
-# Copy project files
-COPY Menlo.slnx ./
-COPY Directory.Build.props ./
-COPY Directory.Packages.props ./
-COPY BannedSymbols.txt ./
+# Restore layer: only the files that decide which packages are needed (SDK pin, package versions,
+# project files and their lock files), so the restore is cached until a dependency changes.
+# Only Menlo.Api and the projects it references are restored; the test projects aren't needed.
+COPY global.json Directory.Build.props Directory.Packages.props BannedSymbols.txt ./
+COPY src/api/Menlo.Api/Menlo.Api.csproj src/api/Menlo.Api/packages.lock.json src/api/Menlo.Api/
+COPY src/lib/Menlo.Lib/Menlo.Lib.csproj src/lib/Menlo.Lib/packages.lock.json src/lib/Menlo.Lib/
+COPY src/lib/Menlo.AI/Menlo.AI.csproj src/lib/Menlo.AI/packages.lock.json src/lib/Menlo.AI/
+COPY src/lib/Menlo.Application/Menlo.Application.csproj src/lib/Menlo.Application/packages.lock.json src/lib/Menlo.Application/
+COPY src/lib/Menlo.ServiceDefaults/Menlo.ServiceDefaults.csproj src/lib/Menlo.ServiceDefaults/packages.lock.json src/lib/Menlo.ServiceDefaults/
+COPY src/ui/Menlo.Ui/Menlo.Ui.csproj src/ui/Menlo.Ui/packages.lock.json src/ui/Menlo.Ui/
+RUN dotnet restore src/api/Menlo.Api/Menlo.Api.csproj
 
-# Copy source code
+# Copy the rest of the source (invalidates only the layers below)
 COPY src/ ./src/
 
-# Restore dependencies
-RUN dotnet restore
-
-# Build the application
-RUN dotnet build --no-restore --configuration Release
-
-# Test stage (optional - can be skipped in production builds)
-FROM build AS test
-RUN dotnet test --no-build --configuration Release --verbosity normal
-
 # Publish stage
-# Publishing copies the UI library's stylesheets, scripts and fonts into wwwroot, so the image
-# needs no separate front-end build.
+# Publishing builds the API and copies the UI library's stylesheets, scripts and fonts into
+# wwwroot, so the image needs no separate front-end build.
 FROM build AS publish
 RUN dotnet publish src/api/Menlo.Api/Menlo.Api.csproj \
-    --no-build \
+    --no-restore \
     --configuration Release \
     --output /app/publish \
     --self-contained false \
