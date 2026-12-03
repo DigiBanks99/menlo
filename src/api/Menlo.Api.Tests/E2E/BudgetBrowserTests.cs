@@ -44,6 +44,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldCloseTheSection();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldShowTheNewYearsBudget()
         {
@@ -78,7 +79,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -108,6 +111,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldKeepTheCategoriesAfterAReload();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task AddCategory(string name)
         {
@@ -151,7 +155,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-category-name")).ToHaveTextAsync(["Home", "Electricity", "Home Insurance"]);
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -194,6 +200,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldKeepTheTriggerAfterAReload();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task AddTrigger(string name, string month)
         {
@@ -271,7 +278,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             return name!["trigger-name-".Length..];
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -314,6 +323,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldRemoveTheSubcategory();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task AddCategory(string name)
         {
@@ -355,7 +365,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByText("Removed Municipal water.")).ToBeVisibleAsync();
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -373,6 +385,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldShowTheMonthsFromMarchAndTheYear();
         await ItShouldNotLetACellBeEdited();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldShowEachLineUnderItsCategory()
         {
@@ -397,7 +410,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(lines.Locator("input")).ToHaveCountAsync(0);
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -417,8 +432,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("1800");
         await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
-        // Changing the month reloads the form: let that finish, so the next click doesn't abort it
-        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        // Changing the month reloads the form: let that finish, so the next step works on the reloaded form
+        await app.HtmxIdleAsync();
         await ItShouldKeepWhatWasTypedWhenTheMonthChanges();
 
         await form.GetByLabel("Water", new() { Exact = true }).FillAsync("650");
@@ -430,6 +445,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await form.GetByTestId("plan-cancel").ClickAsync();
         await ItShouldCloseTheForm();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldOpenTheFormUnderTheRowAndKeepItInTheAddress()
         {
@@ -473,7 +489,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(form).ToHaveCountAsync(0);
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -500,6 +518,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldShowTheAmountsInTheGrid();
         await ItShouldCountOneSetUpAndOpenTheNext();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldCountNoneSetUpAndListBoth()
         {
@@ -527,7 +546,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Transport");
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -570,6 +591,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("line-remove").ClickAsync();
         await ItShouldRemoveTheLine();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldOpenThePanelToAddALineToHome()
         {
@@ -619,7 +641,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-line-name")).ToHaveTextAsync(["Rates", "Water", "Car"]);
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     // A budget with Home (Rates and Water) and Transport (Car), none of them planned yet
@@ -707,8 +731,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("2000");
         await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
-        // Changing the month reloads the form: let that finish, so the next click doesn't abort it
-        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        // Changing the month reloads the form: let that finish, so the next step works on the reloaded form
+        await app.HtmxIdleAsync();
         await Expect(form.GetByTestId("plan-from-month")).ToHaveValueAsync("4");
         await Expect(form.GetByLabel("Rates", new() { Exact = true })).ToHaveValueAsync("2000");
         await form.GetByTestId("plan-save").ClickAsync();
@@ -720,6 +744,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("adjust-override-remove").ClickAsync();
         await ItShouldRestoreTheCalculatedAmountAndDropTheMarker();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task OpenRatesAdjust()
         {
@@ -764,7 +789,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-line-calculated")).ToHaveCountAsync(0);
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -1135,11 +1162,14 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await ItShouldNotScrollSideways();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldNotScrollSideways() =>
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]

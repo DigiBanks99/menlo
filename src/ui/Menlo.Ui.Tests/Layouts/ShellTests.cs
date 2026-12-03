@@ -108,6 +108,8 @@ public sealed class ShellTests
             document.Body!.GetAttribute("hx-boost").ShouldBe("true");
             document.Body.GetAttribute("hx-inherit").ShouldBe("hx-boost");
             document.Find("meta[name='htmx-config']").GetAttribute("content")!.ShouldContain("\"disableInheritance\":true");
+            // New content is wired up as soon as it lands, so a quick click on it isn't lost
+            document.Find("meta[name='htmx-config']").GetAttribute("content")!.ShouldContain("\"defaultSettleDelay\":0");
         }
 
         void ItShouldHaveAPanelHost() => document.Find(MnlPanel.HostSelector).ShouldNotBeNull();
