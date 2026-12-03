@@ -9,7 +9,6 @@ namespace Menlo.Api.Tests.E2E;
 /// the theme, and the Content Security Policy. Markup alone is covered by the faster tests in <c>Ui/</c>.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
-[ParallelLimiter<BrowserParallelLimit>]
 [Category("E2E")]
 public sealed class UiBrowserTests(PostgresApiFixture fixture, BrowserFixture browser) : TestFixture
 {
