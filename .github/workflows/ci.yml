@@ -325,7 +325,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Only main writes the cache: exporting it is slow, and PR builds can read main's
+          cache-to: ${{ env.PUSH_IMAGE == 'true' && 'type=gha,mode=max' || '' }}
           platforms: linux/arm64
 
   quality-gate:
