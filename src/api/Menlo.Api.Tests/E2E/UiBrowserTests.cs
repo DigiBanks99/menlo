@@ -47,6 +47,7 @@ public sealed class UiBrowserTests(PostgresApiFixture fixture, BrowserFixture br
 
         await ItShouldDrawTheChartsInTheThemeColours();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldFollowTheSystemThemeWithCatppuccinMocha()
         {
@@ -83,7 +84,9 @@ public sealed class UiBrowserTests(PostgresApiFixture fixture, BrowserFixture br
 
         Task<string> BackgroundAsync() => page.EvaluateAsync<string>("() => getComputedStyle(document.body).backgroundColor");
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]
@@ -109,5 +112,40 @@ public sealed class UiBrowserTests(PostgresApiFixture fixture, BrowserFixture br
 
         async Task ItShouldNotScrollSideways() =>
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task GivenAPage_WhenSomethingBreaksTheContentSecurityPolicyOrHtmxAbortsARequest()
+    {
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory());
+        IPage page = app.Page;
+        List<string> console = [];
+        page.Console += (_, message) => console.Add(message.Text);
+        await page.GotoAsync("/");
+        await app.HtmxIdleAsync();
+
+        await page.EvaluateAsync("() => document.body.insertAdjacentHTML('beforeend', '<div style=\"color: red\"></div>')");
+        await page.EvaluateAsync("() => { htmx.ajax('GET', '/', { source: document.body, swap: 'none' }); htmx.trigger(document.body, 'htmx:abort'); }");
+        await app.HtmxIdleAsync();
+
+        await ItShouldReportTheViolation();
+        ItShouldNotCountTheAbortAsAnError();
+
+        async Task ItShouldReportTheViolation()
+        {
+            // The page reports a violation through a binding, which arrives a moment later
+            for (int attempt = 0; attempt < 50 && app.CspViolations.Count == 0; attempt++)
+            {
+                await Task.Delay(100);
+            }
+
+            app.CspViolations.ShouldHaveSingleItem().ShouldStartWith("style-src-attr blocked inline");
+        }
+
+        void ItShouldNotCountTheAbortAsAnError()
+        {
+            console.ShouldContain("htmx:sendAbort");
+            app.BrowserErrors.ShouldNotContain(error => error.StartsWith("htmx:", StringComparison.Ordinal));
+        }
     }
 }

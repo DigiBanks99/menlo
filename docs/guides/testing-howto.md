@@ -197,10 +197,13 @@ await using AppSession app = await browser.StartAsync(fixture.CreateFactory());
 await app.Page.GotoAsync("/");
 await Expect(app.Page.GetByTestId("home-hero")).ToBeVisibleAsync();
 
+app.CspViolations.ShouldBeEmpty();
 app.BrowserErrors.ShouldBeEmpty();
 ```
 
-- `app.BrowserErrors` holds console errors and uncaught exceptions. A Content Security Policy violation is a console error, so asserting it is empty covers the policy.
+- `app.CspViolations` holds the page's Content Security Policy violations (`securitypolicyviolation` events).
+- `app.BrowserErrors` holds console errors and uncaught exceptions. It leaves out a 422 response and the `htmx:sendAbort` and `htmx:afterRequest` messages htmx logs when `hx-sync="…:replace"` aborts a request on purpose.
+- Playwright waits for elements, not for htmx. After an action whose request the next step depends on, such as a change that reloads a form, call `await app.HtmxIdleAsync()`: it waits until no request is in flight and nothing is swapping or settling. Don't use `WaitForLoadStateAsync(LoadState.NetworkIdle)`, which only covers page loads and returns at once.
 - To seed data, use a second factory from the same fixture and the JSON API: both hosts share the database.
 - The tests drive the installed Chrome, so there is nothing to download. Set `MENLO_E2E_BROWSER_CHANNEL` to another channel (such as `msedge`), or to `bundled` after running `playwright install chromium`. Set `MENLO_E2E_HEADED=1` to watch.
 - Run only them with `--treenode-filter "/*/*/*/*[Category=E2E]"`.

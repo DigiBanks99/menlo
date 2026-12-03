@@ -40,6 +40,7 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
 
         await page.GotoAsync("/budgets");
         await page.GetByTestId("budget-create").ClickAsync();
+        await app.HtmxIdleAsync();
         await page.GetByTestId("budget-rail-payments").ClickAsync();
         await ItShouldOfferToTakeAPhotoWithoutForcingTheCamera();
 
@@ -54,14 +55,17 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
 
         await page.GetByTestId("all-receipts").ClickAsync();
         await ItShouldListItOnAllReceiptsWithTheCount();
+        await app.HtmxIdleAsync();
 
         await page.GetByTestId("receipt-discard").ClickAsync();
         await ItShouldDiscardItAndClearTheCount();
+        await app.HtmxIdleAsync();
 
         await page.GetByTestId("receipts-close").ClickAsync();
         await ItShouldCloseBackToTheBudgetView();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldOfferToTakeAPhotoWithoutForcingTheCamera()
         {
@@ -110,6 +114,8 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
             await Expect(page.GetByTestId("receipts-rail")).ToBeVisibleAsync();
         }
 
-        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 }

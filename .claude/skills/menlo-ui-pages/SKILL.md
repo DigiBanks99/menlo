@@ -82,7 +82,7 @@ Endpoints that change data use `MenloPolicies.CanEditBudget`; read-only pages `C
 ## Testing
 
 - Page or form: a test in `src/api/Menlo.Api.Tests/Ui` that requests it (`UiHtml.HtmxAsync` for fragments) and reads the HTML with `DocumentAsync()`/`ByTestId()`; assert status, markup and `Triggers()`. Pages that need a real database use `PostgresApiFixture`.
-- Only a browser can show it (swap, panel, toast, theme, scroll): a test in `src/api/Menlo.Api.Tests/E2E` with `BrowserFixture`, ending with `app.BrowserErrors.ShouldBeEmpty()`.
+- Only a browser can show it (swap, panel, toast, theme, scroll): a test in `src/api/Menlo.Api.Tests/E2E` with `BrowserFixture`, ending with `app.CspViolations.ShouldBeEmpty()` and `app.BrowserErrors.ShouldBeEmpty()`. Call `await app.HtmxIdleAsync()` after an action whose request the next step depends on.
 - Pure presentation rules (`<Feature>Presentation`, query records): plain unit tests.
 - Changed `.cs` files under `Menlo.Api` must stay at 70% line coverage.
 

@@ -42,8 +42,10 @@
     // Attribute inheritance is off: an hx-* attribute affects only the element it is on, so a region's
     // hx-select or hx-swap can't leak into the buttons inside it. hx-boost on the body is the one
     // exception, and hx-inherit there says so.
+    // No settle delay: htmx wires up swapped-in content at once, so a quick click on it isn't lost.
+    // Nothing uses the settle classes for transitions.
     private const string HtmxConfig =
-        """{"includeIndicatorStyles":false,"disableInheritance":true,"allowEval":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}""";
+        """{"includeIndicatorStyles":false,"disableInheritance":true,"allowEval":false,"historyCacheSize":0,"defaultSettleDelay":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}""";
 
     /// <summary>The browser tab title.</summary>
     [Parameter, EditorRequired]
