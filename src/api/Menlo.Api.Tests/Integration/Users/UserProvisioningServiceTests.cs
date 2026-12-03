@@ -4,6 +4,7 @@ using Menlo.Application.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.Errors;
 using Menlo.Lib.Auth.ValueObjects;
+using Menlo.Lib.Users.Events;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,6 +27,30 @@ public sealed class UserProvisioningServiceTests(UserPersistenceFixture fixture)
         User? persisted = await FindAsync(externalId);
         ItShouldHaveProvisionedUser(persisted, email, displayName, new ExternalUserId(externalId));
         returned.Id.ShouldBe(persisted!.Id);
+    }
+
+    [Test]
+    public async Task GivenNewExternalUserOnNewYearsEve_WhenProvisioningCalled_FirstLoginIsTheClocksTime()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        DateTimeOffset lastMinuteOfTheYear = new(2026, 12, 31, 23, 59, 0, TimeSpan.Zero);
+        fixture.Clock.SetUtcNow(lastMinuteOfTheYear);
+
+        using IServiceScope scope = fixture.Services.CreateScope();
+        UserProvisioningService service = scope.ServiceProvider.GetRequiredService<UserProvisioningService>();
+
+        User returned = (await service.ProvisionAsync(externalId, email, displayName, TestContext.Current!.Execution.CancellationToken)).Value;
+        User? persisted = await FindAsync(externalId);
+
+        ItShouldStampTheFirstLogin();
+        ItShouldSayWhenTheUserWasProvisioned();
+
+        void ItShouldStampTheFirstLogin() => persisted.ShouldNotBeNull().LastLoginAt.ShouldBe(lastMinuteOfTheYear);
+
+        void ItShouldSayWhenTheUserWasProvisioned() => returned.DomainEvents
+            .OfType<UserProvisionedEvent>()
+            .ShouldHaveSingleItem()
+            .Timestamp.ShouldBe(lastMinuteOfTheYear);
     }
 
     [Test]

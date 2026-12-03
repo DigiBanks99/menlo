@@ -57,6 +57,25 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
+    public async Task AMemberOpensTheBudgetJustAfterMidnightOnNewYearsDayInSouthAfrica()
+    {
+        int year = TestYears.Next();
+        // 22:30 UTC on 31 December is 00:30 on 1 January in South Africa
+        DateTimeOffset newYearsEve = new(year - 1, 12, 31, 22, 30, 0, TimeSpan.Zero);
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, newYearsEve);
+        using HttpClient client = factory.CreateClient();
+
+        HttpResponseMessage response = await client.GetAsync("/budgets", Cancellation);
+        IHtmlDocument document = await response.DocumentAsync();
+
+        ItShouldShowTheNewYear();
+
+        void ItShouldShowTheNewYear() => document.ShouldSatisfyAllConditions(
+            () => response.StatusCode.ShouldBe(HttpStatusCode.OK),
+            () => document.ByTestId("budget-title").TextContent.Trim().ShouldBe($"{year} budget"));
+    }
+
+    [Test]
     public async Task AMemberCreatesTheCurrentYearsBudget()
     {
         int year = TestYears.Next();

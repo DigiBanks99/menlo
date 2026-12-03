@@ -12,6 +12,8 @@ namespace Menlo.Lib.Tests.Common.Abstractions;
 /// </summary>
 public sealed class AuditingContractsTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 11, 15, 8, 30, 0, TimeSpan.Zero);
+
     private sealed class FakeAuditStampFactory(AuditStamp stamp) : IAuditStampFactory
     {
         private readonly AuditStamp _stamp = stamp;
@@ -58,7 +60,7 @@ public sealed class AuditingContractsTests
         // Arrange
         TestAuditableEntity entity = new();
         UserId expectedUserId = UserId.NewId();
-        DateTimeOffset expectedTimestamp = DateTimeOffset.UtcNow;
+        DateTimeOffset expectedTimestamp = Now;
         AuditStamp stamp = new(expectedUserId, expectedTimestamp);
         FakeAuditStampFactory factory = new(stamp);
 
@@ -93,7 +95,7 @@ public sealed class AuditingContractsTests
         // Arrange
         TestAuditableEntity entity = new();
         UserId originalUserId = UserId.NewId();
-        DateTimeOffset originalTimestamp = DateTimeOffset.UtcNow.AddDays(-1);
+        DateTimeOffset originalTimestamp = Now.AddDays(-1);
         AuditStamp createStamp = new(originalUserId, originalTimestamp);
         FakeAuditStampFactory createFactory = new(createStamp);
 
@@ -102,7 +104,7 @@ public sealed class AuditingContractsTests
 
         // Create new stamp for update
         UserId updateUserId = UserId.NewId();
-        DateTimeOffset updateTimestamp = DateTimeOffset.UtcNow;
+        DateTimeOffset updateTimestamp = Now;
         AuditStamp updateStamp = new(updateUserId, updateTimestamp);
         FakeAuditStampFactory updateFactory = new(updateStamp);
 

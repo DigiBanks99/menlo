@@ -2,7 +2,9 @@ using Menlo.Application.Common;
 using Menlo.Lib.Common.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
 using Testcontainers.PostgreSql;
 using TUnit.Core.Interfaces;
 
@@ -16,6 +18,9 @@ public sealed class InterceptorPersistenceFixture : IAsyncInitializer, IAsyncDis
     private IHost _host = null!;
 
     public IServiceProvider Services => _host.Services;
+
+    /// <summary>The app's clock. It stands still unless a test moves it.</summary>
+    public FakeTimeProvider Clock { get; } = new(TestClock.Start);
 
     public string ConnectionString => $"{_container.GetConnectionString()};SSL Mode=Disable";
 
@@ -35,6 +40,8 @@ public sealed class InterceptorPersistenceFixture : IAsyncInitializer, IAsyncDis
         });
 
         builder.AddMenloApplication();
+        builder.Services.RemoveAll<TimeProvider>();
+        builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddScoped<IAuditStampFactory, TestAuditStampFactory>();
         builder.Services.AddScoped<ISoftDeleteStampFactory, TestSoftDeleteStampFactory>();
 

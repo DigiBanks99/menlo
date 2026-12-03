@@ -81,12 +81,12 @@ public sealed class UserApiFixture : IAsyncInitializer, IAsyncDisposable
         };
 }
 
-internal sealed class TestUserApiAuditStampFactory : IAuditStampFactory
+internal sealed class TestUserApiAuditStampFactory(TimeProvider time) : IAuditStampFactory
 {
-    public AuditStamp CreateStamp() => new(UserId.NewId(), DateTimeOffset.UtcNow);
+    public AuditStamp CreateStamp() => new(UserId.NewId(), time.GetUtcNow());
 }
 
-internal sealed class TestUserApiSoftDeleteStampFactory : ISoftDeleteStampFactory
+internal sealed class TestUserApiSoftDeleteStampFactory(TimeProvider time) : ISoftDeleteStampFactory
 {
-    public SoftDeleteStamp CreateStamp() => new(UserId.NewId(), DateTimeOffset.UtcNow);
+    public SoftDeleteStamp CreateStamp() => new(UserId.NewId(), time.GetUtcNow());
 }

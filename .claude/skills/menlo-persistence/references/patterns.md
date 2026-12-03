@@ -218,10 +218,11 @@ public sealed class PersistenceFixture : IAsyncLifetime
 }
 
 // Test stub factories
-public sealed class TestAuditStampFactory : IAuditStampFactory
+// The fixture registers a FakeTimeProvider as the app's TimeProvider
+public sealed class TestAuditStampFactory(TimeProvider time) : IAuditStampFactory
 {
     public static readonly UserId TestUserId = UserId.NewId();
-    public AuditStamp CreateStamp() => new(TestUserId, DateTimeOffset.UtcNow);
+    public AuditStamp CreateStamp() => new(TestUserId, time.GetUtcNow());
 }
 ```
 
@@ -237,7 +238,7 @@ public sealed class UserContextTests(PersistenceFixture fixture)
         using var scope = fixture.Services.CreateScope();
         var ctx = scope.ServiceProvider.GetRequiredService<IUserContext>();
 
-        var user = User.Create(new ExternalUserId("ext-123"), "test@menlo.app", "Test User").Value;
+        var user = User.Create(new ExternalUserId("ext-123"), "test@menlo.app", "Test User", TestClock.Start).Value;
         ctx.Users.Add(user);
         await ctx.SaveChangesAsync();
 

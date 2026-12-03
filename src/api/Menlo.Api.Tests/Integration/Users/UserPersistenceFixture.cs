@@ -4,7 +4,9 @@ using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
 using Testcontainers.PostgreSql;
 using TUnit.Core.Interfaces;
 
@@ -16,6 +18,9 @@ public sealed class UserPersistenceFixture : IAsyncInitializer, IAsyncDisposable
         .Build();
 
     public IServiceProvider Services { get; private set; } = null!;
+
+    /// <summary>The app's clock. It stands still unless a test moves it.</summary>
+    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 11, 15, 8, 30, 0, TimeSpan.Zero));
 
     public async Task InitializeAsync()
     {
@@ -32,6 +37,8 @@ public sealed class UserPersistenceFixture : IAsyncInitializer, IAsyncDisposable
         });
 
         builder.AddMenloApplication();
+        builder.Services.RemoveAll<TimeProvider>();
+        builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddScoped<IAuditStampFactory, TestUserAuditStampFactory>();
         builder.Services.AddScoped<ISoftDeleteStampFactory, TestUserSoftDeleteStampFactory>();
 
@@ -58,12 +65,12 @@ public sealed class UserPersistenceFixture : IAsyncInitializer, IAsyncDisposable
     }
 }
 
-internal sealed class TestUserAuditStampFactory : IAuditStampFactory
+internal sealed class TestUserAuditStampFactory(TimeProvider time) : IAuditStampFactory
 {
-    public AuditStamp CreateStamp() => new(UserId.NewId(), DateTimeOffset.UtcNow);
+    public AuditStamp CreateStamp() => new(UserId.NewId(), time.GetUtcNow());
 }
 
-internal sealed class TestUserSoftDeleteStampFactory : ISoftDeleteStampFactory
+internal sealed class TestUserSoftDeleteStampFactory(TimeProvider time) : ISoftDeleteStampFactory
 {
-    public SoftDeleteStamp CreateStamp() => new(UserId.NewId(), DateTimeOffset.UtcNow);
+    public SoftDeleteStamp CreateStamp() => new(UserId.NewId(), time.GetUtcNow());
 }

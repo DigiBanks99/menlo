@@ -11,6 +11,7 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
     public async Task SaveChangesAsync_WithNewAuditableEntity()
     {
         await ResetDatabaseAsync();
+        DateTimeOffset savedAt = fixture.Clock.GetUtcNow();
 
         await using InterceptorTestDbContext writeContext = CreateContext();
         TestAuditableEntity entity = new()
@@ -26,8 +27,8 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
             .SingleOrDefaultAsync(x => x.Id == entity.Id, TestContext.Current!.Execution.CancellationToken);
 
         ItShouldHavePersistedAuditableEntity(persistedEntity);
-        ItShouldHaveCreatedAuditFields(persistedEntity);
-        ItShouldHaveModifiedAuditFields(persistedEntity);
+        ItShouldHaveCreatedAuditFields(persistedEntity, savedAt);
+        ItShouldHaveModifiedAuditFields(persistedEntity, savedAt);
     }
 
     [Test]
@@ -46,7 +47,8 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
         Guid entityId = entity.Id;
         Menlo.Lib.Common.ValueObjects.UserId? createdBy = entity.CreatedBy;
         DateTimeOffset? createdAt = entity.CreatedAt;
-        DateTimeOffset? originalModifiedAt = entity.ModifiedAt;
+        fixture.Clock.Advance(TimeSpan.FromHours(1));
+        DateTimeOffset updatedAt = fixture.Clock.GetUtcNow();
 
         await using InterceptorTestDbContext updateContext = CreateContext();
         TestAuditableEntity entityToUpdate = await updateContext.AuditableEntities
@@ -60,7 +62,7 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
 
         ItShouldHavePersistedUpdatedEntity(persistedEntity);
         ItShouldHavePreservedCreatedAuditFields(persistedEntity, createdBy, createdAt);
-        ItShouldHaveRefreshedModifiedAuditFields(persistedEntity, originalModifiedAt);
+        ItShouldHaveRefreshedModifiedAuditFields(persistedEntity, updatedAt);
     }
 
     [Test]
@@ -77,6 +79,8 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
         await seedContext.SaveChangesAsync(TestContext.Current!.Execution.CancellationToken);
 
         Guid entityId = entity.Id;
+        fixture.Clock.Advance(TimeSpan.FromHours(1));
+        DateTimeOffset deletedAt = fixture.Clock.GetUtcNow();
 
         await using InterceptorTestDbContext deleteContext = CreateContext();
         TestSoftDeletableEntity entityToDelete = await deleteContext.SoftDeletableEntities
@@ -90,7 +94,7 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
 
         ItShouldHaveRetainedSoftDeletedRow(persistedEntity);
         ItShouldHaveMarkedEntityAsDeleted(persistedEntity);
-        ItShouldHaveRecordedDeleteAuditFields(persistedEntity);
+        ItShouldHaveRecordedDeleteAuditFields(persistedEntity, deletedAt);
     }
 
     private InterceptorTestDbContext CreateContext()
@@ -113,18 +117,18 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
         persistedEntity.Name.ShouldBe("New entity");
     }
 
-    private static void ItShouldHaveCreatedAuditFields(TestAuditableEntity? persistedEntity)
+    private static void ItShouldHaveCreatedAuditFields(TestAuditableEntity? persistedEntity, DateTimeOffset savedAt)
     {
         persistedEntity.ShouldNotBeNull();
         persistedEntity.CreatedBy.ShouldBe(TestAuditStampFactory.TestUserId);
-        persistedEntity.CreatedAt.ShouldNotBeNull();
+        persistedEntity.CreatedAt.ShouldBe(savedAt);
     }
 
-    private static void ItShouldHaveModifiedAuditFields(TestAuditableEntity? persistedEntity)
+    private static void ItShouldHaveModifiedAuditFields(TestAuditableEntity? persistedEntity, DateTimeOffset savedAt)
     {
         persistedEntity.ShouldNotBeNull();
         persistedEntity.ModifiedBy.ShouldBe(TestAuditStampFactory.TestUserId);
-        persistedEntity.ModifiedAt.ShouldNotBeNull();
+        persistedEntity.ModifiedAt.ShouldBe(savedAt);
     }
 
     private static void ItShouldHavePersistedUpdatedEntity(TestAuditableEntity? persistedEntity)
@@ -142,18 +146,16 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
         createdAt.ShouldNotBeNull();
         persistedEntity.CreatedBy.ShouldBe(createdBy);
         persistedEntity.CreatedAt.ShouldNotBeNull();
-        persistedEntity.CreatedAt.Value.ShouldBe(createdAt.Value, TimeSpan.FromMilliseconds(1));
+        persistedEntity.CreatedAt.ShouldBe(createdAt);
     }
 
     private static void ItShouldHaveRefreshedModifiedAuditFields(
         TestAuditableEntity? persistedEntity,
-        DateTimeOffset? originalModifiedAt)
+        DateTimeOffset updatedAt)
     {
         persistedEntity.ShouldNotBeNull();
         persistedEntity.ModifiedBy.ShouldBe(TestAuditStampFactory.TestUserId);
-        originalModifiedAt.ShouldNotBeNull();
-        persistedEntity.ModifiedAt.ShouldNotBeNull();
-        persistedEntity.ModifiedAt.Value.ShouldBeGreaterThanOrEqualTo(originalModifiedAt.Value);
+        persistedEntity.ModifiedAt.ShouldBe(updatedAt);
     }
 
     private static void ItShouldHaveRetainedSoftDeletedRow(TestSoftDeletableEntity? persistedEntity)
@@ -168,10 +170,10 @@ public sealed class PersistenceInterceptorIntegrationTests(InterceptorPersistenc
         persistedEntity.IsDeleted.ShouldBeTrue();
     }
 
-    private static void ItShouldHaveRecordedDeleteAuditFields(TestSoftDeletableEntity? persistedEntity)
+    private static void ItShouldHaveRecordedDeleteAuditFields(TestSoftDeletableEntity? persistedEntity, DateTimeOffset deletedAt)
     {
         persistedEntity.ShouldNotBeNull();
         persistedEntity.DeletedBy.ShouldBe(TestAuditStampFactory.TestUserId);
-        persistedEntity.DeletedAt.ShouldNotBeNull();
+        persistedEntity.DeletedAt.ShouldBe(deletedAt);
     }
 }

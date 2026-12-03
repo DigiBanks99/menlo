@@ -29,7 +29,8 @@ public sealed class UserContextIntegrationTests(PersistenceFixture fixture)
         User user = User.Create(
                 new ExternalUserId($"external-{Guid.NewGuid():N}"),
                 $"test-{Guid.NewGuid():N}@menlo.app",
-                "Persistence Test User")
+                "Persistence Test User",
+                TestClock.Start)
             .Value;
 
         userContext.Users.Add(user);

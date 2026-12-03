@@ -144,8 +144,9 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
     /// <param name="externalId">The external identity provider's user identifier.</param>
     /// <param name="email">The user's email address.</param>
     /// <param name="displayName">The user's display name.</param>
+    /// <param name="now">The present moment, from a <see cref="TimeProvider"/>: the user's first login and when they were provisioned.</param>
     /// <returns>A Result containing the new User or an error.</returns>
-    public static Result<User, AuthError> Create(ExternalUserId externalId, string email, string displayName)
+    public static Result<User, AuthError> Create(ExternalUserId externalId, string email, string displayName, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(externalId.Value))
         {
@@ -167,7 +168,7 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
             externalId: externalId,
             email: email.Trim(),
             displayName: displayName.Trim(),
-            lastLoginAt: DateTimeOffset.UtcNow,
+            lastLoginAt: now,
             createdBy: null,
             createdAt: null,
             modifiedBy: null,
@@ -176,7 +177,7 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
             deletedAt: null,
             deletedBy: null);
 
-        user.AddDomainEvent(new UserProvisionedEvent(user.Id.Value, user.Email, user.DisplayName, DateTime.UtcNow));
+        user.AddDomainEvent(new UserProvisionedEvent(user.Id.Value, user.Email, user.DisplayName, now));
 
         return user;
     }

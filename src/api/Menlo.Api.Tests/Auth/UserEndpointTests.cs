@@ -20,7 +20,7 @@ public sealed class UserEndpointTests : TestFixture, IDisposable
 
     public UserEndpointTests()
     {
-        _user = User.Create(new ExternalUserId(TestAuthHandler.DefaultUserId), TestAuthHandler.DefaultEmail, TestAuthHandler.DefaultName).Value;
+        _user = User.Create(new ExternalUserId(TestAuthHandler.DefaultUserId), TestAuthHandler.DefaultEmail, TestAuthHandler.DefaultName, new DateTimeOffset(2026, 11, 15, 8, 30, 0, TimeSpan.Zero)).Value;
         _factory = new UserEndpointTestWebApplicationFactory(_user)
         {
             UserRoles = ["Menlo.User", "Menlo.Admin"]

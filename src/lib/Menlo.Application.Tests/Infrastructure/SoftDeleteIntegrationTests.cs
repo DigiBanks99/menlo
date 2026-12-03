@@ -71,7 +71,8 @@ public sealed class SoftDeleteIntegrationTests(PersistenceFixture fixture)
         User user = User.Create(
                 new ExternalUserId($"external-{Guid.NewGuid():N}"),
                 $"test-{Guid.NewGuid():N}@menlo.app",
-                "Soft Delete Test User")
+                "Soft Delete Test User",
+                TestClock.Start)
             .Value;
 
         userContext.Users.Add(user);

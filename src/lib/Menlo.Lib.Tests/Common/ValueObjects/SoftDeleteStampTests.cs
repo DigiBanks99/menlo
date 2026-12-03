@@ -8,12 +8,14 @@ namespace Menlo.Lib.Tests.Common.ValueObjects;
 /// </summary>
 public sealed class SoftDeleteStampTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 11, 15, 8, 30, 0, TimeSpan.Zero);
+
     [Test]
     public void GivenActorIdAndTimestamp_WhenCreatingSoftDeleteStamp()
     {
         // Arrange
         UserId actorId = UserId.NewId();
-        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
+        DateTimeOffset timestamp = Now;
 
         // Act
         SoftDeleteStamp stamp = new(actorId, timestamp);
@@ -33,7 +35,7 @@ public sealed class SoftDeleteStampTests
     {
         // Arrange
         UserId actorId = UserId.NewId();
-        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
+        DateTimeOffset timestamp = Now;
 
         // Act
         SoftDeleteStamp stamp1 = new(actorId, timestamp);
@@ -54,7 +56,7 @@ public sealed class SoftDeleteStampTests
         // Arrange
         UserId actorId1 = UserId.NewId();
         UserId actorId2 = UserId.NewId();
-        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
+        DateTimeOffset timestamp = Now;
 
         // Act
         SoftDeleteStamp stamp1 = new(actorId1, timestamp);
@@ -74,7 +76,7 @@ public sealed class SoftDeleteStampTests
     {
         // Arrange
         UserId actorId = UserId.NewId();
-        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
+        DateTimeOffset timestamp = Now;
         SoftDeleteStamp stamp = new(actorId, timestamp);
 
         // Act

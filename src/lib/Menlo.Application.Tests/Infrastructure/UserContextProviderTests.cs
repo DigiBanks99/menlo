@@ -161,7 +161,7 @@ public sealed class UserContextProviderUnitTests
     }
 
     private static User CreateUser(ExternalUserId externalId) =>
-        User.Create(externalId, "user@test.com", "Test User").Value;
+        User.Create(externalId, "user@test.com", "Test User", TestClock.Start).Value;
 }
 
 [ClassDataSource<PersistenceFixture>(Shared = SharedType.PerTestSession)]
@@ -178,7 +178,8 @@ public sealed class UserContextProviderIntegrationTests(PersistenceFixture fixtu
         User user = User.Create(
             externalId,
             $"integration-{Guid.NewGuid():N}@test.com",
-            "Integration Test User").Value;
+            "Integration Test User",
+            TestClock.Start).Value;
 
         userContext.Users.Add(user);
         await userContext.SaveChangesAsync(TestContext.Current!.Execution.CancellationToken);
