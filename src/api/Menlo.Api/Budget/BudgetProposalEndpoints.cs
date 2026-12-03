@@ -50,6 +50,13 @@ public static class BudgetProposalEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        proposals.MapPost("/{proposalId:guid}/commit", Commit)
+            .WithName("CommitBudgetProposal")
+            .WithSummary("Commits a proposal: every change in it is applied to the plan from the current month, as one commit, and the proposal is deleted. Answers with the recalculated plan.")
+            .Produces<PlanDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         proposals.MapPost("/{proposalId:guid}/changes", Stage)
             .WithName("StageBudgetProposalChange")
             .WithSummary("Stages a change into a proposal: a dated change, an event line amount, a conditional change or a new line. The plan stays as it was.")
@@ -131,6 +138,26 @@ public static class BudgetProposalEndpoints
                 BudgetNotFoundError => BudgetEndpoints.Problem(dropped.Error, "The year has no budget", StatusCodes.Status404NotFound),
                 _ => BudgetEndpoints.Problem(dropped.Error, "The budget has no such proposal", StatusCodes.Status404NotFound)
             };
+    }
+
+    private static async Task<IResult> Commit(
+        int year,
+        Guid proposalId,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<PlanDto, BudgetError> committed = await handlers.CommitAsync(year, proposalId, cancellationToken);
+        if (committed.IsSuccess)
+        {
+            return Results.Ok(committed.Value);
+        }
+
+        return committed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(committed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            ProposalNotFoundError => BudgetEndpoints.Problem(committed.Error, "The budget has no such proposal", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(committed.Error, "The proposal can't be committed", StatusCodes.Status422UnprocessableEntity)
+        };
     }
 
     private static async Task<IResult> Stage(

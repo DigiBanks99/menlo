@@ -682,3 +682,17 @@ public sealed class InvalidProposalIdError(string value)
     /// </summary>
     public string Value { get; } = value;
 }
+
+/// <summary>
+/// Error indicating a proposal can't be committed to a budget whose months are all frozen: a commit applies from the
+/// current month, and the year has none left.
+/// </summary>
+/// <param name="year">The budget's year.</param>
+public sealed class ProposalYearFrozenError(int year)
+    : BudgetError("Budget.ProposalYearFrozen", $"Every month of {year} is frozen, so a proposal can't be committed to it.")
+{
+    /// <summary>
+    /// Gets the budget's year.
+    /// </summary>
+    public int Year { get; } = year;
+}
