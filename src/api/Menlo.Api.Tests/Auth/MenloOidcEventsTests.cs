@@ -439,7 +439,7 @@ internal sealed class TestServiceProvider : IServiceProvider
     {
         if (serviceType == typeof(UserProvisioningService))
         {
-            return new UserProvisioningService(_userContext);
+            return new UserProvisioningService(_userContext, TimeProvider.System);
         }
 
         // Handle the IServiceScopeFactory required by CreateAsyncScope extension

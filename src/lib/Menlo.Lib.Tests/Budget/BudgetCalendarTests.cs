@@ -26,6 +26,16 @@ public sealed class BudgetCalendarTests
     }
 
     [Test]
+    public void ItIsNewYearsEveInUtcButAlreadyNewYearsDayInSouthAfrica()
+    {
+        DateOnly current = BudgetCalendar.CurrentMonth(new DateTimeOffset(2026, 12, 31, 22, 0, 0, TimeSpan.Zero));
+
+        ItShouldBeJanuaryOfTheNewYear();
+
+        void ItShouldBeJanuaryOfTheNewYear() => current.ShouldBe(new DateOnly(2027, 1, 1));
+    }
+
+    [Test]
     [Arguments(2026, 7)]
     [Arguments(2025, 13)]
     [Arguments(2027, 1)]

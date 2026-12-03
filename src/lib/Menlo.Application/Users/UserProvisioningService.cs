@@ -11,7 +11,7 @@ namespace Menlo.Application.Users;
 /// <summary>
 /// Makes sure a <see cref="User"/> record exists for an external identity.
 /// </summary>
-public sealed class UserProvisioningService(IUserContext userContext) : IUserProvisioningService
+public sealed class UserProvisioningService(IUserContext userContext, TimeProvider timeProvider) : IUserProvisioningService
 {
     /// <summary>
     /// Finds the user for the external id, or creates it. Safe when two first requests race:
@@ -32,7 +32,7 @@ public sealed class UserProvisioningService(IUserContext userContext) : IUserPro
             return existingUser;
         }
 
-        Result<User, AuthError> userResult = User.Create(normalizedExternalId, email, displayName);
+        Result<User, AuthError> userResult = User.Create(normalizedExternalId, email, displayName, timeProvider.GetUtcNow());
         if (userResult.IsFailure)
         {
             return userResult.Error;

@@ -6,6 +6,7 @@ using Menlo.Lib.Auth.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.Enums;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Users.Events;
 using Shouldly;
 
 namespace Menlo.Lib.Tests.Auth.Entities;
@@ -15,6 +16,8 @@ namespace Menlo.Lib.Tests.Auth.Entities;
 /// </summary>
 public sealed class UserTests
 {
+    private static readonly DateTimeOffset Now = new(2026, 11, 15, 8, 30, 0, TimeSpan.Zero);
+
     [Test]
     public void GivenValidUserData_WhenCreatingUser()
     {
@@ -22,14 +25,15 @@ public sealed class UserTests
         string email = "test@example.com";
         string displayName = "Test User";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldSucceed(result);
         ItShouldHaveExternalId(result, externalId);
         ItShouldHaveEmail(result, email);
         ItShouldHaveDisplayName(result, displayName);
         ItShouldHaveValidId(result);
-        ItShouldHaveInitialLoginTimestamp(result);
+        ItShouldHaveFirstLoggedInNow(result);
+        ItShouldRaiseUserProvisionedEventAtNow(result);
     }
 
     [Test]
@@ -39,7 +43,7 @@ public sealed class UserTests
         string email = "  test@example.com  ";
         string displayName = "Test User";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldSucceed(result);
         ItShouldHaveTrimmedEmail(result, "test@example.com");
@@ -52,7 +56,7 @@ public sealed class UserTests
         string email = "test@example.com";
         string displayName = "  Test User  ";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldSucceed(result);
         ItShouldHaveTrimmedDisplayName(result, "Test User");
@@ -65,7 +69,7 @@ public sealed class UserTests
         string email = "test@example.com";
         string displayName = "Test User";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldFail(result);
         ItShouldBeInvalidUserDataError(result);
@@ -79,7 +83,7 @@ public sealed class UserTests
         string email = "test@example.com";
         string displayName = "Test User";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldFail(result);
         ItShouldBeInvalidUserDataError(result);
@@ -93,7 +97,7 @@ public sealed class UserTests
         string email = "";
         string displayName = "Test User";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldFail(result);
         ItShouldBeInvalidUserDataError(result);
@@ -107,7 +111,7 @@ public sealed class UserTests
         string email = "   ";
         string displayName = "Test User";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldFail(result);
         ItShouldBeInvalidUserDataError(result);
@@ -121,7 +125,7 @@ public sealed class UserTests
         string email = "test@example.com";
         string displayName = "";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldFail(result);
         ItShouldBeInvalidUserDataError(result);
@@ -135,7 +139,7 @@ public sealed class UserTests
         string email = "test@example.com";
         string displayName = "   ";
 
-        Result<User, AuthError> result = User.Create(externalId, email, displayName);
+        Result<User, AuthError> result = User.Create(externalId, email, displayName, Now);
 
         ItShouldFail(result);
         ItShouldBeInvalidUserDataError(result);
@@ -148,9 +152,9 @@ public sealed class UserTests
         ExternalUserId externalId = new("external-123");
         string email = "test@example.com";
         string displayName = "Test User";
-        Result<User, AuthError> createResult = User.Create(externalId, email, displayName);
+        Result<User, AuthError> createResult = User.Create(externalId, email, displayName, Now);
         User user = createResult.Value;
-        DateTimeOffset loginTime = DateTimeOffset.UtcNow;
+        DateTimeOffset loginTime = Now.AddHours(1);
 
         user.ClearDomainEvents();
         user.RecordLogin(loginTime);
@@ -166,10 +170,10 @@ public sealed class UserTests
         ExternalUserId externalId = new("external-123");
         string email = "test@example.com";
         string displayName = "Test User";
-        Result<User, AuthError> createResult = User.Create(externalId, email, displayName);
+        Result<User, AuthError> createResult = User.Create(externalId, email, displayName, Now);
         User user = createResult.Value;
-        DateTimeOffset firstLogin = DateTimeOffset.UtcNow.AddDays(-1);
-        DateTimeOffset secondLogin = DateTimeOffset.UtcNow;
+        DateTimeOffset firstLogin = Now.AddDays(1);
+        DateTimeOffset secondLogin = Now.AddDays(2);
 
         user.ClearDomainEvents();
         user.RecordLogin(firstLogin);
@@ -185,9 +189,9 @@ public sealed class UserTests
         ExternalUserId externalId = new("external-123");
         string email = "test@example.com";
         string displayName = "Test User";
-        Result<User, AuthError> createResult = User.Create(externalId, email, displayName);
+        Result<User, AuthError> createResult = User.Create(externalId, email, displayName, Now);
         User user = createResult.Value;
-        DateTimeOffset loginTime = DateTimeOffset.UtcNow;
+        DateTimeOffset loginTime = Now.AddHours(1);
         user.RecordLogin(loginTime);
 
         user.ClearDomainEvents();
@@ -201,7 +205,7 @@ public sealed class UserTests
         ExternalUserId externalId = new("external-123");
         string email = "test@example.com";
         string displayName = "Test User";
-        Result<User, AuthError> createResult = User.Create(externalId, email, displayName);
+        Result<User, AuthError> createResult = User.Create(externalId, email, displayName, Now);
         User user = createResult.Value;
         IAuditStampFactory factory = CreateAuditStampFactory();
 
@@ -219,7 +223,7 @@ public sealed class UserTests
         ExternalUserId externalId = new("external-123");
         string email = "test@example.com";
         string displayName = "Test User";
-        Result<User, AuthError> createResult = User.Create(externalId, email, displayName);
+        Result<User, AuthError> createResult = User.Create(externalId, email, displayName, Now);
         User user = createResult.Value;
         IAuditStampFactory factory = CreateAuditStampFactory();
 
@@ -272,9 +276,16 @@ public sealed class UserTests
         result.Value.Id.Value.ShouldNotBe(Guid.Empty);
     }
 
-    private static void ItShouldHaveInitialLoginTimestamp(Result<User, AuthError> result)
+    private static void ItShouldHaveFirstLoggedInNow(Result<User, AuthError> result)
     {
-        result.Value.LastLoginAt.ShouldNotBeNull();
+        result.Value.LastLoginAt.ShouldBe(Now);
+    }
+
+    private static void ItShouldRaiseUserProvisionedEventAtNow(Result<User, AuthError> result)
+    {
+        UserProvisionedEvent provisioned = result.Value.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<UserProvisionedEvent>();
+        provisioned.UserId.ShouldBe(result.Value.Id.Value);
+        provisioned.Timestamp.ShouldBe(Now);
     }
 
     private static void ItShouldBeInvalidUserDataError(Result<User, AuthError> result)
@@ -359,8 +370,7 @@ public sealed class UserTests
     private static IAuditStampFactory CreateAuditStampFactory()
     {
         UserId actorId = UserId.NewId();
-        DateTimeOffset timestamp = DateTimeOffset.UtcNow;
-        return new FakeAuditStampFactory(new AuditStamp(actorId, timestamp));
+        return new FakeAuditStampFactory(new AuditStamp(actorId, Now));
     }
 }
 

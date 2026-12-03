@@ -1,0 +1,5 @@
+P:System.DateTime.Now;Read the time from TimeProvider (GetLocalNow), and test with FakeTimeProvider
+P:System.DateTime.UtcNow;Read the time from TimeProvider (GetUtcNow), and test with FakeTimeProvider
+P:System.DateTime.Today;Read the time from TimeProvider (GetLocalNow), and test with FakeTimeProvider
+P:System.DateTimeOffset.Now;Read the time from TimeProvider (GetLocalNow), and test with FakeTimeProvider
+P:System.DateTimeOffset.UtcNow;Read the time from TimeProvider (GetUtcNow), and test with FakeTimeProvider

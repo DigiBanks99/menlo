@@ -334,16 +334,21 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     }
 }
 
-internal sealed class NoOpAuditStampFactory : IAuditStampFactory
+internal sealed class NoOpAuditStampFactory(TimeProvider time) : IAuditStampFactory
 {
-    public AuditStamp CreateStamp() => new(UserId.NewId(), DateTimeOffset.UtcNow);
+    public AuditStamp CreateStamp() => new(UserId.NewId(), time.GetUtcNow());
 }
 
-internal sealed class NoOpSoftDeleteStampFactory : ISoftDeleteStampFactory
+internal sealed class NoOpSoftDeleteStampFactory(TimeProvider time) : ISoftDeleteStampFactory
 {
-    public SoftDeleteStamp CreateStamp() => new(UserId.NewId(), DateTimeOffset.UtcNow);
+    public SoftDeleteStamp CreateStamp() => new(UserId.NewId(), time.GetUtcNow());
 }
 
+/// <summary>
+/// A clock that always reports the same moment but keeps real timers. A whole app host needs real timers: the receipt
+/// reading worker waits with <see cref="Task.Delay(TimeSpan, TimeProvider, CancellationToken)"/>, and a
+/// <c>FakeTimeProvider</c> only fires timers when a test advances it. Tests of a single class use <c>FakeTimeProvider</c>.
+/// </summary>
 internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
@@ -359,12 +364,12 @@ internal sealed class DelegateStartupFilter(Action<IApplicationBuilder> configur
         };
 }
 
-internal sealed class StubUserProvisioningService : IUserProvisioningService
+internal sealed class StubUserProvisioningService(TimeProvider time) : IUserProvisioningService
 {
     public Task<Result<User, AuthError>> ProvisionAsync(
         string externalId,
         string email,
         string displayName,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(User.Create(new ExternalUserId(externalId), email, displayName));
+        Task.FromResult(User.Create(new ExternalUserId(externalId), email, displayName, time.GetUtcNow()));
 }

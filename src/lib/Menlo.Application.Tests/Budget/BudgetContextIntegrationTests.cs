@@ -520,7 +520,8 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         User user = User.Create(
                 new ExternalUserId($"external-{Guid.NewGuid():N}"),
                 $"test-{Guid.NewGuid():N}@menlo.app",
-                "Budget Test Member")
+                "Budget Test Member",
+                TestClock.Start)
             .Value;
         context.Users.Add(user);
         await context.SaveChangesAsync(Cancellation);

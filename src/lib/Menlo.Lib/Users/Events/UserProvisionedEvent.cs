@@ -6,4 +6,4 @@ public sealed record UserProvisionedEvent(
     Guid UserId,
     string Email,
     string DisplayName,
-    DateTime Timestamp) : IDomainEvent;
+    DateTimeOffset Timestamp) : IDomainEvent;

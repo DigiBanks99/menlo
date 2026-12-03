@@ -4,7 +4,9 @@ using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Time.Testing;
 using Testcontainers.PostgreSql;
 using TUnit.Core.Interfaces;
 
@@ -16,6 +18,9 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
         .Build();
 
     public IServiceProvider Services { get; private set; } = null!;
+
+    /// <summary>The app's clock. It stands still unless a test moves it.</summary>
+    public FakeTimeProvider Clock { get; } = new(TestClock.Start);
 
     public async Task InitializeAsync()
     {
@@ -32,6 +37,8 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
         });
 
         builder.AddMenloApplication();
+        builder.Services.RemoveAll<TimeProvider>();
+        builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddScoped<IAuditStampFactory, TestAuditStampFactory>();
         builder.Services.AddScoped<ISoftDeleteStampFactory, TestSoftDeleteStampFactory>();
 
@@ -46,14 +53,22 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
 }
 
-public sealed class TestAuditStampFactory : IAuditStampFactory
+/// <summary>The moment the test clocks start at.</summary>
+public static class TestClock
+{
+    public static readonly DateTimeOffset Start = new(2026, 11, 15, 8, 30, 0, TimeSpan.Zero);
+}
+
+/// <summary>Stamps every audit with <see cref="TestUserId"/>, at the time the app's <see cref="TimeProvider"/> reports.</summary>
+public sealed class TestAuditStampFactory(TimeProvider time) : IAuditStampFactory
 {
     public static readonly UserId TestUserId = UserId.NewId();
 
-    public AuditStamp CreateStamp() => new(TestUserId, DateTimeOffset.UtcNow);
+    public AuditStamp CreateStamp() => new(TestUserId, time.GetUtcNow());
 }
 
-public sealed class TestSoftDeleteStampFactory : ISoftDeleteStampFactory
+/// <summary>Stamps every soft delete with <see cref="TestAuditStampFactory.TestUserId"/>, at the time the app's <see cref="TimeProvider"/> reports.</summary>
+public sealed class TestSoftDeleteStampFactory(TimeProvider time) : ISoftDeleteStampFactory
 {
-    public SoftDeleteStamp CreateStamp() => new(TestAuditStampFactory.TestUserId, DateTimeOffset.UtcNow);
+    public SoftDeleteStamp CreateStamp() => new(TestAuditStampFactory.TestUserId, time.GetUtcNow());
 }

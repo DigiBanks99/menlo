@@ -141,6 +141,17 @@ The API rejects unsafe requests without an antiforgery token. `CreateAntiforgery
 
 Responses use camelCase, while the DTOs use PascalCase properties. Deserialize with `new JsonSerializerOptions { PropertyNameCaseInsensitive = true }`, as each test class's `JsonOptions` does.
 
+## Control the clock
+
+Code reads the time from the app's `TimeProvider`, never from `DateTime.UtcNow`, `DateTime.Now`, `DateTime.Today`, `DateTimeOffset.UtcNow` or `DateTimeOffset.Now`. The build bans those, through `BannedSymbols.txt` at the repo root, and fails with `RS0030`. Domain methods such as `User.Create` and `User.RecordLogin` take the moment as a parameter.
+
+- **One class:** give it a `FakeTimeProvider` (from `Microsoft.Extensions.TimeProvider.Testing`), and move it with `SetUtcNow` or `Advance`.
+- **A whole host:** set `Now` on `TestWebApplicationFactory` (or pass `now` to `PostgresApiFixture.CreateFactory`). The host's clock then reports that moment, with real timers, so the receipt reading worker still runs.
+- **A fixture:** `PersistenceFixture`, `InterceptorPersistenceFixture` and `UserPersistenceFixture` expose their app's clock as `Clock`, a `FakeTimeProvider`. Move it only in a `[NotInParallel]` group.
+- **A value:** where a test only needs some moment, use a fixed `DateTimeOffset`, such as `TestClock.Start` in `Menlo.Application.Tests`.
+
+Test behaviour that turns on the date around its boundaries, such as New Year's Eve in UTC, which is already New Year's Day in South Africa.
+
 ## Test the UI
 
 The UI is tested at three levels. Use the fastest one that can show what you need.
@@ -225,9 +236,9 @@ Fixtures that start a container are shared with `[ClassDataSource<T>(Shared = Sh
 |---|---|---|
 | `PostgresApiFixture` | Api | Migrated database (or `MENLO_TEST_POSTGRES`) and `CreateFactory` for a signed-in host |
 | `UserApiFixture` | Api | Migrated database, `Services` for seeding, `CreateFactory(userId, email, …)` for a signed-in host |
-| `UserPersistenceFixture` | Api | Migrated database and `Services`, with no web host |
-| `PersistenceFixture` | Application | Migrated database and `Services` |
-| `InterceptorPersistenceFixture` | Application | Unmigrated database, a host with interceptors, and the connection string |
+| `UserPersistenceFixture` | Api | Migrated database, `Services` and `Clock`, with no web host |
+| `PersistenceFixture` | Application | Migrated database, `Services` and `Clock` |
+| `InterceptorPersistenceFixture` | Application | Unmigrated database, a host with interceptors, the connection string and `Clock` |
 
 TUnit runs tests in parallel, including tests in the same class. Each fixture's classes also carry `[NotInParallel("<fixture group>")]`, so tests that share a fixture run one at a time, as they did under xUnit. Keep that attribute when you add a class to a fixture group. In tests without a shared fixture, give each test its own state.
 
