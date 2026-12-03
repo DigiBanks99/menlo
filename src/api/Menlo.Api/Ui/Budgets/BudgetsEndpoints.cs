@@ -38,6 +38,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetLinePages();
         budgets.MapBudgetAdjustPages();
         budgets.MapBudgetTriggerPages();
+        budgets.MapBudgetProposalPages();
 
         return app;
     }
@@ -47,6 +48,7 @@ internal static class BudgetsEndpoints
         BudgetHandlers handlers,
         BudgetPlanHandlers planHandlers,
         BudgetTriggerHandlers triggerHandlers,
+        BudgetProposalHandlers proposalHandlers,
         ReceiptHandlers receiptHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
@@ -68,9 +70,14 @@ internal static class BudgetsEndpoints
             ? await triggerHandlers.ListAsync(query.Year, cancellationToken)
             : null;
 
+        // And the proposals, only while the Proposals section is open
+        IReadOnlyList<ProposalDto>? proposals = budget is not null && query.Panel == BudgetRailSection.ProposalsKey
+            ? await proposalHandlers.ListAsync(query.Year, cancellationToken)
+            : null;
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

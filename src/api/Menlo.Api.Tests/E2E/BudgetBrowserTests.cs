@@ -284,6 +284,118 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberCreatesRenamesAndDropsAProposalInTheRail()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        ILocator rows = page.GetByTestId("budget-proposal");
+        string? confirmation = null;
+        page.Dialog += (_, dialog) =>
+        {
+            confirmation = dialog.Message;
+            _ = dialog.AcceptAsync();
+        };
+
+        await page.GotoAsync("/budgets");
+        await page.GetByTestId("budget-create").ClickAsync();
+        await page.GetByTestId("budget-rail-proposals").ClickAsync();
+        await ItShouldSayThereAreNoProposalsYet();
+
+        await CreateProposal("   ");
+        await ItShouldRefuseABlankName();
+
+        await CreateProposal("New school");
+        await Expect(rows).ToHaveCountAsync(1);
+        await CreateProposal("Holiday");
+        await ItShouldListTheProposalsByName();
+
+        await rows.Nth(1).GetByTestId("budget-proposal-edit").ClickAsync();
+        await page.GetByTestId("budget-proposal-edit-name").FillAsync("");
+        await page.GetByTestId("budget-proposal-edit-save").ClickAsync();
+        await ItShouldRefuseABlankNameWhileRenaming();
+
+        await page.GetByTestId("budget-proposal-edit-cancel").ClickAsync();
+        await ItShouldBringBackTheUnchangedRow();
+
+        await rows.Nth(1).GetByTestId("budget-proposal-edit").ClickAsync();
+        await page.GetByTestId("budget-proposal-edit-name").FillAsync("Big school");
+        await page.GetByTestId("budget-proposal-edit-save").ClickAsync();
+        await ItShouldShowTheProposalRenamed();
+
+        await rows.Nth(1).GetByTestId("budget-proposal-drop").ClickAsync();
+        await ItShouldAskBeforeDroppingAndDropOnlyThatProposal();
+
+        await page.ReloadAsync();
+        await ItShouldKeepTheRemainingProposalAfterAReload();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task CreateProposal(string name)
+        {
+            await page.GetByTestId("budget-proposal-name-input").FillAsync(name);
+            await page.GetByTestId("budget-proposal-add").ClickAsync();
+        }
+
+        async Task ItShouldSayThereAreNoProposalsYet() =>
+            await Expect(page.GetByTestId("budget-proposals-empty")).ToContainTextAsync("No proposals yet");
+
+        async Task ItShouldRefuseABlankName()
+        {
+            await Expect(page.GetByTestId("error-proposal-add-name")).ToContainTextAsync("A proposal needs a name");
+            await Expect(rows).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldListTheProposalsByName()
+        {
+            await Expect(rows).ToHaveCountAsync(2);
+            await Expect(page.GetByTestId("budget-proposal-name")).ToHaveTextAsync(["Holiday", "New school"]);
+            await Expect(page.GetByTestId("budget-proposal-changes")).ToHaveTextAsync(["No changes yet", "No changes yet"]);
+            await Expect(page.GetByTestId("budget-proposal-name-input")).ToHaveValueAsync(string.Empty);
+            await Expect(page.GetByTestId("budget-proposals-empty")).ToHaveCountAsync(0);
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=proposals$"));
+        }
+
+        async Task ItShouldRefuseABlankNameWhileRenaming()
+        {
+            string? name = await page.GetByTestId("budget-proposal-edit-name").GetAttributeAsync("id");
+            await Expect(page.GetByTestId("budget-proposal-editing").GetByTestId("error-" + name)).ToContainTextAsync("A proposal needs a name");
+        }
+
+        async Task ItShouldBringBackTheUnchangedRow()
+        {
+            await Expect(page.GetByTestId("budget-proposal-editing")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-proposal-name")).ToHaveTextAsync(["Holiday", "New school"]);
+        }
+
+        async Task ItShouldShowTheProposalRenamed()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Saved Big school.");
+            await Expect(page.GetByTestId("budget-proposal-name")).ToHaveTextAsync(["Big school", "Holiday"]);
+            await Expect(page.GetByTestId("budget-proposal-editing")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldAskBeforeDroppingAndDropOnlyThatProposal()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Dropped Holiday.");
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-proposal-name")).ToHaveTextAsync("Big school");
+            confirmation.ShouldNotBeNull().ShouldContain("Holiday");
+        }
+
+        async Task ItShouldKeepTheRemainingProposalAfterAReload()
+        {
+            await Expect(rows).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-proposal-name")).ToHaveTextAsync("Big school");
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberRenamesAndRemovesACategory()
     {
         int year = TestYears.Next();

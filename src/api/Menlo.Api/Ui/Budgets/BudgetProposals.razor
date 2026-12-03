@@ -1,0 +1,25 @@
+@*
+    The side rail's Proposals section: the year's proposals by name, each with how many changes it holds, and the form
+    that creates one. A proposal can be renamed in place or dropped; the frame reloads when either saves.
+*@
+<MnlStack Gap="MnlGap.Md" data-testid="budget-proposals">
+    @if (Model.Empty is { } empty)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposals-empty">@empty</MnlText>
+    }
+    else
+    {
+        <ul class="budget-proposals__list" aria-label="Proposals" data-testid="budget-proposals-list">
+            @foreach (BudgetProposalItem item in Model.Items)
+            {
+                <BudgetProposalRow Model="item" />
+            }
+        </ul>
+    }
+    <BudgetProposalAddForm Model="Model.Add" />
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetProposalsModel Model { get; set; } = null!;
+}

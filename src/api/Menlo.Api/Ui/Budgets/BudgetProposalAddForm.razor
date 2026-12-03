@@ -1,0 +1,27 @@
+@*
+    Creates a proposal: a name. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-proposals__form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-proposal-add-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-proposal-form-error">@problem</MnlAlert>
+            }
+            <MnlFormField Label="Try out a change" For="proposal-add-name" Error="@Model.Errors.For("name")"
+                          Hint="Name it for what you are weighing up, such as moving to the new school.">
+                <MnlInput Name="name" Id="proposal-add-name" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                          maxlength="90" autocomplete="off" data-testid="budget-proposal-name-input" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="budget-proposal-add">Create proposal</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetProposalAddFormModel Model { get; set; } = null!;
+}
