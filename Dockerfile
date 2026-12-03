@@ -8,6 +8,7 @@ WORKDIR /app
 COPY Menlo.slnx ./
 COPY Directory.Build.props ./
 COPY Directory.Packages.props ./
+COPY BannedSymbols.txt ./
 
 # Copy source code
 COPY src/ ./src/
