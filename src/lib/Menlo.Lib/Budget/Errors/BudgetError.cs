@@ -669,3 +669,16 @@ public sealed class ProposalChangeNotFoundError(ProposalChangeId proposalChangeI
 /// <param name="reason">Why the change is refused.</param>
 public sealed class InvalidProposalChangeError(string reason)
     : BudgetError("Budget.InvalidProposalChange", reason);
+
+/// <summary>
+/// Error indicating a list of proposals to switch on that names something that isn't a proposal's ID.
+/// </summary>
+/// <param name="value">The part of the list that isn't an ID.</param>
+public sealed class InvalidProposalIdError(string value)
+    : BudgetError("Budget.InvalidProposalId", $"\"{value}\" isn't a proposal's ID. Give the proposals' IDs, separated by commas.")
+{
+    /// <summary>
+    /// Gets the part of the list that isn't an ID.
+    /// </summary>
+    public string Value { get; } = value;
+}

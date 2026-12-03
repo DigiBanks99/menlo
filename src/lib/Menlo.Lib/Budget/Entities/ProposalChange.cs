@@ -217,6 +217,33 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     }
 
     /// <summary>
+    /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
+    /// open month when it was staged earlier, as a commit starts it; an event amount in its month; a conditional change
+    /// from its trigger's month. A new line changes no line of the plan, so it has none. A frozen month is never
+    /// changed, so it is never among them.
+    /// </summary>
+    /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
+    /// <param name="triggerMonths">The month each trigger of the budget is expected in.</param>
+    public IReadOnlyList<int> MonthsChanged(int firstOpenMonth, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        int? from = Kind switch
+        {
+            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount => Month,
+            ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
+            _ => null
+        };
+        if (from is not { } start)
+        {
+            return [];
+        }
+
+        int first = Math.Max(start, firstOpenMonth);
+        int last = Kind == ProposalChangeKind.EventAmount ? start : PlanCalculator.MonthsInYear;
+
+        return first > last ? [] : [.. Enumerable.Range(first, last - first + 1)];
+    }
+
+    /// <summary>
     /// Gives the change its place in its proposal. Only the proposal calls this.
     /// </summary>
     internal void Place(int position) => Position = position;

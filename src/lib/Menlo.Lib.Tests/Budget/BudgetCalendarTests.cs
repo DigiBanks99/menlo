@@ -26,6 +26,19 @@ public sealed class BudgetCalendarTests
     }
 
     [Test]
+    [Arguments(2026, 7)]
+    [Arguments(2025, 13)]
+    [Arguments(2027, 1)]
+    public void TheFirstOpenMonthIsTheCurrentMonthThisYearJanuaryLaterAndNoneEarlier(int year, int expected)
+    {
+        int first = BudgetCalendar.FirstOpenMonth(year, new DateOnly(2026, 7, 1));
+
+        ItShouldBeTheFirstMonthNotFrozen();
+
+        void ItShouldBeTheFirstMonthNotFrozen() => first.ShouldBe(expected);
+    }
+
+    [Test]
     [Arguments(2026, 6, BudgetMonthState.Frozen)]
     [Arguments(2026, 7, BudgetMonthState.Current)]
     [Arguments(2026, 8, BudgetMonthState.Ahead)]

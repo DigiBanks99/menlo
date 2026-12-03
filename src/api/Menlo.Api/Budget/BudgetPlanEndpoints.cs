@@ -108,8 +108,9 @@ public static class BudgetPlanEndpoints
 
         budgets.MapGet("/plan", GetPlan)
             .WithName("GetBudgetPlan")
-            .WithSummary("Gets a year's categories, their lines and each line's planned amount for each month, with each category's set-up state.")
+            .WithSummary("Gets a year's categories, their lines and each line's planned amount for each month, with each category's set-up state. With proposals=id,id it previews those proposals switched on, in that order, for open months, without storing anything; one that changes the same line in a month as one before it is reported as blocked rather than applied.")
             .Produces<PlanDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         return api;
@@ -363,12 +364,48 @@ public static class BudgetPlanEndpoints
         };
     }
 
-    private static async Task<IResult> GetPlan(int year, BudgetPlanHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> GetPlan(
+        int year,
+        string? proposals,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
     {
-        PlanDto? plan = await handlers.GetAsync(year, cancellationToken);
+        Result<IReadOnlyList<Guid>, BudgetError> ids = ParseProposalIds(proposals);
+        if (ids.IsFailure)
+        {
+            return BudgetEndpoints.Problem(ids.Error, "The proposals can't be switched on", StatusCodes.Status400BadRequest);
+        }
 
-        return plan is null
-            ? BudgetEndpoints.Problem(new BudgetNotFoundError(year), "The year has no budget", StatusCodes.Status404NotFound)
-            : Results.Ok(plan);
+        Result<PlanDto, BudgetError> plan = await handlers.GetAsync(year, ids.Value, cancellationToken);
+        if (plan.IsSuccess)
+        {
+            return Results.Ok(plan.Value);
+        }
+
+        return plan.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(plan.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(plan.Error, "The budget has no such proposal", StatusCodes.Status404NotFound)
+        };
+    }
+
+    /// <summary>
+    /// Reads the proposals to switch on from <c>proposals=id,id</c>, in order. Blank parts are skipped, so an empty
+    /// list switches none on.
+    /// </summary>
+    internal static Result<IReadOnlyList<Guid>, BudgetError> ParseProposalIds(string? proposals)
+    {
+        List<Guid> ids = [];
+        foreach (string part in (proposals ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!Guid.TryParse(part, out Guid id))
+            {
+                return new InvalidProposalIdError(part);
+            }
+
+            ids.Add(id);
+        }
+
+        return ids;
     }
 }
