@@ -123,7 +123,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
         {
             payers.ToTable("line_payers", "budget");
             payers.WithOwner().HasForeignKey("LineId");
-            payers.HasKey("LineId", nameof(Payer.UserId));
+            payers.HasKey("LineId", nameof(Payer.UserId)).HasName("pk_line_payers");
 
             payers.Property(payer => payer.UserId)
                 .IsRequired();

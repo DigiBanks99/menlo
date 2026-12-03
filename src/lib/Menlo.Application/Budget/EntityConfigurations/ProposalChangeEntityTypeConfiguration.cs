@@ -121,7 +121,7 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
         {
             payers.ToTable("proposal_change_payers", "budget");
             payers.WithOwner().HasForeignKey("ProposalChangeId");
-            payers.HasKey("ProposalChangeId", nameof(Payer.UserId));
+            payers.HasKey("ProposalChangeId", nameof(Payer.UserId)).HasName("pk_proposal_change_payers");
 
             payers.Property(payer => payer.UserId)
                 .IsRequired();
