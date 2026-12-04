@@ -28,6 +28,8 @@ services:
       - Logging__LogLevel__Microsoft.SemanticKernel=Information
       # The budget is being rebuilt: off until it has lines and monthly amounts again
       - Features__Budget=${FEATURES_BUDGET:-false}
+      # The Claude connector at /mcp, and /.well-known/oauth-protected-resource
+      - Features__Mcp=${FEATURES_MCP:-false}
     depends_on:
       postgres:
         condition: service_healthy
