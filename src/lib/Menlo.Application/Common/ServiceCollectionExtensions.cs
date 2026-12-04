@@ -45,6 +45,8 @@ public static class ServiceCollectionExtensions
 
                 connectionString = csBuilder.ConnectionString;
 
+                // Aggregates AutoInclude and OwnsMany many collections. One joined query returns the product of
+                // their sizes (a budget took seconds to load), so every query is split into one per collection.
                 options
                     .UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
                     .UseSnakeCaseNamingConvention()
