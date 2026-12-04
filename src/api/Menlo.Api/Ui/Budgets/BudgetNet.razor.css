@@ -1,0 +1,20 @@
+/* A net: negative ones in the error colour; a changed one shows what it was, struck through, above it */
+.budget-net {
+    display: flex;
+    flex-direction: column;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.budget-net[data-sign="negative"] {
+    color: var(--mnl-error);
+}
+
+.budget-net__was {
+    color: var(--mnl-subtext);
+}
+
+.budget-net__now {
+    text-decoration: none;
+    font-weight: var(--mnl-weight-semibold);
+}

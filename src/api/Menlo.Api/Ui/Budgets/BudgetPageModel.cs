@@ -80,6 +80,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Rows">The grid's category rows: each top-level category, then its subcategories.</param>
 /// <param name="AddCategory">The inline form that adds a category.</param>
 /// <param name="Working">The banner over the grid while the member works on a proposal; null while they work on the plan.</param>
+/// <param name="Preview">The banner over the grid while proposals are switched on; null while none is.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -95,7 +96,8 @@ public sealed record BudgetPageModel(
     string Url,
     IReadOnlyList<BudgetCategoryRow> Rows,
     BudgetCategoryFormModel AddCategory,
-    BudgetWorkBannerModel? Working = null)
+    BudgetWorkBannerModel? Working = null,
+    BudgetPreviewBannerModel? Preview = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -121,6 +123,8 @@ public sealed record BudgetPageModel(
     /// <param name="triggers">The year's triggers, for the Triggers section; none when it isn't loaded or the year has no budget.</param>
     /// <param name="proposals">The year's proposals, for the Proposals section; none when it isn't loaded or the year has no budget.</param>
     /// <param name="working">The proposal the member is working on; none while they work on the plan.</param>
+    /// <param name="switchedOn">The proposals the member has switched on, first switched on first.</param>
+    /// <param name="formPlan">The plan the category forms are filled from; the plan itself when none is given.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -132,9 +136,12 @@ public sealed record BudgetPageModel(
         PlanDto? plan = null,
         IReadOnlyList<TriggerDto>? triggers = null,
         IReadOnlyList<ProposalDto>? proposals = null,
-        ProposalDto? working = null)
+        ProposalDto? working = null,
+        IReadOnlyCollection<Guid>? switchedOn = null,
+        PlanDto? formPlan = null)
     {
         categories ??= [];
+        switchedOn ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
 
         List<MnlOption> choices = [.. years.Union([query.Year]).Order().Select(y =>
@@ -145,7 +152,7 @@ public sealed record BudgetPageModel(
 
         BudgetMonthTile[] months =
         [
-            .. Enumerable.Range(1, 12).Select(month => BudgetMonthTile.For(query.Year, month, currentMonth))
+            .. Enumerable.Range(1, 12).Select(month => BudgetMonthTile.For(query.Year, month, currentMonth, plan))
         ];
 
         BudgetRailItem[] rail =
@@ -163,7 +170,7 @@ public sealed record BudgetPageModel(
                     ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
-                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id)
+                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals)
                     : null))
         ];
 
@@ -174,7 +181,7 @@ public sealed record BudgetPageModel(
             choices,
             year,
             months,
-            new BudgetMonthTile("Year", $"All of {year}", "year", null),
+            BudgetMonthTile.ForYear(query.Year, plan),
             rail,
             rail.FirstOrDefault(item => item.IsOpen),
             (query with { Panel = null }).Url(),
@@ -185,9 +192,10 @@ public sealed record BudgetPageModel(
                 $"A budget plans what the household expects to earn and spend in {year}, month by month.",
                 $"Create the {year} budget"),
             query.Url(),
-            BudgetCategoryRow.From(query, categories, plan, currentMonth),
+            BudgetCategoryRow.From(query, categories, plan, currentMonth, formPlan),
             BudgetCategoryFormModel.Blank(query.Year, categories),
-            working is null ? null : BudgetWorkBannerModel.For(query.Year, working));
+            working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
+            BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn));
     }
 }
 
@@ -198,8 +206,41 @@ public sealed record BudgetPageModel(
 /// <param name="FullName">The full name, such as "January 2026".</param>
 /// <param name="State">"frozen", "current" or "ahead", or "year" for the year tile. The CSS styles each.</param>
 /// <param name="StateLabel">What the state means, for a frozen or the current month; null otherwise.</param>
-public sealed record BudgetMonthTile(string Name, string FullName, string State, string? StateLabel)
+/// <param name="Net">What the month's income less its expenses plans, or null while the plan has no lines.</param>
+/// <param name="WasNet">In a preview, the net the stored plan has, when the preview changes it; otherwise null.</param>
+public sealed record BudgetMonthTile(string Name, string FullName, string State, string? StateLabel, string? Net = null, string? WasNet = null)
 {
+    /// <summary>The value of the tile's data-sign: "negative" below zero, otherwise "positive".</summary>
+    public string Sign => Net is not null && Net.StartsWith('-') ? "negative" : "positive";
+
+    /// <summary>The year's tile: the nets of the twelve months added.</summary>
+    public static BudgetMonthTile ForYear(int year, PlanDto? plan)
+    {
+        (decimal? net, decimal? was) = NetOf(plan, Enumerable.Range(0, 12));
+
+        return new BudgetMonthTile("Year", $"All of {year}", "year", null, Format(net), WasOf(net, was));
+    }
+
+    private static string? Format(decimal? net) => net is { } value ? MoneyFormat.Number(value) : null;
+
+    private static string? WasOf(decimal? net, decimal? was) => was is { } value && value != net ? MoneyFormat.Number(value) : null;
+
+    // Income less expenses over the months, and the same from the stored plan; none while the plan has no lines
+    private static (decimal? Net, decimal? Was) NetOf(PlanDto? plan, IEnumerable<int> indexes)
+    {
+        PlanLineDto[] lines = [.. plan?.Categories.SelectMany(category => category.Lines) ?? []];
+        if (lines.Length == 0)
+        {
+            return (null, null);
+        }
+
+        int[] months = [.. indexes];
+        decimal Sum(Func<PlanLineDto, IReadOnlyList<decimal>> amounts) => lines.Sum(line =>
+            (line.Direction == LineDirection.Income ? 1 : -1) * months.Sum(index => amounts(line)[index]));
+
+        return (Sum(line => line.Months), Sum(line => line.StoredMonths ?? line.Months));
+    }
+
     /// <summary>Whether this is the current month.</summary>
     public bool IsCurrent => State == "current";
 
@@ -207,10 +248,11 @@ public sealed record BudgetMonthTile(string Name, string FullName, string State,
     public string? AriaCurrent => IsCurrent ? "date" : null;
 
     /// <summary>The tile for a month of a year.</summary>
-    public static BudgetMonthTile For(int year, int month, DateOnly currentMonth)
+    public static BudgetMonthTile For(int year, int month, DateOnly currentMonth, PlanDto? plan = null)
     {
         DateOnly first = new(year, month, 1);
         BudgetMonthState state = BudgetCalendar.StateOf(year, month, currentMonth);
+        (decimal? net, decimal? was) = NetOf(plan, [month - 1]);
 
         return new BudgetMonthTile(
             first.ToString("MMM", CultureInfo.InvariantCulture),
@@ -226,7 +268,9 @@ public sealed record BudgetMonthTile(string Name, string FullName, string State,
                 BudgetMonthState.Frozen => "Frozen",
                 BudgetMonthState.Current => "This month",
                 _ => null
-            });
+            },
+            Format(net),
+            WasOf(net, was));
     }
 }
 
@@ -408,15 +452,20 @@ public sealed record BudgetCategoryRow(
     /// <param name="categories">The budget's top-level categories, each with its subcategories.</param>
     /// <param name="plan">The year's plan, or none.</param>
     /// <param name="currentMonth">The current month, which decides the months a form offers.</param>
+    /// <param name="formPlan">The plan the forms are filled from, when it isn't the one the grid shows.</param>
     public static IReadOnlyList<BudgetCategoryRow> From(
         BudgetQuery query,
         IReadOnlyList<CategoryDto> categories,
         PlanDto? plan,
-        DateOnly currentMonth)
+        DateOnly currentMonth,
+        PlanDto? formPlan = null)
     {
         int year = query.Year;
         Dictionary<Guid, PlanCategoryDto> planned = (plan?.Categories ?? [])
             .ToDictionary(category => category.Id);
+        Dictionary<Guid, PlanCategoryDto> formPlanned = formPlan is null
+            ? planned
+            : formPlan.Categories.ToDictionary(category => category.Id);
 
         IReadOnlyList<BudgetLineRow> LinesOf(Guid categoryId, string level) =>
             planned.TryGetValue(categoryId, out PlanCategoryDto? category)
@@ -432,7 +481,7 @@ public sealed record BudgetCategoryRow(
             }
 
             BudgetPlanFormModel? form = query.Edit == row.Id
-                ? BudgetPlanFormModel.For(query, planned.GetValueOrDefault(row.Id) ?? new PlanCategoryDto(row.Id, row.Name, null, false, []), currentMonth)
+                ? BudgetPlanFormModel.For(query, formPlanned.GetValueOrDefault(row.Id) ?? new PlanCategoryDto(row.Id, row.Name, null, false, []), currentMonth)
                 : null;
             return row with
             {

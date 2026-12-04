@@ -1,0 +1,26 @@
+@*
+    The banner over the grid while proposals are switched on: it names the ones the grid previews, says why any is
+    blocked, and switches them all off.
+*@
+<div class="budget-preview-banner" data-testid="budget-preview-banner">
+    <MnlAlert Tone="MnlTone.Info" Title="@Model.Title">
+        <div class="budget-preview-banner__body">
+            <MnlText Size="MnlTextSize.Sm">@Model.Message</MnlText>
+            @if (Model.SwitchOffUrl is { } switchOffUrl)
+            {
+                <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                           hx-delete="@switchOffUrl" hx-swap="none"
+                           data-testid="budget-preview-off">@Model.SwitchOffLabel</MnlButton>
+            }
+        </div>
+        @foreach (BudgetBlockedProposal blocked in Model.Blocked)
+        {
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-preview-blocked">@blocked.Name: @blocked.Reason</MnlText>
+        }
+    </MnlAlert>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPreviewBannerModel Model { get; set; } = null!;
+}

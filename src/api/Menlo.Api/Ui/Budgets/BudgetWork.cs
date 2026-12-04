@@ -106,6 +106,42 @@ internal static class BudgetWork
     }
 
     /// <summary>
+    /// The plan as the page shows it: previewed with the proposals the member has switched on, in the order they were
+    /// switched on, and then the one they work on, so what they change shows. A proposal that conflicts with one
+    /// before it is blocked and left out, and says why. The category forms are filled from the stored plan while the
+    /// member works on the plan, so saving one never commits what a preview shows.
+    /// </summary>
+    public static async Task<BudgetPageState> PageAsync(
+        HttpContext context,
+        int year,
+        BudgetPlanHandlers plans,
+        BudgetProposalHandlers proposals,
+        CancellationToken cancellationToken)
+    {
+        BudgetWorkState work = await StateAsync(context, year, proposals, cancellationToken);
+        IReadOnlyList<Guid> on = await BudgetSwitchedOn.IdsAsync(context, year, proposals, cancellationToken);
+        List<Guid> ids = [.. on];
+        if (work.Proposal is { } working && !ids.Contains(working.Id))
+        {
+            ids.Add(working.Id);
+        }
+
+        PlanDto? stored = await plans.GetAsync(year, cancellationToken);
+        if (ids.Count == 0 || stored is null)
+        {
+            return new BudgetPageState(stored, stored, work, []);
+        }
+
+        Result<PlanDto, BudgetError> preview = await plans.GetAsync(year, ids, cancellationToken);
+        if (preview.IsFailure)
+        {
+            return new BudgetPageState(stored, stored, BudgetWorkState.Plan, []);
+        }
+
+        return new BudgetPageState(preview.Value, work.Proposal is null ? stored : preview.Value, work, on);
+    }
+
+    /// <summary>
     /// The answer to a save made while the proposal being worked on has gone: nothing is saved, the panel closes, and
     /// the frame reloads without the banner, so the next save goes to the plan knowingly.
     /// </summary>
@@ -145,3 +181,13 @@ internal sealed record BudgetWorkState(ProposalDto? Proposal, bool Lost)
     /// <summary>Working on the plan.</summary>
     public static BudgetWorkState Plan { get; } = new(null, false);
 }
+
+/// <summary>
+/// The plan the page shows, and what it was previewed with.
+/// </summary>
+/// <param name="Plan">The plan for the grid, previewed with the proposals switched on and the one being worked on.</param>
+/// <param name="FormPlan">The plan the category forms are filled from: the stored plan while the member works on the
+/// plan, so saving a form doesn't commit a preview.</param>
+/// <param name="Work">What the member is working on.</param>
+/// <param name="On">The proposals switched on, first switched on first.</param>
+internal sealed record BudgetPageState(PlanDto? Plan, PlanDto? FormPlan, BudgetWorkState Work, IReadOnlyList<Guid> On);

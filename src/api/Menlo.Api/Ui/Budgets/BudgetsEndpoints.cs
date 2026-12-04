@@ -59,11 +59,12 @@ internal static class BudgetsEndpoints
 
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
-        // While the member works on a proposal, the grid previews it
-        (PlanDto? plan, BudgetWorkState work) = budget is null
-            ? (null, BudgetWorkState.Plan)
-            : await BudgetWork.PlanAsync(context, query.Year, planHandlers, proposalHandlers, cancellationToken);
-        ProposalDto? working = work.Proposal;
+        // While proposals are switched on, or one is worked on, the grid previews them
+        BudgetPageState state = budget is null
+            ? new BudgetPageState(null, null, BudgetWorkState.Plan, [])
+            : await BudgetWork.PageAsync(context, query.Year, planHandlers, proposalHandlers, cancellationToken);
+        PlanDto? plan = state.Plan;
+        ProposalDto? working = state.Work.Proposal;
 
         // The receipts are listed only while the Payments section is open to show them
         ReceiptListModel? receipts = query.Panel == BudgetRailSection.PaymentsKey
@@ -82,7 +83,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

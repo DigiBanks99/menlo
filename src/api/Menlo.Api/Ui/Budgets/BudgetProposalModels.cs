@@ -24,16 +24,36 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// <summary>The address that stops working on the year's proposal, so saves go to the plan again.</summary>
     public static string StopWorkUrl(int year) => $"{BaseUrl(year)}/work";
 
+    /// <summary>The address that switches a proposal on (POST) or off (DELETE).</summary>
+    public static string SwitchUrl(int year, Guid proposalId) => $"{Url(year, proposalId)}/on";
+
+    /// <summary>The address that switches every proposal of the year off.</summary>
+    public static string SwitchOffAllUrl(int year) => $"{BaseUrl(year)}/on";
+
     /// <summary>The section for a year's proposals.</summary>
     /// <param name="year">The calendar year.</param>
     /// <param name="proposals">The year's proposals.</param>
     /// <param name="emptyText">What the list says while there are no proposals.</param>
     /// <param name="workingId">The proposal the member is working on, or null when they work on the plan.</param>
-    public static BudgetProposalsModel For(int year, IReadOnlyList<ProposalDto> proposals, string emptyText, Guid? workingId = null) =>
+    /// <param name="switchedOn">The proposals the member has switched on.</param>
+    /// <param name="previewed">What the page's preview says of each proposal it applied or blocked, or null when
+    /// nothing is previewed.</param>
+    public static BudgetProposalsModel For(
+        int year,
+        IReadOnlyList<ProposalDto> proposals,
+        string emptyText,
+        Guid? workingId = null,
+        IReadOnlyCollection<Guid>? switchedOn = null,
+        IReadOnlyList<PreviewProposalDto>? previewed = null) =>
         new(
             [.. proposals.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(p => p.Id)
-                .Select(p => BudgetProposalItem.For(year, p, p.Id == workingId))],
+                .Select(p => BudgetProposalItem.For(
+                    year,
+                    p,
+                    p.Id == workingId,
+                    switchedOn?.Contains(p.Id) ?? false,
+                    previewed?.FirstOrDefault(v => v.Id == p.Id)?.Conflict))],
             BudgetProposalAddFormModel.For(year),
             proposals.Count == 0 ? emptyText : null);
 }
@@ -52,6 +72,10 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
 /// <param name="IsWorking">Whether the member is working on it, so their saves are staged into it.</param>
 /// <param name="WorkUrl">The address that starts working on it, or stops while it is being worked on.</param>
 /// <param name="WorkLabel">The work button's accessible name.</param>
+/// <param name="IsOn">Whether the member has switched it on, so the grid previews it.</param>
+/// <param name="SwitchUrl">The address that switches it on, or off while it is on.</param>
+/// <param name="SwitchLabel">The switch button's accessible name.</param>
+/// <param name="Blocked">Why the preview leaves its changes out, or null when nothing blocks it.</param>
 public sealed record BudgetProposalItem(
     Guid Id,
     string Name,
@@ -63,8 +87,15 @@ public sealed record BudgetProposalItem(
     string DropConfirm,
     bool IsWorking = false,
     string WorkUrl = "",
-    string WorkLabel = "")
+    string WorkLabel = "",
+    bool IsOn = false,
+    string SwitchUrl = "",
+    string SwitchLabel = "",
+    string? Blocked = null)
 {
+    /// <summary>The value of the row's data-on: "true" while the member has it switched on.</summary>
+    public string On => IsOn ? "true" : "false";
+
     /// <summary>The value of the row's data-working: "true" while the member is working on it.</summary>
     public string Working => IsWorking ? "true" : "false";
 
@@ -72,7 +103,14 @@ public sealed record BudgetProposalItem(
     /// <param name="year">The calendar year.</param>
     /// <param name="proposal">The proposal.</param>
     /// <param name="isWorking">Whether the member is working on it.</param>
-    public static BudgetProposalItem For(int year, ProposalDto proposal, bool isWorking = false)
+    /// <param name="isOn">Whether the member has switched it on.</param>
+    /// <param name="conflict">What blocks it in the preview, or null.</param>
+    public static BudgetProposalItem For(
+        int year,
+        ProposalDto proposal,
+        bool isWorking = false,
+        bool isOn = false,
+        ProposalConflictDto? conflict = null)
     {
         string url = BudgetProposalsModel.Url(year, proposal.Id);
 
@@ -87,7 +125,33 @@ public sealed record BudgetProposalItem(
             $"Drop {proposal.Name} and the changes in it? The plan stays as it is.",
             isWorking,
             isWorking ? BudgetProposalsModel.StopWorkUrl(year) : BudgetProposalsModel.WorkUrl(year, proposal.Id),
-            isWorking ? $"Stop working on {proposal.Name}" : $"Work on {proposal.Name}");
+            isWorking ? $"Stop working on {proposal.Name}" : $"Work on {proposal.Name}",
+            isOn,
+            BudgetProposalsModel.SwitchUrl(year, proposal.Id),
+            isOn ? $"Switch off {proposal.Name}" : $"Switch on {proposal.Name}",
+            conflict is null ? null : BlockedText(year, conflict));
+    }
+
+    /// <summary>
+    /// Why a proposal is blocked: the proposal switched on before it, the line and the months they both change.
+    /// </summary>
+    public static string BlockedText(int year, ProposalConflictDto conflict) =>
+        $"Blocked: it changes {conflict.LineName} in {MonthsText(year, conflict.Months)}, as {conflict.ProposalName} does. "
+        + $"Switch {conflict.ProposalName} off to preview it.";
+
+    // "June", "June to December" for a run of months, otherwise each month by name
+    private static string MonthsText(int year, IReadOnlyList<int> months)
+    {
+        string Name(int month) => new DateOnly(year, month, 1).ToString("MMMM", CultureInfo.InvariantCulture);
+        int[] ordered = [.. months.Distinct().Order()];
+
+        return ordered switch
+        {
+            [] => "the same months",
+            [var only] => Name(only),
+            _ when ordered[^1] - ordered[0] == ordered.Length - 1 => $"{Name(ordered[0])} to {Name(ordered[^1])}",
+            _ => string.Join(", ", ordered.Select(Name))
+        };
     }
 
     private static string Summary(int count) => count switch
@@ -148,3 +212,63 @@ public sealed record BudgetWorkBannerModel(string Name, string Title, string Mes
         BudgetProposalsModel.StopWorkUrl(year),
         "Stop working");
 }
+
+/// <summary>
+/// The banner over the grid while proposals are switched on or being worked on: which ones the grid previews, which
+/// are blocked and why, and the button that switches them all off.
+/// </summary>
+/// <param name="Title">The banner's heading, such as "Previewing New school and Holiday".</param>
+/// <param name="Message">What previewing means.</param>
+/// <param name="Blocked">Each blocked proposal, with why.</param>
+/// <param name="SwitchOffUrl">The address that switches every proposal off, or null when none is on.</param>
+/// <param name="SwitchOffLabel">The switch-off button's text.</param>
+public sealed record BudgetPreviewBannerModel(
+    string Title,
+    string Message,
+    IReadOnlyList<BudgetBlockedProposal> Blocked,
+    string? SwitchOffUrl,
+    string SwitchOffLabel)
+{
+    /// <summary>
+    /// The banner for a year's preview, or null when nothing is switched on and nothing blocked.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="previewed">The proposals the preview applied or blocked, in order.</param>
+    /// <param name="switchedOn">The proposals the member has switched on.</param>
+    public static BudgetPreviewBannerModel? For(int year, IReadOnlyList<PreviewProposalDto>? previewed, IReadOnlyCollection<Guid> switchedOn)
+    {
+        if (previewed is null || switchedOn.Count == 0)
+        {
+            return null;
+        }
+
+        PreviewProposalDto[] on = [.. previewed.Where(p => switchedOn.Contains(p.Id))];
+        PreviewProposalDto[] applied = [.. on.Where(p => !p.Blocked)];
+        BudgetBlockedProposal[] blocked =
+        [
+            .. previewed
+                .Where(p => p.Blocked && p.Conflict is not null)
+                .Select(p => new BudgetBlockedProposal(p.Name, BudgetProposalItem.BlockedText(year, p.Conflict!)))
+        ];
+
+        string title = applied.Length switch
+        {
+            0 => "Nothing previewed",
+            _ => $"Previewing {string.Join(" and ", applied.Select(p => p.Name))}"
+        };
+
+        return new BudgetPreviewBannerModel(
+            title,
+            "The grid shows the plan with these proposals applied. Nothing is saved to the plan.",
+            blocked,
+            BudgetProposalsModel.SwitchOffAllUrl(year),
+            switchedOn.Count == 1 ? "Switch off" : "Switch all off");
+    }
+}
+
+/// <summary>
+/// A proposal the preview left out, and why.
+/// </summary>
+/// <param name="Name">The proposal's name.</param>
+/// <param name="Reason">Why it is blocked.</param>
+public sealed record BudgetBlockedProposal(string Name, string Reason);

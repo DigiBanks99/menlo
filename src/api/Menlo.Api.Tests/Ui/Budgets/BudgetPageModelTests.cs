@@ -444,4 +444,95 @@ public sealed class BudgetPageModelTests
                 .Select(item => item.Section.Key)
                 .ShouldBe([BudgetRailSection.ChecklistKey]);
     }
+
+    // ---- Nets ----
+
+    // Amounts are grouped with a non-breaking space
+    private static string Money(decimal amount) => Menlo.Ui.Utilities.MoneyFormat.Number(amount);
+
+    private static PlanLineDto Line(LineDirection direction, decimal amount, decimal? stored = null) =>
+        new(
+            Guid.NewGuid(),
+            "Line",
+            direction,
+            [.. Enumerable.Repeat(amount, 12)],
+            amount * 12,
+            StoredMonths: stored is { } was ? [.. Enumerable.Repeat(was, 12)] : null);
+
+    private static PlanDto Plan(params PlanLineDto[] lines) =>
+        new(2026, [new PlanCategoryDto(Guid.NewGuid(), "Home", null, true, lines)]);
+
+    [Test]
+    public void AMonthsNetIsIncomeLessExpenses()
+    {
+        PlanDto plan = Plan(Line(LineDirection.Income, 5000m), Line(LineDirection.Expense, 1200m), Line(LineDirection.Expense, 300m));
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+
+        model.Months.ShouldAllBe(m => m.Net == Money(3500m) && m.WasNet == null && m.Sign == "positive");
+        model.YearTile.Net.ShouldBe(Money(42000m));
+    }
+
+    [Test]
+    public void ANetBelowZeroIsNegative()
+    {
+        PlanDto plan = Plan(Line(LineDirection.Income, 800m), Line(LineDirection.Expense, 1300m));
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+
+        model.Months[0].Net.ShouldBe(Money(-500m));
+        model.Months[0].Sign.ShouldBe("negative");
+    }
+
+    [Test]
+    public void APreviewedNetShowsTheStoredNetAsWhatItWas()
+    {
+        PlanDto plan = Plan(Line(LineDirection.Income, 5000m), Line(LineDirection.Expense, 1200m, stored: 1000m));
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+
+        model.Months[6].ShouldSatisfyAllConditions(
+            m => m.Net.ShouldBe(Money(3800m)),
+            m => m.WasNet.ShouldBe(Money(4000m)));
+        model.YearTile.WasNet.ShouldBe(Money(48000m));
+    }
+
+    [Test]
+    public void ANetThePreviewLeavesAloneShowsNoWasNet()
+    {
+        PlanDto plan = Plan(Line(LineDirection.Income, 5000m), Line(LineDirection.Expense, 1000m, stored: 1000m));
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+
+        model.Months.ShouldAllBe(m => m.WasNet == null);
+        model.YearTile.WasNet.ShouldBeNull();
+    }
+
+    [Test]
+    public void NoNetsAreShownWhileThePlanHasNoLines()
+    {
+        BudgetPageModel none = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026);
+        BudgetPageModel empty = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: Plan());
+
+        none.Months.ShouldAllBe(m => m.Net == null);
+        empty.Months.ShouldAllBe(m => m.Net == null);
+        empty.YearTile.Net.ShouldBeNull();
+    }
+
+    [Test]
+    public void TheFormsAreFilledFromTheFormPlanWhenThereIsOne()
+    {
+        Guid categoryId = Guid.NewGuid();
+        PlanLineDto previewed = Line(LineDirection.Expense, 1200m, stored: 1000m);
+        PlanLineDto stored = Line(LineDirection.Expense, 1000m);
+        CategoryDto[] categories = [new(categoryId, "Home", null, [])];
+        PlanDto preview = new(2026, [new PlanCategoryDto(categoryId, "Home", null, true, [previewed])]);
+        PlanDto plan = new(2026, [new PlanCategoryDto(categoryId, "Home", null, true, [stored])]);
+
+        BudgetPageModel model = BudgetPageModel.Create(
+            new BudgetQuery(2026, Edit: categoryId), exists: true, [2026], July2026, categories, plan: preview, formPlan: plan);
+
+        model.Rows.Single().Lines.Single().Months[0].ShouldBe(Money(1200m));
+        model.Rows.Single().Form!.Lines.Single().Amount.ShouldBe(1000m);
+    }
 }

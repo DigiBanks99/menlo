@@ -63,6 +63,10 @@
         {
             <BudgetWorkBanner Model="working" />
         }
+        @if (Model.Preview is { } preview)
+        {
+            <BudgetPreviewBanner Model="preview" />
+        }
         @ChildContent
     </div>
 </div>

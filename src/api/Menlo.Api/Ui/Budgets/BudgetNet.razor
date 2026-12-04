@@ -1,0 +1,24 @@
+@*
+    A month tile's net: income less expenses, in rand. While proposals are previewed and change it, the stored plan's
+    net shows struck through above it.
+*@
+@if (Tile.Net is { } net)
+{
+    <span class="budget-net" data-sign="@Tile.Sign" data-changed="@(Tile.WasNet is not null ? "true" : "false")" data-testid="budget-net">
+        <span class="mnl-visually-hidden">Net </span>
+        @if (Tile.WasNet is { } was)
+        {
+            <del class="budget-net__was" data-testid="budget-net-was"><span class="mnl-visually-hidden">Was </span>@was</del>
+            <ins class="budget-net__now" data-testid="budget-net-now"><span class="mnl-visually-hidden">Proposed </span>@net</ins>
+        }
+        else
+        {
+            @net
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetMonthTile Tile { get; set; } = null!;
+}
