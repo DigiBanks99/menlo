@@ -114,7 +114,10 @@ public sealed record PlanCategoryDto(
 /// <param name="ProposalId">In a preview, the proposal a new line is staged in; <see langword="null"/> for a line of
 /// the plan.</param>
 /// <param name="Actuals">For each of the twelve months, January first, the sum of the payment splits on the line (a
-/// refund counts against it), or <see langword="null"/> for a month with none recorded. A recorded R0 is 0.
+/// refund counts against it); where none is recorded, the planned amount standing in. A recorded R0 is 0.
+/// <see langword="null"/> for a month where an unsorted split on the line's category turns the stand-in off, and
+/// <see langword="null"/> altogether for a line a proposal stages.</param>
+/// <param name="StandIns">For each of the twelve months, whether <paramref name="Actuals"/> is the plan standing in.
 /// <see langword="null"/> altogether for a line a proposal stages.</param>
 public sealed record PlanLineDto(
     Guid Id,
@@ -129,7 +132,8 @@ public sealed record PlanLineDto(
     IReadOnlyList<SeasonalVariationDto>? SeasonalVariations = null,
     IReadOnlyList<decimal>? StoredMonths = null,
     Guid? ProposalId = null,
-    IReadOnlyList<decimal?>? Actuals = null);
+    IReadOnlyList<decimal?>? Actuals = null,
+    IReadOnlyList<bool>? StandIns = null);
 
 /// <summary>
 /// One month of a line in the plan.

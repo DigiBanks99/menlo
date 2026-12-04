@@ -46,23 +46,22 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
 
         ItShouldSumTheSplitsOnTheLineInEachMonth();
         ItShouldCountARefundAgainstTheLine();
-        ItShouldLeaveMonthsWithNothingRecordedEmpty();
+        ItShouldStandInOnlyWhereNothingIsRecorded();
         ItShouldKeepEachLinesSplitsApart();
 
         void ItShouldSumTheSplitsOnTheLineInEachMonth() => waterLine.Actuals.ShouldNotBeNull()[3].ShouldBe(50m);
 
         void ItShouldCountARefundAgainstTheLine() => waterLine.Actuals![2].ShouldBe(900.25m);
 
-        void ItShouldLeaveMonthsWithNothingRecordedEmpty() => waterLine.Actuals!
-            .Select((actual, index) => (actual, month: index + 1))
-            .Where(m => m.month is not (3 or 4))
-            .ShouldAllBe(m => m.actual == null);
+        void ItShouldStandInOnlyWhereNothingIsRecorded() => waterLine.StandIns.ShouldNotBeNull()
+            .Select((standIn, index) => (standIn, month: index + 1))
+            .ShouldAllBe(m => m.standIn == (m.month != 3 && m.month != 4));
 
-        void ItShouldKeepEachLinesSplitsApart() => ratesLine.Actuals.ShouldNotBeNull().Count(a => a is not null).ShouldBe(1);
+        void ItShouldKeepEachLinesSplitsApart() => ratesLine.StandIns.ShouldNotBeNull().Count(standIn => !standIn).ShouldBe(1);
     }
 
     [Test]
-    public async Task ACapturedZeroIsAnActualAndNothingRecordedIsNot()
+    public async Task ACapturedZeroIsRecordedSoItDoesNotStandIn()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
@@ -73,11 +72,14 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
         PlanDto plan = await GetPlanAsync(client, year);
 
         ItShouldCountTheCapturedZero();
-        ItShouldNotCountAMonthNothingWasRecordedIn();
+        ItShouldNotStandInForTheCapturedZero();
+        ItShouldStandInWhereNothingWasRecorded();
 
         void ItShouldCountTheCapturedZero() => LineOf(plan, home, water).Actuals.ShouldNotBeNull()[2].ShouldBe(0m);
 
-        void ItShouldNotCountAMonthNothingWasRecordedIn() => LineOf(plan, home, rates).Actuals.ShouldNotBeNull().ShouldAllBe(a => a == null);
+        void ItShouldNotStandInForTheCapturedZero() => LineOf(plan, home, water).StandIns.ShouldNotBeNull()[2].ShouldBeFalse();
+
+        void ItShouldStandInWhereNothingWasRecorded() => LineOf(plan, home, rates).StandIns.ShouldNotBeNull().ShouldAllBe(standIn => standIn);
     }
 
     [Test]
@@ -121,7 +123,7 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
     }
 
     [Test]
-    public async Task AYearWithNoPaymentsHasNoActuals()
+    public async Task AYearWithNoPaymentsHasEveryLinesPlanStandInForItsActual()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
@@ -130,8 +132,89 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
 
         PlanDto plan = await GetPlanAsync(client, year);
 
-        LineOf(plan, home, water).Actuals.ShouldNotBeNull().ShouldAllBe(a => a == null);
+        PlanLineDto line = LineOf(plan, home, water);
+
+        line.StandIns.ShouldNotBeNull().ShouldAllBe(standIn => standIn);
+        line.Actuals.ShouldNotBeNull().ShouldBe(line.Months.Select(m => (decimal?)m));
     }
+
+    [Test]
+    public async Task APlannedAmountStandsInWhereNothingIsRecordedAndARecordedMonthKeepsItsSplits()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 300m))).EnsureSuccessStatusCode();
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 6, (water.Id, null, 340m));
+        await RecordNothingThisMonthAsync(factory, year, member, water.Id, 7);
+
+        PlanLineDto line = LineOf(await GetPlanAsync(client, year), home, water);
+
+        ItShouldStandInTheMonthsPlanWhereNothingIsRecorded();
+        ItShouldKeepTheRecordedSplitsAndNotMarkThemAsStandIns();
+        ItShouldCountACapturedZeroAsRecorded();
+
+        void ItShouldStandInTheMonthsPlanWhereNothingIsRecorded()
+        {
+            line.Actuals.ShouldNotBeNull()[4].ShouldBe(300m);
+            line.StandIns.ShouldNotBeNull()[4].ShouldBeTrue();
+        }
+
+        void ItShouldKeepTheRecordedSplitsAndNotMarkThemAsStandIns()
+        {
+            line.Actuals.ShouldNotBeNull()[5].ShouldBe(340m);
+            line.StandIns.ShouldNotBeNull()[5].ShouldBeFalse();
+        }
+
+        void ItShouldCountACapturedZeroAsRecorded()
+        {
+            line.Actuals.ShouldNotBeNull()[6].ShouldBe(0m);
+            line.StandIns.ShouldNotBeNull()[6].ShouldBeFalse();
+        }
+    }
+
+    [Test]
+    public async Task AnUnsortedSplitTurnsOffTheStandInsOfItsCategorysUnrecordedLinesInThatMonthOnly()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, LineDto rates, User member) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 300m), (rates.Id, 800m))).EnsureSuccessStatusCode();
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 6, (null, home.Id, 1100m), (water.Id, null, 290m));
+
+        PlanDto plan = await GetPlanAsync(client, year);
+        PlanLineDto sorted = LineOf(plan, home, water);
+        PlanLineDto unrecorded = LineOf(plan, home, rates);
+
+        ItShouldGiveAnUnrecordedLineNoActualInThatMonth();
+        ItShouldKeepTheStandInInOtherMonths();
+        ItShouldKeepALinesOwnSplitsInThatMonth();
+
+        void ItShouldGiveAnUnrecordedLineNoActualInThatMonth()
+        {
+            unrecorded.Actuals.ShouldNotBeNull()[5].ShouldBeNull();
+            unrecorded.StandIns.ShouldNotBeNull()[5].ShouldBeFalse();
+        }
+
+        void ItShouldKeepTheStandInInOtherMonths()
+        {
+            unrecorded.Actuals.ShouldNotBeNull()[4].ShouldBe(800m);
+            unrecorded.StandIns.ShouldNotBeNull()[4].ShouldBeTrue();
+            unrecorded.Actuals![6].ShouldBe(800m);
+        }
+
+        void ItShouldKeepALinesOwnSplitsInThatMonth() => sorted.Actuals.ShouldNotBeNull()[5].ShouldBe(290m);
+    }
+
+    private static Task<HttpResponseMessage> CommitAsync(HttpClient client, int year, int fromMonth, params (Guid LineId, decimal Amount)[] changes) =>
+        client.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits",
+            new CommitRequest(fromMonth, [.. changes.Select(c => new LineAmountDto(c.LineId, c.Amount))]),
+            Cancellation);
+
+    private static DateTimeOffset MayOf(int year) => new(year, 5, 10, 10, 0, 0, TimeSpan.Zero);
 
     private static PlanLineDto LineOf(PlanDto plan, CategoryDto category, LineDto line) =>
         plan.Categories.Single(c => c.Id == category.Id).Lines.Single(l => l.Id == line.Id);

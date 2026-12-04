@@ -75,6 +75,54 @@ public sealed class ActualsTests
         actuals.ForLine(Water, 3).ShouldBe(600m);
     }
 
+    [Test]
+    public void ALineWithNothingRecordedTakesItsPlanAsAStandIn()
+    {
+        Actuals actuals = Actuals.From([OnLine(PaymentKind.ExpensePayment, 3, Water, 600m)]);
+
+        actuals.ActualFor(Rates, Home, 3, 800m).ShouldBe(new LineActual(800m, IsStandIn: true));
+        actuals.ActualFor(Water, Home, 4, 450m).ShouldBe(new LineActual(450m, IsStandIn: true));
+    }
+
+    [Test]
+    public void ARecordedMonthKeepsItsSplitsAndDoesNotStandIn()
+    {
+        Actuals actuals = Actuals.From([OnLine(PaymentKind.ExpensePayment, 3, Water, 600m)]);
+
+        actuals.ActualFor(Water, Home, 3, 800m).ShouldBe(new LineActual(600m, IsStandIn: false));
+    }
+
+    [Test]
+    public void ACapturedZeroCountsAsRecordedSoItDoesNotStandIn()
+    {
+        Actuals actuals = Actuals.From([OnLine(PaymentKind.ExpensePayment, 3, Water, 0m)]);
+
+        actuals.ActualFor(Water, Home, 3, 800m).ShouldBe(new LineActual(0m, IsStandIn: false));
+    }
+
+    [Test]
+    public void AnUnsortedSplitTurnsOffTheStandInOfUnrecordedLinesInItsCategoryThatMonthOnly()
+    {
+        Actuals actuals = Actuals.From(
+        [
+            Unsorted(PaymentKind.ExpensePayment, 3, Home, 100m),
+            OnLine(PaymentKind.ExpensePayment, 3, Water, 600m)
+        ]);
+
+        actuals.ActualFor(Rates, Home, 3, 800m).ShouldBeNull();
+        actuals.ActualFor(Rates, Home, 4, 800m).ShouldBe(new LineActual(800m, IsStandIn: true));
+        actuals.ActualFor(Water, Home, 3, 800m).ShouldBe(new LineActual(600m, IsStandIn: false));
+        actuals.ActualFor(Rates, CategoryId.NewId(), 3, 800m).ShouldBe(new LineActual(800m, IsStandIn: true));
+    }
+
+    [Test]
+    public void AnUnsortedZeroAlsoTurnsOffTheStandIn()
+    {
+        Actuals actuals = Actuals.From([Unsorted(PaymentKind.ExpensePayment, 3, Home, 0m)]);
+
+        actuals.ActualFor(Rates, Home, 3, 800m).ShouldBeNull();
+    }
+
     private static ActualSplit OnLine(PaymentKind kind, int month, LineId line, decimal amount) =>
         new(kind, month, line, null, amount);
 

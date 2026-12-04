@@ -621,6 +621,12 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             months[planned.Month - 1] = planned.Amount.Amount;
         }
 
+        LineActual?[] lineActuals =
+        [
+            .. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+                .Select(month => actuals.ActualFor(line.Id, line.CategoryId, month, months[month - 1]))
+        ];
+
         return new PlanLineDto(
             line.Id.Value,
             line.Name,
@@ -641,7 +647,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             line.LineType,
             [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))],
             previewed is null ? null : months,
-            Actuals: [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => actuals.ForLine(line.Id, month))]);
+            Actuals: [.. lineActuals.Select(a => a?.Amount)],
+            StandIns: [.. lineActuals.Select(a => a?.IsStandIn ?? false)]);
     }
 
     // A new line a switched-on proposal stages: it has none of the plan's own changes, and planned nothing before
