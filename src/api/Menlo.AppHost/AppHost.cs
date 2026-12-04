@@ -57,7 +57,7 @@ if (bundledUi)
 
 // The API project serves the UI itself, so there is no separate front-end resource
 builder
-    .AddProject<Projects.Menlo_Api>("api")
+    .AddDotnetProject("api", Path.Join(builder.AppHostDirectory, "..", "Menlo.Api", "Menlo.Api.csproj"))
     .WithHttpHealthCheck("health")
     .WithReference(db)
     .WaitFor(db)
