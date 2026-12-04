@@ -1,6 +1,7 @@
 @*
     The budget page's month strip: the twelve months and the year, joined into one row. Frozen months are shaded and
-    the current month is marked. Each tile will show its net once the budget has lines.
+    the current month is marked. Each tile shows its net once the budget has lines: income less expenses. While proposals
+    are previewed, a net they change shows the stored plan's net struck through.
 *@
 <ol class="month-strip" aria-label="@($"Months of {Model.Year}")" data-testid="budget-month-strip">
     @foreach (BudgetMonthTile month in Model.Months)
@@ -12,10 +13,12 @@
             {
                 <span class="month-strip__state">@month.StateLabel</span>
             }
+            <BudgetNet Tile="month" />
         </li>
     }
     <li class="month-strip__month" data-month="@Model.YearTile.State" title="@Model.YearTile.FullName" data-testid="budget-month-year">
         <span class="month-strip__name">@Model.YearTile.Name</span>
+        <BudgetNet Tile="Model.YearTile" />
     </li>
 </ol>
 

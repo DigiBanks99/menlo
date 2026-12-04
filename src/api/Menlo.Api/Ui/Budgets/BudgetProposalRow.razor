@@ -1,9 +1,10 @@
 @*
-    One proposal in the list: its name, how many changes it holds, and buttons to work on it, rename it and drop it.
+    One proposal in the list: its name, how many changes it holds, and buttons to switch it on or off, work on it, rename it and drop it.
+    A proposal the preview blocks says why.
     The one being worked on says so, and its work button stops working on it instead. The rename button swaps this
     row for its form; the drop button asks first.
 *@
-<li class="budget-proposals__item" data-working="@Model.Working" data-testid="budget-proposal">
+<li class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-testid="budget-proposal">
     <span class="budget-proposals__text">
         <span class="budget-proposals__name" data-testid="budget-proposal-name">@Model.Name</span>
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposal-changes">@Model.ChangeSummary</MnlText>
@@ -11,8 +12,30 @@
         {
             <MnlBadge Tone="MnlTone.Info" Size="MnlSize.Sm" Dot="true" data-testid="budget-proposal-working">Working on it</MnlBadge>
         }
+        @if (Model.IsOn)
+        {
+            <MnlBadge Tone="MnlTone.Success" Size="MnlSize.Sm" Dot="true" data-testid="budget-proposal-on">Switched on</MnlBadge>
+        }
+        @if (Model.Blocked is { } blocked)
+        {
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Error" role="alert" data-testid="budget-proposal-blocked">@blocked</MnlText>
+        }
     </span>
     <span class="budget-proposals__actions">
+        @if (Model.IsOn)
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                       aria-label="@Model.SwitchLabel" title="@Model.SwitchLabel" aria-pressed="true"
+                       hx-delete="@Model.SwitchUrl" hx-swap="none"
+                       data-testid="budget-proposal-off">Switch off</MnlButton>
+        }
+        else
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                       aria-label="@Model.SwitchLabel" title="@Model.SwitchLabel" aria-pressed="false"
+                       hx-post="@Model.SwitchUrl" hx-swap="none"
+                       data-testid="budget-proposal-on-button">Switch on</MnlButton>
+        }
         @if (Model.IsWorking)
         {
             <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"

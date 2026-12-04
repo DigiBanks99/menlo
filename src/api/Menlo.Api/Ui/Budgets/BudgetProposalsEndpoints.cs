@@ -10,7 +10,8 @@ namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
 /// The side rail's Proposals section: create a proposal, rename it, drop it, and work on it. Every action calls the
-/// handler behind the JSON endpoint, or sets which proposal the member works on (see <see cref="BudgetWork"/>), and
+/// handler behind the JSON endpoint, or sets which proposals the member works on (see <see cref="BudgetWork"/>) or has
+/// switched on (see <see cref="BudgetSwitchedOn"/>), and
 /// raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads its list, its banner and its grid.
 /// </summary>
 internal static class BudgetProposalsEndpoints
@@ -24,6 +25,9 @@ internal static class BudgetProposalsEndpoints
         budgets.MapDelete("{year:int}/proposals/{proposalId:guid}", Drop);
         budgets.MapPost("{year:int}/proposals/{proposalId:guid}/work", Work);
         budgets.MapDelete("{year:int}/proposals/work", StopWork);
+        budgets.MapPost("{year:int}/proposals/{proposalId:guid}/on", SwitchOn);
+        budgets.MapDelete("{year:int}/proposals/{proposalId:guid}/on", SwitchOff);
+        budgets.MapDelete("{year:int}/proposals/on", SwitchOffAll);
 
         return budgets;
     }
@@ -56,6 +60,7 @@ internal static class BudgetProposalsEndpoints
         Guid proposalId,
         HttpContext context,
         BudgetProposalHandlers handlers,
+        BudgetPlanHandlers plans,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -64,8 +69,10 @@ internal static class BudgetProposalsEndpoints
             return Gone(context, missing!);
         }
 
-        ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
-        return Render.Fragment<BudgetProposalRow>(BudgetProposalItem.For(year, proposal, working?.Id == proposal.Id));
+        BudgetPageState state = await BudgetWork.PageAsync(context, year, plans, handlers, cancellationToken);
+        ProposalConflictDto? conflict = state.Plan?.Proposals?.FirstOrDefault(p => p.Id == proposalId)?.Conflict;
+        return Render.Fragment<BudgetProposalRow>(
+            BudgetProposalItem.For(year, proposal, state.Work.Proposal?.Id == proposal.Id, state.On.Contains(proposalId), conflict));
     }
 
     private static async Task<IResult> EditForm(
@@ -136,11 +143,13 @@ internal static class BudgetProposalsEndpoints
             return Gone(context, dropped.Error);
         }
 
-        // Dropping the proposal being worked on sends saves back to the plan
+        // Dropping the proposal being worked on sends saves back to the plan, and a dropped one is no longer previewed
         if (working?.Id == proposalId)
         {
             BudgetWork.Stop(context, year);
         }
+
+        await BudgetSwitchedOn.SwitchOffAsync(context, year, proposalId, cancellationToken);
 
         return new HxResponse()
             .Toast($"Dropped {proposal.Name}.")
@@ -186,6 +195,61 @@ internal static class BudgetProposalsEndpoints
 
         return new HxResponse()
             .Toast(working is null ? "Saves go to the plan." : $"Stopped working on {working.Name}. Saves go to the plan.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    // The grid previews it from now on, for this member in this browser session. Nothing is saved to the plan.
+    private static async Task<IResult> SwitchOn(
+        int year,
+        Guid proposalId,
+        HttpContext context,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
+        if (proposal is null)
+        {
+            await BudgetSwitchedOn.SwitchOffAsync(context, year, proposalId, cancellationToken);
+            return Gone(context, missing!);
+        }
+
+        if (!await BudgetSwitchedOn.SwitchOnAsync(context, year, proposalId, cancellationToken))
+        {
+            return new HxResponse()
+                .Toast("Sign in again to switch on a proposal.", MnlTone.Error)
+                .NoContent(context);
+        }
+
+        return new HxResponse()
+            .Toast($"Switched on {proposal.Name}. The grid previews it.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    private static async Task<IResult> SwitchOff(
+        int year,
+        Guid proposalId,
+        HttpContext context,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ProposalDto>? proposals = await handlers.ListAsync(year, cancellationToken);
+        await BudgetSwitchedOn.SwitchOffAsync(context, year, proposalId, cancellationToken);
+        string? name = proposals?.FirstOrDefault(p => p.Id == proposalId)?.Name;
+
+        return new HxResponse()
+            .Toast(name is null ? "Switched off." : $"Switched off {name}.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    private static IResult SwitchOffAll(int year, HttpContext context)
+    {
+        BudgetSwitchedOn.SwitchOffAll(context, year);
+
+        return new HxResponse()
+            .Toast("Switched off every proposal.")
             .Raise(UiEvents.BudgetChanged)
             .NoContent(context);
     }

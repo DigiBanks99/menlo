@@ -19,9 +19,11 @@
 
         @if (Model.Exists)
         {
-            <BudgetMonthStrip Model="Model" />
             <BudgetRail Model="Model">
-                <BudgetGrid Model="Model" />
+                <MnlStack Gap="MnlGap.Lg">
+                    <BudgetMonthStrip Model="Model" />
+                    <BudgetGrid Model="Model" />
+                </MnlStack>
             </BudgetRail>
         }
         else

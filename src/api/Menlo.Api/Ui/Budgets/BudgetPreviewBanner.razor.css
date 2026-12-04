@@ -1,0 +1,12 @@
+/* The message, then the switch-off button, side by side where there is room */
+.budget-preview-banner {
+    margin-block-end: var(--mnl-space-3);
+}
+
+.budget-preview-banner__body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mnl-space-2);
+}

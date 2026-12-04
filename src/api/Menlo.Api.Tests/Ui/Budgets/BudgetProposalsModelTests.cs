@@ -105,4 +105,102 @@ public sealed class BudgetProposalsModelTests
         page.Rail.Single(i => i.Section.Key == BudgetRailSection.ProposalsKey).Proposals!.Items.Single().Name.ShouldBe("New school");
         page.Rail.Where(i => i.Section.Key != BudgetRailSection.ProposalsKey).ShouldAllBe(i => i.Proposals == null);
     }
+
+    // ---- Switching on ----
+
+    private static ProposalConflictDto Conflict(params int[] months) =>
+        new(Guid.NewGuid(), "Raise rates", Guid.NewGuid(), "Rates", months);
+
+    [Test]
+    public void AProposalOffersToBeSwitchedOnUntilItIs()
+    {
+        ProposalDto proposal = Proposal("New school");
+
+        BudgetProposalItem off = BudgetProposalsModel.For(2026, [proposal], Empty).Items.Single();
+        BudgetProposalItem on = BudgetProposalsModel.For(2026, [proposal], Empty, switchedOn: [proposal.Id]).Items.Single();
+
+        off.ShouldSatisfyAllConditions(
+            i => i.IsOn.ShouldBeFalse(),
+            i => i.On.ShouldBe("false"),
+            i => i.SwitchUrl.ShouldBe($"/budgets/2026/proposals/{proposal.Id}/on"),
+            i => i.SwitchLabel.ShouldBe("Switch on New school"),
+            i => i.Blocked.ShouldBeNull());
+        on.ShouldSatisfyAllConditions(
+            i => i.IsOn.ShouldBeTrue(),
+            i => i.On.ShouldBe("true"),
+            i => i.SwitchLabel.ShouldBe("Switch off New school"));
+    }
+
+    [Test]
+    public void AProposalThePreviewBlocksSaysWhy()
+    {
+        ProposalDto proposal = Proposal("Lower rates");
+        PreviewProposalDto[] previewed = [new(proposal.Id, proposal.Name, true, Conflict(11, 12))];
+
+        BudgetProposalItem item = BudgetProposalsModel.For(2026, [proposal], Empty, switchedOn: [proposal.Id], previewed: previewed).Items.Single();
+
+        item.Blocked.ShouldBe("Blocked: it changes Rates in November to December, as Raise rates does. Switch Raise rates off to preview it.");
+    }
+
+    [Test]
+    public void AProposalThePreviewAppliesIsNotBlocked()
+    {
+        ProposalDto proposal = Proposal("Raise rates");
+        PreviewProposalDto[] previewed = [new(proposal.Id, proposal.Name, false, null)];
+
+        BudgetProposalsModel.For(2026, [proposal], Empty, switchedOn: [proposal.Id], previewed: previewed)
+            .Items.Single().Blocked.ShouldBeNull();
+    }
+
+    [Test]
+    [Arguments(new[] { 9 }, "September")]
+    [Arguments(new[] { 9, 10, 11 }, "September to November")]
+    [Arguments(new[] { 12, 9, 10 }, "September, October, December")]
+    [Arguments(new[] { 8, 11 }, "August, November")]
+    [Arguments(new int[0], "the same months")]
+    public void TheBlockedReasonNamesTheMonthsTheyClashIn(int[] months, string expected) =>
+        BudgetProposalItem.BlockedText(2026, Conflict(months)).ShouldContain($"in {expected},");
+
+    [Test]
+    public void TheBannerNamesTheProposalsPreviewedAndWhyAnyIsBlocked()
+    {
+        Guid raise = Guid.NewGuid();
+        Guid lower = Guid.NewGuid();
+        PreviewProposalDto[] previewed =
+        [
+            new(raise, "Raise rates", false, null),
+            new(lower, "Lower rates", true, Conflict(11, 12))
+        ];
+
+        BudgetPreviewBannerModel banner = BudgetPreviewBannerModel.For(2026, previewed, [raise, lower])!;
+
+        banner.ShouldSatisfyAllConditions(
+            b => b.Title.ShouldBe("Previewing Raise rates"),
+            b => b.SwitchOffUrl.ShouldBe("/budgets/2026/proposals/on"),
+            b => b.SwitchOffLabel.ShouldBe("Switch all off"),
+            b => b.Blocked.ShouldHaveSingleItem().Name.ShouldBe("Lower rates"));
+        banner.Blocked[0].Reason.ShouldStartWith("Blocked: it changes Rates in November to December");
+    }
+
+    [Test]
+    public void TheBannerSaysNothingIsPreviewedWhenEveryProposalOnIsBlocked()
+    {
+        Guid lower = Guid.NewGuid();
+        PreviewProposalDto[] previewed = [new(lower, "Lower rates", true, Conflict(11))];
+
+        BudgetPreviewBannerModel banner = BudgetPreviewBannerModel.For(2026, previewed, [lower])!;
+
+        banner.Title.ShouldBe("Nothing previewed");
+        banner.SwitchOffLabel.ShouldBe("Switch off");
+    }
+
+    [Test]
+    public void ThereIsNoBannerWhenNothingIsSwitchedOnOrThereIsNoPreview()
+    {
+        Guid working = Guid.NewGuid();
+        PreviewProposalDto[] previewed = [new(working, "New school", false, null)];
+
+        BudgetPreviewBannerModel.For(2026, previewed, []).ShouldBeNull();
+        BudgetPreviewBannerModel.For(2026, null, [working]).ShouldBeNull();
+    }
 }

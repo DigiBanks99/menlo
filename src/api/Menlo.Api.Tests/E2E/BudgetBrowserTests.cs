@@ -493,6 +493,96 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberSwitchesProposalsOnAndOffAndABlockedOneSaysWhy()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetProposalHandlers proposals = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Rates").Id;
+
+            async Task StageAsync(string name, int month, decimal amount)
+            {
+                ProposalDto proposal = (await proposals.CreateAsync(year, new CreateProposalRequest(name), cancellation)).Value;
+                (await proposals.StageAsync(year, proposal.Id, new StageProposalChangeRequest(ProposalChangeKind.DatedChange, rates, month, amount), cancellation))
+                    .IsSuccess.ShouldBeTrue();
+            }
+
+            await StageAsync("Raise rates", 4, 2000m);
+            await StageAsync("Lower rates", 6, 1500m);
+        }
+
+        ILocator banner = page.GetByTestId("budget-preview-banner");
+        ILocator rates2 = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator nets = page.GetByTestId("budget-month").GetByTestId("budget-net");
+        // A blocked row names the other proposal too, so find a row by its own name
+        ILocator raise = page.GetByTestId("budget-proposal").Filter(new() { Has = page.GetByTestId("budget-proposal-name").GetByText("Raise rates", new() { Exact = true }) });
+        ILocator lower = page.GetByTestId("budget-proposal").Filter(new() { Has = page.GetByTestId("budget-proposal-name").GetByText("Lower rates", new() { Exact = true }) });
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await Expect(banner).ToHaveCountAsync(0);
+
+        await raise.GetByTestId("budget-proposal-on-button").ClickAsync();
+        await ItShouldPreviewRaiseRates();
+
+        await lower.GetByTestId("budget-proposal-on-button").ClickAsync();
+        await ItShouldBlockLowerRatesAndSayWhy();
+
+        await raise.GetByTestId("budget-proposal-off").ClickAsync();
+        await ItShouldPreviewLowerRatesNow();
+
+        await banner.GetByTestId("budget-preview-off").ClickAsync();
+        await ItShouldShowThePlanAgain();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldPreviewRaiseRates()
+        {
+            await Expect(banner).ToContainTextAsync("Previewing Raise rates");
+            await Expect(raise.GetByTestId("budget-proposal-on")).ToHaveTextAsync("Switched on");
+            await Expect(rates2.Nth(3).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(rates2.Nth(3).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0000.00");
+            await Expect(nets.Nth(3).GetByTestId("budget-net-was")).ToBeVisibleAsync();
+            await Expect(nets.Nth(2).GetByTestId("budget-net-was")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldBlockLowerRatesAndSayWhy()
+        {
+            await Expect(lower.GetByTestId("budget-proposal-blocked"))
+                .ToContainTextAsync("Blocked: it changes Rates in June to December, as Raise rates does.");
+            await Expect(banner.GetByTestId("budget-preview-blocked")).ToContainTextAsync("Lower rates");
+            await Expect(rates2.Nth(5).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0000.00");
+        }
+
+        async Task ItShouldPreviewLowerRatesNow()
+        {
+            await Expect(banner).ToContainTextAsync("Previewing Lower rates");
+            await Expect(lower.GetByTestId("budget-proposal-blocked")).ToHaveCountAsync(0);
+            await Expect(rates2.Nth(3).GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(rates2.Nth(5).GetByTestId("budget-line-now")).ToContainTextAsync("1\u00a0500.00");
+        }
+
+        async Task ItShouldShowThePlanAgain()
+        {
+            await Expect(banner).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-net-was")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-proposal-on")).ToHaveCountAsync(0);
+            await Expect(rates2.Nth(5)).ToHaveTextAsync("1\u00a0800.00");
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberRenamesAndRemovesACategory()
     {
         int year = TestYears.Next();
