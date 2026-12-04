@@ -1,0 +1,12 @@
+@*
+    The side rail's Year tools: "Copy to next year", which opens the year copy checklist page.
+*@
+<MnlStack Gap="MnlGap.Sm" data-testid="budget-year-tools">
+    <MnlButton Href="@Model.CopyUrl" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Calendar"
+               data-testid="budget-copy-link">@Model.CopyLabel</MnlButton>
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetYearToolsModel Model { get; set; } = null!;
+}
