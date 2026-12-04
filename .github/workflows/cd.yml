@@ -222,6 +222,7 @@ jobs:
           AZURE_AD_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_AD_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID_PROD }}
           FEATURES_BUDGET: ${{ vars.FEATURES_BUDGET || 'false' }}
+          FEATURES_MCP: ${{ vars.FEATURES_MCP || 'false' }}
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: menlo
@@ -296,6 +297,7 @@ jobs:
                 - Menlo__AI__VisionModel=${MENLO_AI_VISION_MODEL}
                 - Logging__LogLevel__Default=Information
                 - Features__Budget=${FEATURES_BUDGET}
+                - Features__Mcp=${FEATURES_MCP}
                 - AzureAd__Instance=${AZURE_AD_INSTANCE}
                 - AzureAd__TenantId=${AZURE_AD_TENANT_ID}
                 - AzureAd__ClientId=${AZURE_AD_CLIENT_ID}
