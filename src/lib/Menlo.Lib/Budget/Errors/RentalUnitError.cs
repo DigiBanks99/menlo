@@ -44,3 +44,37 @@ public sealed class UtilityRecoveryNotIncomeError(RentalUnitId rentalUnitId)
     /// </summary>
     public RentalUnitId RentalUnitId { get; } = rentalUnitId;
 }
+
+/// <summary>
+/// Error indicating a rental share on an income line. Only an expense line can be shared with a rental unit.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class RentalShareNotExpenseError(LineId lineId)
+    : BudgetError("Budget.RentalShareNotExpense", "Only an expense line can have a rental share.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a rental share from a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class RentalShareMonthFrozenError(int month)
+    : BudgetError("Budget.RentalShareMonthFrozen", "A rental share can only start in the current month or a later one.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating a rental share that isn't from 0 to 100 percent, or that would give a line's rental units more
+/// than all of it in a month.
+/// </summary>
+/// <param name="reason">Why the share is refused.</param>
+public sealed class InvalidRentalShareError(string reason)
+    : BudgetError("Budget.InvalidRentalShare", reason);

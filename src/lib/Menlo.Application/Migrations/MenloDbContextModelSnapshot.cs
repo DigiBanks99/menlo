@@ -1074,6 +1074,48 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_planned_amounts_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.RentalShare", "RentalShares", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<Guid>("RentalUnitId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rental_unit_id");
+
+                            b1.Property<int>("FromMonth")
+                                .HasColumnType("integer")
+                                .HasColumnName("from_month");
+
+                            b1.Property<decimal>("Percent")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("LineId", "RentalUnitId", "FromMonth")
+                                .HasName("pk_line_rental_shares");
+
+                            b1.HasIndex("RentalUnitId")
+                                .HasDatabaseName("ix_line_rental_shares_rental_unit_id");
+
+                            b1.ToTable("line_rental_shares", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_rental_shares_percent", "percent >= 0 AND percent <= 100");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_rental_shares_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                                .WithMany()
+                                .HasForeignKey("RentalUnitId")
+                                .OnDelete(DeleteBehavior.NoAction)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_rental_shares_rental_units_rental_unit_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.SeasonalVariation", "SeasonalVariations", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1172,6 +1214,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Payers");
 
                     b.Navigation("PlannedAmounts");
+
+                    b.Navigation("RentalShares");
 
                     b.Navigation("SeasonalVariations");
 

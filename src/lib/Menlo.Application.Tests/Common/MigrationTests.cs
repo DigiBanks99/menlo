@@ -543,6 +543,32 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheRentalSharesHangOffTheirLineAndUnitAndRefuseABadPercent()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "line_rental_shares", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "line_rental_shares", ct);
+        List<string> checks = await ctx.Database
+            .SqlQuery<string>($@"SELECT conname AS ""Value"" FROM pg_constraint
+                WHERE contype = 'c' AND conrelid = 'budget.line_rental_shares'::regclass ORDER BY conname")
+            .ToListAsync(ct);
+
+        ItShouldHaveTheRentalShareColumns();
+        ItShouldPointEachShareToItsLineAndItsRentalUnit();
+        ItShouldRefuseAPercentOutsideZeroToOneHundred();
+
+        void ItShouldHaveTheRentalShareColumns() => columns.ShouldBe(["from_month", "line_id", "percent", "rental_unit_id"]);
+
+        void ItShouldPointEachShareToItsLineAndItsRentalUnit() => foreignKeys.ShouldBe(
+            ["fk_line_rental_shares_lines_line_id", "fk_line_rental_shares_rental_units_rental_unit_id"]);
+
+        void ItShouldRefuseAPercentOutsideZeroToOneHundred() => checks.ShouldBe(["ck_line_rental_shares_percent"]);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddTriggers_ThenTheTriggersAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;

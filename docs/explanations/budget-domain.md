@@ -227,6 +227,19 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 
 `RentalUnitHandlers` in `src/api/Menlo.Api/Budget` does the work behind them.
 
+### Rental shares
+
+- A **rental share** (`Menlo.Lib.Budget.Entities.RentalShare`, kept in `Line.RentalShares`) is the percentage of an **expense** line that a rental unit carries, from a month to December. A month's share for a unit is the latest share of that unit that starts at or before it, so a share stands until a later one replaces it. A share from a month in which the unit already has one replaces it, and a share of 0 ends it. Before its first share a unit carries 0.
+- It is set with `Budget.SetRentalShare`, from the current month or later; a frozen month never changes. The percentage is from 0 to 100, and a line's rental units together can't carry more than 100 in any month from that month to December. A rental share changes no planned amount: it only says how much of the line the unit carries.
+- Only an expense line can have one. The rental unit must exist; the handler tells the budget which of the units it names do.
+- Year copy gives the next year's line each unit's share as it stood in December, from January, and drops a unit that ended the year at 0. A share is stored in `budget.line_rental_shares`, keyed by line, rental unit and month.
+
+| Endpoint | Answers |
+| --- | --- |
+| `POST /api/budgets/{year}/lines/{id}/rental-shares` | Body `{ rentalUnitId, percent, fromMonth }`. 201 with `{ lineId, rentalUnitId, fromMonth, percent }` and a `Location` of `/api/budgets/{year}/lines/{id}/rental-shares`. 400 `Budget.InvalidMonth` or `Budget.InvalidRentalShare` (a percent outside 0 to 100, or shares that add up to more than 100 in a month); 404 `Budget.NotFound` or `Budget.LineNotFound`; 422 `Budget.RentalShareMonthFrozen`, `Budget.RentalShareNotExpense` or `RentalUnit.NotFound` |
+
+A line's `rentalShares` (`[{ rentalUnitId, fromMonth, percent }]`, earliest month first) come back in the line's own responses. `BudgetPlanHandlers.SetRentalShareAsync` does the work behind the endpoint.
+
 ## Not built yet
 
-- Rental shares, utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
+- Utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.

@@ -20,6 +20,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     private readonly List<YearlyChange> _yearlyChanges = [];
     private readonly List<ConditionalChange> _conditionalChanges = [];
     private readonly List<SeasonalVariation> _seasonalVariations = [];
+    private readonly List<RentalShare> _rentalShares = [];
     private readonly List<Override> _overrides = [];
     private readonly List<EventAmount> _eventAmounts = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
@@ -147,6 +148,11 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// at most one for a month.
     /// </summary>
     public IReadOnlyList<DatedChange> Changes => _changes.AsReadOnly();
+
+    /// <summary>
+    /// Gets the rental units' shares of the line, by dated change. Only an expense line has any.
+    /// </summary>
+    public IReadOnlyList<RentalShare> RentalShares => _rentalShares.AsReadOnly();
 
     /// <summary>
     /// Gets the line's yearly changes: rises or falls in the baseline from a month onwards, each keeping its rate so
@@ -309,6 +315,17 @@ public sealed class Line : IEntity<LineId>, IAuditable
             triggers.Months,
             PlanCalculator.MonthsInYear);
         copy._changes.Add(new DatedChange(1, baseline));
+
+        // A rental unit keeps the share it ends the year with
+        foreach (RentalUnitId unit in _rentalShares.Select(share => share.RentalUnitId).Distinct())
+        {
+            decimal ending = RentalShareFor(unit, PlanCalculator.MonthsInYear);
+            if (ending > 0)
+            {
+                copy._rentalShares.Add(new RentalShare(unit, 1, ending));
+            }
+        }
+
         copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
         copy._conditionalChanges.AddRange(_conditionalChanges
             .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
@@ -392,6 +409,58 @@ public sealed class Line : IEntity<LineId>, IAuditable
         else
         {
             existing.Amount = amount;
+        }
+    }
+
+    /// <summary>
+    /// Gets the percentage of the line that belongs to a rental unit in a month: the latest rental share of the unit
+    /// that starts at or before it, or 0 when it has none yet.
+    /// </summary>
+    /// <param name="rentalUnitId">The rental unit.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public decimal RentalShareFor(RentalUnitId rentalUnitId, int month) => _rentalShares
+        .Where(share => share.RentalUnitId == rentalUnitId && share.FromMonth <= month)
+        .OrderByDescending(share => share.FromMonth)
+        .Select(share => share.Percent)
+        .FirstOrDefault();
+
+    /// <summary>
+    /// Whether setting a rental unit's share would still leave the line's rental units with 100 percent or less of it
+    /// in every month from that month to December.
+    /// </summary>
+    internal bool RentalSharesFit(RentalUnitId rentalUnitId, int fromMonth, decimal percent)
+    {
+        List<RentalShare> after = [.. _rentalShares.Where(share => share.RentalUnitId != rentalUnitId || share.FromMonth != fromMonth)];
+        after.Add(new RentalShare(rentalUnitId, fromMonth, percent));
+
+        for (int month = fromMonth; month <= PlanCalculator.MonthsInYear; month++)
+        {
+            decimal shared = after
+                .GroupBy(share => share.RentalUnitId)
+                .Sum(unit => unit.Where(share => share.FromMonth <= month).OrderByDescending(share => share.FromMonth).Select(share => share.Percent).FirstOrDefault());
+            if (shared > RentalShare.MaxPercent)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Sets a rental unit's share from a month onwards, replacing the share already starting in that month. A share
+    /// from an earlier month leaves later ones in place. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal void SetRentalShare(RentalUnitId rentalUnitId, int fromMonth, decimal percent)
+    {
+        RentalShare? existing = _rentalShares.Find(share => share.RentalUnitId == rentalUnitId && share.FromMonth == fromMonth);
+        if (existing is null)
+        {
+            _rentalShares.Add(new RentalShare(rentalUnitId, fromMonth, percent));
+        }
+        else
+        {
+            existing.Percent = percent;
         }
     }
 

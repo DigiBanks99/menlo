@@ -179,6 +179,51 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
     }
 
     /// <summary>
+    /// Sets a rental unit's share of an expense line from a month onwards. A rental share changes no planned amount, so
+    /// only the share is saved.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The rental unit, the percentage, and the month it starts in.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The share, or why it is refused: the year has no budget or no such line, the month isn't a month or is
+    /// before the current month, the percentage isn't from 0 to 100 or would give the line's rental units more than all
+    /// of it, the line is income, or the rental unit doesn't exist.</returns>
+    public async Task<Result<RentalShareDto, BudgetError>> SetRentalShareAsync(
+        int year,
+        Guid lineId,
+        RentalShareRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        RentalUnitId unitId = new(request.RentalUnitId);
+        HashSet<RentalUnitId> existing = await context.RentalUnits.AsNoTracking().AnyAsync(unit => unit.Id == unitId, cancellationToken)
+            ? [unitId]
+            : [];
+
+        Result<RentalShare, BudgetError> set = budget.SetRentalShare(
+            new LineId(lineId),
+            unitId,
+            request.FromMonth,
+            request.Percent,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            existing);
+        if (set.IsFailure)
+        {
+            return set.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new RentalShareDto(lineId, set.Value.RentalUnitId.Value, set.Value.FromMonth, set.Value.Percent);
+    }
+
+    /// <summary>
     /// Removes a yearly change from a line, recalculating the line from the current month only. The removal and the
     /// recalculated planned amounts are saved together.
     /// </summary>
