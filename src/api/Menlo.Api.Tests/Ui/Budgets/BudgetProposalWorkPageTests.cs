@@ -631,6 +631,142 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         (await setup.ChangesAsync()).ShouldBeEmpty();
     }
 
+    [Test]
+    [Arguments("yearly", "Removing a yearly change")]
+    [Arguments("seasonal", "Removing a seasonal variation")]
+    [Arguments("conditional", "Removing a conditional change")]
+    [Arguments("event", "Removing an event amount")]
+    public async Task RemovingAChangeWhileWorkingIsRefusedAndTheChangeStays(string kind, string what)
+    {
+        await using Setup setup = await SetupAsync();
+        string url = await setup.AddPlanChangeAsync(kind);
+        PlanDto before = await setup.PlanAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, url);
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ToastTone(removed).ShouldBe("error");
+        Toast(removed).ShouldBe($"{what} can't go into a proposal. Stop working on New school to save it to the plan.");
+        Raised(removed, "budget-changed").ShouldBeFalse();
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+    }
+
+    [Test]
+    [Arguments("from-month")]
+    [Arguments("one-month")]
+    [Arguments("yearly")]
+    [Arguments("seasonal")]
+    [Arguments("conditional")]
+    [Arguments("event-amounts")]
+    [Arguments("remove-override")]
+    [Arguments("remove-yearly")]
+    [Arguments("remove-seasonal")]
+    [Arguments("remove-conditional")]
+    [Arguments("remove-event-amount")]
+    [Arguments("add-line")]
+    [Arguments("change-line")]
+    [Arguments("remove-line")]
+    public async Task EverySaveAfterTheProposalWasDroppedElsewhereIsRefusedOnce(string save)
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        PlanDto before = await setup.PlanAsync();
+        (await setup.Client.DeleteAsync($"/api/budgets/{setup.Year}/proposals/{setup.Proposal}", Cancellation)).EnsureSuccessStatusCode();
+        string lines = $"/budgets/{setup.Year}/lines";
+        KeyValuePair<string, string>[] line =
+        [
+            new("categoryId", setup.Category.ToString()), new("name", "Gym"), new("direction", "expense"),
+            new("lineType", "fixed"), new("payerId", setup.Member.ToString()), new("payerPercent", "100"),
+            new("beneficiary", "household")
+        ];
+        (HttpMethod method, string url, KeyValuePair<string, string>[]? form) = save switch
+        {
+            "from-month" => (HttpMethod.Post, setup.AdjustUrl("from-month"), [new("fromMonth", "9"), new("amount", "1 500.00")]),
+            "one-month" => (HttpMethod.Post, setup.AdjustUrl("one-month"), [new("month", "9"), new("amount", "1 500.00")]),
+            "yearly" => (HttpMethod.Post, setup.AdjustUrl("yearly"), [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")]),
+            "seasonal" => (HttpMethod.Post, setup.AdjustUrl("seasonal"), [new("months", "12"), new("kind", "percent"), new("value", "10")]),
+            "conditional" => (HttpMethod.Post, setup.AdjustUrl("conditional"), [new("trigger", setup.Trigger.ToString()), new("kind", "percent"), new("value", "10")]),
+            "event-amounts" => (HttpMethod.Post, setup.AdjustUrl("event-amounts", setup.Service), [new("month", "10"), new("amount", "2 400.00")]),
+            "remove-override" => (HttpMethod.Delete, setup.AdjustUrl("one-month/9"), null),
+            "remove-yearly" => (HttpMethod.Delete, setup.AdjustUrl($"yearly/{Guid.NewGuid()}"), null),
+            "remove-seasonal" => (HttpMethod.Delete, setup.AdjustUrl($"seasonal/{Guid.NewGuid()}"), null),
+            "remove-conditional" => (HttpMethod.Delete, setup.AdjustUrl($"conditional/{Guid.NewGuid()}"), null),
+            "remove-event-amount" => (HttpMethod.Delete, setup.AdjustUrl("event-amounts/10", setup.Service), null),
+            "add-line" => (HttpMethod.Post, lines, line),
+            "change-line" => (HttpMethod.Put, $"{lines}/{setup.Rates}", line),
+            _ => (HttpMethod.Delete, $"{lines}/{setup.Rates}", (KeyValuePair<string, string>[]?)null)
+        };
+
+        HttpResponseMessage refused = await setup.Client.HtmxAsync(method, url, form);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ToastTone(refused).ShouldBe("error");
+        Toast(refused).ShouldNotBeNull().ShouldContain("dropped or committed, so nothing was saved");
+        Raised(refused, "mnl:close-panel").ShouldBeTrue();
+        Raised(refused, "budget-changed").ShouldBeTrue();
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        (await setup.PageAsync()).FindByTestId("budget-work-banner").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheCategorysFormAfterTheProposalWasDroppedElsewhereIsRefusedOnce()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        (await setup.Client.DeleteAsync($"/api/budgets/{setup.Year}/proposals/{setup.Proposal}", Cancellation)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage refused = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/categories/{setup.Category}/commits",
+            [new("fromMonth", "8"), new("lineId", setup.Rates.ToString()), new("amount", "1 200.00")]);
+        decimal afterRefusal = (await setup.RatesAsync())[7];
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/categories/{setup.Category}/commits",
+            [new("fromMonth", "8"), new("lineId", setup.Rates.ToString()), new("amount", "1 200.00")]);
+
+        ToastTone(refused).ShouldBe("error");
+        Toast(refused).ShouldNotBeNull().ShouldContain("dropped or committed, so nothing was saved");
+        refused.Headers.Contains("HX-Location").ShouldBeTrue();
+        afterRefusal.ShouldBe(1000m);
+        Toast(saved).ShouldBe($"Saved Home from August {setup.Year}.");
+        (await setup.RatesAsync())[7].ShouldBe(1200m);
+    }
+
+    [Test]
+    public async Task AConditionalChangeOnANewTriggerAddsTheTriggerAndStagesTheChange()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            setup.AdjustUrl("conditional"),
+            [new("trigger", "new"), new("newName", "Bonus"), new("newMonth", "11"), new("kind", "amount"), new("value", "200")]);
+        IReadOnlyList<TriggerDto> triggers = (await setup.Client.GetFromJsonAsync<IReadOnlyList<TriggerDto>>($"/api/budgets/{setup.Year}/triggers", Cancellation))!;
+        TriggerDto bonus = triggers.Single(t => t.Name == "Bonus");
+
+        Toast(saved).ShouldBe("Staged a change on Rates once Bonus happens into New school.");
+        ProposalChangeDto change = (await setup.ChangesAsync()).ShouldHaveSingleItem();
+        change.TriggerId.ShouldBe(bonus.Id);
+        change.Amount.ShouldBe(200m);
+        ((await setup.LineAsync(setup.Rates)).ConditionalChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task RenamingTheProposalBeingWorkedOnKeepsWorkingOnIt()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        await setup.Client.HtmxAsync(HttpMethod.Put, $"/budgets/{setup.Year}/proposals/{setup.Proposal}", [new("name", "Big school")]);
+        IHtmlDocument page = await setup.PageAsync("&panel=proposals");
+
+        page.ByTestId("budget-work-banner").TextContent.ShouldContain("Working on Big school");
+        Row(page, "Big school").GetAttribute("data-working").ShouldBe("true");
+    }
+
     // ---- Helpers ----
 
     private static IElement Row(IHtmlDocument page, string name) =>
@@ -755,6 +891,29 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         public Guid Proposal => proposal;
 
         public Guid Member => member;
+
+        // Adds a change of a kind to the plan, and answers the address of the Adjust panel's button that removes it
+        public async Task<string> AddPlanChangeAsync(string kind)
+        {
+            switch (kind)
+            {
+                case "yearly":
+                    HttpResponseMessage yearly = await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{rates}/yearly-changes", new YearlyChangeRequest(9, 10m, null), Cancellation);
+                    yearly.EnsureSuccessStatusCode();
+                    return AdjustUrl($"yearly/{(await yearly.Content.ReadFromJsonAsync<YearlyChangeDto>(Json, Cancellation))!.Id}");
+                case "seasonal":
+                    HttpResponseMessage seasonal = await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{rates}/seasonal-variations", new SeasonalVariationRequest([12], 10m, null), Cancellation);
+                    seasonal.EnsureSuccessStatusCode();
+                    return AdjustUrl($"seasonal/{(await seasonal.Content.ReadFromJsonAsync<SeasonalVariationDto>(Json, Cancellation))!.Id}");
+                case "conditional":
+                    HttpResponseMessage conditional = await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{rates}/conditional-changes", new ConditionalChangeRequest(trigger, 10m, null), Cancellation);
+                    conditional.EnsureSuccessStatusCode();
+                    return AdjustUrl($"conditional/{(await conditional.Content.ReadFromJsonAsync<ConditionalChangeDto>(Json, Cancellation))!.Id}");
+                default:
+                    (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{service}/event-amounts/10", new EventAmountRequest(2400m), Cancellation)).EnsureSuccessStatusCode();
+                    return AdjustUrl("event-amounts/10", service);
+            }
+        }
 
         public string AdjustUrl(string kind, Guid? line = null) => $"/budgets/{year}/lines/{line ?? rates}/adjust/{kind}";
 
