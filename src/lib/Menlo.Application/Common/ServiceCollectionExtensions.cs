@@ -46,7 +46,7 @@ public static class ServiceCollectionExtensions
                 connectionString = csBuilder.ConnectionString;
 
                 options
-                    .UseNpgsql(connectionString)
+                    .UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
                     .UseSnakeCaseNamingConvention()
                     .AddInterceptors(
                         sp.GetRequiredService<AuditingInterceptor>(),
