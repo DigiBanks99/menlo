@@ -493,6 +493,71 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberTakesAChangeOutOfAProposalAndCommitsIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetProposalHandlers proposals = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Rates").Id;
+            ProposalDto proposal = (await proposals.CreateAsync(year, new CreateProposalRequest("New school"), cancellation)).Value;
+            foreach ((int month, decimal amount) in new[] { (4, 2000m), (8, 2500m) })
+            {
+                (await proposals.StageAsync(year, proposal.Id, new StageProposalChangeRequest(ProposalChangeKind.DatedChange, rates, month, amount), cancellation))
+                    .IsSuccess.ShouldBeTrue();
+            }
+        }
+
+        string? confirmation = null;
+        page.Dialog += (_, dialog) =>
+        {
+            confirmation = dialog.Message;
+            _ = dialog.AcceptAsync();
+        };
+        ILocator changes = page.GetByTestId("budget-proposal-change");
+        ILocator rates2 = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await Expect(changes).ToHaveCountAsync(2);
+        await Expect(changes.First.GetByTestId("budget-proposal-change-text")).ToContainTextAsync("Rates");
+
+        await changes.First.GetByTestId("budget-proposal-take-out").ClickAsync();
+        await ItShouldHaveTakenOutOnlyTheFirstChange();
+
+        await page.GetByTestId("budget-proposal-commit").ClickAsync();
+        await ItShouldAskBeforeCommittingAndPutTheChangeInThePlan();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldHaveTakenOutOnlyTheFirstChange()
+        {
+            await Expect(changes).ToHaveCountAsync(1);
+            await Expect(changes.First.GetByTestId("budget-proposal-change-text")).ToContainTextAsync("August");
+            await Expect(page.GetByTestId("budget-proposal-changes")).ToHaveTextAsync("1 change");
+        }
+
+        async Task ItShouldAskBeforeCommittingAndPutTheChangeInThePlan()
+        {
+            await Expect(page.GetByTestId("budget-proposal")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-proposals-empty")).ToBeVisibleAsync();
+            confirmation.ShouldNotBeNull().ShouldContain("New school");
+            await Expect(rates2.Nth(6)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates2.Nth(7)).ToHaveTextAsync("2\u00a0500.00");
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberSwitchesProposalsOnAndOffAndABlockedOneSaysWhy()
     {
         int year = TestYears.Next();

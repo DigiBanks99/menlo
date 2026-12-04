@@ -23,6 +23,8 @@ internal static class BudgetProposalsEndpoints
         budgets.MapGet("{year:int}/proposals/{proposalId:guid}/edit", EditForm);
         budgets.MapPut("{year:int}/proposals/{proposalId:guid}", Rename);
         budgets.MapDelete("{year:int}/proposals/{proposalId:guid}", Drop);
+        budgets.MapPost("{year:int}/proposals/{proposalId:guid}/commit", Commit);
+        budgets.MapDelete("{year:int}/proposals/{proposalId:guid}/changes/{changeId:guid}", TakeOut);
         budgets.MapPost("{year:int}/proposals/{proposalId:guid}/work", Work);
         budgets.MapDelete("{year:int}/proposals/work", StopWork);
         budgets.MapPost("{year:int}/proposals/{proposalId:guid}/on", SwitchOn);
@@ -72,7 +74,7 @@ internal static class BudgetProposalsEndpoints
         BudgetPageState state = await BudgetWork.PageAsync(context, year, plans, handlers, cancellationToken);
         ProposalConflictDto? conflict = state.Plan?.Proposals?.FirstOrDefault(p => p.Id == proposalId)?.Conflict;
         return Render.Fragment<BudgetProposalRow>(
-            BudgetProposalItem.For(year, proposal, state.Work.Proposal?.Id == proposal.Id, state.On.Contains(proposalId), conflict));
+            BudgetProposalItem.For(year, proposal, state.Work.Proposal?.Id == proposal.Id, state.On.Contains(proposalId), conflict, state.Plan));
     }
 
     private static async Task<IResult> EditForm(
@@ -153,6 +155,62 @@ internal static class BudgetProposalsEndpoints
 
         return new HxResponse()
             .Toast($"Dropped {proposal.Name}.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    // Applies every change from the current month, as one commit, and deletes the proposal
+    private static async Task<IResult> Commit(
+        int year,
+        Guid proposalId,
+        HttpContext context,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
+        if (proposal is null)
+        {
+            return Gone(context, missing!);
+        }
+
+        ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
+        Result<PlanDto, BudgetError> committed = await handlers.CommitAsync(year, proposalId, cancellationToken);
+        if (committed.IsFailure)
+        {
+            return Gone(context, committed.Error);
+        }
+
+        // The proposal is gone, so saves go to the plan again and nothing previews it
+        if (working?.Id == proposalId)
+        {
+            BudgetWork.Stop(context, year);
+        }
+
+        await BudgetSwitchedOn.SwitchOffAsync(context, year, proposalId, cancellationToken);
+
+        return new HxResponse()
+            .Toast($"Committed {proposal.Name}. Its changes are in the plan.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    // Removes one change from the proposal; the plan and the proposal's other changes stay
+    private static async Task<IResult> TakeOut(
+        int year,
+        Guid proposalId,
+        Guid changeId,
+        HttpContext context,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> takenOut = await handlers.TakeOutAsync(year, proposalId, changeId, cancellationToken);
+        if (takenOut.IsFailure)
+        {
+            return Gone(context, takenOut.Error);
+        }
+
+        return new HxResponse()
+            .Toast("Took the change out of the proposal.")
             .Raise(UiEvents.BudgetChanged)
             .NoContent(context);
     }

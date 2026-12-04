@@ -1,5 +1,7 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -27,6 +29,12 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// <summary>The address that switches a proposal on (POST) or off (DELETE).</summary>
     public static string SwitchUrl(int year, Guid proposalId) => $"{Url(year, proposalId)}/on";
 
+    /// <summary>The address that commits a proposal.</summary>
+    public static string CommitUrl(int year, Guid proposalId) => $"{Url(year, proposalId)}/commit";
+
+    /// <summary>The address that takes one change out of a proposal.</summary>
+    public static string ChangeUrl(int year, Guid proposalId, Guid changeId) => $"{Url(year, proposalId)}/changes/{changeId}";
+
     /// <summary>The address that switches every proposal of the year off.</summary>
     public static string SwitchOffAllUrl(int year) => $"{BaseUrl(year)}/on";
 
@@ -38,13 +46,15 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// <param name="switchedOn">The proposals the member has switched on.</param>
     /// <param name="previewed">What the page's preview says of each proposal it applied or blocked, or null when
     /// nothing is previewed.</param>
+    /// <param name="plan">The plan, whose lines name what each staged change is to, or null.</param>
     public static BudgetProposalsModel For(
         int year,
         IReadOnlyList<ProposalDto> proposals,
         string emptyText,
         Guid? workingId = null,
         IReadOnlyCollection<Guid>? switchedOn = null,
-        IReadOnlyList<PreviewProposalDto>? previewed = null) =>
+        IReadOnlyList<PreviewProposalDto>? previewed = null,
+        PlanDto? plan = null) =>
         new(
             [.. proposals.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(p => p.Id)
@@ -53,7 +63,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
                     p,
                     p.Id == workingId,
                     switchedOn?.Contains(p.Id) ?? false,
-                    previewed?.FirstOrDefault(v => v.Id == p.Id)?.Conflict))],
+                    previewed?.FirstOrDefault(v => v.Id == p.Id)?.Conflict,
+                    plan))],
             BudgetProposalAddFormModel.For(year),
             proposals.Count == 0 ? emptyText : null);
 }
@@ -76,6 +87,10 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
 /// <param name="SwitchUrl">The address that switches it on, or off while it is on.</param>
 /// <param name="SwitchLabel">The switch button's accessible name.</param>
 /// <param name="Blocked">Why the preview leaves its changes out, or null when nothing blocks it.</param>
+/// <param name="Changes">The changes staged into it, each with the button that takes it out.</param>
+/// <param name="CommitUrl">The address that commits it.</param>
+/// <param name="CommitLabel">The commit button's accessible name.</param>
+/// <param name="CommitConfirm">What the commit button asks before it commits the proposal.</param>
 public sealed record BudgetProposalItem(
     Guid Id,
     string Name,
@@ -91,8 +106,15 @@ public sealed record BudgetProposalItem(
     bool IsOn = false,
     string SwitchUrl = "",
     string SwitchLabel = "",
-    string? Blocked = null)
+    string? Blocked = null,
+    IReadOnlyList<BudgetProposalChangeItem>? Changes = null,
+    string CommitUrl = "",
+    string CommitLabel = "",
+    string CommitConfirm = "")
 {
+    /// <summary>Whether it holds a change to list or commit.</summary>
+    public bool HasChanges => Changes is { Count: > 0 };
+
     /// <summary>The value of the row's data-on: "true" while the member has it switched on.</summary>
     public string On => IsOn ? "true" : "false";
 
@@ -105,12 +127,14 @@ public sealed record BudgetProposalItem(
     /// <param name="isWorking">Whether the member is working on it.</param>
     /// <param name="isOn">Whether the member has switched it on.</param>
     /// <param name="conflict">What blocks it in the preview, or null.</param>
+    /// <param name="plan">The plan, whose lines name what each change is to, or null.</param>
     public static BudgetProposalItem For(
         int year,
         ProposalDto proposal,
         bool isWorking = false,
         bool isOn = false,
-        ProposalConflictDto? conflict = null)
+        ProposalConflictDto? conflict = null,
+        PlanDto? plan = null)
     {
         string url = BudgetProposalsModel.Url(year, proposal.Id);
 
@@ -129,7 +153,11 @@ public sealed record BudgetProposalItem(
             isOn,
             BudgetProposalsModel.SwitchUrl(year, proposal.Id),
             isOn ? $"Switch off {proposal.Name}" : $"Switch on {proposal.Name}",
-            conflict is null ? null : BlockedText(year, conflict));
+            conflict is null ? null : BlockedText(year, conflict),
+            [.. (proposal.Changes ?? []).Select(change => BudgetProposalChangeItem.For(year, proposal, change, plan))],
+            BudgetProposalsModel.CommitUrl(year, proposal.Id),
+            $"Commit {proposal.Name}",
+            $"Commit {proposal.Name}? Its changes go into the plan from this month, and the proposal is deleted.");
     }
 
     /// <summary>
@@ -159,6 +187,58 @@ public sealed record BudgetProposalItem(
         0 => "No changes yet",
         1 => "1 change",
         _ => $"{count.ToString(CultureInfo.InvariantCulture)} changes"
+    };
+}
+
+/// <summary>
+/// A change staged into a proposal, as the list shows it.
+/// </summary>
+/// <param name="Id">The change's ID.</param>
+/// <param name="Text">What it does, such as "Rent: R9 000 from June".</param>
+/// <param name="TakeOutUrl">The address that takes it out of the proposal.</param>
+/// <param name="TakeOutLabel">The take-out button's accessible name.</param>
+public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeOutUrl, string TakeOutLabel)
+{
+    /// <summary>The list entry for a change.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="proposal">The proposal holding it.</param>
+    /// <param name="change">The change.</param>
+    /// <param name="plan">The plan, whose lines name what the change is to, or null.</param>
+    public static BudgetProposalChangeItem For(int year, ProposalDto proposal, ProposalChangeDto change, PlanDto? plan)
+    {
+        string text = TextOf(year, change, plan);
+
+        return new BudgetProposalChangeItem(
+            change.Id,
+            text,
+            BudgetProposalsModel.ChangeUrl(year, proposal.Id, change.Id),
+            $"Take out {text} from {proposal.Name}");
+    }
+
+    private static string TextOf(int year, ProposalChangeDto change, PlanDto? plan)
+    {
+        string line = change.Line?.Name
+            ?? plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Name
+            ?? "A line";
+        string Month(int? month) => month is >= 1 and <= 12
+            ? new DateOnly(year, month.Value, 1).ToString("MMMM", CultureInfo.InvariantCulture)
+            : "the start of the year";
+        string Amount(decimal? amount) => amount is { } value ? $"R{MoneyFormat.Number(value)}" : "no amount";
+
+        return change.Kind switch
+        {
+            ProposalChangeKind.DatedChange => $"{line}: {Amount(change.Amount)} from {Month(change.Month)}",
+            ProposalChangeKind.EventAmount => $"{line}: {Amount(change.Amount)} in {Month(change.Month)}",
+            ProposalChangeKind.ConditionalChange => $"{line}: {ConditionalText(change)} from its trigger",
+            _ => $"New line {line}"
+        };
+    }
+
+    private static string ConditionalText(ProposalChangeDto change) => change switch
+    {
+        { Percent: { } percent } => $"{(percent > 0 ? "+" : string.Empty)}{percent.ToString("0.##", CultureInfo.InvariantCulture)}%",
+        { Amount: { } amount } => $"{(amount > 0 ? "+" : "-")}R{MoneyFormat.Number(Math.Abs(amount))}",
+        _ => "a change"
     };
 }
 

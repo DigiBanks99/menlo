@@ -203,4 +203,61 @@ public sealed class BudgetProposalsModelTests
         BudgetPreviewBannerModel.For(2026, previewed, []).ShouldBeNull();
         BudgetPreviewBannerModel.For(2026, null, [working]).ShouldBeNull();
     }
+
+    [Test]
+    public void AProposalWithChangesOffersCommitAndATakeOutPerChange()
+    {
+        ProposalDto proposal = Proposal("New school", 2);
+
+        BudgetProposalItem item = BudgetProposalItem.For(2026, proposal);
+
+        item.HasChanges.ShouldBeTrue();
+        item.CommitUrl.ShouldBe($"/budgets/2026/proposals/{proposal.Id}/commit");
+        item.CommitLabel.ShouldBe("Commit New school");
+        item.CommitConfirm.ShouldContain("New school");
+        item.Changes!.Select(c => c.TakeOutUrl).ShouldBe(
+            [.. proposal.Changes!.Select(c => $"/budgets/2026/proposals/{proposal.Id}/changes/{c.Id}")]);
+    }
+
+    [Test]
+    public void AProposalWithNoChangesHasNothingToCommit()
+    {
+        BudgetProposalItem.For(2026, Proposal("New school")).HasChanges.ShouldBeFalse();
+    }
+
+    [Test]
+    public void EachKindOfChangeIsDescribedByItsLineAndWhenItApplies()
+    {
+        Guid rates = Guid.NewGuid();
+        PlanDto plan = new(
+            2026,
+            [new PlanCategoryDto(Guid.NewGuid(), "Home", null, true, [new PlanLineDto(rates, "Rates", LineDirection.Expense, [], 0m)])]);
+        ProposedLineDto gym = new(Guid.NewGuid(), "Gym", LineDirection.Expense, LineType.Fixed, [], new BeneficiaryDto(Household: true), false);
+        ProposalChangeDto[] changes =
+        [
+            new(Guid.NewGuid(), ProposalChangeKind.DatedChange, rates, 6, 1500m, null, null, null),
+            new(Guid.NewGuid(), ProposalChangeKind.EventAmount, rates, 10, 2400m, null, null, null),
+            new(Guid.NewGuid(), ProposalChangeKind.ConditionalChange, rates, null, null, 10m, Guid.NewGuid(), null),
+            new(Guid.NewGuid(), ProposalChangeKind.ConditionalChange, rates, null, -200m, null, Guid.NewGuid(), null),
+            new(Guid.NewGuid(), ProposalChangeKind.ConditionalChange, rates, null, null, null, Guid.NewGuid(), null),
+            new(Guid.NewGuid(), ProposalChangeKind.DatedChange, Guid.NewGuid(), 0, null, null, null, null),
+            new(Guid.NewGuid(), ProposalChangeKind.NewLine, Guid.NewGuid(), null, null, null, null, gym)
+        ];
+
+        BudgetProposalItem item = BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan);
+        string[] texts = [.. item.Changes!.Select(c => c.Text.Replace('\u00A0', ' ').Replace('\u202F', ' '))];
+
+        texts.ShouldBe(
+        [
+            "Rates: R1 500.00 from June",
+            "Rates: R2 400.00 in October",
+            "Rates: +10% from its trigger",
+            "Rates: -R200.00 from its trigger",
+            "Rates: a change from its trigger",
+            "A line: no amount from the start of the year",
+            "New line Gym"
+        ]);
+        item.Changes![0].TakeOutLabel.ShouldStartWith("Take out Rates");
+        item.Changes[0].TakeOutLabel.ShouldEndWith("from New school");
+    }
 }
