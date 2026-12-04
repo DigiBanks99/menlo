@@ -164,6 +164,10 @@ It is all or nothing, checked before anything changes: it is refused for a propo
 
 `POST /api/budgets/{year}/proposals/{id}/commit` answers 200 with the recalculated plan, the shape of `GET …/plan`. Refusals are 404 `Budget.NotFound` or `Budget.ProposalNotFound`, and 422 for the others. It answers 404 while `Features:Budget` is off. `BudgetProposalHandlers.CommitAsync` does the work, saving the plan's changes and the deletion in one transaction.
 
+### Actuals
+
+From [Task: Actuals from payment splits](https://github.com/DigiBanks99/menlo/issues/724). `GET /api/budgets/{year}/plan` gives each line `actuals`, twelve months, January first: the sum of the payment splits on the line in that month, by the month of the payment's date. A refund counts against the line, so it lowers the sum. A month with no split is `null`, which is not the same as `0`: a split of R0 (Nothing this month) is a recorded `0`. Each category has `unsorted`, twelve months of the sum of its unsorted splits (refunds counted the same way), `null` for a month with none and `null` altogether for a category with no unsorted split in the year. A line's `actuals` leave out the unsorted splits on its category, and a line a switched-on proposal adds has no `actuals`. `BudgetActualsQuery.ReadActualsAsync` reads the year's splits in one query and `Actuals` adds them up; `BudgetPlanHandlers.GetAsync` puts them in the plan, so a preview carries them unchanged.
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) and [Task: Triggers at year copy](https://github.com/DigiBanks99/menlo/issues/720) and [Task: Event lines and all-year-R0 lines at year copy](https://github.com/DigiBanks99/menlo/issues/721) and [Task: Page: the year copy checklist](https://github.com/DigiBanks99/menlo/issues/722) built it.

@@ -83,7 +83,16 @@ public sealed record ProposalConflictDto(
 /// <param name="ParentId">The top-level category it sits under, or <see langword="null"/> when it is top-level.</param>
 /// <param name="IsSetUp">Whether its form has been saved at least once.</param>
 /// <param name="Lines">The lines in it, by name. Only a lowest-level category has any.</param>
-public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool IsSetUp, IReadOnlyList<PlanLineDto> Lines);
+/// <param name="Unsorted">For each of the twelve months, January first, the sum of the category's unsorted payment
+/// splits (a refund counts against it), or <see langword="null"/> for a month with none. <see langword="null"/>
+/// altogether for a category with no unsorted split in the year.</param>
+public sealed record PlanCategoryDto(
+    Guid Id,
+    string Name,
+    Guid? ParentId,
+    bool IsSetUp,
+    IReadOnlyList<PlanLineDto> Lines,
+    IReadOnlyList<decimal?>? Unsorted = null);
 
 /// <summary>
 /// A line in the plan.
@@ -104,6 +113,9 @@ public sealed record PlanCategoryDto(Guid Id, string Name, Guid? ParentId, bool 
 /// plans now, January first, to strike through; otherwise <see langword="null"/>.</param>
 /// <param name="ProposalId">In a preview, the proposal a new line is staged in; <see langword="null"/> for a line of
 /// the plan.</param>
+/// <param name="Actuals">For each of the twelve months, January first, the sum of the payment splits on the line (a
+/// refund counts against it), or <see langword="null"/> for a month with none recorded. A recorded R0 is 0.
+/// <see langword="null"/> altogether for a line a proposal stages.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -116,7 +128,8 @@ public sealed record PlanLineDto(
     LineType? LineType = null,
     IReadOnlyList<SeasonalVariationDto>? SeasonalVariations = null,
     IReadOnlyList<decimal>? StoredMonths = null,
-    Guid? ProposalId = null);
+    Guid? ProposalId = null,
+    IReadOnlyList<decimal?>? Actuals = null);
 
 /// <summary>
 /// One month of a line in the plan.
