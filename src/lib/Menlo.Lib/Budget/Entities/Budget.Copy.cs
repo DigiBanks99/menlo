@@ -26,11 +26,18 @@ public sealed partial class Budget
     /// <param name="triggerChoices">Which triggers have happened, from the checklist; <see langword="null"/> for none.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. A trigger expected
     /// in a month before it has passed. When omitted, no month has passed.</param>
-    /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year, or a choice names a trigger
-    /// the budget doesn't have.</returns>
+    /// <param name="eventLineChoices">Which event lines to keep, from the checklist; <see langword="null"/> for none.
+    /// An event line the choices leave out is kept. A kept event line carries its amounts, in the same months.</param>
+    /// <param name="dropZeroLines">Whether to drop the lines planned at R0 in every month of this year. An event line
+    /// isn't one of them: its own choice decides it. A payslip's net pay line isn't either, since the payslip stands on
+    /// it.</param>
+    /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year, a choice names a trigger
+    /// the budget doesn't have, or a choice names a line that isn't an event line of this budget.</returns>
     public Result<Budget, BudgetError> CopyToNextYear(
         IReadOnlyCollection<TriggerChoice>? triggerChoices = null,
-        DateOnly? currentMonth = null)
+        DateOnly? currentMonth = null,
+        IReadOnlyCollection<EventLineChoice>? eventLineChoices = null,
+        bool dropZeroLines = false)
     {
         foreach (TriggerChoice choice in triggerChoices ?? [])
         {
@@ -38,6 +45,27 @@ public sealed partial class Budget
             {
                 return new TriggerNotFoundError(choice.TriggerId);
             }
+        }
+
+        foreach (EventLineChoice choice in eventLineChoices ?? [])
+        {
+            Line? named = _lines.Find(l => l.Id == choice.LineId);
+            if (named is null)
+            {
+                return new LineNotFoundError(choice.LineId);
+            }
+
+            if (named.LineType != LineType.Event)
+            {
+                return new NotAnEventLineError(choice.LineId);
+            }
+        }
+
+        // Event lines are kept unless the checklist says to drop them
+        HashSet<LineId> dropped = [.. (eventLineChoices ?? []).Where(c => !c.Keep).Select(c => c.LineId)];
+        if (dropZeroLines)
+        {
+            dropped.UnionWith(ZeroLines().Select(l => l.Id));
         }
 
         Result<Budget, BudgetError> created = Create(Year + 1);
@@ -83,33 +111,40 @@ public sealed partial class Budget
         // payslips, then the lines that are on them
         Dictionary<LineId, Line> lines = [];
         HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
-        foreach (Line line in _lines.Where(l => netPays.Contains(l.Id)))
+        foreach (Line line in _lines.Where(l => netPays.Contains(l.Id) && !dropped.Contains(l.Id)))
         {
             lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId: null, triggers);
         }
 
         Dictionary<PayslipId, PayslipId> payslips = [];
-        foreach (Payslip payslip in _payslips)
+        foreach (Payslip payslip in _payslips.Where(p => lines.ContainsKey(p.NetPayLineId)))
         {
             Payslip copy = Payslip.Create(next.Id, payslip.OwnerId, payslip.Name, lines[payslip.NetPayLineId].Id);
             next._payslips.Add(copy);
             payslips[payslip.Id] = copy.Id;
         }
 
-        foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id)))
+        foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dropped.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
             lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers);
         }
 
         // In the order this budget holds them
-        next._lines.AddRange(_lines.Select(line => lines[line.Id]));
+        next._lines.AddRange(_lines.Where(line => lines.ContainsKey(line.Id)).Select(line => lines[line.Id]));
 
         // Proposals carry with their changes, naming next year's lines, triggers and categories
         foreach (Proposal proposal in _proposals)
         {
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
             CarryProposalChanges(proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), categories);
+
+            // A proposal that only touched lines dropped at copy has nothing left to propose
+            if (proposal.Changes.Count > 0 && proposalCopy.Changes.Count == 0)
+            {
+                continue;
+            }
+
             next._proposals.Add(proposalCopy);
         }
 
@@ -117,6 +152,21 @@ public sealed partial class Budget
 
         return next;
     }
+
+    // Lines planned at R0 in every month of this year. Event lines and net pay lines are decided elsewhere
+    private IEnumerable<Line> ZeroLines()
+    {
+        HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
+        return _lines.Where(l => l.LineType != LineType.Event
+            && !netPays.Contains(l.Id)
+            && l.PlannedAmounts.All(p => p.Amount.Amount == 0m));
+    }
+
+    /// <summary>
+    /// Gets the lines year copy offers to drop because this year plans them at R0 in every month. An event line isn't
+    /// one: it is kept or dropped on its own.
+    /// </summary>
+    public IReadOnlyList<Line> LinesPlannedAtZeroAllYear() => [.. ZeroLines()];
 
     // A change is carried with next year's copy of what it names. One whose line has gone, or whose trigger has
     // happened and folded into the baseline, has nothing left to change and is dropped
@@ -174,6 +224,13 @@ internal sealed record TriggerCopy(
     IReadOnlySet<TriggerId> Realized,
     IReadOnlyDictionary<TriggerId, int> Months,
     IReadOnlyDictionary<TriggerId, (TriggerId Id, int Month)> Carried);
+
+/// <summary>
+/// The checklist's answer for one event line: whether to keep it.
+/// </summary>
+/// <param name="LineId">The event line.</param>
+/// <param name="Keep">Whether next year keeps it, with its amounts in the same months.</param>
+public sealed record EventLineChoice(LineId LineId, bool Keep);
 
 /// <summary>
 /// The checklist's answer for one trigger: whether it has happened.

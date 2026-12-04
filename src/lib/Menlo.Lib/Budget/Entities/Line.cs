@@ -288,6 +288,19 @@ public sealed class Line : IEntity<LineId>, IAuditable
             modifiedAt: null);
         copy._payers.AddRange(_payers.Select(payer => payer with { }));
 
+        // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
+        if (LineType == LineType.Event)
+        {
+            copy._eventAmounts.AddRange(_eventAmounts.Select(e => new EventAmount(e.Month, e.Amount)));
+            for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+            {
+                Money planned = copy._eventAmounts.Find(e => e.Month == month)?.Amount ?? Money.Zero(PlanCalculator.Currency);
+                copy._plannedAmounts.Add(new PlannedAmount(month, planned, planned));
+            }
+
+            return copy;
+        }
+
         // A trigger that has happened is part of the baseline now; one still expected carries with its changes
         Money baseline = PlanCalculator.BaselineFor(
             _changes,

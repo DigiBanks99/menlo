@@ -56,7 +56,7 @@ public static class BudgetEndpoints
         budgets
             .MapGet("/{year:int}/copy-checklist", GetCopyChecklist)
             .WithName("GetBudgetCopyChecklist")
-            .WithSummary("Reads what copying a year to next year asks about: the triggers, each with its month and whether it has happened.")
+            .WithSummary("Reads what copying a year to next year asks about: the triggers, the event lines, and the lines planned at R0 all year.")
             .Produces<CopyChecklistDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -144,6 +144,7 @@ public static class BudgetEndpoints
             BudgetNotFoundError => Problem(copied.Error, "The year has no budget", StatusCodes.Status404NotFound),
             BudgetYearTakenError => Problem(copied.Error, "Next year already has a budget", StatusCodes.Status409Conflict),
             TriggerNotFoundError => Problem(copied.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
+            LineNotFoundError => Problem(copied.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             _ => Problem(copied.Error, "The budget can't be copied", StatusCodes.Status400BadRequest)
         };
     }
