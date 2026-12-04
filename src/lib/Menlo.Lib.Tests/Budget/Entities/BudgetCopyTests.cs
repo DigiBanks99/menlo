@@ -411,6 +411,129 @@ public sealed class BudgetCopyTests
     }
 
     [Test]
+    public void AKeptEventLineCarriesItsAmountsInTheSameMonths()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        Line service = AddLine(budget, home, "Car service", LineType.Event);
+        budget.SetEventAmount(service.Id, 9, Money.Create(2400, "ZAR").Value, January2027);
+
+        BudgetAggregate next = budget.CopyToNextYear([], null, [new EventLineChoice(service.Id, true)]).Value;
+        Line copy = next.Lines.Single();
+
+        ItShouldKeepTheEventLine();
+        ItShouldKeepTheAmountInItsMonth();
+        ItShouldPlanR0InEveryOtherMonth();
+
+        void ItShouldKeepTheEventLine() => copy.ShouldSatisfyAllConditions(
+            l => l.LineType.ShouldBe(LineType.Event),
+            l => l.CopiedFromLineId.ShouldBe(service.Id));
+
+        void ItShouldKeepTheAmountInItsMonth() => copy.EventAmounts.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(e => e.Month.ShouldBe(9), e => e.Amount.Amount.ShouldBe(2400m));
+
+        void ItShouldPlanR0InEveryOtherMonth() => Planned(copy)
+            .ShouldBe([0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 2400m, 0m, 0m, 0m]);
+    }
+
+    [Test]
+    public void AnEventLineTheChecklistLeavesOutIsKept()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line service = AddLine(budget, budget.AddCategory("Home", null).Value, "Car service", LineType.Event);
+
+        BudgetAggregate next = budget.CopyToNextYear().Value;
+
+        next.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(service.Id);
+    }
+
+    [Test]
+    public void ADroppedEventLineIsLeftBehindWithoutTheLinesAround()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        Line service = AddLine(budget, home, "Car service", LineType.Event);
+        Line water = AddLine(budget, home, "Water");
+        budget.Commit(1, [Amount(water, 100)], January2027);
+
+        BudgetAggregate next = budget.CopyToNextYear([], null, [new EventLineChoice(service.Id, false)]).Value;
+
+        next.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(water.Id);
+    }
+
+    [Test]
+    public void ALinePlannedAtR0AllYearIsDroppedWhenChosen()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        Line ended = AddLine(budget, home, "Old levy");
+        Line water = AddLine(budget, home, "Water");
+        budget.Commit(1, [Amount(ended, 0), Amount(water, 100)], January2027);
+
+        BudgetAggregate dropped = budget.CopyToNextYear(dropZeroLines: true).Value;
+        BudgetAggregate carried = budget.CopyToNextYear(dropZeroLines: false).Value;
+
+        ItShouldDropItWhenChosen();
+        ItShouldCarryItWhenNot();
+
+        void ItShouldDropItWhenChosen() => dropped.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(water.Id);
+
+        void ItShouldCarryItWhenNot() => carried.Lines.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public void ALineThatIsPlannedInAnyMonthIsNotDropped()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        budget.Commit(1, [Amount(water, 0)], January2027);
+        budget.Commit(11, [Amount(water, 50)], January2027);
+
+        BudgetAggregate next = budget.CopyToNextYear(dropZeroLines: true).Value;
+
+        next.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(water.Id);
+    }
+
+    [Test]
+    public void AProposalThatOnlyTouchedDroppedLinesIsDropped()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        Line ended = AddLine(budget, home, "Old levy");
+        Line water = AddLine(budget, home, "Water");
+        budget.Commit(1, [Amount(ended, 0), Amount(water, 100)], January2027);
+        Proposal onlyEnded = budget.CreateProposal("Levy back").Value;
+        budget.StageDatedChange(onlyEnded.Id, ended.Id, 6, Money.Create(80, "ZAR").Value);
+        Proposal both = budget.CreateProposal("Both").Value;
+        budget.StageDatedChange(both.Id, ended.Id, 6, Money.Create(80, "ZAR").Value);
+        budget.StageDatedChange(both.Id, water.Id, 6, Money.Create(120, "ZAR").Value);
+
+        BudgetAggregate next = budget.CopyToNextYear(dropZeroLines: true).Value;
+
+        next.Proposals.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            p => p.Name.ShouldBe("Both"),
+            p => p.Changes.ShouldHaveSingleItem());
+    }
+
+    [Test]
+    public void AChoiceForALineTheBudgetDoesNotHaveOrThatIsNotAnEventLineIsRefused()
+    {
+        BudgetAggregate budget = NewBudget();
+        Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
+        LineId missing = LineId.NewId();
+
+        Result<BudgetAggregate, BudgetError> unknown = budget.CopyToNextYear([], null, [new EventLineChoice(missing, false)]);
+        Result<BudgetAggregate, BudgetError> notEvent = budget.CopyToNextYear([], null, [new EventLineChoice(water.Id, false)]);
+
+        ItShouldRefuseTheUnknownLine();
+        ItShouldRefuseTheLineThatIsNotAnEventLine();
+
+        void ItShouldRefuseTheUnknownLine() => unknown.Error.ShouldBeOfType<LineNotFoundError>().LineId.ShouldBe(missing);
+
+        void ItShouldRefuseTheLineThatIsNotAnEventLine() => notEvent.Error.ShouldBeOfType<NotAnEventLineError>().LineId.ShouldBe(water.Id);
+    }
+
+    [Test]
     public void TheCopyIsAnnounced()
     {
         BudgetAggregate budget = NewBudget();
@@ -441,12 +564,12 @@ public sealed class BudgetCopyTests
     private static LineAmount Amount(Line line, decimal amount) =>
         new(line.Id, Money.Create(amount, "ZAR").Value);
 
-    private static Line AddLine(BudgetAggregate budget, Category category, string name) => budget.AddLine(
+    private static Line AddLine(BudgetAggregate budget, Category category, string name, LineType lineType = LineType.Fixed) => budget.AddLine(
         new NewLine(
             category.Id,
             name,
             LineDirection.Expense,
-            LineType.Fixed,
+            lineType,
             [new Payer(Wilma, 100)],
             Beneficiary.Household),
         new HashSet<UserId> { Wilma },

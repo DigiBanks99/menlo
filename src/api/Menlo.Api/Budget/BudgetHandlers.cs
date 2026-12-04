@@ -56,10 +56,11 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// </summary>
     /// <param name="year">The calendar year to copy.</param>
     /// <param name="request">The checklist's answers, or <see langword="null"/> to take what the budget records: a
-    /// trigger that has happened folds into the baseline, and one still expected carries.</param>
+    /// trigger that has happened folds into the baseline, one still expected carries, every event line is kept and no
+    /// line is dropped.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>Next year's budget, or why it can't be made: the year has no budget, next year isn't a budget year, a
-    /// choice names a trigger the budget doesn't have, or next year already has a budget. There is no merging into
+    /// choice names a trigger or event line the budget doesn't have, or next year already has a budget. There is no merging into
     /// one.</returns>
     public async Task<Result<BudgetDto, BudgetError>> CopyToNextYearAsync(
         int year,
@@ -76,7 +77,9 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
 
         Result<BudgetAggregate, BudgetError> copied = budget.CopyToNextYear(
             [.. (request?.Triggers ?? []).Select(t => new TriggerChoice(new TriggerId(t.Id), t.Realized))],
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            [.. (request?.EventLines ?? []).Select(l => new EventLineChoice(new LineId(l.Id), l.Keep))],
+            request?.DropZeroLines ?? false);
         if (copied.IsFailure)
         {
             return copied.Error;
@@ -104,7 +107,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     }
 
     /// <summary>
-    /// Reads what a year copy asks about: the triggers, each with its month and whether it has happened.
+    /// Reads what a year copy asks about: the triggers, each with its month and whether it has happened, the event lines, and the lines planned at R0 all year.
     /// </summary>
     /// <param name="year">The calendar year to copy.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
@@ -118,13 +121,26 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         return budget is null
             ? null
             : new CopyChecklistDto(
-            [
-                .. budget.Triggers
-                    .OrderBy(t => t.ExpectedMonth)
-                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
-            ]);
+                [
+                    .. budget.Triggers
+                        .OrderBy(t => t.ExpectedMonth)
+                        .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                        .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
+                ],
+                ChecklistLines(budget, budget.Lines.Where(l => l.LineType == LineType.Event)),
+                ChecklistLines(budget, budget.LinesPlannedAtZeroAllYear()));
     }
+
+    private static List<CopyChecklistLineDto> ChecklistLines(BudgetAggregate budget, IEnumerable<Line> lines) =>
+    [
+        .. lines
+            .Select(l => new CopyChecklistLineDto(
+                l.Id.Value,
+                l.Name,
+                budget.Categories.Single(c => c.Id == l.CategoryId).Name))
+            .OrderBy(l => l.CategoryName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+    ];
 
     /// <summary>
     /// Gets the budget for a calendar year.

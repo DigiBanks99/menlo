@@ -146,6 +146,130 @@ public sealed class BudgetCopyEndpointTests(PostgresApiFixture fixture) : TestFi
         void ItShouldNotFindIt() => response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Test]
+    public async Task TheChecklistListsTheEventLinesAndTheLinesPlannedAtR0AllYear()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, JanuaryOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water) = await SetUpHomeAsync(factory, client, year);
+        LineDto service = await AddLineAsync(factory, client, year, home, "Car service", LineType.Event);
+        LineDto levy = await AddLineAsync(factory, client, year, home, "Old levy", LineType.Fixed);
+        (await CommitAsync(client, year, 1, water.Id, 300m)).EnsureSuccessStatusCode();
+        (await CommitAsync(client, year, 1, levy.Id, 0m)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.GetAsync($"/api/budgets/{year}/copy-checklist", Cancellation);
+        CopyChecklistDto? checklist = await response.Content.ReadFromJsonAsync<CopyChecklistDto>(Json, Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        checklist.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            c => c.EventLines.ShouldHaveSingleItem().ShouldBe(new CopyChecklistLineDto(service.Id, "Car service", "Home")),
+            c => c.ZeroLines.ShouldHaveSingleItem().ShouldBe(new CopyChecklistLineDto(levy.Id, "Old levy", "Home")));
+    }
+
+    [Test]
+    public async Task AKeptEventLineCarriesItsAmountsAndADroppedOneAndAllYearR0LinesAreLeftBehind()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, JanuaryOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water) = await SetUpHomeAsync(factory, client, year);
+        LineDto service = await AddLineAsync(factory, client, year, home, "Car service", LineType.Event);
+        LineDto holiday = await AddLineAsync(factory, client, year, home, "Holiday", LineType.Event);
+        LineDto levy = await AddLineAsync(factory, client, year, home, "Old levy", LineType.Fixed);
+        (await CommitAsync(client, year, 1, water.Id, 300m)).EnsureSuccessStatusCode();
+        (await CommitAsync(client, year, 1, levy.Id, 0m)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{service.Id}/event-amounts/9", new EventAmountRequest(2400m), Cancellation))
+            .EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{holiday.Id}/event-amounts/12", new EventAmountRequest(9000m), Cancellation))
+            .EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/copy",
+            new CopyBudgetRequest(null, [new CopyEventLineChoiceDto(service.Id, true), new CopyEventLineChoiceDto(holiday.Id, false)], DropZeroLines: true),
+            Cancellation);
+        Menlo.Lib.Budget.Entities.Budget stored = await StoredBudgetAsync(factory, year + 1);
+        Line keptService = stored.Lines.Single(l => l.Name == "Car service");
+
+        ItShouldCreateNextYear();
+        ItShouldKeepTheWaterAndTheKeptEventLineOnly();
+        ItShouldCarryTheEventAmount();
+        ItShouldPlanTheEventAmountOnlyInItsMonth();
+
+        void ItShouldCreateNextYear() => response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        void ItShouldKeepTheWaterAndTheKeptEventLineOnly() => stored.Lines.Select(l => l.Name)
+            .ShouldBe(["Water", "Car service"], ignoreOrder: true);
+
+        void ItShouldCarryTheEventAmount() => keptService.EventAmounts.ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(e => e.Month.ShouldBe(9), e => e.Amount.Amount.ShouldBe(2400m));
+
+        void ItShouldPlanTheEventAmountOnlyInItsMonth() => keptService.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)
+            .ShouldBe([0m, 0m, 0m, 0m, 0m, 0m, 0m, 0m, 2400m, 0m, 0m, 0m]);
+    }
+
+    [Test]
+    public async Task WithNoChoicesEveryLineCarries()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, JanuaryOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, _) = await SetUpHomeAsync(factory, client, year);
+        await AddLineAsync(factory, client, year, home, "Car service", LineType.Event);
+
+        HttpResponseMessage response = await client.PostAsync($"/api/budgets/{year}/copy", content: null, Cancellation);
+        Menlo.Lib.Budget.Entities.Budget stored = await StoredBudgetAsync(factory, year + 1);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        stored.Lines.Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task AChoiceForAnUnknownLineAnswers404AndALineThatIsNotAnEventLineAnswers400AndNothingIsCopied()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, JanuaryOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, LineDto water) = await SetUpHomeAsync(factory, client, year);
+
+        HttpResponseMessage unknown = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/copy", new CopyBudgetRequest(null, [new CopyEventLineChoiceDto(Guid.NewGuid(), false)]), Cancellation);
+        HttpResponseMessage notEvent = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/copy", new CopyBudgetRequest(null, [new CopyEventLineChoiceDto(water.Id, false)]), Cancellation);
+        HttpResponseMessage next = await client.GetAsync($"/api/budgets/{year + 1}", Cancellation);
+
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        notEvent.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        next.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private static async Task<LineDto> AddLineAsync(
+        PostgresTestWebApplicationFactory factory,
+        HttpClient client,
+        int year,
+        CategoryDto category,
+        string name,
+        LineType lineType)
+    {
+        User member = await UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Copy Member");
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(
+                category.Id,
+                name,
+                LineDirection.Expense,
+                lineType,
+                [new PayerDto(member.Id.Value, 100)],
+                new BeneficiaryDto(Household: true)),
+            Cancellation);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
     private static async Task<(CategoryDto Home, LineDto Water)> SetUpHomeAsync(
         PostgresTestWebApplicationFactory factory,
         HttpClient client,
