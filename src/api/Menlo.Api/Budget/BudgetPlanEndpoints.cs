@@ -63,6 +63,14 @@ public static class BudgetPlanEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        budgets.MapPost("/lines/{lineId:guid}/rental-shares", SetRentalShare)
+            .WithName("SetBudgetLineRentalShare")
+            .WithSummary("Sets the share of an expense line that a rental unit carries, from a month onwards. A share of 0 ends it.")
+            .Produces<RentalShareDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         budgets.MapPut("/lines/{lineId:guid}/event-amounts/{month:int}", SetEventAmount)
             .WithName("SetBudgetLineEventAmount")
             .WithSummary("Gives an event line an amount in one month, the current month or later. Months without an amount plan R0.")
@@ -205,6 +213,29 @@ public static class BudgetPlanEndpoints
             YearlyChangeMonthFrozenError =>
                 BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> SetRentalShare(
+        int year,
+        Guid lineId,
+        RentalShareRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<RentalShareDto, BudgetError> set = await handlers.SetRentalShareAsync(year, lineId, request, cancellationToken);
+        if (set.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/rental-shares", set.Value);
+        }
+
+        return set.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(set.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(set.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            RentalShareMonthFrozenError or RentalShareNotExpenseError or RentalUnitNotFoundError =>
+                BudgetEndpoints.Problem(set.Error, "The rental share can't be set", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(set.Error, "The rental share can't be set", StatusCodes.Status400BadRequest)
         };
     }
 

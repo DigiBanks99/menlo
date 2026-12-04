@@ -173,6 +173,24 @@ public sealed record YearlyChangeDto(
     IReadOnlyList<PlannedMonthDto> Months);
 
 /// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/rental-shares</c>: a rental unit's share of an expense line, from
+/// a month onwards.
+/// </summary>
+/// <param name="RentalUnitId">The rental unit the share belongs to.</param>
+/// <param name="Percent">The percentage of the line, from 0 to 100. 0 ends the unit's share.</param>
+/// <param name="FromMonth">The month, from 1 to 12, the share starts in. It can't be before the current month.</param>
+public sealed record RentalShareRequest(Guid RentalUnitId, decimal Percent, int FromMonth);
+
+/// <summary>
+/// A rental unit's share of an expense line, from a month onwards.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="RentalUnitId">The rental unit's ID.</param>
+/// <param name="FromMonth">The month, from 1 to 12, the share starts in.</param>
+/// <param name="Percent">The percentage of the line that belongs to the rental unit from that month onwards.</param>
+public sealed record RentalShareDto(Guid LineId, Guid RentalUnitId, int FromMonth, decimal Percent);
+
+/// <summary>
 /// The body of <c>PUT /api/budgets/{year}/lines/{id}/event-amounts/{month}</c>: what an event line plans in a month.
 /// </summary>
 /// <param name="Amount">The amount in rand, not below zero.</param>

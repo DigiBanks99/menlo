@@ -147,6 +147,19 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             changes.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
         });
 
+        // A rental share is the part of an expense line that a rental unit carries from a month; a unit can't be removed while it shares a line
+        builder.OwnsMany(line => line.RentalShares, share =>
+        {
+            share.ToTable("line_rental_shares", "budget", table =>
+                table.HasCheckConstraint("ck_line_rental_shares_percent", "percent >= 0 AND percent <= 100"));
+            share.WithOwner().HasForeignKey("LineId");
+            share.HasKey("LineId", nameof(RentalShare.RentalUnitId), nameof(RentalShare.FromMonth));
+            share.Property(item => item.RentalUnitId).ValueGeneratedNever();
+            share.Property(item => item.FromMonth).ValueGeneratedNever();
+            share.HasOne<RentalUnit>().WithMany().HasForeignKey(item => item.RentalUnitId).OnDelete(DeleteBehavior.NoAction);
+            share.Property(item => item.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+        });
+
         // A yearly change raises or lowers the baseline from a month, by a percentage or an amount (never both), and keeps its rate
         builder.OwnsMany(line => line.YearlyChanges, yearly =>
         {

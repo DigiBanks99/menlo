@@ -60,6 +60,8 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// <param name="PayslipId">The ID of the payslip it is part of, or <see langword="null"/>.</param>
 /// <param name="PayslipKind">What it is on its payslip, or <see langword="null"/> when it isn't a payslip line.</param>
 /// <param name="TakesPayments">Whether payments can be split across it. A payslip line takes none.</param>
+/// <param name="RentalShares">The rental units' shares of it, by dated change, earliest month first. Only an expense
+/// line has any.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -72,7 +74,16 @@ public sealed record LineDto(
     Guid? RentalUnitId = null,
     Guid? PayslipId = null,
     PayslipKind? PayslipKind = null,
-    bool TakesPayments = true);
+    bool TakesPayments = true,
+    IReadOnlyList<LineRentalShareDto>? RentalShares = null);
+
+/// <summary>
+/// A rental unit's share of a line, from a month onwards.
+/// </summary>
+/// <param name="RentalUnitId">The rental unit's ID.</param>
+/// <param name="FromMonth">The month, from 1 to 12, the share starts in.</param>
+/// <param name="Percent">The percentage of the line that belongs to the rental unit.</param>
+public sealed record LineRentalShareDto(Guid RentalUnitId, int FromMonth, decimal Percent);
 
 /// <summary>
 /// The body of <c>PATCH /api/budgets/{year}/lines/{lineId}</c>: what to change about a line. A value left out leaves

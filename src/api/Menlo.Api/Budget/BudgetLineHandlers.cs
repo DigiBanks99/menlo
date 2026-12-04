@@ -264,5 +264,9 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         line.RentalUnitId?.Value,
         line.PayslipId?.Value,
         line.PayslipKind,
-        line.TakesPayments);
+        line.TakesPayments,
+        [.. line.RentalShares
+            .OrderBy(share => share.FromMonth)
+            .ThenBy(share => share.RentalUnitId.Value)
+            .Select(share => new LineRentalShareDto(share.RentalUnitId.Value, share.FromMonth, share.Percent))]);
 }
