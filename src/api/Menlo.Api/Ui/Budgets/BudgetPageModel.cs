@@ -79,6 +79,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Url">The address of this state, which the frame reloads when the categories change.</param>
 /// <param name="Rows">The grid's category rows: each top-level category, then its subcategories.</param>
 /// <param name="AddCategory">The inline form that adds a category.</param>
+/// <param name="Working">The banner over the grid while the member works on a proposal; null while they work on the plan.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -93,7 +94,8 @@ public sealed record BudgetPageModel(
     BudgetCreateOffer Offer,
     string Url,
     IReadOnlyList<BudgetCategoryRow> Rows,
-    BudgetCategoryFormModel AddCategory)
+    BudgetCategoryFormModel AddCategory,
+    BudgetWorkBannerModel? Working = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -114,9 +116,11 @@ public sealed record BudgetPageModel(
     /// <param name="categories">The budget's top-level categories, each with its subcategories; empty when the year has no budget.</param>
     /// <param name="receipts">The receipts waiting to be checked, for the Payments section; none when it isn't loaded.</param>
     /// <param name="receiptCount">How many receipts are waiting, for the Payments icon.</param>
-    /// <param name="plan">The year's plan: each category's lines and what they plan each month; none when the year has no budget.</param>
+    /// <param name="plan">The year's plan: each category's lines and what they plan each month, previewed with the
+    /// proposal being worked on; none when the year has no budget.</param>
     /// <param name="triggers">The year's triggers, for the Triggers section; none when it isn't loaded or the year has no budget.</param>
     /// <param name="proposals">The year's proposals, for the Proposals section; none when it isn't loaded or the year has no budget.</param>
+    /// <param name="working">The proposal the member is working on; none while they work on the plan.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -127,7 +131,8 @@ public sealed record BudgetPageModel(
         ReceiptCountModel? receiptCount = null,
         PlanDto? plan = null,
         IReadOnlyList<TriggerDto>? triggers = null,
-        IReadOnlyList<ProposalDto>? proposals = null)
+        IReadOnlyList<ProposalDto>? proposals = null,
+        ProposalDto? working = null)
     {
         categories ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
@@ -158,7 +163,7 @@ public sealed record BudgetPageModel(
                     ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
-                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty)
+                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id)
                     : null))
         ];
 
@@ -181,7 +186,8 @@ public sealed record BudgetPageModel(
                 $"Create the {year} budget"),
             query.Url(),
             BudgetCategoryRow.From(query, categories, plan, currentMonth),
-            BudgetCategoryFormModel.Blank(query.Year, categories));
+            BudgetCategoryFormModel.Blank(query.Year, categories),
+            working is null ? null : BudgetWorkBannerModel.For(query.Year, working));
     }
 }
 
@@ -483,6 +489,10 @@ public sealed record BudgetCategoryRow(
 /// null when the month isn't overridden.</param>
 /// <param name="Layers">For each month, the letters naming the layers that shaped its amount, such as "B O", or null
 /// when only the baseline applies or nothing has planned the month. See <see cref="BudgetLayerKey"/>.</param>
+/// <param name="Was">In a preview, for each month a proposal changes, the plan's own amount, which shows struck
+/// through, such as "2 000.00"; null for a month the preview leaves as it is.</param>
+/// <param name="WasTotal">In a preview, the plan's own total for the year when a proposal changes it; otherwise null.</param>
+/// <param name="ProposedLabel">"New in the proposal" for a line that exists only in a proposal; otherwise null.</param>
 public sealed record BudgetLineRow(
     Guid Id,
     string Name,
@@ -492,8 +502,17 @@ public sealed record BudgetLineRow(
     IReadOnlyList<string> Months,
     string Total,
     IReadOnlyList<string?> Calculated,
-    IReadOnlyList<BudgetLayerLetters?> Layers)
+    IReadOnlyList<BudgetLayerLetters?> Layers,
+    IReadOnlyList<string?>? Was = null,
+    string? WasTotal = null,
+    string? ProposedLabel = null)
 {
+    /// <summary>Whether the line exists only in a proposal: "true" or "false", for the CSS.</summary>
+    public string Proposed => ProposedLabel is null ? "false" : "true";
+
+    /// <summary>The plan's own amount in a month a proposal changes, or null. See <see cref="Was"/>.</summary>
+    public string? WasIn(int index) => Was is { } was && index < was.Count ? was[index] : null;
+
     /// <summary>The row for a line in the plan, under a category of a level.</summary>
     public static BudgetLineRow From(PlanLineDto line, string under) => new(
         line.Id,
@@ -508,7 +527,26 @@ public sealed record BudgetLineRow(
                 ? MoneyFormat.Number(calculated)
                 : null)],
         [.. Enumerable.Range(1, line.Months.Count).Select(month =>
-            BudgetLayerKey.LettersFor(line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers))]);
+            BudgetLayerKey.LettersFor(line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers))],
+        WasOf(line),
+        line.StoredMonths is { } stored && stored.Sum() != line.Total ? MoneyFormat.Number(stored.Sum()) : null,
+        line.ProposalId is null ? null : "New in the proposal");
+
+    // A month shows the plan's own amount struck through only where the preview changes what it plans
+    private static IReadOnlyList<string?>? WasOf(PlanLineDto line)
+    {
+        if (line.StoredMonths is not { } stored)
+        {
+            return null;
+        }
+
+        string?[] was =
+        [
+            .. line.Months.Select((amount, index) =>
+                index < stored.Count && stored[index] != amount ? MoneyFormat.Number(stored[index]) : null)
+        ];
+        return was.Any(month => month is not null) ? was : null;
+    }
 }
 
 /// <summary>

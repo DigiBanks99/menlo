@@ -23,6 +23,19 @@ internal static class UiEndpoints
         builder.Services.AddRazorComponents();
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, UiAuthorizationResultHandler>();
         builder.Services.TryAddSingleton(TimeProvider.System);
+
+        // The session holds what a member is doing in one browser, such as the proposal they are working on. It lives
+        // on the server: the cookie carries only the session's key.
+        builder.Services.AddDistributedMemoryCache();
+        builder.Services.AddSession(options =>
+        {
+            options.Cookie.Name = ".Menlo.Ui";
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SameSite = SameSiteMode.Strict;
+            options.Cookie.IsEssential = true;
+            options.IdleTimeout = TimeSpan.FromHours(8);
+        });
         return builder;
     }
 

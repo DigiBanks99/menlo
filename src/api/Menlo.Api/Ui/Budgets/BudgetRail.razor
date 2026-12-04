@@ -59,6 +59,10 @@
     }
 
     <div class="budget-frame__content">
+        @if (Model.Working is { } working)
+        {
+            <BudgetWorkBanner Model="working" />
+        }
         @ChildContent
     </div>
 </div>

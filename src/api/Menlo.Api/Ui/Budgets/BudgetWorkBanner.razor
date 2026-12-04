@@ -1,0 +1,19 @@
+@*
+    The banner over the grid while the member works on a proposal: it names the proposal, says that saves go into it,
+    and stops working on it.
+*@
+<div class="budget-work-banner" data-testid="budget-work-banner">
+    <MnlAlert Tone="MnlTone.Info" Title="@Model.Title">
+        <div class="budget-work-banner__body">
+            <MnlText Size="MnlTextSize.Sm">@Model.Message</MnlText>
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                       hx-delete="@Model.StopUrl" hx-swap="none"
+                       data-testid="budget-work-stop">@Model.StopLabel</MnlButton>
+        </div>
+    </MnlAlert>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetWorkBannerModel Model { get; set; } = null!;
+}

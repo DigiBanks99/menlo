@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Auth;
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
@@ -12,7 +13,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <summary>
 /// The budget page's line panel, opened from a category's form: it adds a line, or changes, moves or removes one. It
 /// calls the same handlers as the JSON line endpoints. A change closes the panel and reloads the budget frame, which
-/// keeps the category's form open.
+/// keeps the category's form open. While the member works on a proposal, a new line is staged into it instead, and
+/// changing or removing a line, which a proposal can't hold, is refused.
 /// </summary>
 internal static class BudgetLinesEndpoints
 {
@@ -61,8 +63,39 @@ internal static class BudgetLinesEndpoints
     {
         BudgetLineInput input = BudgetLineInput.From(await context.Request.ReadFormAsync(cancellationToken));
         (BudgetLineValues? values, FormErrors errors) = input.Validate(adding: true);
+        BudgetWorkState work = await BudgetWork.StateAsync(context, year, services.Proposals, cancellationToken);
+        if (work.Lost)
+        {
+            return BudgetWork.Lost(context);
+        }
 
-        if (values is not null)
+        ProposalDto? working = work.Proposal;
+
+        if (values is not null && working is not null)
+        {
+            Result<ProposalChangeDto, BudgetError> staged = await services.WithBeneficiaryAsync(
+                values,
+                beneficiary => services.Proposals.StageAsync(
+                    year,
+                    working.Id,
+                    new StageProposalChangeRequest(
+                        ProposalChangeKind.NewLine,
+                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut)),
+                    cancellationToken),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Saved(context, $"Staged {values.Name} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = BudgetLineInput.ErrorsFor(staged.Error);
+        }
+        else if (values is not null)
         {
             Result<LineDto, BudgetError> added = await services.WithBeneficiaryAsync(
                 values,
@@ -129,7 +162,18 @@ internal static class BudgetLinesEndpoints
         }
 
         (BudgetLineValues? values, FormErrors errors) = input.Validate(adding: false);
-        if (values is not null)
+        BudgetWorkState work = await BudgetWork.StateAsync(context, year, services.Proposals, cancellationToken);
+        if (work.Lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
+        ProposalDto? working = work.Proposal;
+        if (values is not null && working is not null)
+        {
+            errors = FormErrors.None.AddForm(BudgetWork.CantHold("Changing a line", working));
+        }
+        else if (values is not null)
         {
             Result<LineDto, BudgetError> edited = await services.WithBeneficiaryAsync(
                 values,
@@ -167,6 +211,19 @@ internal static class BudgetLinesEndpoints
         if (budget is null || line is null)
         {
             return Gone(context, budget is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        BudgetWorkState work = await BudgetWork.StateAsync(context, year, services.Proposals, cancellationToken);
+        if (work.Lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
+        ProposalDto? working = work.Proposal;
+        if (working is not null)
+        {
+            return Render.Invalid<BudgetLineRemoveForm>(
+                BudgetLineRemoveFormModel.For(year, line.Id, line.Name) with { Error = BudgetWork.CantHold("Removing a line", working) });
         }
 
         UnitResult<BudgetError> removed = await services.Lines.RemoveLineAsync(year, lineId, cancellationToken);
@@ -211,7 +268,8 @@ internal sealed class LinePageServices(
     BudgetHandlers budgets,
     BudgetLineHandlers lines,
     MemberHandlers members,
-    BeneficiaryTagHandlers tags)
+    BeneficiaryTagHandlers tags,
+    BudgetProposalHandlers proposals)
 {
     public BudgetHandlers Budgets { get; } = budgets;
 
@@ -220,6 +278,8 @@ internal sealed class LinePageServices(
     public MemberHandlers Members { get; } = members;
 
     public BeneficiaryTagHandlers Tags { get; } = tags;
+
+    public BudgetProposalHandlers Proposals { get; } = proposals;
 
     /// <summary>The categories, members and tags a line's form offers.</summary>
     public async Task<BudgetLineChoices> ChoicesAsync(BudgetDto budget, CancellationToken cancellationToken) =>
@@ -240,9 +300,9 @@ internal sealed class LinePageServices(
     /// Saves a line with its beneficiary. A line for a new tag first makes the tag, or reuses the one already named
     /// that, ignoring case, since a tag is typed once and reused.
     /// </summary>
-    public async Task<Result<LineDto, BudgetError>> WithBeneficiaryAsync(
+    public async Task<Result<T, BudgetError>> WithBeneficiaryAsync<T>(
         BudgetLineValues values,
-        Func<BeneficiaryDto, Task<Result<LineDto, BudgetError>>> save,
+        Func<BeneficiaryDto, Task<Result<T, BudgetError>>> save,
         CancellationToken cancellationToken)
     {
         if (values.Beneficiary is { } beneficiary)

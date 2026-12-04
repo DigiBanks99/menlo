@@ -41,6 +41,11 @@ public sealed class TestAuthHandler(
     /// </summary>
     public const string DefaultName = "Test User";
 
+    /// <summary>
+    /// A request header naming another external user ID to sign the request in as, in place of the configured user.
+    /// </summary>
+    public const string OtherUserHeader = "X-Test-Other-User";
+
     private readonly TestAuthHandlerOptions _testOptions = testOptions.CurrentValue;
 
     /// <inheritdoc />
@@ -51,12 +56,21 @@ public sealed class TestAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
-        List<Claim> claims =
-        [
-            new(ClaimTypes.NameIdentifier, _testOptions.UserId),
-            new(ClaimTypes.Email, _testOptions.Email),
-            new(ClaimTypes.Name, _testOptions.DisplayName),
-        ];
+        // A request can sign in as another member, so a test can send two members' requests from one browser session
+        string? other = Request.Headers[OtherUserHeader];
+        List<Claim> claims = string.IsNullOrEmpty(other)
+            ?
+            [
+                new(ClaimTypes.NameIdentifier, _testOptions.UserId),
+                new(ClaimTypes.Email, _testOptions.Email),
+                new(ClaimTypes.Name, _testOptions.DisplayName),
+            ]
+            :
+            [
+                new(ClaimTypes.NameIdentifier, other),
+                new(ClaimTypes.Email, $"member-{other}@menlo.app"),
+                new(ClaimTypes.Name, "Other Member"),
+            ];
 
         claims.AddRange(_testOptions.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
 

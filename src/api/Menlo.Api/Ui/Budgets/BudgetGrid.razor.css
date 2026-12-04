@@ -175,3 +175,29 @@
     font-weight: var(--mnl-weight-semibold);
     letter-spacing: 0.05em;
 }
+
+/* While a proposal is worked on, a changed amount shows the plan's own amount struck through, in subtle text, above
+   the proposed amount in the accent colour; a line new in the proposal is labelled and set apart */
+.budget-grid__was {
+    display: block;
+    color: var(--mnl-subtext);
+    font-weight: var(--mnl-weight-regular);
+    text-decoration: line-through;
+}
+
+.budget-grid__now {
+    display: block;
+    color: var(--mnl-accent-strong);
+    font-weight: var(--mnl-weight-semibold);
+    text-decoration: none;
+}
+
+.budget-grid__proposed {
+    color: var(--mnl-accent-strong);
+    font-size: var(--mnl-text-xs);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-grid__table tr[data-proposed="true"] .budget-grid__name {
+    font-style: italic;
+}

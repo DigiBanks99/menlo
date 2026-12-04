@@ -1,13 +1,32 @@
 @*
-    One proposal in the list: its name, how many changes it holds, and buttons to rename it and to drop it. The rename
-    button swaps this row for its form; the drop button asks first.
+    One proposal in the list: its name, how many changes it holds, and buttons to work on it, rename it and drop it.
+    The one being worked on says so, and its work button stops working on it instead. The rename button swaps this
+    row for its form; the drop button asks first.
 *@
-<li class="budget-proposals__item" data-testid="budget-proposal">
+<li class="budget-proposals__item" data-working="@Model.Working" data-testid="budget-proposal">
     <span class="budget-proposals__text">
         <span class="budget-proposals__name" data-testid="budget-proposal-name">@Model.Name</span>
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposal-changes">@Model.ChangeSummary</MnlText>
+        @if (Model.IsWorking)
+        {
+            <MnlBadge Tone="MnlTone.Info" Size="MnlSize.Sm" Dot="true" data-testid="budget-proposal-working">Working on it</MnlBadge>
+        }
     </span>
     <span class="budget-proposals__actions">
+        @if (Model.IsWorking)
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                       aria-label="@Model.WorkLabel" title="@Model.WorkLabel"
+                       hx-delete="@Model.WorkUrl" hx-swap="none"
+                       data-testid="budget-proposal-stop">Stop</MnlButton>
+        }
+        else
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm"
+                       aria-label="@Model.WorkLabel" title="@Model.WorkLabel"
+                       hx-post="@Model.WorkUrl" hx-swap="none"
+                       data-testid="budget-proposal-work">Work on it</MnlButton>
+        }
         <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
                    aria-label="@Model.EditLabel" title="@Model.EditLabel"
                    hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"

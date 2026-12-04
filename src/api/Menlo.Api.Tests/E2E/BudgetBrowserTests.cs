@@ -396,6 +396,98 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberWorksOnAProposalAndTheirSavesAreStagedIntoIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("New school"), TestContext.Current!.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator banner = page.GetByTestId("budget-work-banner");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator form = page.GetByTestId("budget-plan-form");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await ItShouldShowNoBanner();
+
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await ItShouldShowTheBannerAndMarkTheProposal();
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("2000");
+        await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
+        await app.HtmxIdleAsync();
+        await Expect(form.GetByLabel("Rates", new() { Exact = true })).ToHaveValueAsync("2000");
+        await form.GetByTestId("plan-save").ClickAsync();
+        await ItShouldStrikeThroughThePlansAmountFromApril();
+
+        await form.GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-one-month").ClickAsync();
+        await panel.GetByTestId("adjust-one-month").SelectOptionAsync("5");
+        await panel.GetByTestId("adjust-amount").FillAsync("2500");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldRefuseTheOverride();
+        await panel.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+
+        await banner.GetByTestId("budget-work-stop").ClickAsync();
+        await ItShouldShowThePlanAgain();
+
+        await page.ReloadAsync();
+        await ItShouldShowNoBanner();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowNoBanner()
+        {
+            await Expect(page.GetByTestId("budget-grid")).ToBeVisibleAsync();
+            await Expect(banner).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldShowTheBannerAndMarkTheProposal()
+        {
+            await Expect(banner).ToContainTextAsync("Working on New school");
+            await Expect(page.GetByTestId("budget-proposal-working")).ToHaveTextAsync("Working on it");
+            await Expect(page.GetByTestId("budget-proposal-stop")).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldStrikeThroughThePlansAmountFromApril()
+        {
+            await Expect(page.GetByText($"Staged Home from April {year} into New school.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(2)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(3).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(3).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0000.00");
+            await Expect(rates.Nth(11).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(banner).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldRefuseTheOverride()
+        {
+            await Expect(panel.GetByTestId("budget-adjust-form-error"))
+                .ToContainTextAsync("A one-month override can't go into a proposal. Stop working on New school to save it to the plan.");
+            await Expect(rates.Nth(4)).Not.ToHaveAttributeAsync("data-overridden", "true");
+        }
+
+        async Task ItShouldShowThePlanAgain()
+        {
+            await Expect(page.GetByText("Stopped working on New school. Saves go to the plan.")).ToBeVisibleAsync();
+            await Expect(banner).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(rates.Nth(3)).ToHaveTextAsync("1\u00a0800.00");
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberRenamesAndRemovesACategory()
     {
         int year = TestYears.Next();

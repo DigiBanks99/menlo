@@ -47,6 +47,7 @@ app.UseMenloAntiforgery()
     .UseMenloSecurityHeaders()
     .UseAuthentication()
     .UseAuthorization()
+    .UseSession()
     .UseMenloFeatureFlags()
     .UseMenloUserContext();
 
