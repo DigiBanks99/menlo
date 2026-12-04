@@ -40,6 +40,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetAdjustPages();
         budgets.MapBudgetTriggerPages();
         budgets.MapBudgetProposalPages();
+        budgets.MapBudgetCopyPages();
 
         return app;
     }

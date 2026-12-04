@@ -46,6 +46,10 @@
                 {
                     <BudgetProposals Model="proposals" />
                 }
+                else if (open.YearTools is { } yearTools)
+                {
+                    <BudgetYearTools Model="yearTools" />
+                }
                 else if (open.Section.Key == BudgetRailSection.KeyKey)
                 {
                     <BudgetKey />

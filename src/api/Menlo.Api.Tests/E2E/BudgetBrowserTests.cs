@@ -1658,4 +1658,28 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         (await panel.GetByTestId("adjust-conditional-trigger").EvaluateAsync<bool>("e => e.scrollWidth <= e.parentElement.clientWidth")).ShouldBeTrue();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
+
+    [Test]
+    public async Task AMemberCopiesASetUpYearToNextYearThroughTheChecklist()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await page.GetByTestId("budget-rail-year").ClickAsync();
+        await page.GetByTestId("budget-copy-link").ClickAsync();
+        await Expect(page.GetByTestId("budget-copy-title")).ToHaveTextAsync($"Copy {year} to {year + 1}");
+        await Expect(page.GetByTestId("budget-copy-summary")).ToContainTextAsync("Overrides and actuals stay behind.");
+
+        await page.GetByTestId("budget-copy-confirm").ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year + 1}$"));
+        await Expect(page.GetByTestId("budget-title")).ToHaveTextAsync($"{year + 1} budget");
+        await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync($"The {year + 1} budget is ready.");
+        await Expect(page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" })).ToContainTextAsync(new Regex("1.800"));
+
+        app.CspViolations.ShouldBeEmpty();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
 }

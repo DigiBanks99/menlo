@@ -171,7 +171,8 @@ public sealed record BudgetPageModel(
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
                     ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan)
-                    : null))
+                    : null,
+                section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year) : null))
         ];
 
         return new BudgetPageModel(
@@ -295,6 +296,9 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     /// <summary>The key of the Triggers section: what is expected to happen, and when.</summary>
     public const string TriggersKey = "triggers";
 
+    /// <summary>The key of the Year tools section: copying the year to the next one.</summary>
+    public const string YearKey = "year";
+
     /// <summary>The key of the "How to read the grid" section.</summary>
     public const string KeyKey = "key";
 
@@ -305,7 +309,7 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
         new(ProposalsKey, "Proposals", MnlIconName.Lightbulb, "No proposals yet. A proposal tries out changes without touching the plan."),
         new(TriggersKey, "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
         new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
-        new("year", "Year tools", MnlIconName.Calendar, "No year tools yet."),
+        new(YearKey, "Year tools", MnlIconName.Calendar, "Nothing to show yet."),
         new("who", "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
         new(KeyKey, "How to read the grid", MnlIconName.Info, "Months before this month are frozen and shaded: their plan can no longer change. This month is marked.")
     ];
@@ -325,6 +329,7 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
 /// <param name="Checklist">What the Set-up checklist section shows; null for the other sections.</param>
 /// <param name="Triggers">What the Triggers section shows; null for the other sections, and while the triggers aren't loaded.</param>
 /// <param name="Proposals">What the Proposals section shows; null for the other sections, and while the proposals aren't loaded.</param>
+/// <param name="YearTools">What the Year tools section shows; null for the other sections.</param>
 public sealed record BudgetRailItem(
     BudgetRailSection Section,
     string ToggleUrl,
@@ -333,7 +338,8 @@ public sealed record BudgetRailItem(
     ReceiptCountModel? ReceiptCount = null,
     BudgetChecklistModel? Checklist = null,
     BudgetTriggersModel? Triggers = null,
-    BudgetProposalsModel? Proposals = null)
+    BudgetProposalsModel? Proposals = null,
+    BudgetYearToolsModel? YearTools = null)
 {
     /// <summary>The value of the icon link's aria-expanded.</summary>
     public string Expanded => IsOpen ? "true" : "false";

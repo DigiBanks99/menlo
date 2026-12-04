@@ -1,0 +1,103 @@
+@*
+    The year copy checklist: which triggers happened, which event lines to keep, whether to drop the lines planned at
+    R0 all year, and a summary of what carries. Confirming makes next year's budget and opens it.
+*@
+<AppPage Page="Page" Title="@Model.Title">
+    <MnlStack Gap="MnlGap.Lg" data-testid="budget-copy-page">
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlEyebrow Tone="MnlTextTone.Subtle">Household budget</MnlEyebrow>
+            <MnlHeading Level="1" data-testid="budget-copy-title">@Model.Title</MnlHeading>
+        </MnlStack>
+
+        @if (Model.Taken is { } taken)
+        {
+            <MnlAlert Tone="MnlTone.Warning" data-testid="budget-copy-taken">@taken</MnlAlert>
+            <div><MnlButton Href="@Model.BackUrl" Variant="MnlButtonVariant.Ghost" data-testid="budget-copy-back">Back to the @Model.Year budget</MnlButton></div>
+        }
+        else
+        {
+            <form action="@Model.Action" method="post" hx-post="@Model.Action" hx-swap="none" novalidate data-testid="budget-copy-form">
+                <MnlStack Gap="MnlGap.Lg">
+                    <MnlStack Gap="MnlGap.Sm" data-testid="budget-copy-triggers">
+                        <MnlHeading Level="2" Size="MnlTextSize.Md">Triggers</MnlHeading>
+                        @if (Model.Triggers.Count == 0)
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">There are no triggers to decide on.</MnlText>
+                        }
+                        else
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Tick the ones that happened. They are folded into the baseline; the rest carry to @Model.NextYear.</MnlText>
+                            @foreach (BudgetCopyTriggerItem trigger in Model.Triggers)
+                            {
+                                BudgetCopyTriggerItem current = trigger;
+                                <MnlCheckbox Name="realized" Id="@($"copy-trigger-{current.Id}")" Value="@current.Id.ToString()"
+                                             Label="@($"{current.Name} ({current.MonthName})")" Checked="current.Happened" Disabled="current.Happened"
+                                             data-testid="budget-copy-trigger" />
+                            }
+                        }
+                    </MnlStack>
+
+                    <MnlStack Gap="MnlGap.Sm" data-testid="budget-copy-events">
+                        <MnlHeading Level="2" Size="MnlTextSize.Md">Event lines</MnlHeading>
+                        @if (Model.EventLines.Count == 0)
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">There are no event lines to decide on.</MnlText>
+                        }
+                        else
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Tick the ones to keep in @Model.NextYear.</MnlText>
+                            @foreach (BudgetCopyLineItem line in Model.EventLines)
+                            {
+                                BudgetCopyLineItem current = line;
+                                <MnlCheckbox Name="keep" Id="@($"copy-event-{current.Id}")" Value="@current.Id.ToString()"
+                                             Label="@($"{current.Name} ({current.CategoryName})")" Checked="true"
+                                             data-testid="budget-copy-event" />
+                            }
+                        }
+                    </MnlStack>
+
+                    <MnlStack Gap="MnlGap.Sm" data-testid="budget-copy-zero">
+                        <MnlHeading Level="2" Size="MnlTextSize.Md">Lines planned at R0 all year</MnlHeading>
+                        @if (Model.ZeroLines.Count == 0)
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">No line is planned at R0 in every month.</MnlText>
+                        }
+                        else
+                        {
+                            <ul class="budget-copy__list" aria-label="Lines planned at R0 all year">
+                                @foreach (BudgetCopyLineItem line in Model.ZeroLines)
+                                {
+                                    <li data-testid="budget-copy-zero-line">@line.Name <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@line.CategoryName</MnlText></li>
+                                }
+                            </ul>
+                            <MnlCheckbox Name="dropZero" Label="Drop these lines" data-testid="budget-copy-drop-zero" />
+                        }
+                    </MnlStack>
+
+                    <MnlStack Gap="MnlGap.Sm" data-testid="budget-copy-summary">
+                        <MnlHeading Level="2" Size="MnlTextSize.Md">What carries to @Model.NextYear</MnlHeading>
+                        <ul class="budget-copy__list">
+                            @foreach (string sentence in Model.Carries)
+                            {
+                                <li>@sentence</li>
+                            }
+                        </ul>
+                    </MnlStack>
+
+                    <MnlCluster Gap="MnlGap.Sm">
+                        <MnlButton Href="@Model.BackUrl" Variant="MnlButtonVariant.Ghost" data-testid="budget-copy-cancel">Cancel</MnlButton>
+                        <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Calendar" data-testid="budget-copy-confirm">Copy to @Model.NextYear</MnlButton>
+                    </MnlCluster>
+                </MnlStack>
+            </form>
+        }
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public BudgetCopyPageModel Model { get; set; } = null!;
+}

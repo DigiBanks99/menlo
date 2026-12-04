@@ -1,0 +1,8 @@
+/* The lists of lines and sentences on the year copy page, without bullets' extra indent */
+.budget-copy__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mnl-space-2);
+    margin: 0;
+    padding-inline-start: var(--mnl-space-5);
+}
