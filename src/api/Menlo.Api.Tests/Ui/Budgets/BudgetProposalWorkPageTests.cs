@@ -196,7 +196,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
 
         refused.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         ToastTone(refused).ShouldBe("error");
-        Toast(refused).ShouldContain("dropped or committed, so nothing was saved");
+        Toast(refused).ShouldNotBeNull().ShouldContain("dropped or committed, so nothing was saved");
         Raised(refused, "mnl:close-panel").ShouldBeTrue();
         Raised(refused, "budget-changed").ShouldBeTrue();
         afterRefusal.ShouldBe(1000m);

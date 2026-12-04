@@ -420,6 +420,11 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await page.GetByTestId("budget-proposal-work").ClickAsync();
         await ItShouldShowTheBannerAndMarkTheProposal();
 
+        // The rail's panel sits over the grid: close it, and the banner stays
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+        await Expect(page.GetByTestId("budget-rail-panel")).ToHaveCountAsync(0);
+        await Expect(banner).ToContainTextAsync("Working on New school");
+
         await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("2000");
         await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
