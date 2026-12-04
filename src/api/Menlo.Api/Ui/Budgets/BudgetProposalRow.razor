@@ -2,7 +2,8 @@
     One proposal in the list: its name, how many changes it holds, and buttons to switch it on or off, work on it, rename it and drop it.
     A proposal the preview blocks says why.
     The one being worked on says so, and its work button stops working on it instead. The rename button swaps this
-    row for its form; the drop button asks first.
+    row for its form; the drop and commit buttons ask first. A proposal with changes lists them, each with a button
+    that takes it out of the proposal.
 *@
 <li class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-testid="budget-proposal">
     <span class="budget-proposals__text">
@@ -50,6 +51,13 @@
                        hx-post="@Model.WorkUrl" hx-swap="none"
                        data-testid="budget-proposal-work">Work on it</MnlButton>
         }
+        @if (Model.HasChanges)
+        {
+            <MnlButton Variant="MnlButtonVariant.Primary" Size="MnlSize.Sm"
+                       aria-label="@Model.CommitLabel" title="@Model.CommitLabel"
+                       hx-post="@Model.CommitUrl" hx-confirm="@Model.CommitConfirm" hx-swap="none"
+                       data-testid="budget-proposal-commit">Commit this proposal</MnlButton>
+        }
         <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
                    aria-label="@Model.EditLabel" title="@Model.EditLabel"
                    hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
@@ -59,6 +67,21 @@
                    hx-delete="@Model.DropUrl" hx-confirm="@Model.DropConfirm" hx-swap="none"
                    data-testid="budget-proposal-drop" />
     </span>
+    @if (Model.HasChanges)
+    {
+        <ul class="budget-proposals__changes" aria-label="Changes in @Model.Name" data-testid="budget-proposal-change-list">
+            @foreach (BudgetProposalChangeItem change in Model.Changes!)
+            {
+                <li class="budget-proposals__change" data-testid="budget-proposal-change">
+                    <MnlText Size="MnlTextSize.Sm" data-testid="budget-proposal-change-text">@change.Text</MnlText>
+                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                               aria-label="@change.TakeOutLabel" title="@change.TakeOutLabel"
+                               hx-delete="@change.TakeOutUrl" hx-swap="none"
+                               data-testid="budget-proposal-take-out" />
+                </li>
+            }
+        </ul>
+    }
 </li>
 
 @code {

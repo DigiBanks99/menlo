@@ -170,7 +170,7 @@ public sealed record BudgetPageModel(
                     ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
-                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals)
+                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan)
                     : null))
         ];
 

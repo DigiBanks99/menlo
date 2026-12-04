@@ -1,6 +1,7 @@
 /* One proposal: name and change count, then the buttons */
 .budget-proposals__item {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--mnl-space-2);
     padding-block-end: var(--mnl-space-2);
@@ -18,4 +19,24 @@
 .budget-proposals__actions {
     display: flex;
     gap: var(--mnl-space-1);
+}
+
+.budget-proposals__actions {
+    flex-wrap: wrap;
+}
+
+/* The changes staged into the proposal, one line each, under the row */
+.budget-proposals__changes {
+    flex-basis: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.budget-proposals__change {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mnl-space-2);
+    overflow-wrap: anywhere;
 }
