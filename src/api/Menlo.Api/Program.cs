@@ -7,6 +7,7 @@ using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.ForwardedHeaders;
+using Menlo.Api.Mcp;
 using Menlo.Api.OpenApi;
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui;
@@ -22,6 +23,7 @@ builder.AddServiceDefaults();
 
 builder
     .AddMenloAuthentication()
+    .AddMenloMcp()
     .AddMenloForwardedHeaders()
     .AddMenloAntiforgery()
     .AddMenloUi()
@@ -49,6 +51,7 @@ app.UseMenloAntiforgery()
     .UseAuthorization()
     .UseSession()
     .UseMenloFeatureFlags()
+    .UseMenloMcpCaller()
     .UseMenloUserContext();
 
 if (app.Environment.IsDevelopment())
@@ -59,6 +62,9 @@ if (app.Environment.IsDevelopment())
 
 // Map authentication endpoints (public, no auth required)
 app.MapAuthEndpoints();
+
+// The MCP endpoint claude.ai connects to, behind its own bearer scheme (off unless Features:Mcp is on)
+app.MapMenloMcp();
 
 // Protected API endpoints
 RouteGroupBuilder apiGroup = app

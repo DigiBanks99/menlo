@@ -93,7 +93,10 @@ internal static class MenloAntiforgeryExtensions
 
     private static bool ShouldEmitRequestToken(HttpRequest request)
     {
-        if (request.Path.StartsWithSegments("/auth", StringComparison.OrdinalIgnoreCase))
+        // /mcp takes a bearer token, which a browser never sends by itself, so it has no cross-site risk to guard
+        if (request.Path.StartsWithSegments("/auth", StringComparison.OrdinalIgnoreCase)
+            || request.Path.StartsWithSegments("/mcp", StringComparison.OrdinalIgnoreCase)
+            || request.Path.StartsWithSegments("/.well-known", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

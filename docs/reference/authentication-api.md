@@ -215,3 +215,7 @@ Signing out is a form that posts to `/auth/logout`. The Content Security Policy'
 ## Testing signed in
 
 Agents can't complete the Microsoft sign-in, so interactive testing reuses a saved session; see "Signed-in testing" in `AGENTS.md`. Automated tests replace the sign-in with a test authentication handler; see [How to write .NET tests](../guides/testing-howto.md#test-the-ui).
+
+## Bearer scheme for `/mcp`
+
+`/mcp` is the only place a bearer token is accepted. `AddMenloMcp()` adds the JWT bearer scheme `McpBearer` beside the cookie scheme, which stays the default. The token must come from the configured tenant, name Menlo's API as its audience and carry `mcp.access` in `scp`. The member is the `User` whose `ExternalId` is the token's `oid`. `/mcp` is outside `/api`, takes no anti-forgery token (a browser never sends a bearer token by itself) and skips the cookie challenge. See the [MCP API](mcp-api.md).
