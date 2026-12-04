@@ -60,7 +60,9 @@ public static class ServiceCollectionExtensions
         services.AddDbContext<MenloDbContext>((sp, options) =>
         {
             options
-                .UseNpgsql(connectionString)
+                // Aggregates AutoInclude and OwnsMany many collections. One joined query returns the product of
+                // their sizes, so every query is split into one per collection.
+                .UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
                 .UseSnakeCaseNamingConvention()
                 .AddInterceptors(
                     sp.GetRequiredService<AuditingInterceptor>(),
