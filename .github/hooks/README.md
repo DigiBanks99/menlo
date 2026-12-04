@@ -37,7 +37,7 @@ Test it with `bash .github/hooks/tests/git-guard.tests.sh`.
 
 - writes `DOTNET_ROOT`, `DOTNET_CLI_TELEMETRY_OPTOUT`, `ASPIRE_BIN` and the dotnetup, .NET SDK and Aspire `PATH` entries to `$CLAUDE_ENV_FILE`, because the agent's shells don't read `~/.bashrc`;
 - runs `dotnet dev-certs https --trust` and adds `~/.aspnet/dev-certs/trust` to `SSL_CERT_DIR`, which OpenSSL clients need to trust the certificate;
-- starts `dockerd` if it isn't running (log in `/tmp/dockerd.log`), so Testcontainers can start PostgreSQL.
+- starts `dockerd` if it isn't running (log in `/tmp/dockerd.log`), so Testcontainers can start PostgreSQL, and prints one line saying whether Docker is running, which the session reads as context. It starts the daemon with `nohup`, so `service docker status` says "not running" even when it is; check with `docker ps`.
 
 The environment's setup script installs the tools; this hook can't live there, because the setup script runs only when a fresh container is built and shouldn't leave a daemon running. A failed step is reported on stderr and skipped, and the script always exits 0.
 

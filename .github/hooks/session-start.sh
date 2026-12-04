@@ -52,6 +52,9 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
 fi
 
 # --- Docker daemon, for Testcontainers ---
+# The daemon is started with nohup, not through the init system, so `service docker status`
+# says "not running" even when it is. Check with `docker ps`. The line printed to stdout
+# at the end of this step is added to the session's context, so the state is never a guess.
 if command -v dockerd >/dev/null 2>&1; then
     if ! docker info >/dev/null 2>&1; then
         (nohup dockerd >/tmp/dockerd.log 2>&1 &)
@@ -59,10 +62,16 @@ if command -v dockerd >/dev/null 2>&1; then
             docker info >/dev/null 2>&1 && break
             sleep 1
         done
-        docker info >/dev/null 2>&1 || warn "Docker did not start; see /tmp/dockerd.log"
+    fi
+    if docker info >/dev/null 2>&1; then
+        echo "session-start: Docker is running. Database and browser tests use Testcontainers; leave MENLO_TEST_POSTGRES unset."
+    else
+        warn "Docker did not start; see /tmp/dockerd.log"
+        echo "session-start: Docker did NOT start (see /tmp/dockerd.log). Database and browser tests need MENLO_TEST_POSTGRES."
     fi
 else
     warn "dockerd not installed; database and browser tests need MENLO_TEST_POSTGRES"
+    echo "session-start: dockerd is not installed. Database and browser tests need MENLO_TEST_POSTGRES."
 fi
 
 exit 0
