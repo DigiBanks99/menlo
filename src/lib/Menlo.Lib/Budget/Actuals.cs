@@ -16,6 +16,13 @@ namespace Menlo.Lib.Budget;
 public sealed record ActualSplit(PaymentKind Kind, int Month, LineId? LineId, CategoryId? CategoryId, decimal Amount);
 
 /// <summary>
+/// A line's actual in a month once stand-ins are applied.
+/// </summary>
+/// <param name="Amount">The sum of the line's splits, or its planned amount when it stands in.</param>
+/// <param name="IsStandIn">Whether the plan stands in because nothing is recorded.</param>
+public readonly record struct LineActual(decimal Amount, bool IsStandIn);
+
+/// <summary>
 /// What a budget year's payments add up to: for a line and month, the sum of the splits on it; for a category and
 /// month, the sum of its unsorted splits. A refund counts against the actual it is on. A line or category with no split
 /// in a month has no actual, which is not the same as an actual of R0 (a split of R0 is Nothing this month).
@@ -61,6 +68,26 @@ public sealed class Actuals
     /// <returns>The sum of the line's splits, or <see langword="null"/> when none is recorded that month.</returns>
     public decimal? ForLine(LineId line, int month) =>
         _lines.TryGetValue((line, month), out decimal amount) ? amount : null;
+
+    /// <summary>
+    /// Gets a line's actual in a month: what is recorded on it, or else its planned amount standing in. A captured R0
+    /// counts as recorded, so it doesn't stand in. An unsorted split on the line's category that month turns the
+    /// stand-in off, so a line with nothing recorded has no actual until the split is sorted.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <param name="category">The lowest-level category the line is in.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="planned">What the line plans for the month.</param>
+    /// <returns>The line's actual, or <see langword="null"/> when nothing is recorded and no stand-in applies.</returns>
+    public LineActual? ActualFor(LineId line, CategoryId category, int month, decimal planned)
+    {
+        if (ForLine(line, month) is { } recorded)
+        {
+            return new LineActual(recorded, IsStandIn: false);
+        }
+
+        return UnsortedFor(category, month) is null ? new LineActual(planned, IsStandIn: true) : null;
+    }
 
     /// <summary>
     /// Gets what is unsorted on a category in a month.
