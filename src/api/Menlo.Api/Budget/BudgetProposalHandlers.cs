@@ -163,15 +163,7 @@ public sealed class BudgetProposalHandlers(
         }
 
         ProposalId id = new(proposalId);
-        Result<ProposalChange, BudgetError> staged = request.Kind switch
-        {
-            ProposalChangeKind.DatedChange => StageDatedChange(budget, id, request),
-            ProposalChangeKind.EventAmount => StageEventAmount(budget, id, request),
-            ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
-            ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
-            _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, a conditionalChange or a newLine.")
-        };
+        Result<ProposalChange, BudgetError> staged = await StageOneAsync(budget, id, request, cancellationToken);
         if (staged.IsFailure)
         {
             return staged.Error;
@@ -180,6 +172,46 @@ public sealed class BudgetProposalHandlers(
         await context.SaveChangesAsync(cancellationToken);
 
         return ToDto(staged.Value);
+    }
+
+    /// <summary>
+    /// Stages several changes into a proposal as one save: all of them are staged, or, when one is refused, none.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="proposalId">The proposal's ID.</param>
+    /// <param name="requests">The changes, in order.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The staged changes, or why the first refused one is refused.</returns>
+    public async Task<Result<IReadOnlyList<ProposalChangeDto>, BudgetError>> StageAllAsync(
+        int year,
+        Guid proposalId,
+        IReadOnlyList<StageProposalChangeRequest> requests,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        ProposalId id = new(proposalId);
+        List<ProposalChangeDto> staged = [];
+        foreach (StageProposalChangeRequest request in requests)
+        {
+            Result<ProposalChange, BudgetError> change = await StageOneAsync(budget, id, request, cancellationToken);
+
+            // Nothing is saved, so the changes staged before this one are dropped with the request
+            if (change.IsFailure)
+            {
+                return change.Error;
+            }
+
+            staged.Add(ToDto(change.Value));
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return staged;
     }
 
     /// <summary>
@@ -232,6 +264,20 @@ public sealed class BudgetProposalHandlers(
             .Select(proposal => ToDto(proposal))
             .ToList();
     }
+
+    private async Task<Result<ProposalChange, BudgetError>> StageOneAsync(
+        BudgetAggregate budget,
+        ProposalId id,
+        StageProposalChangeRequest request,
+        CancellationToken cancellationToken) => request.Kind switch
+        {
+            ProposalChangeKind.DatedChange => StageDatedChange(budget, id, request),
+            ProposalChangeKind.EventAmount => StageEventAmount(budget, id, request),
+            ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
+            ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
+            _ => new InvalidProposalChangeError(
+                "A change is a datedChange, an eventAmount, a conditionalChange or a newLine.")
+        };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
         context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);

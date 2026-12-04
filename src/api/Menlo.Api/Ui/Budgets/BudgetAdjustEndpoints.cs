@@ -15,7 +15,9 @@ namespace Menlo.Api.Ui.Budgets;
 /// <summary>
 /// The budget page's Adjust panel, opened from a line in a category's form: it lists the kinds of change a line takes
 /// and holds each one's form. "From a month onwards" calls the same commit handler as the JSON endpoint, for the one
-/// line.
+/// line. While the member works on a proposal, a change a proposal holds (from a month onwards, an event amount, a
+/// conditional change) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
+/// the banner.
 /// </summary>
 internal static class BudgetAdjustEndpoints
 {
@@ -48,9 +50,10 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         return line is null
             ? Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)))
             : Render.Fragment<BudgetAdjustPanel>(BudgetAdjustPanelModel.For(year, line));
@@ -61,10 +64,11 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -79,11 +83,17 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -111,7 +121,28 @@ internal static class BudgetAdjustEndpoints
             errors = errors.Add("amount", "An amount can't be below zero.");
         }
 
-        if (errors.IsValid)
+        if (errors.IsValid && working is not null)
+        {
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.DatedChange, lineId, fromMonth, amount),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Staged(context, $"Staged {line.Name} from {BudgetPlanFormModel.MonthName(year, fromMonth)} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = staged.Error is InvalidMonthError
+                ? FormErrors.None.Add("fromMonth", staged.Error.Message)
+                : FormErrors.None.AddForm(staged.Error.Message);
+        }
+        else if (errors.IsValid)
         {
             Result<CommitDto, BudgetError> committed = await planHandlers.CommitAsync(
                 year,
@@ -139,10 +170,11 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -157,11 +189,17 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -188,7 +226,11 @@ internal static class BudgetAdjustEndpoints
             errors = errors.Add("amount", "An amount can't be below zero.");
         }
 
-        if (errors.IsValid)
+        if (errors.IsValid && working is not null)
+        {
+            errors = FormErrors.None.AddForm(BudgetWork.CantHold("A one-month override", working));
+        }
+        else if (errors.IsValid)
         {
             Result<OverrideDto, BudgetError> overridden = await planHandlers.OverrideAsync(
                 year,
@@ -219,12 +261,23 @@ internal static class BudgetAdjustEndpoints
         int month,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        if (working is not null)
+        {
+            return Refused(context, BudgetWork.CantHold("Removing an override", working));
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveOverrideAsync(year, lineId, month, cancellationToken);
@@ -242,10 +295,11 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -260,11 +314,17 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -285,7 +345,11 @@ internal static class BudgetAdjustEndpoints
 
         (decimal? percent, decimal? amount, errors) = BudgetAdjustRate.Parse(kind, valueText, errors);
 
-        if (errors.IsValid)
+        if (errors.IsValid && working is not null)
+        {
+            errors = FormErrors.None.AddForm(BudgetWork.CantHold("A yearly change", working));
+        }
+        else if (errors.IsValid)
         {
             Result<YearlyChangeDto, BudgetError> added = await planHandlers.AddYearlyChangeAsync(
                 year,
@@ -316,12 +380,23 @@ internal static class BudgetAdjustEndpoints
         Guid changeId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        if (working is not null)
+        {
+            return Refused(context, BudgetWork.CantHold("Removing a yearly change", working));
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveYearlyChangeAsync(year, lineId, changeId, cancellationToken);
@@ -339,10 +414,11 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -357,11 +433,17 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -395,7 +477,11 @@ internal static class BudgetAdjustEndpoints
 
         (decimal? percent, decimal? amount, errors) = BudgetAdjustRate.Parse(kind, valueText, errors);
 
-        if (errors.IsValid)
+        if (errors.IsValid && working is not null)
+        {
+            errors = FormErrors.None.AddForm(BudgetWork.CantHold("A seasonal variation", working));
+        }
+        else if (errors.IsValid)
         {
             Result<SeasonalVariationDto, BudgetError> added = await planHandlers.AddSeasonalVariationAsync(
                 year,
@@ -426,12 +512,23 @@ internal static class BudgetAdjustEndpoints
         Guid variationId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        if (working is not null)
+        {
+            return Refused(context, BudgetWork.CantHold("Removing a seasonal variation", working));
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveSeasonalVariationAsync(year, lineId, variationId, cancellationToken);
@@ -449,11 +546,12 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         BudgetTriggerHandlers triggerHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -469,12 +567,18 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         BudgetTriggerHandlers triggerHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -533,7 +637,29 @@ internal static class BudgetAdjustEndpoints
             }
         }
 
-        if (errors.IsValid)
+        if (errors.IsValid && working is not null)
+        {
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                string followed = triggers.FirstOrDefault(t => t.Id == triggerId)?.Name ?? newName.Trim();
+                return Staged(context, $"Staged a change on {line.Name} once {followed} happens into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = staged.Error is TriggerNotFoundError
+                ? FormErrors.None.Add("trigger", staged.Error.Message)
+                : FormErrors.None.AddForm(staged.Error.Message);
+        }
+        else if (errors.IsValid)
         {
             Result<ConditionalChangeDto, BudgetError> added = await planHandlers.AddConditionalChangeAsync(
                 year,
@@ -571,12 +697,23 @@ internal static class BudgetAdjustEndpoints
         Guid changeId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        if (working is not null)
+        {
+            return Refused(context, BudgetWork.CantHold("Removing a conditional change", working));
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveConditionalChangeAsync(year, lineId, changeId, cancellationToken);
@@ -594,10 +731,11 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -614,11 +752,17 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
@@ -644,7 +788,28 @@ internal static class BudgetAdjustEndpoints
             errors = errors.Add("amount", "An amount can't be below zero.");
         }
 
-        if (errors.IsValid)
+        if (errors.IsValid && working is not null)
+        {
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.EventAmount, lineId, month, amount),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Staged(context, $"Staged {line.Name} for {BudgetPlanFormModel.MonthName(year, month)} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = staged.Error is EventAmountMonthFrozenError or InvalidMonthError
+                ? FormErrors.None.Add("month", staged.Error.Message)
+                : FormErrors.None.AddForm(staged.Error.Message);
+        }
+        else if (errors.IsValid)
         {
             Result<EventAmountDto, BudgetError> set = await planHandlers.SetEventAmountAsync(
                 year,
@@ -676,12 +841,23 @@ internal static class BudgetAdjustEndpoints
         int month,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        (PlanDto? plan, PlanLineDto? line) = await FindAsync(year, lineId, planHandlers, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
         if (line is null)
         {
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        if (working is not null)
+        {
+            return Refused(context, BudgetWork.CantHold("Removing an event amount", working));
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveEventAmountAsync(year, lineId, month, cancellationToken);
@@ -694,16 +870,34 @@ internal static class BudgetAdjustEndpoints
             : Gone(context, removed.Error);
     }
 
-    private static async Task<(PlanDto? Plan, PlanLineDto? Line)> FindAsync(
+    // The line as the page shows it: while the member works on a proposal, the plan is previewed with it, so a line new
+    // in the proposal can be adjusted too
+    private static async Task<(PlanDto? Plan, PlanLineDto? Line, ProposalDto? Working, bool Lost)> FindAsync(
+        HttpContext context,
         int year,
         Guid lineId,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        PlanDto? plan = await planHandlers.GetAsync(year, cancellationToken);
+        (PlanDto? plan, BudgetWorkState work) = await BudgetWork.PlanAsync(context, year, planHandlers, proposalHandlers, cancellationToken);
         PlanLineDto? line = plan?.Categories.SelectMany(category => category.Lines).FirstOrDefault(l => l.Id == lineId);
-        return (plan, line);
+        return (plan, line, work.Proposal, work.Lost);
     }
+
+    // Staged into the proposal being worked on: say so, close the panel, and reload the frame, whose grid shows it
+    private static IResult Staged(HttpContext context, string message) =>
+        new HxResponse()
+            .Toast(message)
+            .ClosePanel()
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+
+    // The proposal being worked on can't hold this: say why and leave the panel open, so the member can stop working
+    private static IResult Refused(HttpContext context, string message) =>
+        new HxResponse()
+            .Toast(message, MnlTone.Error)
+            .NoContent(context);
 
     // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
     private static IResult Gone(HttpContext context, BudgetError error) =>

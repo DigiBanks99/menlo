@@ -9,8 +9,9 @@ using IResult = Microsoft.AspNetCore.Http.IResult;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The side rail's Proposals section: create a proposal, rename it, and drop it. Every action calls the handler behind
-/// the JSON endpoint and raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads its list.
+/// The side rail's Proposals section: create a proposal, rename it, drop it, and work on it. Every action calls the
+/// handler behind the JSON endpoint, or sets which proposal the member works on (see <see cref="BudgetWork"/>), and
+/// raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads its list, its banner and its grid.
 /// </summary>
 internal static class BudgetProposalsEndpoints
 {
@@ -21,6 +22,8 @@ internal static class BudgetProposalsEndpoints
         budgets.MapGet("{year:int}/proposals/{proposalId:guid}/edit", EditForm);
         budgets.MapPut("{year:int}/proposals/{proposalId:guid}", Rename);
         budgets.MapDelete("{year:int}/proposals/{proposalId:guid}", Drop);
+        budgets.MapPost("{year:int}/proposals/{proposalId:guid}/work", Work);
+        budgets.MapDelete("{year:int}/proposals/work", StopWork);
 
         return budgets;
     }
@@ -56,10 +59,13 @@ internal static class BudgetProposalsEndpoints
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
+        if (proposal is null)
+        {
+            return Gone(context, missing!);
+        }
 
-        return proposal is null
-            ? Gone(context, missing!)
-            : Render.Fragment<BudgetProposalRow>(BudgetProposalItem.For(year, proposal));
+        ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
+        return Render.Fragment<BudgetProposalRow>(BudgetProposalItem.For(year, proposal, working?.Id == proposal.Id));
     }
 
     private static async Task<IResult> EditForm(
@@ -123,14 +129,65 @@ internal static class BudgetProposalsEndpoints
             return Gone(context, missing!);
         }
 
+        ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
         UnitResult<BudgetError> dropped = await handlers.DropAsync(year, proposalId, cancellationToken);
+        if (dropped.IsFailure)
+        {
+            return Gone(context, dropped.Error);
+        }
 
-        return dropped.IsSuccess
-            ? new HxResponse()
-                .Toast($"Dropped {proposal.Name}.")
-                .Raise(UiEvents.BudgetChanged)
-                .NoContent(context)
-            : Gone(context, dropped.Error);
+        // Dropping the proposal being worked on sends saves back to the plan
+        if (working?.Id == proposalId)
+        {
+            BudgetWork.Stop(context, year);
+        }
+
+        return new HxResponse()
+            .Toast($"Dropped {proposal.Name}.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    // Saves are staged into the proposal from now on, for this member in this browser session
+    private static async Task<IResult> Work(
+        int year,
+        Guid proposalId,
+        HttpContext context,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
+        if (proposal is null)
+        {
+            return Gone(context, missing!);
+        }
+
+        if (!BudgetWork.Start(context, year, proposalId))
+        {
+            return new HxResponse()
+                .Toast("Sign in again to work on a proposal.", MnlTone.Error)
+                .NoContent(context);
+        }
+
+        return new HxResponse()
+            .Toast($"Working on {proposal.Name}. Saves go into it, not the plan.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
+    }
+
+    private static async Task<IResult> StopWork(
+        int year,
+        HttpContext context,
+        BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
+        BudgetWork.Stop(context, year);
+
+        return new HxResponse()
+            .Toast(working is null ? "Saves go to the plan." : $"Stopped working on {working.Name}. Saves go to the plan.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
     }
 
     private static async Task<(ProposalDto? Proposal, BudgetError? Missing)> FindAsync(

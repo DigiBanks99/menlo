@@ -1,7 +1,8 @@
 @*
     The budget page's year grid: a row per category, with a row per line under it, and a column per month, with the
     year at the end. Line amounts are read-only text: they change through the category's form, which a category's
-    pencil opens in a row under it (the open form is in the URL, ?edit=). Frozen months
+    pencil opens in a row under it (the open form is in the URL, ?edit=). While a proposal is worked on, an amount it
+    changes shows the plan's own amount struck through above it, and a line new in it says so. Frozen months
     are shaded and the current month is marked, as in the month strip. The table scrolls sideways on its own; the
     empty state sits below it, outside the scroll, so it stays in view on a phone.
 *@
@@ -70,13 +71,17 @@
                     }
                     @foreach (BudgetLineRow line in row.Lines)
                     {
-                        <tr data-level="line" data-under="@line.Under" data-direction="@line.Direction" data-testid="budget-line-row">
+                        <tr data-level="line" data-under="@line.Under" data-direction="@line.Direction" data-proposed="@line.Proposed" data-testid="budget-line-row">
                             <th scope="row" class="budget-grid__name">
                                 <span class="budget-grid__label">
                                     <span data-testid="budget-line-name">@line.Name</span>
                                     @if (line.DirectionLabel is not null)
                                     {
                                         <span class="budget-grid__direction" data-testid="budget-line-direction">@line.DirectionLabel</span>
+                                    }
+                                    @if (line.ProposedLabel is not null)
+                                    {
+                                        <span class="budget-grid__proposed" data-testid="budget-line-proposed">@line.ProposedLabel</span>
                                     }
                                 </span>
                             </th>
@@ -90,12 +95,30 @@
                                         <BudgetLayers Letters="line.Layers[i]" />
                                     </td>
                                 }
+                                else if (line.WasIn(i) is { } was)
+                                {
+                                    <td data-month="@Model.Months[i].State" data-changed="true" data-testid="budget-line-amount">
+                                        <del class="budget-grid__was" data-testid="budget-line-was"><span class="mnl-visually-hidden">Was </span>@was</del>
+                                        <ins class="budget-grid__now" data-testid="budget-line-now"><span class="mnl-visually-hidden">Proposed </span>@line.Months[i]</ins>
+                                        <BudgetLayers Letters="line.Layers[i]" />
+                                    </td>
+                                }
                                 else
                                 {
                                     <td data-month="@Model.Months[i].State" data-testid="budget-line-amount">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /></td>
                                 }
                             }
-                            <td data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
+                            @if (line.WasTotal is { } wasTotal)
+                            {
+                                <td data-month="@Model.YearTile.State" data-changed="true" data-testid="budget-line-total">
+                                    <del class="budget-grid__was" data-testid="budget-line-was-total"><span class="mnl-visually-hidden">Was </span>@wasTotal</del>
+                                    <ins class="budget-grid__now"><span class="mnl-visually-hidden">Proposed </span>@line.Total</ins>
+                                </td>
+                            }
+                            else
+                            {
+                                <td data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
+                            }
                         </tr>
                     }
                 }

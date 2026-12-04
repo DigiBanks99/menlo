@@ -6,6 +6,7 @@ using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
@@ -58,7 +59,11 @@ internal static class BudgetsEndpoints
 
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
-        PlanDto? plan = budget is null ? null : await planHandlers.GetAsync(query.Year, cancellationToken);
+        // While the member works on a proposal, the grid previews it
+        (PlanDto? plan, BudgetWorkState work) = budget is null
+            ? (null, BudgetWorkState.Plan)
+            : await BudgetWork.PlanAsync(context, query.Year, planHandlers, proposalHandlers, cancellationToken);
+        ProposalDto? working = work.Proposal;
 
         // The receipts are listed only while the Payments section is open to show them
         ReceiptListModel? receipts = query.Panel == BudgetRailSection.PaymentsKey
@@ -77,7 +82,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
@@ -244,12 +249,13 @@ internal static class BudgetsEndpoints
         Guid categoryId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), context.Request.Query["panel"], null, year);
-        PlanDto? plan = await planHandlers.GetAsync(year, cancellationToken);
+        (PlanDto? plan, _) = await BudgetWork.PlanAsync(context, year, planHandlers, proposalHandlers, cancellationToken);
         PlanCategoryDto? category = plan?.Categories.FirstOrDefault(c => c.Id == categoryId);
         if (category is null)
         {
@@ -274,12 +280,14 @@ internal static class BudgetsEndpoints
     }
 
     // Saving a category's form commits every line's amount from the chosen month. Then the frame reloads with the next
-    // category that isn't set up open, or with none.
+    // category that isn't set up open, or with none. While the member works on a proposal, the lines whose amount
+    // changed are staged into it instead, and the form stays open.
     private static async Task<IResult> CommitCategory(
         int year,
         Guid categoryId,
         HttpContext context,
         BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -287,7 +295,13 @@ internal static class BudgetsEndpoints
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), form["panel"], null, year);
 
-        PlanDto? plan = await planHandlers.GetAsync(year, cancellationToken);
+        (PlanDto? plan, BudgetWorkState work) = await BudgetWork.PlanAsync(context, year, planHandlers, proposalHandlers, cancellationToken);
+        if (work.Lost)
+        {
+            return LostFromFrame(context, query);
+        }
+
+        ProposalDto? working = work.Proposal;
         PlanCategoryDto? category = plan?.Categories.FirstOrDefault(c => c.Id == categoryId);
         if (category is null)
         {
@@ -331,6 +345,11 @@ internal static class BudgetsEndpoints
             errors = errors.AddForm($"{category.Name} has no lines to save.");
         }
 
+        if (errors.IsValid && working is not null)
+        {
+            return await StageCategoryAsync(context, query, category, fromMonth!.Value, changes, working, typed, currentMonth, proposalHandlers, cancellationToken);
+        }
+
         if (errors.IsValid)
         {
             Result<CommitDto, BudgetError> committed = await planHandlers.CommitAsync(year, new CommitRequest(fromMonth!.Value, changes), cancellationToken);
@@ -358,6 +377,65 @@ internal static class BudgetsEndpoints
         }
 
         return Render.Invalid<BudgetPlanForm>(BudgetPlanFormModel.For(query, category, currentMonth, fromMonth, typed, errors));
+    }
+
+    // Only the lines whose amount in the chosen month differs from what the proposal already shows are staged, as dated
+    // changes, all at once or none. The frame reloads with the form still open, so more can be tried.
+    private static async Task<IResult> StageCategoryAsync(
+        HttpContext context,
+        BudgetQuery query,
+        PlanCategoryDto category,
+        int fromMonth,
+        IReadOnlyList<LineAmountDto> changes,
+        ProposalDto working,
+        Dictionary<Guid, string> typed,
+        DateOnly currentMonth,
+        BudgetProposalHandlers proposalHandlers,
+        CancellationToken cancellationToken)
+    {
+        StageProposalChangeRequest[] staged =
+        [
+            .. changes
+                .Where(change => category.Lines.First(line => line.Id == change.LineId).Months[fromMonth - 1] != change.Amount)
+                .Select(change => new StageProposalChangeRequest(ProposalChangeKind.DatedChange, change.LineId, fromMonth, change.Amount))
+        ];
+
+        FormErrors errors;
+        if (staged.Length == 0)
+        {
+            errors = FormErrors.None.AddForm($"No amount changed, so nothing was staged into {working.Name}.");
+        }
+        else
+        {
+            Result<IReadOnlyList<ProposalChangeDto>, BudgetError> result =
+                await proposalHandlers.StageAllAsync(query.Year, working.Id, staged, cancellationToken);
+            if (result.IsSuccess)
+            {
+                new HxResponse()
+                    .Toast($"Staged {category.Name} from {BudgetPlanFormModel.MonthName(query.Year, fromMonth)} into {working.Name}.")
+                    .Apply(context.Response);
+                return Navigate.To(context, (query with { Edit = category.Id }).Url(), BudgetRegion.Selector);
+            }
+
+            if (result.Error is BudgetNotFoundError or ProposalNotFoundError)
+            {
+                BudgetWork.Stop(context, query.Year);
+                return GoneFromFrame(context, query, result.Error);
+            }
+
+            errors = result.Error is InvalidMonthError
+                ? FormErrors.None.Add("fromMonth", result.Error.Message)
+                : FormErrors.None.AddForm(result.Error.Message);
+        }
+
+        return Render.Invalid<BudgetPlanForm>(BudgetPlanFormModel.For(query, category, currentMonth, fromMonth, typed, errors));
+    }
+
+    // The proposal being worked on has gone: nothing is saved, and the frame reloads without the banner
+    private static IResult LostFromFrame(HttpContext context, BudgetQuery query)
+    {
+        new HxResponse().Toast(BudgetWork.LostMessage, MnlTone.Error).Apply(context.Response);
+        return Navigate.To(context, query.Url(), BudgetRegion.Selector);
     }
 
     // The form's category or budget has gone: say why and reload the frame with no form open
