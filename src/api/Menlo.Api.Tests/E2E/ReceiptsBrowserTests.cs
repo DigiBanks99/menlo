@@ -22,7 +22,6 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
         """;
 
     [Test]
-    [Skip("Fails in CI: the Close click gets no reply and the page stays on /receipts. Passes on its own locally. See #861.")]
     public async Task AMemberSendsAPhotoAndSeesItReadyToCheck()
     {
         int year = TestYears.Next();
