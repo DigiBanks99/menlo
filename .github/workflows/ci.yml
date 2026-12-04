@@ -72,7 +72,7 @@ jobs:
           fi
 
   backend-tests:
-    name: Backend - Build and Test
+    name: Backend - Build and Test (${{ matrix.shard }})
     runs-on: ubuntu-latest
     needs: detect-changes
     if: needs.detect-changes.outputs.backend == 'true'
@@ -82,20 +82,22 @@ jobs:
       id-token: write
       contents: read
 
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: menlo_test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
+    # The tests run in shards on separate runners, split by namespace so each takes about the same time.
+    # Together the filters cover every test exactly once: a new namespace under Menlo.Api.Tests lands in "rest".
+    # The PostgreSQL-backed tests start their own database with Testcontainers, so the job needs no database service.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: budget-api
+            target: --project src/api/Menlo.Api.Tests
+            filter: /*/Menlo.Api.Tests.Budget/*/*
+          - shard: budget-ui-and-browser
+            target: --project src/api/Menlo.Api.Tests
+            filter: /*/(Menlo.Api.Tests.Ui.Budgets)|(Menlo.Api.Tests.E2E)/*/*
+          - shard: rest
+            target: ''
+            filter: /*/(!Menlo.Api.Tests.Budget)&(!Menlo.Api.Tests.Ui.Budgets)&(!Menlo.Api.Tests.E2E)/*/*
 
     steps:
       - name: Checkout code
@@ -133,7 +135,7 @@ jobs:
         with:
           azcliversion: latest
           inlineScript: |
-            bash "$GITHUB_WORKSPACE/scripts/ci/ephemeral-aad-secret.sh" create "${{ secrets.AZUREAD_APP_CLIENT_ID }}" "CI-Ephemeral-${{ github.run_id }}"
+            bash "$GITHUB_WORKSPACE/scripts/ci/ephemeral-aad-secret.sh" create "${{ secrets.AZUREAD_APP_CLIENT_ID }}" "CI-Ephemeral-${{ github.run_id }}-${{ matrix.shard }}"
 
       - name: Restore dependencies
         run: dotnet restore
@@ -143,9 +145,9 @@ jobs:
 
       # The browser tests ([Category("E2E")]) drive the runner's own Chrome, so there is no browser to download
       - name: Check Chrome is installed for the browser tests
+        if: matrix.shard == 'budget-ui-and-browser'
         run: google-chrome --version
 
-      # Runs every test, the PostgreSQL-backed ones included (they start their own database with Testcontainers)
       - name: Run tests
         env:
           # Azure AD test configuration
@@ -156,8 +158,9 @@ jobs:
           AzureAd__ClientId: ${{ secrets.AZUREAD_APP_CLIENT_ID }}
           AzureAd__ClientSecret: ${{ steps.create-secret.outputs.client-secret }}
         run: |
-          dotnet test \
+          dotnet test ${{ matrix.target }} \
             --no-build \
+            --treenode-filter '${{ matrix.filter }}' \
             --configuration Release \
             --verbosity normal \
             --coverage \
@@ -166,7 +169,7 @@ jobs:
             --report-trx
 
       # Always delete the ephemeral secret, even if tests fail or the create step failed part-way
-      # Deletes every credential with the run's display name, including any orphan a retried create left behind
+      # Deletes every credential with the shard's display name, including any orphan a retried create left behind
       # Skipped only when the create step was (Dependabot PRs, or an earlier step failed)
       - name: Delete ephemeral Azure AD client secret
         if: always() && github.actor != 'dependabot[bot]' && steps.create-secret.outcome != 'skipped'
@@ -174,17 +177,51 @@ jobs:
         with:
           azcliversion: latest
           inlineScript: |
-            bash "$GITHUB_WORKSPACE/scripts/ci/ephemeral-aad-secret.sh" delete "${{ secrets.AZUREAD_APP_CLIENT_ID }}" "CI-Ephemeral-${{ github.run_id }}"
+            bash "$GITHUB_WORKSPACE/scripts/ci/ephemeral-aad-secret.sh" delete "${{ secrets.AZUREAD_APP_CLIENT_ID }}" "CI-Ephemeral-${{ github.run_id }}-${{ matrix.shard }}"
 
       - name: Upload test results
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: backend-test-results
+          name: backend-test-results-${{ matrix.shard }}
           path: |
             **/*.trx
             coverage/**/*
 
+      # MTP names each report <guid>.cobertura.xml; the top level skips the copies attached to the TRX files.
+      # The coverage job merges every shard's reports.
+      - name: Upload coverage for the coverage job
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-${{ matrix.shard }}
+          path: coverage/api-baseline/*.cobertura.xml
+          if-no-files-found: error
+          retention-days: 1
+
+  backend-coverage:
+    name: Backend - Coverage
+    runs-on: ubuntu-latest
+    needs: backend-tests
+    # Runs only when every shard passed; skipped with the tests when nothing in the backend changed
+    if: needs.backend-tests.result == 'success'
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download every shard's coverage
+        uses: actions/download-artifact@v8
+        with:
+          pattern: backend-coverage-*
+          merge-multiple: true
+          path: coverage/api-baseline
+
+      # The check takes the union of covered lines across every report, so the shards' reports add up
       - name: API coverage baseline check
         shell: pwsh
         env:
@@ -203,7 +240,6 @@ jobs:
         if: always()
         with:
           directory: ./coverage/api-baseline
-          # MTP names each report <guid>.cobertura.xml; the top level skips the copies attached to the TRX files.
           files: ./coverage/api-baseline/*.cobertura.xml
           flags: backend
           name: backend-coverage
@@ -334,7 +370,7 @@ jobs:
     # Keep the job name in sync with the ruleset, and keep `if: always()` so path-filtered skips still report.
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [detect-changes, backend-tests, backend-security, docs-validation, container-image]
+    needs: [detect-changes, backend-tests, backend-coverage, backend-security, docs-validation, container-image]
     if: always()
 
     steps:
