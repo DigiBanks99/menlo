@@ -82,9 +82,14 @@ internal static class BudgetsEndpoints
             ? await proposalHandlers.ListAsync(query.Year, cancellationToken)
             : null;
 
+        // The month's table is read through the same handler as the JSON endpoint, and only while the month is open
+        MonthTableDto? month = budget is not null && query.Month is { } openMonth
+            ? (await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken)).GetValueOrDefault()
+            : null;
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

@@ -17,8 +17,6 @@
 .month-strip__month {
     display: flex;
     flex-direction: column;
-    gap: var(--mnl-space-1);
-    padding: var(--mnl-space-2) var(--mnl-space-3);
     border-inline-start: 1px solid var(--mnl-border-subtle);
     color: var(--mnl-text);
     font-size: var(--mnl-text-xs);
@@ -55,4 +53,34 @@
 .month-strip__month[data-month="current"] .month-strip__state {
     color: var(--mnl-accent-strong);
     font-weight: var(--mnl-weight-semibold);
+}
+
+/* A month's tile is its link: the whole tile opens the month's table */
+.month-strip__link {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: var(--mnl-space-1);
+    padding: var(--mnl-space-2) var(--mnl-space-3);
+    color: inherit;
+    text-decoration: none;
+}
+
+.month-strip__link:hover {
+    background: var(--mnl-surface-alt);
+}
+
+.month-strip__link:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: -2px;
+}
+
+.month-strip__link[data-open="true"] {
+    box-shadow: inset 0 calc(-1 * var(--mnl-space-1)) 0 var(--mnl-text);
+}
+
+/* The year tile has no link: it keeps the tile's padding itself */
+.month-strip__month[data-month="year"] {
+    gap: var(--mnl-space-1);
+    padding: var(--mnl-space-2) var(--mnl-space-3);
 }

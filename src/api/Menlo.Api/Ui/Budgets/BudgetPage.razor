@@ -1,6 +1,6 @@
 @*
     The budget page: one calendar year. A year with a budget shows its frame: the month strip, the side rail and the
-    grid. A year without one offers to create it. The year is in the URL (?year=).
+    grid, or the open month's table in the grid's place. A year without one offers to create it. The year is in the URL (?year=).
 *@
 <AppPage Page="Page" Title="@Model.Title">
     <MnlStack Gap="MnlGap.Lg" data-testid="budget-page">
@@ -22,7 +22,14 @@
             <BudgetRail Model="Model">
                 <MnlStack Gap="MnlGap.Lg">
                     <BudgetMonthStrip Model="Model" />
-                    <BudgetGrid Model="Model" />
+                    @if (Model.MonthTable is { } monthTable)
+                    {
+                        <BudgetMonthTable Model="monthTable" />
+                    }
+                    else
+                    {
+                        <BudgetGrid Model="Model" />
+                    }
                 </MnlStack>
             </BudgetRail>
         }

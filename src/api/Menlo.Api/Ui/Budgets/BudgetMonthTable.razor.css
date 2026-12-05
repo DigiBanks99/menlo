@@ -1,0 +1,126 @@
+/* The month's table sits in the frame where the grid would; it scrolls sideways inside its own region. */
+.month-table {
+    padding: var(--mnl-space-3);
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-lg);
+    background: var(--mnl-surface);
+    box-shadow: var(--mnl-shadow-sm);
+}
+
+.month-table__scroll {
+    overflow-x: auto;
+}
+
+.month-table__scroll:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: -2px;
+}
+
+.month-table__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--mnl-text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.month-table__table th,
+.month-table__table td {
+    padding: var(--mnl-space-2);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+    text-align: end;
+    vertical-align: top;
+    white-space: nowrap;
+}
+
+.month-table__table thead th {
+    background: var(--mnl-surface-alt);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.month-table__table .month-table__name,
+.month-table__table .month-table__judgement {
+    text-align: start;
+}
+
+.month-table__table th.month-table__name {
+    font-weight: var(--mnl-weight-regular);
+}
+
+/* The judgement says what is off in words, so it may wrap */
+.month-table__table .month-table__judgement {
+    white-space: normal;
+    min-inline-size: 12rem;
+}
+
+.month-table__group th {
+    background: var(--mnl-surface-muted);
+    color: var(--mnl-subtext);
+    font-weight: var(--mnl-weight-semibold);
+    text-align: start;
+}
+
+.month-table__table tr[data-level="1"] .month-table__name {
+    padding-inline-start: var(--mnl-space-5);
+}
+
+.month-table__table tfoot th,
+.month-table__table tfoot td {
+    font-weight: var(--mnl-weight-semibold);
+    border-block-start: 1px solid var(--mnl-border);
+}
+
+.month-table__empty {
+    color: var(--mnl-subtext);
+    text-align: start;
+}
+
+.month-table__none {
+    color: var(--mnl-subtext);
+}
+
+/* The actual on its band, as in the grid */
+.month-table__actual,
+.month-table__band {
+    display: inline-block;
+    padding: var(--mnl-space-1) var(--mnl-space-2);
+    border-radius: var(--mnl-radius-sm);
+    color: var(--mnl-text);
+    background: var(--mnl-surface-muted);
+}
+
+.month-table__actual {
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.month-table__actual[data-band="on-plan"],
+.month-table__band[data-band="on-plan"] {
+    background: var(--mnl-success-soft);
+}
+
+.month-table__actual[data-band="better"],
+.month-table__band[data-band="better"] {
+    background: var(--mnl-info-soft);
+}
+
+.month-table__actual[data-band="worse"],
+.month-table__band[data-band="worse"] {
+    background: var(--mnl-warning-soft);
+}
+
+.month-table__actual[data-band="well-worse"],
+.month-table__band[data-band="well-worse"] {
+    background: var(--mnl-error-soft);
+}
+
+.month-table__actual[data-standin="true"] {
+    font-style: italic;
+    font-weight: var(--mnl-weight-regular);
+    color: var(--mnl-subtext);
+    border: 1px dashed var(--mnl-border);
+}
+
+.month-table__text {
+    display: block;
+    margin-block-start: var(--mnl-space-1);
+    color: var(--mnl-text);
+}

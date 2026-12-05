@@ -1,0 +1,68 @@
+@*
+    One month as a table, in place of the grid: each line's plan, actual, variance and year to date, with its band and
+    the short text saying what is off, grouped by line type; then each category, then the net. A stand-in is styled as
+    in the grid, and the band is also in words, for a screen reader. The table scrolls sideways on its own.
+*@
+<section class="month-table" aria-labelledby="month-table-heading" data-testid="budget-month-table" data-month="@Model.State">
+    <MnlStack Gap="MnlGap.Sm">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.Center">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlHeading Level="2" Size="MnlTextSize.Md" id="month-table-heading" data-testid="budget-month-table-title">@Model.Title</MnlHeading>
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@Model.StateLabel</MnlText>
+            </MnlStack>
+            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
+                       data-testid="budget-month-table-close" @attributes="BudgetRegion.GoTo(Model.CloseUrl)">Back to the grid</MnlButton>
+        </MnlCluster>
+        <BudgetActualLegend />
+        <div class="month-table__scroll" role="region" aria-label="@Model.Label" tabindex="0">
+            <table class="month-table__table">
+                <thead>
+                    <tr>
+                        <th scope="col" class="month-table__name">Line</th>
+                        <th scope="col">Planned</th>
+                        <th scope="col">Actual</th>
+                        <th scope="col">Variance</th>
+                        <th scope="col">Year to date planned</th>
+                        <th scope="col">Year to date actual</th>
+                        <th scope="col" class="month-table__judgement">Judgement</th>
+                    </tr>
+                </thead>
+                @foreach (BudgetMonthTableGroup group in Model.Groups)
+                {
+                    <tbody data-testid="budget-month-group">
+                        <tr class="month-table__group">
+                            <th scope="rowgroup" colspan="7">@group.Label</th>
+                        </tr>
+                        @foreach (BudgetMonthTableRow row in group.Rows)
+                        {
+                            <BudgetMonthTableRowView Row="row" TestId="budget-month-line" />
+                        }
+                    </tbody>
+                }
+                @if (!Model.HasLines)
+                {
+                    <tbody>
+                        <tr><td colspan="7" class="month-table__empty" data-testid="budget-month-empty">No lines are planned yet.</td></tr>
+                    </tbody>
+                }
+                <tbody data-testid="budget-month-categories">
+                    <tr class="month-table__group">
+                        <th scope="rowgroup" colspan="7">Categories</th>
+                    </tr>
+                    @foreach (BudgetMonthTableRow row in Model.Categories)
+                    {
+                        <BudgetMonthTableRowView Row="row" TestId="budget-month-category" />
+                    }
+                </tbody>
+                <tfoot>
+                    <BudgetMonthTableRowView Row="Model.Net" TestId="budget-month-net" />
+                </tfoot>
+            </table>
+        </div>
+    </MnlStack>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetMonthTableModel Model { get; set; } = null!;
+}

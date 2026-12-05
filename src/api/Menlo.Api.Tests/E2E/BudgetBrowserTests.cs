@@ -2,9 +2,13 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
+using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using System.Text.RegularExpressions;
@@ -1538,6 +1542,110 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
 
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberOpensAMonthsTableFromTheStripAndGoesBackToTheGrid()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        await RecordInMarchAsync(app.Services, year, "Rates", 2300m);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await page.GetByTestId("budget-month-link").Nth(2).ClickAsync();
+        await ItShouldShowMarchsTableInPlaceOfTheGrid();
+        await ItShouldJudgeRatesOnItsBandWithItsText();
+        await ItShouldKeepTheMonthInTheAddress();
+
+        await page.GetByTestId("budget-month-table-close").ClickAsync();
+        await ItShouldShowTheGridAgain();
+
+        await ItShouldOpenAndCloseWithTheTileItself();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowMarchsTableInPlaceOfTheGrid()
+        {
+            await Expect(page.GetByTestId("budget-month-table-title")).ToHaveTextAsync($"March {year}");
+            await Expect(page.GetByTestId("budget-grid")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-month-link").Nth(2)).ToHaveAttributeAsync("aria-expanded", "true");
+        }
+
+        async Task ItShouldJudgeRatesOnItsBandWithItsText()
+        {
+            ILocator rates = page.GetByTestId("budget-month-line").Filter(new() { HasText = "Rates" });
+            await Expect(rates.GetByTestId("budget-month-actual-amount")).ToHaveAttributeAsync("data-band", "well-worse");
+            await Expect(rates.GetByTestId("budget-month-text")).ToHaveTextAsync("R500 over this month");
+        }
+
+        async Task ItShouldKeepTheMonthInTheAddress() =>
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&month=3$"));
+
+        async Task ItShouldShowTheGridAgain()
+        {
+            await Expect(page.GetByTestId("budget-grid")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-month-table")).ToHaveCountAsync(0);
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+        }
+
+        async Task ItShouldOpenAndCloseWithTheTileItself()
+        {
+            await page.GetByTestId("budget-month-link").Nth(3).ClickAsync();
+            await Expect(page.GetByTestId("budget-month-table-title")).ToHaveTextAsync($"April {year}");
+            await page.GetByTestId("budget-month-link").Nth(3).ClickAsync();
+            await Expect(page.GetByTestId("budget-grid")).ToBeVisibleAsync();
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMonthsTableIsLegibleOnAPhoneInTheDarkTheme()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 },
+            colorScheme: ColorScheme.Dark);
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        await RecordInMarchAsync(app.Services, year, "Rates", 2300m);
+
+        await page.GotoAsync($"/budgets?year={year}&month=3");
+        await Expect(page.GetByTestId("budget-month-table")).ToBeVisibleAsync();
+
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    // A payment on a line in March, created through the persistence seam
+    private static async Task RecordInMarchAsync(IServiceProvider services, int year, string lineName, decimal amount)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        Menlo.Lib.Budget.Entities.Budget budget = await context.Budgets.SingleAsync(b => b.Year == year, cancellation);
+        Line line = budget.Lines.Single(l => l.Name == lineName);
+        User member = await UserApiTestData.ProvisionUserAsync(
+            services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Browser Payer");
+
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.ExpensePayment,
+            new DateOnly(year, 3, 10),
+            Money.Create(amount, "ZAR").Value,
+            member.Id,
+            null,
+            [new NewPaymentSplit(new LineId(line.Id.Value), null, Money.Create(amount, "ZAR").Value)])).Value;
+        context.Payments.Add(payment);
+        await context.SaveChangesAsync(cancellation);
     }
 
     [Test]

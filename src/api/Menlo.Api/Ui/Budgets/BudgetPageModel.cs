@@ -11,13 +11,14 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// What the budget page shows: which year, which side rail section is open, and which category's form is open under
-/// its row. All three are in the URL.
+/// What the budget page shows: which year, which side rail section is open, which category's form is open under
+/// its row, and which month's table is open in place of the grid. All four are in the URL.
 /// </summary>
 /// <param name="Year">The calendar year.</param>
 /// <param name="Panel">The key of the open side rail section, or null when the rail is closed.</param>
 /// <param name="Edit">The category whose form is open, or null when none is.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null)
+/// <param name="Month">The month, from 1 to 12, whose table is open, or null when the grid is shown.</param>
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -27,10 +28,10 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"]);
 
-    /// <summary>Reads the page's state from the values a request sent for it.</summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear)
+    /// <summary>Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid.</summary>
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
@@ -40,13 +41,21 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
         return new BudgetQuery(
             parsedYear,
             BudgetRailSection.IsKnown(panel) ? panel : null,
-            Guid.TryParse(edit, out Guid category) ? category : null);
+            Guid.TryParse(edit, out Guid category) ? category : null,
+            int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int openMonth) && openMonth is >= 1 and <= 12
+                ? openMonth
+                : null);
     }
 
     /// <summary>The address of this state.</summary>
     public string Url()
     {
         string url = $"{Path}?year={Year.ToString(CultureInfo.InvariantCulture)}";
+        if (Month is { } month)
+        {
+            url += $"&month={month.ToString(CultureInfo.InvariantCulture)}";
+        }
+
         if (Panel is not null)
         {
             url += $"&panel={Uri.EscapeDataString(Panel)}";
@@ -57,6 +66,9 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 
     /// <summary>The address with a section opened, or closed when it is the one already open.</summary>
     public string Toggle(string panel) => (this with { Panel = Panel == panel ? null : panel }).Url();
+
+    /// <summary>The address with a month's table open, or the grid again when it is the one already open.</summary>
+    public string ToggleMonth(int month) => (this with { Month = Month == month ? null : month }).Url();
 
     /// <summary>The address with a category's form open, or closed when it is the one already open.</summary>
     public string ToggleEdit(Guid categoryId) => (this with { Edit = Edit == categoryId ? null : categoryId }).Url();
@@ -81,6 +93,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="AddCategory">The inline form that adds a category.</param>
 /// <param name="Working">The banner over the grid while the member works on a proposal; null while they work on the plan.</param>
 /// <param name="Preview">The banner over the grid while proposals are switched on; null while none is.</param>
+/// <param name="MonthTable">The open month's table, shown in place of the grid; null while the grid shows.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -97,7 +110,8 @@ public sealed record BudgetPageModel(
     IReadOnlyList<BudgetCategoryRow> Rows,
     BudgetCategoryFormModel AddCategory,
     BudgetWorkBannerModel? Working = null,
-    BudgetPreviewBannerModel? Preview = null)
+    BudgetPreviewBannerModel? Preview = null,
+    BudgetMonthTableModel? MonthTable = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -128,6 +142,7 @@ public sealed record BudgetPageModel(
     /// <param name="working">The proposal the member is working on; none while they work on the plan.</param>
     /// <param name="switchedOn">The proposals the member has switched on, first switched on first.</param>
     /// <param name="formPlan">The plan the category forms are filled from; the plan itself when none is given.</param>
+    /// <param name="month">The table of the month the query opens; none while the grid shows.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -141,7 +156,8 @@ public sealed record BudgetPageModel(
         IReadOnlyList<ProposalDto>? proposals = null,
         ProposalDto? working = null,
         IReadOnlyCollection<Guid>? switchedOn = null,
-        PlanDto? formPlan = null)
+        PlanDto? formPlan = null,
+        MonthTableDto? month = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -155,7 +171,11 @@ public sealed record BudgetPageModel(
 
         BudgetMonthTile[] months =
         [
-            .. Enumerable.Range(1, 12).Select(month => BudgetMonthTile.For(query.Year, month, currentMonth, plan))
+            .. Enumerable.Range(1, 12).Select(number => BudgetMonthTile.For(query.Year, number, currentMonth, plan) with
+            {
+                Url = query.ToggleMonth(number),
+                IsOpen = query.Month == number
+            })
         ];
 
         BudgetRailItem[] rail =
@@ -199,7 +219,8 @@ public sealed record BudgetPageModel(
             BudgetCategoryRow.From(query, categories, plan, currentMonth, formPlan),
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
-            BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn));
+            BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
+            month is null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()));
     }
 }
 
@@ -212,7 +233,17 @@ public sealed record BudgetPageModel(
 /// <param name="StateLabel">What the state means, for a frozen or the current month; null otherwise.</param>
 /// <param name="Net">What the month's income less its expenses plans, or null while the plan has no lines.</param>
 /// <param name="WasNet">In a preview, the net the stored plan has, when the preview changes it; otherwise null.</param>
-public sealed record BudgetMonthTile(string Name, string FullName, string State, string? StateLabel, string? Net = null, string? WasNet = null)
+/// <param name="Url">The address that opens the month's table, or closes it when it is open; null for the year tile.</param>
+/// <param name="IsOpen">Whether the month's table is open.</param>
+public sealed record BudgetMonthTile(
+    string Name,
+    string FullName,
+    string State,
+    string? StateLabel,
+    string? Net = null,
+    string? WasNet = null,
+    string? Url = null,
+    bool IsOpen = false)
 {
     /// <summary>The value of the tile's data-sign: "negative" below zero, otherwise "positive".</summary>
     public string Sign => Net is not null && Net.StartsWith('-') ? "negative" : "positive";
@@ -244,6 +275,9 @@ public sealed record BudgetMonthTile(string Name, string FullName, string State,
 
         return (Sum(line => line.Months), Sum(line => line.StoredMonths ?? line.Months));
     }
+
+    /// <summary>The value of aria-expanded and data-open: "true" while the month's table is open.</summary>
+    public string Expanded => IsOpen ? "true" : "false";
 
     /// <summary>Whether this is the current month.</summary>
     public bool IsCurrent => State == "current";
