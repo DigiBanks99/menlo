@@ -123,9 +123,41 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users)
         return removed;
     }
 
-    private static PayslipDto ToDto(BudgetAggregate budget, Payslip payslip) => new(
-        payslip.Id.Value,
-        payslip.OwnerId.Value,
-        payslip.Name,
-        BudgetLineHandlers.ToDto(budget.Lines.Single(line => line.Id == payslip.NetPayLineId)));
+    /// <summary>
+    /// Reads a payslip of a year's budget, with its net pay and taxable income.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="payslipId">The payslip's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The payslip, or why it can't be read: the year has no budget or the payslip isn't in it.</returns>
+    public async Task<Result<PayslipDto, BudgetError>> GetAsync(
+        int year,
+        Guid payslipId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        PayslipId id = new(payslipId);
+        Payslip? payslip = budget.Payslips.FirstOrDefault(p => p.Id == id);
+
+        return payslip is null ? new PayslipNotFoundError(id) : ToDto(budget, payslip);
+    }
+
+    private static PayslipDto ToDto(BudgetAggregate budget, Payslip payslip)
+    {
+        Line netPay = budget.Lines.Single(line => line.Id == payslip.NetPayLineId);
+        IReadOnlyList<Money> taxable = budget.TaxableIncome(payslip.Id).Value;
+
+        return new PayslipDto(
+            payslip.Id.Value,
+            payslip.OwnerId.Value,
+            payslip.Name,
+            BudgetLineHandlers.ToDto(netPay),
+            [.. netPay.PlannedAmounts.OrderBy(p => p.Month).Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))],
+            [.. taxable.Select((amount, index) => new PlannedMonthDto(index + 1, amount.Amount))]);
+    }
 }

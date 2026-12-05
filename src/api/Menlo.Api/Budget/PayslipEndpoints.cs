@@ -34,6 +34,13 @@ public static class PayslipEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         payslips
+            .MapGet("/{payslipId:guid}", Get)
+            .WithName("GetBudgetPayslip")
+            .WithSummary("Reads a payslip with what its net pay plans and its taxable income, month by month.")
+            .Produces<PayslipDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        payslips
             .MapPatch("/{payslipId:guid}", Update)
             .WithName("UpdateBudgetPayslip")
             .WithSummary("Renames a payslip. Its owner and its net pay stay.")
@@ -70,6 +77,25 @@ public static class PayslipEndpoints
             PayslipOwnerNotAMemberError or CategoryNotFoundError or CategoryNotLowestLevelError =>
                 BudgetEndpoints.Problem(added.Error, "The payslip can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The payslip can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> Get(
+        int year,
+        Guid payslipId,
+        PayslipHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<PayslipDto, BudgetError> payslip = await handlers.GetAsync(year, payslipId, cancellationToken);
+        if (payslip.IsSuccess)
+        {
+            return Results.Ok(payslip.Value);
+        }
+
+        return payslip.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(payslip.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(payslip.Error, "There is no such payslip", StatusCodes.Status404NotFound)
         };
     }
 

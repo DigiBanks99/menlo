@@ -595,19 +595,46 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month.</param>
     /// <param name="triggerMonths">The month each of the budget's triggers is expected in.</param>
-    internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    internal IReadOnlyList<PlannedAmount> Replan(int year, DateOnly currentMonth, IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+        Store(PlanCalculator.Calculate(
+            _changes,
+            _yearlyChanges,
+            _conditionalChanges,
+            triggerMonths,
+            _overrides,
+            LineType == LineType.Event ? _eventAmounts : null,
+            year,
+            currentMonth,
+            _seasonalVariations));
+
+    /// <summary>
+    /// Plans a payslip's net pay from the current month to December: each open month plans what the payslip's lines
+    /// work out, with an override on top. A frozen month is never written. Only the budget calls this.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="currentMonth">The current month.</param>
+    /// <param name="netPayFor">What the payslip's lines work out for a month, from 1 to 12.</param>
+    internal IReadOnlyList<PlannedAmount> ReplanNetPay(int year, DateOnly currentMonth, Func<int, Money> netPayFor)
+    {
+        List<PlannedMonth> months = [];
+        for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+        {
+            if (BudgetCalendar.StateOf(year, month, currentMonth) == BudgetMonthState.Frozen)
+            {
+                continue;
+            }
+
+            Money calculated = netPayFor(month);
+            months.Add(new PlannedMonth(month, _overrides.Find(o => o.Month == month)?.Amount ?? calculated, calculated));
+        }
+
+        return Store(months);
+    }
+
+    private List<PlannedAmount> Store(IEnumerable<PlannedMonth> months)
     {
         List<PlannedAmount> written = [];
-        foreach (PlannedMonth month in PlanCalculator.Calculate(
-                     _changes,
-                     _yearlyChanges,
-                     _conditionalChanges,
-                     triggerMonths,
-                     _overrides,
-                     LineType == LineType.Event ? _eventAmounts : null,
-                     year,
-                     currentMonth,
-                     _seasonalVariations))
+        foreach (PlannedMonth month in months)
         {
             PlannedAmount? planned = _plannedAmounts.Find(p => p.Month == month.Month);
             if (planned is null)

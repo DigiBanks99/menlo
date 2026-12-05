@@ -22,4 +22,14 @@ public sealed record UpdatePayslipRequest(string? Name);
 /// <param name="OwnerId">The ID of the member it belongs to.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="NetPay">Its net pay, a line made with the payslip.</param>
-public sealed record PayslipDto(Guid Id, Guid OwnerId, string Name, LineDto NetPay);
+/// <param name="NetPayPlan">What the net pay plans in each month it has been planned for: earnings less deductions
+/// before tax, tax and deductions after tax, from the payslip's lines.</param>
+/// <param name="TaxableIncome">Its taxable income in each month of the year, in rand: earnings plus company
+/// contributions, less deductions before tax. Worked out on each read from what the lines plan.</param>
+public sealed record PayslipDto(
+    Guid Id,
+    Guid OwnerId,
+    string Name,
+    LineDto NetPay,
+    IReadOnlyList<PlannedMonthDto> NetPayPlan,
+    IReadOnlyList<PlannedMonthDto> TaxableIncome);

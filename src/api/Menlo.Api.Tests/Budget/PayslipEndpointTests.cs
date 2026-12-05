@@ -474,6 +474,63 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         void ItShouldTurnThemAway() => response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Test]
+    public async Task ACommitToPayslipLinesPlansTheNetPayAndTheTaxableIncomeIsRead()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        int year = await CreateBudgetAsync(client);
+        User wilma = await NewMemberAsync(factory);
+        PayslipDto payslip = await CreatePayslipAsync(client, year, wilma);
+        (PayslipKind Kind, decimal Amount)[] figures =
+        [
+            (PayslipKind.Earning, 45_000), (PayslipKind.CompanyContribution, 6_000),
+            (PayslipKind.DeductionBeforeTax, 2_000), (PayslipKind.Tax, 6_500), (PayslipKind.DeductionAfterTax, 1_000)
+        ];
+        List<LineAmountDto> amounts = [];
+        foreach ((PayslipKind kind, decimal amount) in figures)
+        {
+            HttpResponseMessage added = await AddLineAsync(
+                client, year, PayslipLine(payslip) with { Name = kind.ToString(), PayslipKind = kind });
+            added.EnsureSuccessStatusCode();
+            LineDto line = (await added.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
+            amounts.Add(new LineAmountDto(line.Id, amount));
+        }
+
+        HttpResponseMessage commit = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits", new CommitRequest(1, amounts), Cancellation);
+        HttpResponseMessage read = await client.GetAsync($"/api/budgets/{year}/payslips/{payslip.Id}", Cancellation);
+        PayslipDto? after = await read.Content.ReadFromJsonAsync<PayslipDto>(Json, Cancellation);
+
+        ItShouldCommit();
+        ItShouldPlanTheNetPayInEveryMonth();
+        ItShouldReadTheTaxableIncomeInEveryMonth();
+
+        void ItShouldCommit() => commit.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        void ItShouldPlanTheNetPayInEveryMonth() => after.ShouldNotBeNull().NetPayPlan
+            .ShouldSatisfyAllConditions(
+                plan => plan.Count.ShouldBe(12),
+                plan => plan.ShouldAllBe(m => m.Amount == 35_500m));
+
+        void ItShouldReadTheTaxableIncomeInEveryMonth() => after.ShouldNotBeNull().TaxableIncome
+            .ShouldSatisfyAllConditions(
+                income => income.Count.ShouldBe(12),
+                income => income.ShouldAllBe(m => m.Amount == 49_000m));
+    }
+
+    [Test]
+    public async Task ReadingAPayslipThatIsNotInTheBudgetIsNotFound()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        int year = await CreateBudgetAsync(client);
+
+        HttpResponseMessage response = await client.GetAsync($"/api/budgets/{year}/payslips/{Guid.NewGuid()}", Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
     private static AddLineRequest PayslipLine(PayslipDto payslip) => new(
         payslip.NetPay.CategoryId,
         "Basic salary",
