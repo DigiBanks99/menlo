@@ -471,6 +471,11 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// with subcategories, which holds no lines.</param>
 /// <param name="EditLabel">The accessible name of the button that opens or closes its form.</param>
 /// <param name="Form">Its form, while it is open; otherwise null.</param>
+/// <param name="Actuals">For each month, what its lines recorded plus what is unsorted on it (a category with
+/// subcategories adds theirs), such as "1 850.00", or null for a month with nothing to show; null altogether when
+/// the plan has no actuals for it.</param>
+/// <param name="Unsorted">For each month, what is unsorted on it, such as "500.00", or null for a month with none;
+/// null altogether for a category with no unsorted split in the year.</param>
 public sealed record BudgetCategoryRow(
     Guid Id,
     string Name,
@@ -482,8 +487,19 @@ public sealed record BudgetCategoryRow(
     IReadOnlyList<BudgetLineRow> Lines,
     string? EditUrl = null,
     string? EditLabel = null,
-    BudgetPlanFormModel? Form = null)
+    BudgetPlanFormModel? Form = null,
+    IReadOnlyList<string?>? Actuals = null,
+    IReadOnlyList<string?>? Unsorted = null)
 {
+    /// <summary>The category's amount in a month, or null when there is none to show. See <see cref="Actuals"/>.</summary>
+    public string? ActualIn(int index) => Actuals is { } actuals && index < actuals.Count ? actuals[index] : null;
+
+    /// <summary>What is unsorted on the category in a month, or null when nothing is. See <see cref="Unsorted"/>.</summary>
+    public string? UnsortedIn(int index) => Unsorted is { } unsorted && index < unsorted.Count ? unsorted[index] : null;
+
+    /// <summary>Whether the category has an "Unsorted" row under it.</summary>
+    public bool HasUnsorted => Unsorted is not null;
+
     /// <summary>The value of the form button's aria-expanded: whether the form is open.</summary>
     public string Expanded => Form is null ? "false" : "true";
 
@@ -509,6 +525,17 @@ public sealed record BudgetCategoryRow(
         Dictionary<Guid, PlanCategoryDto> formPlanned = formPlan is null
             ? planned
             : formPlan.Categories.ToDictionary(category => category.Id);
+
+        BudgetCategoryRow WithActuals(BudgetCategoryRow row, params Guid[] categoryIds)
+        {
+            PlanCategoryDto[] held = [.. categoryIds.Select(id => planned.GetValueOrDefault(id)).OfType<PlanCategoryDto>()];
+            planned.TryGetValue(row.Id, out PlanCategoryDto? own);
+            return row with
+            {
+                Actuals = AmountsOf(held),
+                Unsorted = own?.Unsorted is { } unsorted ? [.. unsorted.Select(amount => amount is { } a ? MoneyFormat.Number(a) : null)] : null
+            };
+        }
 
         IReadOnlyList<BudgetLineRow> LinesOf(Guid categoryId, string level) =>
             planned.TryGetValue(categoryId, out PlanCategoryDto? category)
@@ -539,7 +566,7 @@ public sealed record BudgetCategoryRow(
             .. categories.SelectMany(category => new[]
                 {
                     WithForm(
-                        new BudgetCategoryRow(
+                        WithActuals(new BudgetCategoryRow(
                             category.Id,
                             category.Name,
                             "top",
@@ -548,10 +575,11 @@ public sealed record BudgetCategoryRow(
                             BudgetCategoryPanelModel.Url(year, category.Id),
                             MenuLabelFor(category.Name),
                             LinesOf(category.Id, "top")),
+                            [category.Id, .. category.Children.Select(child => child.Id)]),
                         category.Children.Count == 0)
                 }
                 .Concat(category.Children.Select(child => WithForm(
-                    new BudgetCategoryRow(
+                    WithActuals(new BudgetCategoryRow(
                         child.Id,
                         child.Name,
                         "child",
@@ -560,7 +588,36 @@ public sealed record BudgetCategoryRow(
                         BudgetCategoryPanelModel.Url(year, child.Id),
                         MenuLabelFor(child.Name),
                         LinesOf(child.Id, "child")),
+                        child.Id),
                     true))))
+        ];
+    }
+
+    // A category's month is what its lines recorded (stand-ins counted) in its direction, plus what is unsorted on it,
+    // which counts as an expense: the same sum as the month table's category row
+    private static IReadOnlyList<string?>? AmountsOf(IReadOnlyList<PlanCategoryDto> held)
+    {
+        PlanLineDto[] lines = [.. held.SelectMany(category => category.Lines).Where(line => line.Actuals is not null)];
+        if (lines.Length == 0 && held.All(category => category.Unsorted is null))
+        {
+            return null;
+        }
+
+        bool income = lines.Where(line => line.Direction == LineDirection.Income).Sum(line => line.Total)
+            > lines.Where(line => line.Direction != LineDirection.Income).Sum(line => line.Total);
+        LineDirection direction = income ? LineDirection.Income : LineDirection.Expense;
+
+        return
+        [
+            .. Enumerable.Range(0, 12).Select(index =>
+            {
+                decimal?[] parts =
+                [
+                    .. lines.Where(line => line.Direction == direction).Select(line => line.Actuals![index]),
+                    .. income ? [] : held.Select(category => category.Unsorted is { } unsorted ? unsorted[index] : null)
+                ];
+                return parts.Any(part => part is not null) ? MoneyFormat.Number(parts.Sum(part => part ?? 0m)) : null;
+            })
         ];
     }
 

@@ -57,9 +57,9 @@
                                 </span>
                             </span>
                         </th>
-                        @foreach (BudgetMonthTile month in Model.Months)
+                        @for (int i = 0; i < Model.Months.Count; i++)
                         {
-                            <td data-month="@month.State"></td>
+                            <td data-month="@Model.Months[i].State" data-testid="budget-category-amount">@row.ActualIn(i)</td>
                         }
                         <td data-month="@Model.YearTile.State"></td>
                     </tr>
@@ -125,6 +125,21 @@
                             {
                                 <td data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
                             }
+                        </tr>
+                    }
+                    @if (row.HasUnsorted)
+                    {
+                        <tr data-level="unsorted" data-under="@row.Level" data-testid="budget-unsorted-row">
+                            <th scope="row" class="budget-grid__name">
+                                <span class="budget-grid__label">
+                                    <span data-testid="budget-unsorted-name">Unsorted</span>
+                                </span>
+                            </th>
+                            @for (int i = 0; i < Model.Months.Count; i++)
+                            {
+                                <td data-month="@Model.Months[i].State" data-testid="budget-unsorted-amount">@row.UnsortedIn(i)</td>
+                            }
+                            <td data-month="@Model.YearTile.State"></td>
                         </tr>
                     }
                 }

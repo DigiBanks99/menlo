@@ -201,3 +201,20 @@
 .budget-grid__table tr[data-proposed="true"] .budget-grid__name {
     font-style: italic;
 }
+
+/* A category's amount in a month is what it recorded, in semibold, and its "Unsorted" row sits under its lines, set
+   apart in italics as payments not yet placed on a line */
+.budget-grid__table tr[data-level="top"] td[data-testid="budget-category-amount"],
+.budget-grid__table tr[data-level="child"] td[data-testid="budget-category-amount"] {
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-grid__table tr[data-level="unsorted"] .budget-grid__label {
+    padding-inline-start: var(--mnl-space-5);
+    color: var(--mnl-subtext);
+    font-style: italic;
+}
+
+.budget-grid__table tr[data-level="unsorted"][data-under="child"] .budget-grid__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
