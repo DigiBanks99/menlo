@@ -182,6 +182,14 @@ From [Task: Variance bands](https://github.com/DigiBanks99/menlo/issues/726) and
 | Fixed, two or more completed months off plan by the same amount (within R50) | `Price may have changed` |
 | Event, off year to date | `R200 over for the year`, or `under` |
 
+`VariableAndProvisionJudge` (`Menlo.Lib.Budget`) judges the other two line types, with the same skips for stand-ins, captured R0 and unsorted splits. `JudgeVariable` sums the last 3 completed, recorded months of the year against their allowances and puts the totals in a band; it never reaches into last year, so it has fewer months early in the year and none in January. Its text is silent while the window is on plan. `JudgeProvision` has no judgement on pace: the annual amount is the sum of the twelve planned months, and the line is OnPlan while recorded actuals (any month, the current one included) are under it, then the bands judge the excess. An unused provision is Better once the year is completed. Its text always says where it stands:
+
+| Line | Text |
+|---|---|
+| Variable, window off plan | `R450 over, last 3 months`, or `under` |
+| Provision, under its annual amount | `70% used, R3 600 left` |
+| Provision, over its annual amount | `R1 200 over for the year` |
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) and [Task: Triggers at year copy](https://github.com/DigiBanks99/menlo/issues/720) and [Task: Event lines and all-year-R0 lines at year copy](https://github.com/DigiBanks99/menlo/issues/721) and [Task: Page: the year copy checklist](https://github.com/DigiBanks99/menlo/issues/722) built it.
