@@ -1,3 +1,4 @@
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 
 namespace Menlo.Api.Budget;
@@ -119,6 +120,9 @@ public sealed record PlanCategoryDto(
 /// <see langword="null"/> altogether for a line a proposal stages.</param>
 /// <param name="StandIns">For each of the twelve months, whether <paramref name="Actuals"/> is the plan standing in.
 /// <see langword="null"/> altogether for a line a proposal stages.</param>
+/// <param name="Bands">For each of the twelve months, January first, the band the line's actual is in against its
+/// plan. A month with nothing recorded, a stand-in, or one still ahead is <c>NotKnown</c>, and the current month
+/// shows only what is certain. <see langword="null"/> altogether for a line a proposal stages.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -133,7 +137,8 @@ public sealed record PlanLineDto(
     IReadOnlyList<decimal>? StoredMonths = null,
     Guid? ProposalId = null,
     IReadOnlyList<decimal?>? Actuals = null,
-    IReadOnlyList<bool>? StandIns = null);
+    IReadOnlyList<bool>? StandIns = null,
+    IReadOnlyList<VarianceBand>? Bands = null);
 
 /// <summary>
 /// One month of a line in the plan.

@@ -3,6 +3,7 @@ using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
@@ -206,6 +207,34 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
         }
 
         void ItShouldKeepALinesOwnSplitsInThatMonth() => sorted.Actuals.ShouldNotBeNull()[5].ShouldBe(290m);
+    }
+
+    [Test]
+    public async Task EachMonthsBandComesFromARecordedActualAndTheCurrentMonthShowsOnlyWhatIsCertain()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 300m))).EnsureSuccessStatusCode();
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 3, (water.Id, null, 600m));
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 5, (water.Id, null, 400m));
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 6, (water.Id, null, 900m));
+
+        IReadOnlyList<VarianceBand> bands = LineOf(await GetPlanAsync(client, year), home, water).Bands.ShouldNotBeNull();
+
+        ItShouldJudgeACompletedMonthOnItsRecordedActual();
+        ItShouldNotJudgeAStandIn();
+        ItShouldShowAnExpenseAlreadyOverPlanInTheCurrentMonth();
+        ItShouldNotJudgeAMonthAhead();
+
+        void ItShouldJudgeACompletedMonthOnItsRecordedActual() => bands[2].ShouldBe(VarianceBand.WellWorse);
+
+        void ItShouldNotJudgeAStandIn() => bands[3].ShouldBe(VarianceBand.NotKnown);
+
+        void ItShouldShowAnExpenseAlreadyOverPlanInTheCurrentMonth() => bands[4].ShouldBe(VarianceBand.Worse);
+
+        void ItShouldNotJudgeAMonthAhead() => bands[5].ShouldBe(VarianceBand.NotKnown);
     }
 
     private static Task<HttpResponseMessage> CommitAsync(HttpClient client, int year, int fromMonth, params (Guid LineId, decimal Amount)[] changes) =>

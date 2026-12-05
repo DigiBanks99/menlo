@@ -555,17 +555,18 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
         }
 
         Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         IReadOnlyDictionary<TriggerId, int> triggerMonths = budget.Triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
         Dictionary<LineId, PreviewedLine> previewedLines = preview?.Lines.Where(l => !l.IsNew).ToDictionary(l => l.Id) ?? [];
         List<PreviewedLine> newLines = [.. preview?.Lines.Where(l => l.IsNew) ?? []];
         List<PlanCategoryDto> categories = [];
         foreach (Category top in budget.Categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
         {
-            categories.Add(ToDto(top, budget, triggerMonths, previewedLines, newLines, actuals));
+            categories.Add(ToDto(top, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth));
             categories.AddRange(budget.Categories
                 .Where(c => c.ParentId == top.Id)
                 .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(child => ToDto(child, budget, triggerMonths, previewedLines, newLines, actuals)));
+                .Select(child => ToDto(child, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth)));
         }
 
         return new PlanDto(
@@ -593,7 +594,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
         IReadOnlyDictionary<TriggerId, int> triggerMonths,
         IReadOnlyDictionary<LineId, PreviewedLine> previewedLines,
         IReadOnlyList<PreviewedLine> newLines,
-        Actuals actuals) => new(
+        Actuals actuals,
+        DateOnly currentMonth) => new(
         category.Id.Value,
         category.Name,
         category.ParentId?.Value,
@@ -601,7 +603,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
         [
             .. budget.Lines
                 .Where(line => line.CategoryId == category.Id)
-                .Select(line => ToDto(line, triggerMonths, previewedLines.GetValueOrDefault(line.Id), actuals))
+                .Select(line => ToDto(line, triggerMonths, previewedLines.GetValueOrDefault(line.Id), actuals, currentMonth, budget.Year))
                 .Concat(newLines.Where(line => line.CategoryId == category.Id).Select(ToDto))
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
         ],
@@ -613,7 +615,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
         return months.Any(m => m is not null) ? months : null;
     }
 
-    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths, PreviewedLine? previewed, Actuals actuals)
+    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths, PreviewedLine? previewed, Actuals actuals, DateOnly currentMonth, int year)
     {
         decimal[] months = new decimal[PlanCalculator.MonthsInYear];
         foreach (PlannedAmount planned in line.PlannedAmounts)
@@ -648,7 +650,24 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))],
             previewed is null ? null : months,
             Actuals: [.. lineActuals.Select(a => a?.Amount)],
-            StandIns: [.. lineActuals.Select(a => a?.IsStandIn ?? false)]);
+            StandIns: [.. lineActuals.Select(a => a?.IsStandIn ?? false)],
+            Bands: [.. lineActuals.Select((actual, i) => BandOf(line.Direction, months[i], actual, BudgetCalendar.StateOf(year, i + 1, currentMonth)))]);
+    }
+
+    // Only a recorded actual is judged: a stand-in or nothing is not known yet, and an open month shows what is certain
+    private static VarianceBand BandOf(LineDirection direction, decimal planned, LineActual? actual, BudgetMonthState state)
+    {
+        if (actual is not { IsStandIn: false } recorded)
+        {
+            return VarianceBand.NotKnown;
+        }
+
+        return state switch
+        {
+            BudgetMonthState.Frozen => VarianceBands.Judge(direction, planned, recorded.Amount),
+            BudgetMonthState.Current => VarianceBands.JudgeCurrentMonth(direction, planned, recorded.Amount),
+            _ => VarianceBand.NotKnown
+        };
     }
 
     // A new line a switched-on proposal stages: it has none of the plan's own changes, and planned nothing before
