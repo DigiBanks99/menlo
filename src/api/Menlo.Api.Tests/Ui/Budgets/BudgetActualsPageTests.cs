@@ -129,6 +129,63 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         page.FindByTestId("budget-actuals-legend").ShouldBeNull();
     }
 
+    [Test]
+    public async Task AnUnsortedRowUnderACategoryShowsWhatIsUnsortedAndCountsInTheCategoryRow()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (Guid home, Guid water, Guid rates, User member) = await SetUpHomeAsync(factory, client, year);
+        await CommitAsync(client, year, 5, (water, 300m), (rates, 800m));
+        await RecordAsync(factory, year, member, 5, (water, null, 400m));
+        await RecordAsync(factory, year, member, 6, (null, home, 1100m));
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+
+        IElement unsorted = page.ByTestId("budget-unsorted-row");
+        IElement[] unsortedCells = [.. unsorted.QuerySelectorAll("[data-testid='budget-unsorted-amount']")];
+        IElement[] categoryCells = [.. page.ByTestId("budget-category-row").NextElementSibling!.ParentElement!
+            .QuerySelectorAll("[data-testid='budget-category-row'] [data-testid='budget-category-amount']")];
+
+        ItShouldSitUnderTheLinesOfItsCategory();
+        ItShouldShowTheUnsortedAmountInItsMonthOnly();
+        ItShouldCountTheLinesAndTheUnsortedAmountInTheCategoryRow();
+
+        void ItShouldSitUnderTheLinesOfItsCategory()
+        {
+            Plain(unsorted.ByTestId("budget-unsorted-name").TextContent).ShouldBe("Unsorted");
+            unsorted.PreviousElementSibling!.GetAttribute("data-testid").ShouldBe("budget-line-row");
+        }
+
+        void ItShouldShowTheUnsortedAmountInItsMonthOnly()
+        {
+            Digits(unsortedCells[5].TextContent).ShouldBe("1100.00");
+            unsortedCells.Where((_, index) => index != 5).ShouldAllBe(cell => cell.TextContent.Trim() == string.Empty);
+        }
+
+        void ItShouldCountTheLinesAndTheUnsortedAmountInTheCategoryRow()
+        {
+            Digits(categoryCells[4].TextContent).ShouldBe("1200.00");
+            Digits(categoryCells[5].TextContent).ShouldBe("1100.00");
+        }
+    }
+
+    [Test]
+    public async Task ACategoryWithNoUnsortedSplitHasNoUnsortedRow()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, Guid water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        await RecordAsync(factory, year, member, 3, (water, null, 600m));
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+
+        page.FindByTestId("budget-unsorted-row").ShouldBeNull();
+    }
+
+    private static string Digits(string text) => Plain(text).Replace(" ", string.Empty);
+
     private static string Plain(string text) => string.Join(' ', text.Replace(' ', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static IElement LineRow(IHtmlDocument page, string name) =>
