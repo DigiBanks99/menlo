@@ -1167,6 +1167,54 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberChangesWhoPaysForALineFromAMonth()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        await UserApiTestData.ProvisionUserAsync(
+            app.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Second Payer");
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        ILocator form = page.GetByTestId("budget-plan-form");
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await form.GetByTestId("plan-line-adjust").First.ClickAsync();
+        await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Rates");
+        await panel.GetByTestId("adjust-action-payers").ClickAsync();
+        await Expect(panel.GetByTestId("adjust-payer-row")).ToHaveCountAsync(1);
+        await panel.GetByTestId("adjust-payers-month").SelectOptionAsync("5");
+        await panel.GetByTestId("adjust-payer-percent").FillAsync("60");
+        await panel.GetByTestId("adjust-payer-add").ClickAsync();
+        await panel.GetByTestId("adjust-payer").Last.SelectOptionAsync(new SelectOptionValue { Label = "Second Payer" });
+        await panel.GetByTestId("adjust-payer-percent").Last.FillAsync("40");
+        await Expect(panel.GetByTestId("adjust-payers-total")).ToHaveTextAsync("100%");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+
+        await Expect(page.GetByText($"Saved who pays for Rates from May {year}.")).ToBeVisibleAsync();
+        await Expect(panel.GetByTestId("budget-adjust-panel")).ToHaveCountAsync(0);
+
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, TestContext.Current!.Execution.CancellationToken))!
+                .Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            LineDto line = (await scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>().GetLineAsync(year, rates, TestContext.Current!.Execution.CancellationToken))!;
+            LinePayersDto change = line.PayerChanges!.Single();
+            change.FromMonth.ShouldBe(5);
+            change.Payers.Select(p => p.Percent).Order().ShouldBe([40, 60]);
+        }
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberGivesAnEventLineAnAmountInOneMonthAndRemovesIt()
     {
         int year = TestYears.Next();

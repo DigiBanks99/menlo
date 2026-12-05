@@ -1,0 +1,27 @@
+/* A payer row: the member, their share and the remove button, on one line even on a phone. */
+.budget-adjust-payers__rows {
+    display: grid;
+    gap: var(--mnl-space-2);
+}
+
+.budget-adjust-payers__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+    align-items: center;
+    gap: var(--mnl-space-2);
+}
+
+/* The shares' total reads red until it reaches 100%. */
+.budget-adjust-payers__total {
+    padding: var(--mnl-space-1) var(--mnl-space-3);
+    border-radius: var(--mnl-radius-full);
+    background-color: var(--mnl-error-soft);
+    font-size: var(--mnl-text-xs);
+    font-weight: var(--mnl-weight-semibold);
+    color: var(--mnl-error);
+}
+
+.budget-adjust-payers__total[data-on-target='true'] {
+    background-color: var(--mnl-success-soft);
+    color: var(--mnl-success);
+}

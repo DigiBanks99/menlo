@@ -26,6 +26,8 @@ internal static class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust", Panel);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/from-month", FromMonthForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/from-month", FromMonth);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/payers", PayersForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/payers", Payers);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonthForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonth);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/one-month/{month:int}", RemoveOverride);
@@ -163,6 +165,105 @@ internal static class BudgetAdjustEndpoints
         }
 
         return Render.Invalid<BudgetAdjustFromForm>(BudgetAdjustFromFormModel.For(year, line, currentMonth, fromText, amountText, errors));
+    }
+
+    private static async Task<IResult> PayersForm(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetLineHandlers lineHandlers,
+        MemberHandlers memberHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, new LineNotFoundError(new LineId(lineId)));
+        }
+
+        return Render.Fragment<BudgetAdjustPayersForm>(
+            BudgetAdjustPayersFormModel.For(year, line, await memberHandlers.ListAsync(cancellationToken), BudgetCalendar.CurrentMonth(time.GetUtcNow())));
+    }
+
+    private static async Task<IResult> Payers(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetLineHandlers lineHandlers,
+        BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
+        MemberHandlers memberHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        BudgetWorkState work = await BudgetWork.StateAsync(context, year, proposalHandlers, cancellationToken);
+        if (work.Lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
+        LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, new LineNotFoundError(new LineId(lineId)));
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        string fromText = form["fromMonth"].ToString();
+        IReadOnlyList<BudgetLinePayerInput> rows = BudgetAdjustPayersFormModel.RowsFrom(form);
+        FormErrors errors = FormErrors.None;
+
+        // The handler refuses a frozen month; here only a value that isn't a month at all is refused
+        bool monthOk = int.TryParse(fromText, NumberStyles.None, CultureInfo.InvariantCulture, out int fromMonth) && fromMonth is >= 1 and <= 12;
+        if (!monthOk)
+        {
+            errors = errors.Add("fromMonth", "Choose a month from this month to December.");
+        }
+
+        (List<PayerDto> payers, string? payersProblem) = BudgetLineInput.PayersOf(rows);
+        if (payersProblem is not null)
+        {
+            errors = errors.Add(BudgetAdjustPayersFormModel.PayersKey, payersProblem);
+        }
+
+        if (errors.IsValid && work.Proposal is { } working)
+        {
+            // A proposal holds amounts, not who pays: the plan changes behind no banner
+            errors = errors.AddForm(BudgetWork.CantHold("Changing who pays", working));
+        }
+        else if (errors.IsValid)
+        {
+            Result<PayersChangeDto, BudgetError> changed = await planHandlers.ChangePayersAsync(
+                year,
+                lineId,
+                new PayersChangeRequest(fromMonth, payers),
+                cancellationToken);
+            if (changed.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Saved who pays for {line.Name} from {BudgetPlanFormModel.MonthName(year, fromMonth)}.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            errors = changed.Error switch
+            {
+                BudgetNotFoundError or LineNotFoundError => errors,
+                PayerChangeMonthFrozenError or InvalidMonthError => errors.Add("fromMonth", changed.Error.Message),
+                InvalidPayersError or PayerNotAMemberError => errors.Add(BudgetAdjustPayersFormModel.PayersKey, changed.Error.Message),
+                _ => errors.AddForm(changed.Error.Message)
+            };
+            if (changed.Error is BudgetNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, changed.Error);
+            }
+        }
+
+        return Render.Invalid<BudgetAdjustPayersForm>(
+            BudgetAdjustPayersFormModel.For(year, line, await memberHandlers.ListAsync(cancellationToken), currentMonth, fromText, rows, errors));
     }
 
     private static async Task<IResult> OneMonthForm(
