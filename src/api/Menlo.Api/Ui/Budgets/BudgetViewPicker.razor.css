@@ -1,3 +1,9 @@
+/* The picker sits in the header's row: it may shrink to the page's width, and its list scrolls inside it */
+.budget-views {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+
 /* A row of linked choices; on a narrow screen it scrolls sideways on its own */
 .budget-views__list {
     display: flex;
@@ -6,6 +12,7 @@
     padding: 0;
     list-style: none;
     overflow-x: auto;
+    position: relative; /* keeps the visually hidden labels inside the scrolling list */
 }
 
 .budget-views__choice {
