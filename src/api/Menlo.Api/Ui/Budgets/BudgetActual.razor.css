@@ -1,0 +1,34 @@
+/* The actual fills the bottom of its cell on a band in its variance colour */
+.budget-actual {
+    display: block;
+    margin-block: var(--mnl-space-1) calc(-1 * var(--mnl-space-2));
+    margin-inline: calc(-1 * var(--mnl-space-2));
+    padding: var(--mnl-space-1) var(--mnl-space-2);
+    color: var(--mnl-text);
+    font-weight: var(--mnl-weight-semibold);
+    background: var(--mnl-surface-muted);
+}
+
+.budget-actual[data-band="on-plan"] {
+    background: var(--mnl-success-soft);
+}
+
+.budget-actual[data-band="better"] {
+    background: var(--mnl-info-soft);
+}
+
+.budget-actual[data-band="worse"] {
+    background: var(--mnl-warning-soft);
+}
+
+.budget-actual[data-band="well-worse"] {
+    background: var(--mnl-error-soft);
+}
+
+/* A stand-in is the plan, not something recorded: it is lighter, in italics, with a dashed edge above */
+.budget-actual[data-standin="true"] {
+    font-style: italic;
+    font-weight: var(--mnl-weight-regular);
+    color: var(--mnl-subtext);
+    border-block-start: 1px dashed var(--mnl-border);
+}

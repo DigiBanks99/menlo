@@ -1,0 +1,45 @@
+.budget-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mnl-space-2) var(--mnl-space-4);
+    margin: 0;
+    padding: var(--mnl-space-2) var(--mnl-space-3);
+    list-style: none;
+    border-block-end: 1px solid var(--mnl-border-subtle);
+    font-size: var(--mnl-text-xs);
+    color: var(--mnl-subtext);
+}
+
+.budget-legend__entry {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mnl-space-1);
+}
+
+.budget-legend__swatch {
+    inline-size: var(--mnl-space-4);
+    block-size: var(--mnl-space-3);
+    border-radius: var(--mnl-radius-sm);
+    background: var(--mnl-surface-muted);
+}
+
+.budget-legend__swatch[data-band="on-plan"] {
+    background: var(--mnl-success-soft);
+}
+
+.budget-legend__swatch[data-band="better"] {
+    background: var(--mnl-info-soft);
+}
+
+.budget-legend__swatch[data-band="worse"] {
+    background: var(--mnl-warning-soft);
+}
+
+.budget-legend__swatch[data-band="well-worse"] {
+    background: var(--mnl-error-soft);
+}
+
+.budget-legend__swatch[data-standin="true"] {
+    border: 1px dashed var(--mnl-border);
+    background: transparent;
+}

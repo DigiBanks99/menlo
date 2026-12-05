@@ -102,6 +102,9 @@ public sealed record BudgetPageModel(
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
 
+    /// <summary>Whether the grid has an actual to explain, so the legend shows above it.</summary>
+    public bool ShowActualsLegend => Rows.Any(row => row.Lines.Any(line => line.Actuals is { } actuals && actuals.Any(actual => actual is not null)));
+
     /// <summary>Whether to show the year picker: there is a budget to pick.</summary>
     public bool ShowYearPicker => Years.Count > 1 || Exists;
 
@@ -548,6 +551,8 @@ public sealed record BudgetCategoryRow(
 /// through, such as "2 000.00"; null for a month the preview leaves as it is.</param>
 /// <param name="WasTotal">In a preview, the plan's own total for the year when a proposal changes it; otherwise null.</param>
 /// <param name="ProposedLabel">"New in the proposal" for a line that exists only in a proposal; otherwise null.</param>
+/// <param name="Actuals">For each month, what was recorded against its plan, or null for a month with no actual to show;
+/// null altogether for a line a proposal stages.</param>
 public sealed record BudgetLineRow(
     Guid Id,
     string Name,
@@ -560,8 +565,12 @@ public sealed record BudgetLineRow(
     IReadOnlyList<BudgetLayerLetters?> Layers,
     IReadOnlyList<string?>? Was = null,
     string? WasTotal = null,
-    string? ProposedLabel = null)
+    string? ProposedLabel = null,
+    IReadOnlyList<BudgetActualCell?>? Actuals = null)
 {
+    /// <summary>The actual in a month, or null when there is none to show. See <see cref="Actuals"/>.</summary>
+    public BudgetActualCell? ActualIn(int index) => Actuals is { } actuals && index < actuals.Count ? actuals[index] : null;
+
     /// <summary>Whether the line exists only in a proposal: "true" or "false", for the CSS.</summary>
     public string Proposed => ProposedLabel is null ? "false" : "true";
 
@@ -585,7 +594,8 @@ public sealed record BudgetLineRow(
             BudgetLayerKey.LettersFor(line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers))],
         WasOf(line),
         line.StoredMonths is { } stored && stored.Sum() != line.Total ? MoneyFormat.Number(stored.Sum()) : null,
-        line.ProposalId is null ? null : "New in the proposal");
+        line.ProposalId is null ? null : "New in the proposal",
+        BudgetActualCell.For(line));
 
     // A month shows the plan's own amount struck through only where the preview changes what it plans
     private static IReadOnlyList<string?>? WasOf(PlanLineDto line)
@@ -602,6 +612,62 @@ public sealed record BudgetLineRow(
         ];
         return was.Any(month => month is not null) ? was : null;
     }
+}
+
+/// <summary>
+/// A month's actual under its planned amount, on a band in its variance colour.
+/// </summary>
+/// <param name="Text">The amount, such as "1 850.00".</param>
+/// <param name="Band">The variance band, for the CSS: "on-plan", "better", "worse", "well-worse" or "not-known".</param>
+/// <param name="BandLabel">What the band means, for a screen reader, such as "Worse than planned".</param>
+/// <param name="IsStandIn">Whether the amount is the plan standing in because nothing is recorded.</param>
+public sealed record BudgetActualCell(string Text, string Band, string BandLabel, bool IsStandIn)
+{
+    /// <summary>The value of the cell's data-standin, for the CSS.</summary>
+    public string StandIn => IsStandIn ? "true" : "false";
+
+    /// <summary>The label a screen reader hears before the amount: "Actual", or "Stand-in" when the plan stands in.</summary>
+    public string Label => IsStandIn ? "Stand-in" : "Actual";
+
+    /// <summary>The cells for a line's twelve months; none for a line with no actuals, such as one a proposal stages.</summary>
+    public static IReadOnlyList<BudgetActualCell?>? For(PlanLineDto line)
+    {
+        if (line.Actuals is not { } actuals)
+        {
+            return null;
+        }
+
+        return
+        [
+            .. actuals.Select((actual, index) => actual is { } amount
+                ? Of(
+                    amount,
+                    line.Bands is { } bands && index < bands.Count ? bands[index] : VarianceBand.NotKnown,
+                    line.StandIns is { } standIns && index < standIns.Count && standIns[index])
+                : null)
+        ];
+    }
+
+    /// <summary>The cell for an amount in a band.</summary>
+    public static BudgetActualCell Of(decimal amount, VarianceBand band, bool isStandIn) => new(
+        MoneyFormat.Number(amount),
+        band switch
+        {
+            VarianceBand.OnPlan => "on-plan",
+            VarianceBand.Better => "better",
+            VarianceBand.Worse => "worse",
+            VarianceBand.WellWorse => "well-worse",
+            _ => "not-known"
+        },
+        band switch
+        {
+            VarianceBand.OnPlan => "On plan",
+            VarianceBand.Better => "Better than planned",
+            VarianceBand.Worse => "Worse than planned",
+            VarianceBand.WellWorse => "Well worse than planned",
+            _ => "Not known yet"
+        },
+        isStandIn);
 }
 
 /// <summary>
@@ -704,4 +770,24 @@ public sealed record BudgetCategoryFormModel(
     /// <summary>The same form with what was typed and what was wrong with it.</summary>
     public BudgetCategoryFormModel With(string name, string parentId, FormErrors errors) =>
         this with { Name = name, ParentId = parentId, Errors = errors };
+}
+
+/// <summary>
+/// An entry of the legend above the grid.
+/// </summary>
+/// <param name="Band">The band its swatch is in, as <see cref="BudgetActualCell.Band"/> names it.</param>
+/// <param name="Label">What the band means.</param>
+/// <param name="StandIn">"true" for the stand-in's entry, whose swatch is dashed.</param>
+public sealed record BudgetLegendEntry(string Band, string Label, string StandIn = "false")
+{
+    /// <summary>The entries, in the order the legend shows them.</summary>
+    public static IReadOnlyList<BudgetLegendEntry> All { get; } =
+    [
+        new("on-plan", "On plan"),
+        new("better", "Better"),
+        new("worse", "Worse"),
+        new("well-worse", "Well worse"),
+        new("not-known", "Not known yet"),
+        new("not-known", "Plan standing in, nothing recorded", "true")
+    ];
 }

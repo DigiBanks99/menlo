@@ -22,6 +22,10 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
 
     // 15 March of a year, at noon in South Africa
+    // A cell holds its planned amount, then its actual under it, which is the plan standing in where nothing is recorded
+    private static Regex Planned(string amount) =>
+        new($"^{Regex.Escape(amount)}(?:\\s*(?:Actual|Stand-in).*)?$", RegexOptions.Singleline);
+
     private static DateTimeOffset MidMarch(int year) => new(year, 3, 15, 10, 0, 0, TimeSpan.Zero);
 
     [Test]
@@ -465,7 +469,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldStrikeThroughThePlansAmountFromApril()
         {
             await Expect(page.GetByText($"Staged Home from April {year} into New school.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(2)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(2)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(3).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
             await Expect(rates.Nth(3).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0000.00");
             await Expect(rates.Nth(11).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
@@ -484,7 +488,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByText("Stopped working on New school. Saves go to the plan.")).ToBeVisibleAsync();
             await Expect(banner).ToHaveCountAsync(0);
             await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
-            await Expect(rates.Nth(3)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(3)).ToHaveTextAsync(Planned("1\u00a0800.00"));
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
@@ -547,8 +551,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-proposal")).ToHaveCountAsync(0);
             await Expect(page.GetByTestId("budget-proposals-empty")).ToBeVisibleAsync();
             confirmation.ShouldNotBeNull().ShouldContain("New school");
-            await Expect(rates2.Nth(6)).ToHaveTextAsync("1\u00a0800.00");
-            await Expect(rates2.Nth(7)).ToHaveTextAsync("2\u00a0500.00");
+            await Expect(rates2.Nth(6)).ToHaveTextAsync(Planned("1\u00a0800.00"));
+            await Expect(rates2.Nth(7)).ToHaveTextAsync(Planned("2\u00a0500.00"));
             await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
         }
 
@@ -639,7 +643,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
             await Expect(page.GetByTestId("budget-net-was")).ToHaveCountAsync(0);
             await Expect(page.GetByTestId("budget-proposal-on")).ToHaveCountAsync(0);
-            await Expect(rates2.Nth(5)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates2.Nth(5)).ToHaveTextAsync(Planned("1\u00a0800.00"));
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
@@ -761,8 +765,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         {
             ILocator rates = lines.Nth(0).GetByTestId("budget-line-amount");
             await Expect(rates).ToHaveCountAsync(12);
-            await Expect(rates.Nth(1)).ToHaveTextAsync("0.00");
-            await Expect(rates.Nth(2)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(1)).ToHaveTextAsync(Planned("0.00"));
+            await Expect(rates.Nth(2)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(lines.Nth(0).GetByTestId("budget-line-total")).ToHaveTextAsync("18\u00a0000.00");
             await Expect(lines.Nth(1).GetByTestId("budget-line-total")).ToHaveTextAsync("6\u00a0500.00");
         }
@@ -837,8 +841,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldShowTheAmountsFromAprilInTheGrid()
         {
             ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
-            await Expect(rates.Nth(2)).ToHaveTextAsync("0.00");
-            await Expect(rates.Nth(3)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(2)).ToHaveTextAsync(Planned("0.00"));
+            await Expect(rates.Nth(3)).ToHaveTextAsync(Planned("1\u00a0800.00"));
         }
 
         async Task ItShouldOpenTheNextCategoryNotYetSetUp()
@@ -900,7 +904,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldShowTheAmountsInTheGrid() =>
             await Expect(page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(2))
-                .ToHaveTextAsync("1\u00a0800.00");
+                .ToHaveTextAsync(Planned("1\u00a0800.00"));
 
         async Task ItShouldCountOneSetUpAndOpenTheNext()
         {
@@ -1133,7 +1137,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldKeepTheOverrideAndMoveTheCalculatedAmount()
         {
             await Expect(page.GetByText($"Saved Home from April {year}.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(3)).ToHaveTextAsync("2\u00a0000.00");
+            await Expect(rates.Nth(3)).ToHaveTextAsync(Planned("2\u00a0000.00"));
             await Expect(rates.Nth(4).GetByTestId("budget-line-override")).ToContainTextAsync("2\u00a0500.00");
             await Expect(rates.Nth(4).GetByTestId("budget-line-calculated")).ToContainTextAsync("2\u00a0000.00");
         }
@@ -1148,7 +1152,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRestoreTheCalculatedAmountAndDropTheMarker()
         {
             await Expect(page.GetByText($"Removed the override on Rates for May {year}.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(4)).ToHaveTextAsync("2\u00a0000.00");
+            await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("2\u00a0000.00"));
             await Expect(rates.Nth(4)).Not.ToHaveAttributeAsync("data-overridden", "true");
             await Expect(page.GetByTestId("budget-line-calculated")).ToHaveCountAsync(0);
         }
@@ -1196,7 +1200,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(page.GetByText($"Saved Holiday for June {year}.")).ToBeVisibleAsync();
         await Expect(holiday.Nth(5)).ToContainTextAsync("4\u00a0000.00");
         await Expect(holiday.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("E");
-        await Expect(holiday.Nth(4)).ToHaveTextAsync("0.00");
+        await Expect(holiday.Nth(4)).ToHaveTextAsync(Planned("0.00"));
         await Expect(holiday.Nth(4).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
 
         await OpenHolidayAdjust();
@@ -1204,7 +1208,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(panel.GetByTestId("adjust-event-amount-month")).ToHaveTextAsync($"June {year}");
         await panel.GetByTestId("adjust-event-amount-remove").ClickAsync();
         await Expect(page.GetByText($"Removed the event amount on Holiday for June {year}.")).ToBeVisibleAsync();
-        await Expect(holiday.Nth(5)).ToHaveTextAsync("0.00");
+        await Expect(holiday.Nth(5)).ToHaveTextAsync(Planned("0.00"));
         await Expect(holiday.Nth(5).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
 
@@ -1271,7 +1275,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRaiseMayOnwardsWithTheYLetter()
         {
             await Expect(page.GetByText($"Saved a yearly change on Rates from May {year}.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(3)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(3)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(3).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
             await Expect(rates.Nth(4)).ToContainTextAsync("1\u00a0980.00");
             await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveTextAsync("B Y");
@@ -1281,7 +1285,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRestoreTheBaselineAndDropTheLetter()
         {
             await Expect(page.GetByText("Removed the yearly change on Rates.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(4)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
     }
@@ -1371,19 +1375,19 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRaiseOnlyJuneToAugustWithTheSLetter()
         {
             await Expect(page.GetByText("Saved a seasonal variation on Rates in June, July and August.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(4)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
             await Expect(rates.Nth(5)).ToContainTextAsync("2\u00a0250.00");
             await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("B S");
             await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B S");
-            await Expect(rates.Nth(8)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(8)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(8).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
 
         async Task ItShouldRestoreTheBaselineAndDropTheLetter()
         {
             await Expect(page.GetByText("Removed the seasonal variation on Rates.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(5)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(5)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
     }
@@ -1598,7 +1602,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRaiseJuneOnwardsWithTheCLetter()
         {
             await Expect(page.GetByText("Saved a change on Rates once New job happens.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(4)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(5)).ToContainTextAsync("1\u00a0980.00");
             await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
             await Expect(rates.Nth(11)).ToContainTextAsync("1\u00a0980.00");
@@ -1607,8 +1611,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRaiseAugustOnwardsOnly()
         {
             await Expect(page.GetByText("Saved New job.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(5)).ToHaveTextAsync("1\u00a0800.00");
-            await Expect(rates.Nth(6)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(5)).ToHaveTextAsync(Planned("1\u00a0800.00"));
+            await Expect(rates.Nth(6)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(7)).ToContainTextAsync("1\u00a0980.00");
             await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
         }
@@ -1616,7 +1620,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldRestoreTheBaselineAndDropTheLetter()
         {
             await Expect(page.GetByText("Removed the change on Rates that follows a trigger.")).ToBeVisibleAsync();
-            await Expect(rates.Nth(7)).ToHaveTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(7)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
     }
