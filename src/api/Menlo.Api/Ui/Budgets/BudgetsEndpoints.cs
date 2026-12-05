@@ -52,6 +52,7 @@ internal static class BudgetsEndpoints
         BudgetTriggerHandlers triggerHandlers,
         BudgetProposalHandlers proposalHandlers,
         ReceiptHandlers receiptHandlers,
+        BudgetViewHandlers viewHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -87,9 +88,18 @@ internal static class BudgetsEndpoints
             ? (await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken)).GetValueOrDefault()
             : null;
 
+        // The views are read through the same handlers as the JSON endpoints: the household's fills the picker, and the
+        // one the query chose gives the nets and lines the page shows
+        BudgetViewDto? household = budget is null ? null : (await viewHandlers.GetHouseholdAsync(query.Year, cancellationToken)).GetValueOrDefault();
+        BudgetViewDto? view = household is null || query.View is null
+            ? null
+            : query.View == BudgetViewPickerModel.Household
+                ? household
+                : (await viewHandlers.GetMemberAsync(query.Year, Guid.Parse(query.View), cancellationToken)).GetValueOrDefault();
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
