@@ -92,7 +92,7 @@ public static class FixedAndEventJudge
         return off.Any(anchor => off.Count(d => Math.Abs(d - anchor) <= VarianceBands.OnPlanAmount) >= 2);
     }
 
-    private static string FormatRand(decimal amount)
+    internal static string FormatRand(decimal amount)
     {
         decimal rounded = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
         string format = rounded == Math.Truncate(rounded) ? "N0" : "N2";
