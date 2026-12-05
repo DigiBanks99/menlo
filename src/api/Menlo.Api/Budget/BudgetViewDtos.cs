@@ -64,9 +64,10 @@ public sealed record ViewTotalsDto(
 /// A member's net in the household view, for the view picker.
 /// </summary>
 /// <param name="MemberId">The member's ID.</param>
+/// <param name="Name">The member's display name; "Member" for one the budget names who hasn't signed in.</param>
 /// <param name="NetPlanned">The member's net planned in each month, January first, in rand.</param>
 /// <param name="NetActual">The member's net actual in each month, January first, in rand.</param>
-public sealed record MemberNetDto(Guid MemberId, IReadOnlyList<decimal> NetPlanned, IReadOnlyList<decimal> NetActual);
+public sealed record MemberNetDto(Guid MemberId, string Name, IReadOnlyList<decimal> NetPlanned, IReadOnlyList<decimal> NetActual);
 
 /// <summary>
 /// A personal or household view of a budget year.

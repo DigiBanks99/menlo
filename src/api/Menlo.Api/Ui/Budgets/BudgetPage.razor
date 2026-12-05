@@ -9,6 +9,10 @@
                 <MnlEyebrow Tone="MnlTextTone.Subtle">Household budget</MnlEyebrow>
                 <MnlHeading Level="1" data-testid="budget-title">@Model.Title</MnlHeading>
             </MnlStack>
+            @if (Model.Views is { } views)
+            {
+                <BudgetViewPicker Model="views" />
+            }
             @if (Model.ShowYearPicker)
             {
                 <form action="@BudgetQuery.Path" method="get" hx-get="@BudgetQuery.Path" hx-trigger="change" hx-target="body" hx-push-url="true">

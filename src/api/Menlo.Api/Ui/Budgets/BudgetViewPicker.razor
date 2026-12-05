@@ -1,0 +1,26 @@
+@*
+    The budget page's view picker, in the header: the whole plan, the household and each member, each view with its
+    net for the year. A choice is a link: the view is in the URL (?view=), and choosing one re-renders the grid and
+    the month strip for it.
+*@
+<nav class="budget-views" aria-label="Budget view" data-testid="budget-view-picker">
+    <ul class="budget-views__list">
+        @foreach (BudgetViewChoice choice in Model.Choices)
+        {
+            <li>
+                <a class="budget-views__choice" href="@choice.Url" aria-current="@choice.AriaCurrent" data-testid="budget-view-choice">
+                    <span class="budget-views__name" data-testid="budget-view-name">@choice.Name</span>
+                    @if (choice.Net is { } net)
+                    {
+                        <span class="budget-views__net" data-sign="@choice.Sign" data-testid="budget-view-net"><span class="mnl-visually-hidden">Net </span>@net</span>
+                    }
+                </a>
+            </li>
+        }
+    </ul>
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetViewPickerModel Model { get; set; } = null!;
+}

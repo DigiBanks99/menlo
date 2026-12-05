@@ -1,0 +1,122 @@
+using Menlo.Api.Budget;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Utilities;
+using System.Globalization;
+
+namespace Menlo.Api.Ui.Budgets;
+
+/// <summary>
+/// One choice in the budget header's view picker: the whole plan, the household, or a member.
+/// </summary>
+/// <param name="Name">What it is called.</param>
+/// <param name="Url">The address of the page showing this view.</param>
+/// <param name="IsSelected">Whether it is the view the page shows.</param>
+/// <param name="Net">The view's net for the year, such as "-1 200.00", or null for the whole plan, which has no view.</param>
+public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, string? Net)
+{
+    /// <summary>The value of the choice's aria-current.</summary>
+    public string? AriaCurrent => IsSelected ? "true" : null;
+
+    /// <summary>The value of the net's data-sign: "negative" below zero, otherwise "positive".</summary>
+    public string Sign => Net is not null && Net.StartsWith('-') ? "negative" : "positive";
+}
+
+/// <summary>
+/// The view picker in the budget page's header: the whole plan, the household and each member, each view with its net.
+/// </summary>
+/// <param name="Choices">The choices, in order.</param>
+public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choices)
+{
+    /// <summary>The query value that selects the household view.</summary>
+    public const string Household = "household";
+
+    /// <summary>
+    /// The picker for a year.
+    /// </summary>
+    /// <param name="query">The page's state: each choice keeps it, and changes the view.</param>
+    /// <param name="household">The household view, whose member nets fill the picker.</param>
+    public static BudgetViewPickerModel For(BudgetQuery query, BudgetViewDto household) => new(
+    [
+        new BudgetViewChoice("Whole plan", (query with { View = null }).Url(), query.View is null, null),
+        new BudgetViewChoice(
+            "Household",
+            (query with { View = Household }).Url(),
+            query.View == Household,
+            MoneyFormat.Number(household.Totals.NetPlanned.Sum())),
+        .. (household.Members ?? []).Select(member =>
+        {
+            string id = member.MemberId.ToString();
+            return new BudgetViewChoice(
+                member.Name,
+                (query with { View = id }).Url(),
+                string.Equals(query.View, id, StringComparison.OrdinalIgnoreCase),
+                MoneyFormat.Number(member.NetPlanned.Sum()));
+        })
+    ]);
+}
+
+/// <summary>
+/// How a personal or household view changes the page: its nets are the month strip's, and its lines are the grid's.
+/// </summary>
+internal static class BudgetViewGrid
+{
+    /// <summary>The month tile with the view's net in place of the plan's.</summary>
+    public static BudgetMonthTile WithNet(BudgetMonthTile tile, decimal net) =>
+        tile with { Net = MoneyFormat.Number(net), WasNet = null };
+
+    /// <summary>
+    /// The grid's rows with each category's lines taken from the view: the view's share of each line, and the net pay
+    /// of the payslips in it. A category's form is the plan's, so the rows have none.
+    /// </summary>
+    /// <param name="rows">The plan's rows.</param>
+    /// <param name="view">The view to show.</param>
+    /// <param name="currentMonth">The current month: a month before it is judged against its plan.</param>
+    public static IReadOnlyList<BudgetCategoryRow> Apply(IReadOnlyList<BudgetCategoryRow> rows, BudgetViewDto view, DateOnly currentMonth)
+    {
+        ViewLineDto[] lines =
+        [
+            .. view.Payslips.SelectMany(payslip => payslip.Lines.Where(line => line.IsNetPay).Select(line => line.Line)),
+            .. view.Lines
+        ];
+
+        return
+        [
+            .. rows.Select(row => row with
+            {
+                Lines = [.. lines.Where(line => line.CategoryId == row.Id).Select(line => RowOf(line, row.Level, view.Year, currentMonth))],
+                EditUrl = null,
+                EditLabel = null,
+                Form = null,
+                Actuals = null,
+                Unsorted = null
+            })
+        ];
+    }
+
+    private static BudgetLineRow RowOf(ViewLineDto line, string under, int year, DateOnly currentMonth)
+    {
+        bool income = line.Direction == LineDirection.Income.ToString();
+        LineDirection direction = income ? LineDirection.Income : LineDirection.Expense;
+
+        return new BudgetLineRow(
+            line.LineId,
+            line.Name,
+            under,
+            income ? "income" : "expense",
+            income ? "Income" : null,
+            [.. line.Planned.Select(MoneyFormat.Number)],
+            MoneyFormat.Number(line.Planned.Sum()),
+            [.. line.Planned.Select(_ => (string?)null)],
+            [.. line.Planned.Select(_ => (BudgetLayerLetters?)null)],
+            Actuals:
+            [
+                .. line.Actual.Select((actual, index) => actual is { } amount
+                    ? BudgetActualCell.Of(
+                        amount,
+                        new DateOnly(year, index + 1, 1) < currentMonth ? VarianceBands.Judge(direction, line.Planned[index], amount) : VarianceBand.NotKnown,
+                        false)
+                    : null)
+            ]);
+    }
+}

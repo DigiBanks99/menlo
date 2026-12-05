@@ -18,7 +18,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Panel">The key of the open side rail section, or null when the rail is closed.</param>
 /// <param name="Edit">The category whose form is open, or null when none is.</param>
 /// <param name="Month">The month, from 1 to 12, whose table is open, or null when the grid is shown.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null)
+/// <param name="View">"household" or a member's ID for that view of the year, or null for the whole plan.</param>
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -28,10 +29,13 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"]);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"]);
 
-    /// <summary>Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid.</summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null)
+    /// <summary>
+    /// Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid, and a
+    /// view that is neither "household" nor a member's ID shows the whole plan.
+    /// </summary>
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
@@ -44,8 +48,17 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             Guid.TryParse(edit, out Guid category) ? category : null,
             int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int openMonth) && openMonth is >= 1 and <= 12
                 ? openMonth
-                : null);
+                : null,
+            ViewOf(view));
     }
+
+    // The household's, or a member's: a member's is kept as the ID alone, so one address has one spelling
+    private static string? ViewOf(string? view) => view switch
+    {
+        BudgetViewPickerModel.Household => view,
+        _ when Guid.TryParse(view, out Guid member) => member.ToString(),
+        _ => null
+    };
 
     /// <summary>The address of this state.</summary>
     public string Url()
@@ -59,6 +72,11 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
         if (Panel is not null)
         {
             url += $"&panel={Uri.EscapeDataString(Panel)}";
+        }
+
+        if (View is not null)
+        {
+            url += $"&view={View}";
         }
 
         return Edit is { } edit ? $"{url}&edit={edit}" : url;
@@ -94,6 +112,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Working">The banner over the grid while the member works on a proposal; null while they work on the plan.</param>
 /// <param name="Preview">The banner over the grid while proposals are switched on; null while none is.</param>
 /// <param name="MonthTable">The open month's table, shown in place of the grid; null while the grid shows.</param>
+/// <param name="Views">The header's view picker; null while the year has no budget.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -111,7 +130,8 @@ public sealed record BudgetPageModel(
     BudgetCategoryFormModel AddCategory,
     BudgetWorkBannerModel? Working = null,
     BudgetPreviewBannerModel? Preview = null,
-    BudgetMonthTableModel? MonthTable = null)
+    BudgetMonthTableModel? MonthTable = null,
+    BudgetViewPickerModel? Views = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -143,6 +163,9 @@ public sealed record BudgetPageModel(
     /// <param name="switchedOn">The proposals the member has switched on, first switched on first.</param>
     /// <param name="formPlan">The plan the category forms are filled from; the plan itself when none is given.</param>
     /// <param name="month">The table of the month the query opens; none while the grid shows.</param>
+    /// <param name="household">The household view, which fills the view picker; none when the year has no budget.</param>
+    /// <param name="view">The view the query chose, whose nets and lines the page shows in place of the plan's; none
+    /// while the page shows the whole plan.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -157,7 +180,9 @@ public sealed record BudgetPageModel(
         ProposalDto? working = null,
         IReadOnlyCollection<Guid>? switchedOn = null,
         PlanDto? formPlan = null,
-        MonthTableDto? month = null)
+        MonthTableDto? month = null,
+        BudgetViewDto? household = null,
+        BudgetViewDto? view = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -177,6 +202,15 @@ public sealed record BudgetPageModel(
                 IsOpen = query.Month == number
             })
         ];
+
+        BudgetMonthTile yearTile = BudgetMonthTile.ForYear(query.Year, plan);
+        if (view is not null)
+        {
+            months = [.. months.Select((tile, index) => BudgetViewGrid.WithNet(tile, view.Totals.NetPlanned[index]))];
+            yearTile = BudgetViewGrid.WithNet(yearTile, view.Totals.NetPlanned.Sum());
+        }
+
+        IReadOnlyList<BudgetCategoryRow> rows = BudgetCategoryRow.From(query, categories, plan, currentMonth, formPlan);
 
         BudgetRailItem[] rail =
         [
@@ -205,7 +239,7 @@ public sealed record BudgetPageModel(
             choices,
             year,
             months,
-            BudgetMonthTile.ForYear(query.Year, plan),
+            yearTile,
             rail,
             rail.FirstOrDefault(item => item.IsOpen),
             (query with { Panel = null }).Url(),
@@ -216,11 +250,12 @@ public sealed record BudgetPageModel(
                 $"A budget plans what the household expects to earn and spend in {year}, month by month.",
                 $"Create the {year} budget"),
             query.Url(),
-            BudgetCategoryRow.From(query, categories, plan, currentMonth, formPlan),
+            view is null ? rows : BudgetViewGrid.Apply(rows, view, currentMonth),
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
-            month is null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()));
+            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()),
+            household is null ? null : BudgetViewPickerModel.For(query, household));
     }
 }
 

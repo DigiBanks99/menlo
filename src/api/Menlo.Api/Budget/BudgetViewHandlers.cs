@@ -34,11 +34,16 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
         MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
         List<UserId> members = await MembersOfAsync(budget, actuals, cancellationToken);
         List<BudgetView> views = [.. members.Select(member => BudgetView.Personal(budget, member, actuals))];
+        Dictionary<UserId, string> names = await users.Users.AsNoTracking().ToDictionaryAsync(user => user.Id, user => user.DisplayName, cancellationToken);
 
         return ToDto(
             year,
             BudgetView.Household(views),
-            [.. views.Select(view => new MemberNetDto(view.MemberId!.Value.Value, view.Totals.NetPlanned, view.Totals.NetActual))]);
+            [.. views.Select(view => new MemberNetDto(
+                view.MemberId!.Value.Value,
+                names.GetValueOrDefault(view.MemberId.Value) ?? "Member",
+                view.Totals.NetPlanned,
+                view.Totals.NetActual))]);
     }
 
     /// <summary>
