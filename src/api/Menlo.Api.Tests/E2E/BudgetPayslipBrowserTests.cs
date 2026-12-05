@@ -1,0 +1,119 @@
+using Menlo.Api.Budget;
+using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Application.Budget;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Utilities;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace Menlo.Api.Tests.E2E;
+
+/// <summary>
+/// A member's payslip in their personal view, and a line put in the payslip with its kind from the line panel, in a
+/// real browser.
+/// </summary>
+[ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
+[Category("E2E")]
+public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, BrowserFixture browser) : TestFixture
+{
+    private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
+
+    private static DateTimeOffset MidMarch(int year) => new(year, 3, 15, 10, 0, 0, TimeSpan.Zero);
+
+    [Test]
+    public async Task AMemberSeesTheirPayslipAndPutsALineInIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        (string anna, Guid category) = await PayslipAsync(app.Services, year);
+        ILocator payslip = page.GetByTestId("budget-payslip");
+        ILocator panel = page.GetByTestId("budget-line-panel");
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await ItShouldShowNoPayslipInTheWholePlan();
+
+        await page.GetByTestId("budget-view-choice").Filter(new() { HasText = anna }).ClickAsync();
+        await ItShouldShowThePayslipWithItsNetPay();
+
+        await page.GotoAsync($"/budgets?year={year}&edit={category}");
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-add-line").ClickAsync();
+        await panel.GetByTestId("line-name").FillAsync("Bonus");
+        await panel.GetByTestId("line-direction").SelectOptionAsync("income");
+        await panel.GetByTestId("line-payer").SelectOptionAsync(new SelectOptionValue { Label = anna });
+        await panel.GetByTestId("line-payslip").SelectOptionAsync(new SelectOptionValue { Label = $"Main job ({anna})" });
+        await panel.GetByTestId("line-save").ClickAsync();
+        await ItShouldAskForTheKind();
+
+        await panel.GetByTestId("line-payslip-kind").SelectOptionAsync("Earning");
+        await panel.GetByTestId("line-save").ClickAsync();
+        await Expect(panel).ToBeHiddenAsync();
+
+        await page.GotoAsync($"/budgets?year={year}&view={await ViewOfAsync(page, anna)}");
+        await ItShouldShowTheBonusAmongTheEarnings();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowNoPayslipInTheWholePlan() =>
+            await Expect(page.GetByTestId("budget-payslips")).ToHaveCountAsync(0);
+
+        async Task ItShouldShowThePayslipWithItsNetPay()
+        {
+            await Expect(payslip.GetByTestId("budget-payslip-name")).ToHaveTextAsync("Main job");
+            await Expect(payslip.Locator("tr[data-kind='net']")
+                .GetByTestId("budget-payslip-total")).ToContainTextAsync(MoneyFormat.Number(200_000m));
+        }
+
+        async Task ItShouldAskForTheKind() =>
+            await Expect(panel.GetByTestId("error-line-payslip-kind")).ToHaveTextAsync("Choose what the line is on the payslip.");
+
+        async Task ItShouldShowTheBonusAmongTheEarnings() =>
+            await Expect(payslip.GetByTestId("budget-payslip-label").Filter(new() { HasText = "Bonus" })).ToBeVisibleAsync();
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    // The id of a member's view, read from their choice in the picker
+    private static async Task<string> ViewOfAsync(IPage page, string member)
+    {
+        await page.GotoAsync(page.Url);
+        string? href = await page.GetByTestId("budget-view-choice").Filter(new() { HasText = member }).GetAttributeAsync("href");
+        return href!.Split("view=")[1];
+    }
+
+    // A year with Anna's payslip "Main job": salary R20 000 a month from March, no other lines; returns her name and the
+    // category the payslip's lines sit in
+    private static async Task<(string Name, Guid Category)> PayslipAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        string name = $"Anna {Guid.NewGuid():N}";
+        User anna = await UserApiTestData.ProvisionUserAsync(
+            services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: name);
+
+        using IServiceScope scope = services.CreateScope();
+        BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+        BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+        PayslipHandlers payslips = scope.ServiceProvider.GetRequiredService<PayslipHandlers>();
+
+        (await budgets.CreateAsync(year, cancellation)).IsSuccess.ShouldBeTrue();
+        Guid category = (await budgets.AddCategoryAsync(year, "Payslips", null, cancellation)).Value.Id;
+        PayslipDto payslip = (await payslips.AddAsync(year, new CreatePayslipRequest(anna.Id.Value, "Main job", category), cancellation)).Value;
+        Guid salary = (await lines.AddLineAsync(
+            year,
+            new AddLineRequest(category, "Salary", LineDirection.Income, LineType.Fixed, null, null, PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning),
+            cancellation)).Value.Id;
+        (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(salary, 20_000m)]), cancellation)).IsSuccess.ShouldBeTrue();
+
+        return (name, category);
+    }
+}

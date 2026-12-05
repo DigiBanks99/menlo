@@ -113,6 +113,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Preview">The banner over the grid while proposals are switched on; null while none is.</param>
 /// <param name="MonthTable">The open month's table, shown in place of the grid; null while the grid shows.</param>
 /// <param name="Views">The header's view picker; null while the year has no budget.</param>
+/// <param name="Payslips">A member's payslips, shown above the grid in their view; none in any other view.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -131,7 +132,8 @@ public sealed record BudgetPageModel(
     BudgetWorkBannerModel? Working = null,
     BudgetPreviewBannerModel? Preview = null,
     BudgetMonthTableModel? MonthTable = null,
-    BudgetViewPickerModel? Views = null)
+    BudgetViewPickerModel? Views = null,
+    IReadOnlyList<BudgetPayslipBlockModel>? Payslips = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -255,7 +257,8 @@ public sealed record BudgetPageModel(
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
             month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()),
-            household is null ? null : BudgetViewPickerModel.For(query, household));
+            household is null ? null : BudgetViewPickerModel.For(query, household),
+            view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null);
     }
 }
 

@@ -1,0 +1,101 @@
+using Menlo.Api.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
+
+namespace Menlo.Api.Ui.Budgets;
+
+/// <summary>
+/// A row of a payslip block: a line of the payslip, or one of its totals.
+/// </summary>
+/// <param name="Label">The line's name, or the total's.</param>
+/// <param name="Kind">"earning", "companyContribution", "deductionBeforeTax", "tax" or "deductionAfterTax" for a line;
+/// "taxable" or "net" for a total. The CSS styles a total.</param>
+/// <param name="Months">The amount in each month, January first.</param>
+/// <param name="Total">The amount for the year.</param>
+public sealed record BudgetPayslipRow(string Label, string Kind, IReadOnlyList<string> Months, string Total)
+{
+    /// <summary>Whether the row is a total, taxable income or net pay, not a line.</summary>
+    public bool IsTotal => Kind is "taxable" or "net";
+}
+
+/// <summary>
+/// A group of rows under a heading, such as the earnings.
+/// </summary>
+/// <param name="Heading">What the group is, such as "Earnings".</param>
+/// <param name="Rows">Its rows.</param>
+public sealed record BudgetPayslipGroup(string Heading, IReadOnlyList<BudgetPayslipRow> Rows);
+
+/// <summary>
+/// A member's payslip as the personal view shows it: its earnings, company contributions and deductions before tax,
+/// then taxable income, then tax and deductions after tax, then net pay.
+/// </summary>
+/// <param name="Id">The payslip's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Months">The month heads, such as "Jan".</param>
+/// <param name="Groups">The rows, grouped, in the order a payslip reads.</param>
+public sealed record BudgetPayslipBlockModel(Guid Id, string Name, IReadOnlyList<string> Months, IReadOnlyList<BudgetPayslipGroup> Groups)
+{
+    private static readonly (PayslipKind Kind, string Key, string Heading)[] Before =
+    [
+        (PayslipKind.Earning, "earning", "Earnings"),
+        (PayslipKind.CompanyContribution, "companyContribution", "Company contributions"),
+        (PayslipKind.DeductionBeforeTax, "deductionBeforeTax", "Deductions before tax")
+    ];
+
+    private static readonly (PayslipKind Kind, string Key, string Heading)[] After =
+    [
+        (PayslipKind.Tax, "tax", "Tax"),
+        (PayslipKind.DeductionAfterTax, "deductionAfterTax", "Deductions after tax")
+    ];
+
+    /// <summary>The block for a payslip of a view.</summary>
+    /// <param name="payslip">The payslip, with its lines and what they plan.</param>
+    /// <param name="monthNames">The short names of the year's months.</param>
+    public static BudgetPayslipBlockModel For(ViewPayslipDto payslip, IReadOnlyList<string> monthNames)
+    {
+        List<BudgetPayslipGroup> groups = [.. Of(payslip, Before)];
+        groups.Add(new BudgetPayslipGroup("Taxable income", [Total("Taxable income", "taxable", payslip.TaxableIncome)]));
+        groups.AddRange(Of(payslip, After));
+        groups.Add(new BudgetPayslipGroup("Net pay", [Total("Net pay", "net", payslip.NetPay)]));
+
+        return new BudgetPayslipBlockModel(payslip.Id, payslip.Name, monthNames, groups);
+    }
+
+    /// <summary>The kinds a payslip line can be, for the line form's choice.</summary>
+    public static IReadOnlyList<MnlOption> KindOptions { get; } =
+    [
+        .. Before.Concat(After).Select(kind => new MnlOption(kind.Kind.ToString(), KindLabel(kind.Kind)))
+    ];
+
+    /// <summary>What a kind is called in the line form.</summary>
+    public static string KindLabel(PayslipKind kind) => kind switch
+    {
+        PayslipKind.Earning => "Earning",
+        PayslipKind.CompanyContribution => "Company contribution",
+        PayslipKind.DeductionBeforeTax => "Deduction before tax",
+        PayslipKind.Tax => "Tax",
+        _ => "Deduction after tax"
+    };
+
+    private static IEnumerable<BudgetPayslipGroup> Of(ViewPayslipDto payslip, (PayslipKind Kind, string Key, string Heading)[] kinds)
+    {
+        foreach ((PayslipKind kind, string key, string heading) in kinds)
+        {
+            BudgetPayslipRow[] rows =
+            [
+                .. payslip.Lines
+                    .Where(line => !line.IsNetPay && line.Kind == kind.ToString())
+                    .Select(line => Total(line.Line.Name, key, line.Line.Planned))
+            ];
+
+            if (rows.Length > 0)
+            {
+                yield return new BudgetPayslipGroup(heading, rows);
+            }
+        }
+    }
+
+    private static BudgetPayslipRow Total(string label, string kind, IReadOnlyList<decimal> amounts) =>
+        new(label, kind, [.. amounts.Select(MoneyFormat.Number)], MoneyFormat.Number(amounts.Sum()));
+}

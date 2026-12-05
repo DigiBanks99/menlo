@@ -26,6 +26,10 @@
             <BudgetRail Model="Model">
                 <MnlStack Gap="MnlGap.Lg">
                     <BudgetMonthStrip Model="Model" />
+                    @if (Model.Payslips is { Count: > 0 } payslips)
+                    {
+                        <BudgetPayslips Model="payslips" />
+                    }
                     @if (Model.MonthTable is { } monthTable)
                     {
                         <BudgetMonthTable Model="monthTable" />
