@@ -1,0 +1,357 @@
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
+
+namespace Menlo.Lib.Budget;
+
+/// <summary>
+/// A line in a month's table: what it plans and has, how it stands year to date and how it is judged.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Name">The line's name.</param>
+/// <param name="CategoryId">The lowest-level category the line is in.</param>
+/// <param name="Direction">Whether the line is income or an expense.</param>
+/// <param name="LineType">The line's type, which decides how it is judged.</param>
+/// <param name="Planned">What the line plans for the month.</param>
+/// <param name="Actual">The line's actual for the month: what is recorded, or the plan standing in, or
+/// <see langword="null"/> when an unsorted split on its category turns the stand-in off.</param>
+/// <param name="IsStandIn">Whether <paramref name="Actual"/> is the plan standing in.</param>
+/// <param name="Variance">The actual less the plan, or <see langword="null"/> when there is no actual.</param>
+/// <param name="YearToDatePlanned">What the line plans from January to this month.</param>
+/// <param name="YearToDateActual">The line's actuals from January to this month, stand-ins counted.</param>
+/// <param name="Band">The line's judgement band.</param>
+/// <param name="Text">What is off, or <see langword="null"/> when there is nothing to say.</param>
+public sealed record MonthTableLine(
+    LineId LineId,
+    string Name,
+    CategoryId CategoryId,
+    LineDirection Direction,
+    LineType LineType,
+    decimal Planned,
+    decimal? Actual,
+    bool IsStandIn,
+    decimal? Variance,
+    decimal YearToDatePlanned,
+    decimal YearToDateActual,
+    VarianceBand Band,
+    string? Text);
+
+/// <summary>
+/// A category in a month's table, with its lines' totals and the unsorted payments on it. A top-level category adds up
+/// its subcategories as well.
+/// </summary>
+/// <param name="CategoryId">The category's ID.</param>
+/// <param name="Name">The category's name.</param>
+/// <param name="ParentId">The top-level category it sits under, or <see langword="null"/> when it is top-level.</param>
+/// <param name="Direction">Income when the category's lines plan more income than expenses, otherwise expense. Its
+/// figures are in this direction: an expense category shows what is spent, not a negative.</param>
+/// <param name="Planned">What the category plans for the month, net of any lines in the other direction.</param>
+/// <param name="Actual">The category's actuals for the month, stand-ins counted, with its unsorted payments counted
+/// as expenses.</param>
+/// <param name="Variance">The actual less the plan.</param>
+/// <param name="YearToDatePlanned">What the category plans from January to this month.</param>
+/// <param name="YearToDateActual">The category's actuals from January to this month.</param>
+/// <param name="Unsorted">What is unsorted on the category in this month, or <see langword="null"/> when nothing is.</param>
+/// <param name="Band">The category's band: its total against its total plan. A category has no judgement text of its
+/// own.</param>
+/// <param name="Text">How much is unsorted on the category in this month, or <see langword="null"/> when none is.</param>
+public sealed record MonthTableCategory(
+    CategoryId CategoryId,
+    string Name,
+    CategoryId? ParentId,
+    LineDirection Direction,
+    decimal Planned,
+    decimal Actual,
+    decimal Variance,
+    decimal YearToDatePlanned,
+    decimal YearToDateActual,
+    decimal? Unsorted,
+    VarianceBand Band,
+    string? Text);
+
+/// <summary>
+/// The net of a month: income less expenses.
+/// </summary>
+/// <param name="Planned">What the month plans.</param>
+/// <param name="Actual">The month's actuals, stand-ins counted, with unsorted payments counted as expenses.</param>
+/// <param name="Variance">The actual less the plan.</param>
+/// <param name="YearToDatePlanned">What is planned from January to this month.</param>
+/// <param name="YearToDateActual">The actuals from January to this month.</param>
+/// <param name="Band">The net's band, with higher than planned better. It is grey until the month is over.</param>
+public sealed record MonthTableNet(
+    decimal Planned,
+    decimal Actual,
+    decimal Variance,
+    decimal YearToDatePlanned,
+    decimal YearToDateActual,
+    VarianceBand Band);
+
+/// <summary>
+/// A month of a budget year laid out as a table: every line with its judgement, every category, and the net.
+/// </summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="State">Whether the month is over, still open, or yet to come.</param>
+/// <param name="Lines">The lines, grouped by line type (fixed, variable, provision, event) and then by name.</param>
+/// <param name="Categories">The categories, each top-level one followed by its subcategories, by name.</param>
+/// <param name="Net">The month's net.</param>
+public sealed record MonthTable(
+    int Year,
+    int Month,
+    BudgetMonthState State,
+    IReadOnlyList<MonthTableLine> Lines,
+    IReadOnlyList<MonthTableCategory> Categories,
+    MonthTableNet Net)
+{
+    /// <summary>
+    /// Lays out a month. Nothing in it is stored: the judgements depend on the current month, so they are worked out
+    /// on every read.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="categories">The budget's categories.</param>
+    /// <param name="lines">The budget's lines, with their planned amounts.</param>
+    /// <param name="actuals">What the year's payments add up to.</param>
+    public static MonthTable Build(
+        int year,
+        int month,
+        DateOnly currentMonth,
+        IReadOnlyCollection<Category> categories,
+        IReadOnlyCollection<Line> lines,
+        Actuals actuals)
+    {
+        BudgetMonthState state = BudgetCalendar.StateOf(year, month, currentMonth);
+        int completedMonths = state switch
+        {
+            BudgetMonthState.Frozen => month,
+            BudgetMonthState.Current => month - 1,
+            _ => 0
+        };
+
+        List<Row> rows = [.. lines.Select(line => Row.Of(line, actuals, year, month, state, completedMonths))];
+        List<MonthTableLine> lineRows = [.. rows.OrderBy(r => r.Line.LineType).ThenBy(r => r.Line.Name, StringComparer.OrdinalIgnoreCase).Select(r => r.ToTableLine())];
+
+        List<MonthTableCategory> categoryRows = [];
+        foreach (Category top in categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            categoryRows.Add(CategoryRow(top, [top.Id, .. Children(categories, top)], categories, rows, actuals, month, state));
+            categoryRows.AddRange(Children(categories, top)
+                .Select(id => categories.Single(c => c.Id == id))
+                .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(child => CategoryRow(child, [child.Id], categories, rows, actuals, month, state)));
+        }
+
+        return new MonthTable(year, month, state, lineRows, categoryRows, NetRow(categories, rows, actuals, month, state));
+    }
+
+    private static IEnumerable<CategoryId> Children(IReadOnlyCollection<Category> categories, Category top) =>
+        categories.Where(c => c.ParentId == top.Id).Select(c => c.Id);
+
+    private static MonthTableCategory CategoryRow(
+        Category category,
+        IReadOnlyList<CategoryId> scope,
+        IReadOnlyCollection<Category> categories,
+        List<Row> rows,
+        Actuals actuals,
+        int month,
+        BudgetMonthState state)
+    {
+        List<Row> inScope = [.. rows.Where(r => scope.Contains(r.Line.CategoryId))];
+        decimal? unsorted = SumUnsorted(scope, actuals, month, month);
+        Totals totals = Totals.Of(inScope, scope, actuals, month);
+
+        LineDirection direction = totals.Planned > 0 ? LineDirection.Income : LineDirection.Expense;
+        decimal flip = direction == LineDirection.Income ? 1m : -1m;
+        decimal planned = totals.Planned * flip;
+        decimal actual = totals.Actual * flip;
+        bool anythingRecorded = unsorted is not null || inScope.Any(r => actuals.ForLine(r.Line.Id, month) is not null);
+
+        VarianceBand band = BandOf(state, anythingRecorded, direction, planned, actual);
+        string? text = unsorted is { } amount && amount != 0 ? $"{FixedAndEventJudge.FormatRand(Math.Abs(amount))} unsorted" : null;
+
+        return new MonthTableCategory(
+            category.Id,
+            category.Name,
+            category.ParentId,
+            direction,
+            planned,
+            actual,
+            actual - planned,
+            totals.YearToDatePlanned * flip,
+            totals.YearToDateActual * flip,
+            unsorted,
+            band,
+            text);
+    }
+
+    private static MonthTableNet NetRow(
+        IReadOnlyCollection<Category> categories,
+        List<Row> rows,
+        Actuals actuals,
+        int month,
+        BudgetMonthState state)
+    {
+        List<CategoryId> everyCategory = [.. categories.Select(c => c.Id)];
+        Totals totals = Totals.Of(rows, everyCategory, actuals, month);
+        bool anythingRecorded = rows.Any(r => actuals.ForLine(r.Line.Id, month) is not null)
+            || SumUnsorted(everyCategory, actuals, month, month) is not null;
+
+        // The net is judged on a month that is over, and stays grey while it is open
+        VarianceBand band = state == BudgetMonthState.Frozen && anythingRecorded
+            ? VarianceBands.Judge(LineDirection.Income, totals.Planned, totals.Actual)
+            : VarianceBand.NotKnown;
+
+        return new MonthTableNet(
+            totals.Planned,
+            totals.Actual,
+            totals.Actual - totals.Planned,
+            totals.YearToDatePlanned,
+            totals.YearToDateActual,
+            band);
+    }
+
+    private static VarianceBand BandOf(
+        BudgetMonthState state,
+        bool anythingRecorded,
+        LineDirection direction,
+        decimal planned,
+        decimal actual) => state switch
+        {
+            BudgetMonthState.Frozen when anythingRecorded => VarianceBands.Judge(direction, planned, actual),
+            BudgetMonthState.Current when anythingRecorded => VarianceBands.JudgeCurrentMonth(direction, planned, actual),
+            _ => VarianceBand.NotKnown
+        };
+
+    private static decimal? SumUnsorted(IEnumerable<CategoryId> scope, Actuals actuals, int fromMonth, int toMonth)
+    {
+        decimal? sum = null;
+        foreach (CategoryId category in scope)
+        {
+            for (int m = fromMonth; m <= toMonth; m++)
+            {
+                if (actuals.UnsortedFor(category, m) is { } amount)
+                {
+                    sum = (sum ?? 0m) + amount;
+                }
+            }
+        }
+
+        return sum;
+    }
+
+    // One line's figures for the month, worked out once and shared by its row and by the totals above it
+    private sealed record Row(
+        Line Line,
+        decimal Planned,
+        LineActual? Actual,
+        decimal YearToDatePlanned,
+        decimal YearToDateActual,
+        LineJudgement Judgement)
+    {
+        public static Row Of(Line line, Actuals actuals, int year, int month, BudgetMonthState state, int completedMonths)
+        {
+            decimal[] planned = new decimal[PlanCalculator.MonthsInYear];
+            foreach (PlannedAmount amount in line.PlannedAmounts)
+            {
+                planned[amount.Month - 1] = amount.Amount.Amount;
+            }
+
+            // Months after this one are left out, so a provision is judged on what it has used by this month
+            decimal?[] recorded =
+            [
+                .. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+                    .Select(m => m <= month ? actuals.ForLine(line.Id, m) : null)
+            ];
+            LineActual? actual = actuals.ActualFor(line.Id, line.CategoryId, month, planned[month - 1]);
+            decimal yearToDateActual = Enumerable.Range(1, month)
+                .Sum(m => actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1])?.Amount ?? 0m);
+
+            // A line is covered by an unsorted split when its category has one by this month
+            bool isUnsorted = Enumerable.Range(1, month).Any(m => actuals.UnsortedFor(line.CategoryId, m) is not null);
+
+            LineJudgement judgement = state == BudgetMonthState.Ahead
+                ? LineJudgement.NotKnown
+                : JudgeLine(line, planned, recorded, completedMonths, isUnsorted);
+            if (state == BudgetMonthState.Current && !isUnsorted && line.LineType != LineType.Provision)
+            {
+                judgement = WithThisMonth(judgement, line.Direction, planned[month - 1], recorded[month - 1]);
+            }
+
+            return new Row(
+                line,
+                planned[month - 1],
+                actual,
+                planned.Take(month).Sum(),
+                yearToDateActual,
+                judgement);
+        }
+
+        public MonthTableLine ToTableLine() => new(
+            Line.Id,
+            Line.Name,
+            Line.CategoryId,
+            Line.Direction,
+            Line.LineType,
+            Planned,
+            Actual?.Amount,
+            Actual?.IsStandIn ?? false,
+            Actual is { } actual ? actual.Amount - Planned : null,
+            YearToDatePlanned,
+            YearToDateActual,
+            Judgement.Band,
+            Judgement.Text);
+
+        private static LineJudgement JudgeLine(
+            Line line,
+            decimal[] planned,
+            decimal?[] recorded,
+            int completedMonths,
+            bool isUnsorted) => line.LineType switch
+            {
+                LineType.Fixed or LineType.Event => FixedAndEventJudge.Judge(line.LineType, line.Direction, planned, recorded, completedMonths, isUnsorted),
+                LineType.Variable => VariableAndProvisionJudge.JudgeVariable(line.Direction, planned, recorded, completedMonths, isUnsorted),
+                _ => VariableAndProvisionJudge.JudgeProvision(line.Direction, planned, recorded, completedMonths, isUnsorted)
+            };
+
+        // The current month shows only what is certain: an expense already over its plan
+        private static LineJudgement WithThisMonth(LineJudgement judgement, LineDirection direction, decimal planned, decimal? recorded)
+        {
+            if (direction != LineDirection.Expense || recorded is not { } actual)
+            {
+                return judgement;
+            }
+
+            VarianceBand thisMonth = VarianceBands.JudgeCurrentMonth(direction, planned, actual);
+            if (thisMonth is not (VarianceBand.Worse or VarianceBand.WellWorse))
+            {
+                return judgement;
+            }
+
+            string over = $"{FixedAndEventJudge.FormatRand(actual - planned)} over this month";
+            return new LineJudgement(
+                (VarianceBand)Math.Max((int)judgement.Band, (int)thisMonth),
+                judgement.Text is null ? over : $"{judgement.Text}; {over}");
+        }
+    }
+
+    // Income less expenses over some rows, with the unsorted payments on their categories counted as expenses
+    private readonly record struct Totals(
+        decimal Planned,
+        decimal Actual,
+        decimal YearToDatePlanned,
+        decimal YearToDateActual)
+    {
+        public static Totals Of(List<Row> rows, IReadOnlyList<CategoryId> scope, Actuals actuals, int month)
+        {
+            static decimal Sign(Row row) => row.Line.Direction == LineDirection.Income ? 1m : -1m;
+
+            decimal unsorted = SumUnsorted(scope, actuals, month, month) ?? 0m;
+            decimal unsortedToDate = SumUnsorted(scope, actuals, 1, month) ?? 0m;
+            return new Totals(
+                rows.Sum(r => Sign(r) * r.Planned),
+                rows.Sum(r => Sign(r) * (r.Actual?.Amount ?? 0m)) - unsorted,
+                rows.Sum(r => Sign(r) * r.YearToDatePlanned),
+                rows.Sum(r => Sign(r) * r.YearToDateActual) - unsortedToDate);
+        }
+    }
+}

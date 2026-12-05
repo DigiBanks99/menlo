@@ -237,6 +237,109 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
         void ItShouldNotJudgeAMonthAhead() => bands[5].ShouldBe(VarianceBand.NotKnown);
     }
 
+    [Test]
+    public async Task AMonthIsReadAsATableOfLinesCategoriesAndTheNetWithTheirJudgements()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, LineDto rates, User member) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 300m), (rates.Id, 800m))).EnsureSuccessStatusCode();
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 5, (water.Id, null, 570m), (null, home.Id, 500m));
+
+        MonthTableDto table = await GetMonthAsync(client, year, 5);
+
+        MonthLineDto waterRow = table.LineTypes.Single(t => t.LineType == LineType.Fixed).Lines.Single(l => l.Id == water.Id);
+        MonthLineDto ratesRow = table.LineTypes.Single(t => t.LineType == LineType.Fixed).Lines.Single(l => l.Id == rates.Id);
+        MonthCategoryDto category = table.Categories.Single(c => c.Id == home.Id);
+
+        ItShouldGiveTheLinesPlanActualAndVariance();
+        ItShouldNotJudgeLinesUnderAnUnsortedSplit();
+        ItShouldShowWhatIsUnsortedOnTheCategory();
+        ItShouldLeaveTheNetGreyWhileTheMonthIsOpen();
+
+        void ItShouldGiveTheLinesPlanActualAndVariance()
+        {
+            table.State.ShouldBe(BudgetMonthState.Current);
+            waterRow.Planned.ShouldBe(300m);
+            waterRow.Actual.ShouldBe(570m);
+            waterRow.IsStandIn.ShouldBeFalse();
+            waterRow.Variance.ShouldBe(270m);
+            waterRow.YearToDateActual.ShouldBe(570m);
+        }
+
+        void ItShouldNotJudgeLinesUnderAnUnsortedSplit()
+        {
+            waterRow.Band.ShouldBe(VarianceBand.NotKnown);
+            ratesRow.Actual.ShouldBeNull();
+            ratesRow.Band.ShouldBe(VarianceBand.NotKnown);
+        }
+
+        void ItShouldShowWhatIsUnsortedOnTheCategory()
+        {
+            category.Unsorted.ShouldBe(500m);
+            category.Text.ShouldBe("R500 unsorted");
+        }
+
+        void ItShouldLeaveTheNetGreyWhileTheMonthIsOpen() => table.Net.Band.ShouldBe(VarianceBand.NotKnown);
+    }
+
+    [Test]
+    public async Task ACompletedMonthIsJudgedAndAMonthAheadIsNot()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, (water.Id, 300m))).EnsureSuccessStatusCode();
+        await RecordAsync(factory, year, member, PaymentKind.ExpensePayment, 3, (water.Id, null, 600m));
+
+        // Water has nothing planned before May, so March's R600 is all variance against zero
+        MonthTableDto march = await GetMonthAsync(client, year, 3);
+        MonthTableDto august = await GetMonthAsync(client, year, 8);
+
+        MonthLineDto marchWater = march.LineTypes.Single().Lines.Single(l => l.Id == water.Id);
+
+        marchWater.Band.ShouldBe(VarianceBand.WellWorse);
+        marchWater.Text.ShouldBe("R600 over to date");
+        march.Categories.Single(c => c.Id == home.Id).Band.ShouldBe(VarianceBand.WellWorse);
+        august.State.ShouldBe(BudgetMonthState.Ahead);
+        august.LineTypes.SelectMany(t => t.Lines).ShouldAllBe(l => l.Band == VarianceBand.NotKnown);
+    }
+
+    [Test]
+    public async Task AMonthThatIsNotAMonthOrAYearWithNoBudgetIsRefused()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await SetUpHomeAsync(factory, client, year);
+
+        HttpResponseMessage thirteenth = await client.GetAsync($"/api/budgets/{year}/months/13", Cancellation);
+        HttpResponseMessage noBudget = await client.GetAsync($"/api/budgets/{TestYears.Next()}/months/1", Cancellation);
+
+        thirteenth.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        noBudget.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task TheMonthTableIs404WhileTheBudgetFeatureIsOff()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory();
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+
+        HttpResponseMessage response = await client.GetAsync("/api/budgets/2031/months/1", Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private static async Task<MonthTableDto> GetMonthAsync(HttpClient client, int year, int month)
+    {
+        HttpResponseMessage response = await client.GetAsync($"/api/budgets/{year}/months/{month}", Cancellation);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<MonthTableDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
     private static Task<HttpResponseMessage> CommitAsync(HttpClient client, int year, int fromMonth, params (Guid LineId, decimal Amount)[] changes) =>
         client.PostAsJsonAsync(
             $"/api/budgets/{year}/commits",

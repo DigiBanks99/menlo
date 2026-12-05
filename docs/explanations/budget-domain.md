@@ -190,6 +190,18 @@ From [Task: Variance bands](https://github.com/DigiBanks99/menlo/issues/726) and
 | Provision, under its annual amount | `70% used, R3 600 left` |
 | Provision, over its annual amount | `R1 200 over for the year` |
 
+### The month table
+
+From [Task: Judge categories and nets, and the month table read](https://github.com/DigiBanks99/menlo/issues/729). `GET /api/budgets/{year}/months/{month}` lays a month out as a table and answers 404 while `Features:Budget` is off. It is worked out on every read, because the judgements depend on the current month. A year with no budget is 404 `Budget.NotFound`, and a month outside 1 to 12 is 400 `Budget.InvalidMonth`. `BudgetPlanHandlers.GetMonthAsync` calls `MonthTable.Build` (`Menlo.Lib.Budget`), so the page reads through the same handler.
+
+The answer has a `state` (`Frozen`, `Current` or `Ahead`), then:
+
+- **`lineTypes`**: lines grouped as fixed, variable, provision, event (a type with no lines is left out), each by name. A line has `planned`, `actual` (what is recorded, or the plan standing in, `null` where an unsorted split turns the stand-in off), `isStandIn`, `variance` (actual less plan), `yearToDatePlanned`, `yearToDateActual` (January to the month, stand-ins counted), `band` and `text`.
+- **`categories`**: each top-level category followed by its subcategories, and a top-level one adds up its subcategories. A category's `planned`, `actual`, `variance` and year-to-date figures are in its `direction`, income when its lines plan more income than expenses and otherwise expense, so an expense category shows what is spent. Unsorted payments count in its `actual` as expenses. `band` is its total against its total plan, with no judgement text of its own; `unsorted` is what is unsorted on it in the month, and `text` reads `R500 unsorted` when there is any.
+- **`net`**: income less expenses for the month and year to date, in the same fields, with higher than planned better.
+
+A line is judged by its type as of the viewed month: the completed months up to and including it, or up to the month before it when it is the current month. A month ahead has no judgement anywhere. In the current month an expense that is already beyond its on-plan band also reads `R320 over this month` (joined after any other text with `; `), and a provision isn't judged by the month. A line is under an unsorted split when an unsorted split on its category exists in any month up to the one viewed, and then it is `NotKnown` with no text. A category or the net is `NotKnown` when the month has nothing recorded and, for the net, until the month is over; a category in the current month shows only what is certain, like a line.
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) and [Task: Triggers at year copy](https://github.com/DigiBanks99/menlo/issues/720) and [Task: Event lines and all-year-R0 lines at year copy](https://github.com/DigiBanks99/menlo/issues/721) and [Task: Page: the year copy checklist](https://github.com/DigiBanks99/menlo/issues/722) built it.

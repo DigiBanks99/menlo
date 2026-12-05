@@ -121,6 +121,13 @@ public static class BudgetPlanEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        budgets.MapGet("/months/{month:int}", GetMonth)
+            .WithName("GetBudgetMonth")
+            .WithSummary("Gets a month as a table: each line's planned and actual amounts, variance, year to date, judgement band and short text, grouped by line type, then each category and the net. Judgements are worked out on every read, because they depend on the current month.")
+            .Produces<MonthTableDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return api;
     }
 
@@ -392,6 +399,25 @@ public static class BudgetPlanEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             _ => BudgetEndpoints.Problem(removed.Error, "The line has no such seasonal variation", StatusCodes.Status404NotFound)
+        };
+    }
+
+    private static async Task<IResult> GetMonth(
+        int year,
+        int month,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<MonthTableDto, BudgetError> table = await handlers.GetMonthAsync(year, month, cancellationToken);
+        if (table.IsSuccess)
+        {
+            return Results.Ok(table.Value);
+        }
+
+        return table.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(table.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(table.Error, "The month can't be read", StatusCodes.Status400BadRequest)
         };
     }
 

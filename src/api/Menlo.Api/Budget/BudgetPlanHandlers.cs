@@ -575,6 +575,88 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
             preview?.Proposals.Select(ToDto).ToList());
     }
 
+    /// <summary>
+    /// Gets a month of a year as a table: each line's planned and actual amounts, variance, year to date, judgement and
+    /// text, grouped by line type, then each category and the net. Nothing is stored, because the judgements depend on
+    /// the current month.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The month's table, or why it can't be read: the year has no budget, or the month isn't a month.</returns>
+    public async Task<Result<MonthTableDto, BudgetError>> GetMonthAsync(int year, int month, CancellationToken cancellationToken)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
+        MonthTable table = MonthTable.Build(
+            year,
+            month,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            budget.Categories,
+            budget.Lines,
+            actuals);
+
+        return new MonthTableDto(
+            table.Year,
+            table.Month,
+            table.State,
+            [
+                .. table.Lines
+                    .GroupBy(line => line.LineType)
+                    .Select(group => new MonthLineTypeDto(
+                        group.Key,
+                        [
+                            .. group.Select(line => new MonthLineDto(
+                                line.LineId.Value,
+                                line.Name,
+                                line.CategoryId.Value,
+                                line.Direction,
+                                line.Planned,
+                                line.Actual,
+                                line.IsStandIn,
+                                line.Variance,
+                                line.YearToDatePlanned,
+                                line.YearToDateActual,
+                                line.Band,
+                                line.Text))
+                        ]))
+            ],
+            [
+                .. table.Categories.Select(category => new MonthCategoryDto(
+                    category.CategoryId.Value,
+                    category.Name,
+                    category.ParentId?.Value,
+                    category.Direction,
+                    category.Planned,
+                    category.Actual,
+                    category.Variance,
+                    category.YearToDatePlanned,
+                    category.YearToDateActual,
+                    category.Unsorted,
+                    category.Band,
+                    category.Text))
+            ],
+            new MonthNetDto(
+                table.Net.Planned,
+                table.Net.Actual,
+                table.Net.Variance,
+                table.Net.YearToDatePlanned,
+                table.Net.YearToDateActual,
+                table.Net.Band));
+    }
+
     private static PreviewProposalDto ToDto(PreviewedProposal proposal) => new(
         proposal.Id.Value,
         proposal.Name,
