@@ -1628,7 +1628,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         line.Payers.Select(p => p.Percent).ShouldBe([100]); // earlier months keep who paid
         LinePayersDto change = line.PayerChanges!.Single();
         change.FromMonth.ShouldBe(9);
-        change.Payers.ToDictionary(p => p.UserId, p => p.Percent).ShouldBe(new Dictionary<Guid, int> { [first] = 60, [second] = 40 });
+        change.Payers.OrderByDescending(p => p.Percent).Select(p => (p.UserId, p.Percent)).ShouldBe([(first, 60), (second, 40)]);
     }
 
     [Test]
