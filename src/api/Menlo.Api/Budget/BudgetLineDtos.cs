@@ -62,6 +62,8 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// <param name="TakesPayments">Whether payments can be split across it. A payslip line takes none.</param>
 /// <param name="RentalShares">The rental units' shares of it, by dated change, earliest month first. Only an expense
 /// line has any.</param>
+/// <param name="PayerChanges">Changes of who pays, each from a month onwards, earliest month first. A month before
+/// the first is paid by <paramref name="Payers"/>.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -75,7 +77,15 @@ public sealed record LineDto(
     Guid? PayslipId = null,
     PayslipKind? PayslipKind = null,
     bool TakesPayments = true,
-    IReadOnlyList<LineRentalShareDto>? RentalShares = null);
+    IReadOnlyList<LineRentalShareDto>? RentalShares = null,
+    IReadOnlyList<LinePayersDto>? PayerChanges = null);
+
+/// <summary>
+/// Who pays for a line from a month onwards.
+/// </summary>
+/// <param name="FromMonth">The month, from 1 to 12, the split starts in.</param>
+/// <param name="Payers">The payers and their shares.</param>
+public sealed record LinePayersDto(int FromMonth, IReadOnlyList<PayerDto> Payers);
 
 /// <summary>
 /// A rental unit's share of a line, from a month onwards.

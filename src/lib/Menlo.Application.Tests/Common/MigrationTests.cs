@@ -569,6 +569,25 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenThePayerChangesHangOffTheirLineAndMemberAndRefuseABadPercent()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "line_payer_changes", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "line_payer_changes", ct);
+        List<string> checks = await ctx.Database
+            .SqlQuery<string>($@"SELECT conname AS ""Value"" FROM pg_constraint
+                WHERE contype = 'c' AND conrelid = 'budget.line_payer_changes'::regclass ORDER BY conname")
+            .ToListAsync(ct);
+
+        columns.ShouldBe(["from_month", "line_id", "percent", "user_id"]);
+        foreignKeys.ShouldBe(["fk_line_payer_changes_lines_line_id", "fk_line_payer_changes_users_user_id"]);
+        checks.ShouldBe(["ck_line_payer_changes_percent"]);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddTriggers_ThenTheTriggersAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;

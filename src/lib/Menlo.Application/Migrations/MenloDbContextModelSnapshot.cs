@@ -1044,6 +1044,47 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_overrides_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.PayerChange", "PayerChanges", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<int>("FromMonth")
+                                .HasColumnType("integer")
+                                .HasColumnName("from_month");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("LineId", "FromMonth", "UserId")
+                                .HasName("pk_line_payer_changes");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_line_payer_changes_user_id");
+
+                            b1.ToTable("line_payer_changes", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_payer_changes_percent", "percent >= 1 AND percent <= 100");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_payer_changes_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_payer_changes_users_user_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.PlannedAmount", "PlannedAmounts", b1 =>
                         {
                             b1.Property<Guid>("LineId")
@@ -1210,6 +1251,8 @@ namespace Menlo.Application.Migrations
                     b.Navigation("EventAmounts");
 
                     b.Navigation("Overrides");
+
+                    b.Navigation("PayerChanges");
 
                     b.Navigation("Payers");
 

@@ -137,6 +137,19 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        // A change of who pays holds one row per payer from a month; the rows of one month are that month's split
+        builder.OwnsMany(line => line.PayerChanges, changes =>
+        {
+            changes.ToTable("line_payer_changes", "budget", table =>
+                table.HasCheckConstraint("ck_line_payer_changes_percent", "percent >= 1 AND percent <= 100"));
+            changes.WithOwner().HasForeignKey("LineId");
+            changes.HasKey("LineId", nameof(PayerChange.FromMonth), nameof(PayerChange.UserId)).HasName("pk_line_payer_changes");
+            changes.Property(change => change.FromMonth).ValueGeneratedNever();
+            changes.Property(change => change.UserId).ValueGeneratedNever();
+            changes.Property(change => change.Percent).IsRequired();
+            changes.HasOne<User>().WithMany().HasForeignKey(change => change.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         // The dated changes, the overrides and the planned amounts worked out from them belong to the line and are always loaded with it
         builder.OwnsMany(line => line.Changes, changes =>
         {

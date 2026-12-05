@@ -696,3 +696,16 @@ public sealed class ProposalYearFrozenError(int year)
     /// </summary>
     public int Year { get; } = year;
 }
+
+/// <summary>
+/// Error indicating a change of who pays from a month before the current month. A frozen month never changes.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class PayerChangeMonthFrozenError(int month)
+    : BudgetError("Budget.PayerChangeMonthFrozen", "Who pays can only change from the current month or a later one.")
+{
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}

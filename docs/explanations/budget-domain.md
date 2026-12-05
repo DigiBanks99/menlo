@@ -280,6 +280,18 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 
 A line's `rentalShares` (`[{ rentalUnitId, fromMonth, percent }]`, earliest month first) come back in the line's own responses. `BudgetPlanHandlers.SetRentalShareAsync` does the work behind the endpoint.
 
+### Who pays
+
+- A line's payers (`Line.Payers`) are who pays for it until a change says otherwise. A **change of who pays** (`Menlo.Lib.Budget.ValueObjects.PayerChange`, kept in `Line.PayerChanges`) is a whole payer split from a month to December: one row per payer, and the rows of one month are that month's split. `Line.PayersFor(month)` answers with the split of the latest change that starts at or before the month, or the line's own payers before its first change. A change in a month that already has one replaces it, and earlier months keep who paid then.
+- It is set with `Budget.SetPayers`, from the current month or later; a frozen month never changes. The payers follow the line's rules: at least one, each once, whole shares from 1 to 100 that add up to 100, each a member who has signed in (the handler tells the budget which of them have). Who pays changes no planned amount.
+- Year copy gives the next year's line the split it ended December with, as its payers, and carries no changes. A change is stored in `budget.line_payer_changes`, keyed by line, month and member.
+
+| Endpoint | Answers |
+| --- | --- |
+| `POST /api/budgets/{year}/lines/{id}/payers` | Body `{ fromMonth, payers: [{ userId, percent }] }`. 201 with `{ lineId, fromMonth, payers }` and a `Location` of `/api/budgets/{year}/lines/{id}/payers`. 400 `Budget.InvalidMonth` or `Budget.InvalidPayers`; 404 `Budget.NotFound` or `Budget.LineNotFound`; 422 `Budget.PayerChangeMonthFrozen` or `Budget.PayerNotAMember` |
+
+A line's `payerChanges` (`[{ fromMonth, payers }]`, earliest month first) come back in the line's own responses. `BudgetPlanHandlers.ChangePayersAsync` does the work behind the endpoint.
+
 ## Not built yet
 
 - Utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
