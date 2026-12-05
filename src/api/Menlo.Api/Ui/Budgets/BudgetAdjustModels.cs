@@ -33,7 +33,10 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
             ? new(
                 line.Name,
                 "Choose how to change this line's plan.",
-                [new BudgetAdjustAction("Event amounts", "event-amounts", BudgetAdjustEventAmountsFormModel.FormUrl(year, line.Id))])
+                [
+                    new BudgetAdjustAction("Event amounts", "event-amounts", BudgetAdjustEventAmountsFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id))
+                ])
             : new(
                 line.Name,
                 "Choose how to change this line's plan.",
@@ -42,7 +45,8 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                     new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id)),
-                    new BudgetAdjustAction("Once something happens", "conditional", BudgetAdjustConditionalFormModel.FormUrl(year, line.Id))
+                    new BudgetAdjustAction("Once something happens", "conditional", BudgetAdjustConditionalFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id))
                 ]);
 }
 
@@ -594,3 +598,90 @@ public sealed record BudgetAdjustConditionalFormModel(
 /// <param name="RemoveUrl">The address that removes the change.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 public sealed record BudgetAdjustConditionalChange(string Rate, string When, string RemoveUrl, string RemoveLabel);
+
+/// <summary>
+/// The "Who pays from a month" form: the payers of one line and their shares from a month to December. Earlier months
+/// keep who paid then, and no planned amount changes.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The months it can start in: the current month to December.</param>
+/// <param name="FromMonth">The month chosen, as the form sends it.</param>
+/// <param name="Members">The members who can pay.</param>
+/// <param name="Rows">The payer rows: the split in effect in the first month offered, or what was typed.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+public sealed record BudgetAdjustPayersFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Months,
+    string FromMonth,
+    IReadOnlyList<MnlOption> Members,
+    IReadOnlyList<BudgetLinePayerInput> Rows,
+    string? Message,
+    FormErrors Errors)
+{
+    /// <summary>The key of the payers among the form's errors.</summary>
+    public const string PayersKey = "payers";
+
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/payers";
+
+    /// <summary>The payer rows to show: at least one.</summary>
+    public IReadOnlyList<BudgetLinePayerInput> PayerRows => Rows.Count > 0 ? Rows : [new BudgetLinePayerInput(string.Empty, "100")];
+
+    /// <summary>The shares' total as shown, such as "100%".</summary>
+    public string PayersTotal => $"{PayerRows.Sum(Share).ToString(CultureInfo.InvariantCulture)}%";
+
+    /// <summary>Whether the shares add to 100, as data-on-target.</summary>
+    public string PayersOnTarget => PayerRows.Sum(Share) == 100 ? "true" : "false";
+
+    /// <summary>The payer rows a form sent. Rows with neither a member nor a share are left out.</summary>
+    public static IReadOnlyList<BudgetLinePayerInput> RowsFrom(IFormCollection form)
+    {
+        List<BudgetLinePayerInput> rows = [];
+        for (int i = 0; i < form["payerId"].Count; i++)
+        {
+            string member = form["payerId"][i] ?? string.Empty;
+            string percent = i < form["payerPercent"].Count ? form["payerPercent"][i] ?? string.Empty : string.Empty;
+            if (member.Length > 0 || percent.Trim().Length > 0)
+            {
+                rows.Add(new BudgetLinePayerInput(member, percent.Trim()));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    public static BudgetAdjustPayersFormModel For(
+        int year,
+        LineDto line,
+        IReadOnlyList<MemberDto> members,
+        DateOnly currentMonth,
+        string? fromMonth = null,
+        IReadOnlyList<BudgetLinePayerInput>? rows = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosen = fromMonth is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == fromMonth)
+            ? fromMonth
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+        IReadOnlyList<BudgetLinePayerInput> shown = rows
+            ?? [.. InEffect(line, open.Length > 0 ? open[0] : 1).Select(p => new BudgetLinePayerInput(p.UserId.ToString(), p.Percent.ToString(CultureInfo.InvariantCulture)))];
+
+        return new BudgetAdjustPayersFormModel(
+            FormUrl(year, line.Id),
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            chosen,
+            [.. members.Select(m => new MnlOption(m.Id.ToString(), m.DisplayName))],
+            shown,
+            open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: who pays can no longer change." : null,
+            errors ?? FormErrors.None);
+    }
+
+    // The split in effect in a month: the latest change starting in or before it, else the line's own
+    private static IReadOnlyList<PayerDto> InEffect(LineDto line, int month) =>
+        line.PayerChanges?.Where(c => c.FromMonth <= month).MaxBy(c => c.FromMonth)?.Payers ?? line.Payers;
+
+    private static int Share(BudgetLinePayerInput row) =>
+        int.TryParse(row.Percent, NumberStyles.None, CultureInfo.InvariantCulture, out int percent) ? percent : 0;
+}

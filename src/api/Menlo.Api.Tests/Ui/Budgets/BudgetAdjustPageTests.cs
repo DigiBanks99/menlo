@@ -6,6 +6,7 @@ using Menlo.Api.Tests.Integration.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -231,7 +232,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         action.TextContent.Trim().ShouldBe("Only in one month");
         action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
         action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
-        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(5);
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(6);
         IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-one-month");
         month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
         month.Value.ShouldBe("7");
@@ -1404,7 +1405,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     }
 
     [Test]
-    public async Task AnEventLinesAdjustPanelOffersOnlyEventAmounts()
+    public async Task AnEventLinesAdjustPanelOffersEventAmountsAndWhoPays()
     {
         await using Setup setup = await SetupAsync(lineType: LineType.Event);
 
@@ -1412,6 +1413,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         panel.ByTestId("adjust-action-event-amounts").TextContent.Trim().ShouldBe("Event amounts");
         panel.ByTestId("adjust-action-event-amounts").GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/event-amounts");
+        panel.ByTestId("adjust-action-payers").GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers");
         panel.FindByTestId("adjust-action-from-month").ShouldBeNull();
         panel.FindByTestId("adjust-action-one-month").ShouldBeNull();
     }
@@ -1587,6 +1589,139 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         form.FindByTestId("adjust-event-amounts-empty").ShouldBeNull();
     }
 
+    [Test]
+    public async Task TheAdjustPanelOffersWhoPaysFromAMonthWithTheCurrentSplit()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust")).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers")).DocumentAsync();
+
+        panel.ByTestId("adjust-action-payers").TextContent.Trim().ShouldBe("Who pays from a month");
+        panel.ByTestId("adjust-action-payers").GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
+        ((IHtmlSelectElement)form.ByTestId("adjust-payers-month")).Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
+        form.ByTestId("budget-adjust-payers-form").GetAttribute("hx-post").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers");
+        IElement[] rows = [.. form.ByTestId("budget-adjust-payers-form").QuerySelectorAll("[data-mnl-rows-list] [data-testid='adjust-payer-row']")];
+        rows.Length.ShouldBe(1);
+        ((IHtmlInputElement)rows[0].ByTestId("adjust-payer-percent")).Value.ShouldBe("100");
+        form.ByTestId("adjust-payers-total").TextContent.Trim().ShouldBe("100%");
+    }
+
+    [Test]
+    public async Task AMemberChangesWhoPaysFromAMonthOnwards()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid first = (await setup.PayersAsync()).Single().UserId;
+        Guid second = await setup.ProvisionMemberAsync("Second Payer");
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers",
+            [new("fromMonth", "9"), new("payerId", first.ToString()), new("payerPercent", "60"), new("payerId", second.ToString()), new("payerPercent", "40")]);
+        LineDto line = (await setup.LineAsync());
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()!.ShouldContain("Saved who pays for Rates from September");
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        line.Payers.Select(p => p.Percent).ShouldBe([100]); // earlier months keep who paid
+        LinePayersDto change = line.PayerChanges!.Single();
+        change.FromMonth.ShouldBe(9);
+        change.Payers.ToDictionary(p => p.UserId, p => p.Percent).ShouldBe(new Dictionary<Guid, int> { [first] = 60, [second] = 40 });
+    }
+
+    [Test]
+    public async Task TheFormShowsTheSplitInEffectAfterAChange()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid first = (await setup.PayersAsync()).Single().UserId;
+        Guid second = await setup.ProvisionMemberAsync("Second Payer");
+        (await setup.Client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/lines/{setup.Line}/payers",
+            new PayersChangeRequest(7, [new PayerDto(first, 70), new PayerDto(second, 30)]),
+            Cancellation)).EnsureSuccessStatusCode();
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers")).DocumentAsync();
+
+        form.QuerySelectorAll("[data-mnl-rows-list] [data-testid='adjust-payer-percent']").Select(e => ((IHtmlInputElement)e).Value).Order().ShouldBe(["30", "70"]);
+        form.ByTestId("adjust-payers-total").TextContent.Trim().ShouldBe("100%");
+    }
+
+    [Test]
+    public async Task TheFormRefusesSharesThatDoNotAddTo100AndKeepsWhatWasTyped()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid first = (await setup.PayersAsync()).Single().UserId;
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers",
+            [new("fromMonth", "10"), new("payerId", first.ToString()), new("payerPercent", "80")]);
+        IHtmlDocument form = await response.DocumentAsync();
+        LineDto line = (await setup.LineAsync());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId("budget-adjust-payers-form").TextContent.ShouldContain("The shares add to 80%. They must add to 100%.");
+        ((IHtmlSelectElement)form.ByTestId("adjust-payers-month")).Value.ShouldBe("10");
+        ((IHtmlInputElement)form.ByTestId("adjust-payer-percent")).Value.ShouldBe("80");
+        (line.PayerChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task TheFormRefusesABadMonthAndAnEmptySplit()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers", [new("fromMonth", "x")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        string text = (await response.DocumentAsync()).ByTestId("budget-adjust-payers-form").TextContent;
+        text.ShouldContain("Choose a month from this month to December.");
+        text.ShouldContain("Add who pays for the line.");
+    }
+
+    [Test]
+    public async Task AMonthBeforeTheCurrentMonthIsRefusedForWhoPays()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid first = (await setup.PayersAsync()).Single().UserId;
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers",
+            [new("fromMonth", "3"), new("payerId", first.ToString()), new("payerPercent", "100")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await response.DocumentAsync()).ByTestId("budget-adjust-payers-form").TextContent.ShouldContain("Who pays can only change from the current month or a later one.");
+    }
+
+    [Test]
+    public async Task APayerWhoHasNotSignedInIsRefused()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/payers",
+            [new("fromMonth", "8"), new("payerId", Guid.NewGuid().ToString()), new("payerPercent", "100")]);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await response.DocumentAsync()).ByTestId("budget-adjust-payers-form").TextContent.ShouldContain("A payer must be a member who has signed in.");
+    }
+
+    [Test]
+    public async Task WhoPaysOfAMissingLineClosesThePanelWithAnErrorToast()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{Guid.NewGuid()}/adjust/payers");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
+    }
+
     private async Task<Setup> SetupAsync(int currentYearOffset = 0, LineType lineType = LineType.Fixed)
     {
         int year = Interlocked.Increment(ref _lastYear);
@@ -1620,6 +1755,21 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         public Guid Category => category;
 
         public Guid Line => line;
+
+        public async Task<LineDto> LineAsync()
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>().GetLineAsync(year, line, Cancellation))!;
+        }
+
+        public async Task<IReadOnlyList<PayerDto>> PayersAsync() => (await LineAsync()).Payers;
+
+        public async Task<Guid> ProvisionMemberAsync(string name) =>
+            (await UserApiTestData.ProvisionUserAsync(
+                factory.Services,
+                externalId: $"external-{Guid.NewGuid():N}",
+                email: $"member-{Guid.NewGuid():N}@menlo.app",
+                displayName: name)).Id.Value;
 
         public async Task<PlanDto> PlanAsync() =>
             (await client.GetFromJsonAsync<PlanDto>($"/api/budgets/{year}/plan", Cancellation))!;
