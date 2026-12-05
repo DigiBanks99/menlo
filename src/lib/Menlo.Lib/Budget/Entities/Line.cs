@@ -16,6 +16,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public const int MaxNameLength = 100;
 
     private readonly List<Payer> _payers = [];
+    private readonly List<PayerChange> _payerChanges = [];
     private readonly List<DatedChange> _changes = [];
     private readonly List<YearlyChange> _yearlyChanges = [];
     private readonly List<ConditionalChange> _conditionalChanges = [];
@@ -124,6 +125,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public IReadOnlyList<Payer> Payers => _payers.AsReadOnly();
 
     /// <summary>
+    /// Gets the line's changes of who pays, each from a month onwards. Every change keeps one row per payer; the rows
+    /// of one month are that month's whole split.
+    /// </summary>
+    public IReadOnlyList<PayerChange> PayerChanges => _payerChanges.AsReadOnly();
+
+    /// <summary>
     /// Gets the kind of beneficiary the line is for.
     /// </summary>
     public BeneficiaryKind BeneficiaryKind { get; private set; }
@@ -218,6 +225,29 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public DateTimeOffset? ModifiedAt { get; private set; }
 
     /// <summary>
+    /// Gets who pays for the line in a month: the split of the latest change that starts at or before it, or the
+    /// line's own payers when no change has started yet.
+    /// </summary>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public IReadOnlyList<Payer> PayersFor(int month)
+    {
+        int? start = _payerChanges.Where(change => change.FromMonth <= month).Select(change => (int?)change.FromMonth).Max();
+        return start is null
+            ? Payers
+            : [.. _payerChanges.Where(change => change.FromMonth == start).Select(change => new Payer(change.UserId, change.Percent))];
+    }
+
+    /// <summary>
+    /// Sets who pays from a month onwards, replacing the split already starting in that month. Only the budget calls
+    /// this, once it has checked its rules.
+    /// </summary>
+    internal void SetPayersFrom(int fromMonth, IEnumerable<Payer> payers)
+    {
+        _payerChanges.RemoveAll(change => change.FromMonth == fromMonth);
+        _payerChanges.AddRange(payers.Select(payer => new PayerChange(fromMonth, payer.UserId, payer.Percent)));
+    }
+
+    /// <summary>
     /// Makes a new line for a budget. Only the budget calls this, once it has checked its rules.
     /// </summary>
     internal static Line Create(
@@ -292,7 +322,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             createdAt: null,
             modifiedBy: null,
             modifiedAt: null);
-        copy._payers.AddRange(_payers.Select(payer => payer with { }));
+        copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear).Select(payer => payer with { }));
 
         // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
         if (LineType == LineType.Event)

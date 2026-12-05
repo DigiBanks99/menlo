@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
 using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -14,7 +15,7 @@ namespace Menlo.Api.Budget;
 /// What can be done with a budget's plan: commit monthly amounts to its lines, and read what each line plans. The JSON
 /// endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time)
+public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext users, TimeProvider time)
 {
     /// <summary>
     /// Commits amounts to lines from a month onwards. The dated changes and the recalculated planned amounts are saved
@@ -176,6 +177,55 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, TimeProvider time
 
         Line line = budget.Lines.Single(l => l.Id.Value == lineId);
         return ToDto(added.Value, line, BudgetCalendar.CurrentMonth(time.GetUtcNow()), year);
+    }
+
+    /// <summary>
+    /// Changes who pays for a line from a month onwards. Planned amounts don't change, so only the split is saved.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The month the split starts in, and the payers.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The split, or why it is refused: the year has no budget or no such line, the month isn't a month or is
+    /// before the current month, the payers are wrong, or a payer hasn't signed in.</returns>
+    public async Task<Result<PayersChangeDto, BudgetError>> ChangePayersAsync(
+        int year,
+        Guid lineId,
+        PayersChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        List<Payer> payers = BudgetLineHandlers.ToPayers(request.Payers);
+        List<UserId> named = [.. payers.Select(payer => payer.UserId)];
+        HashSet<UserId> members = (await users.Users
+                .AsNoTracking()
+                .Where(user => named.Contains(user.Id))
+                .Select(user => user.Id)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        Result<IReadOnlyList<Payer>, BudgetError> changed = budget.SetPayers(
+            new LineId(lineId),
+            request.FromMonth,
+            payers,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            members);
+        if (changed.IsFailure)
+        {
+            return changed.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new PayersChangeDto(
+            lineId,
+            request.FromMonth,
+            [.. changed.Value.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]);
     }
 
     /// <summary>

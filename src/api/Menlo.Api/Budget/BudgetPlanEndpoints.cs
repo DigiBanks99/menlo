@@ -63,6 +63,14 @@ public static class BudgetPlanEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        budgets.MapPost("/lines/{lineId:guid}/payers", ChangePayers)
+            .WithName("ChangeBudgetLinePayers")
+            .WithSummary("Changes who pays for a line from a month onwards. Earlier months keep who paid then.")
+            .Produces<PayersChangeDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         budgets.MapPost("/lines/{lineId:guid}/rental-shares", SetRentalShare)
             .WithName("SetBudgetLineRentalShare")
             .WithSummary("Sets the share of an expense line that a rental unit carries, from a month onwards. A share of 0 ends it.")
@@ -220,6 +228,29 @@ public static class BudgetPlanEndpoints
             YearlyChangeMonthFrozenError =>
                 BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> ChangePayers(
+        int year,
+        Guid lineId,
+        PayersChangeRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<PayersChangeDto, BudgetError> changed = await handlers.ChangePayersAsync(year, lineId, request, cancellationToken);
+        if (changed.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/payers", changed.Value);
+        }
+
+        return changed.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(changed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(changed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            PayerChangeMonthFrozenError or PayerNotAMemberError =>
+                BudgetEndpoints.Problem(changed.Error, "Who pays can't be changed", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(changed.Error, "Who pays can't be changed", StatusCodes.Status400BadRequest)
         };
     }
 

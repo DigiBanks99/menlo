@@ -204,6 +204,21 @@ public sealed record YearlyChangeDto(
 public sealed record RentalShareRequest(Guid RentalUnitId, decimal Percent, int FromMonth);
 
 /// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/payers</c>: who pays for a line, from a month onwards.
+/// </summary>
+/// <param name="FromMonth">The month, from 1 to 12, the split starts in. It can't be before the current month.</param>
+/// <param name="Payers">The payers, with whole percentage shares that add up to 100.</param>
+public sealed record PayersChangeRequest(int FromMonth, IReadOnlyList<PayerDto>? Payers);
+
+/// <summary>
+/// Who pays for a line from a month onwards.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="FromMonth">The month, from 1 to 12, the split starts in.</param>
+/// <param name="Payers">The payers and their shares from that month until a later change.</param>
+public sealed record PayersChangeDto(Guid LineId, int FromMonth, IReadOnlyList<PayerDto> Payers);
+
+/// <summary>
 /// A rental unit's share of an expense line, from a month onwards.
 /// </summary>
 /// <param name="LineId">The line's ID.</param>

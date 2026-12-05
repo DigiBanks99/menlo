@@ -268,5 +268,11 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         [.. line.RentalShares
             .OrderBy(share => share.FromMonth)
             .ThenBy(share => share.RentalUnitId.Value)
-            .Select(share => new LineRentalShareDto(share.RentalUnitId.Value, share.FromMonth, share.Percent))]);
+            .Select(share => new LineRentalShareDto(share.RentalUnitId.Value, share.FromMonth, share.Percent))],
+        [.. line.PayerChanges
+            .GroupBy(change => change.FromMonth)
+            .OrderBy(month => month.Key)
+            .Select(month => new LinePayersDto(
+                month.Key,
+                [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))]);
 }
