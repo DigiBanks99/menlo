@@ -522,7 +522,51 @@ public sealed partial class Budget
         return UnitResult.Success<BudgetError>();
     }
 
-    // Recalculates a line from the current month with every trigger at the month it is expected in now
-    private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth) =>
-        line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
+    // Recalculates a line from the current month with every trigger at the month it is expected in now. A payslip's
+    // net pay is worked out from the payslip's lines instead, and follows whenever one of them is recalculated
+    private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth)
+    {
+        Payslip? ownNetPay = _payslips.Find(p => p.NetPayLineId == line.Id);
+        IReadOnlyList<PlannedAmount> written = ownNetPay is not null
+            ? ReplanNetPay(ownNetPay, line, currentMonth)
+            : line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
+
+        if (line.PayslipId is { } payslipId && _payslips.Find(p => p.Id == payslipId) is { } payslip)
+        {
+            ReplanNetPay(payslip, _lines.Find(l => l.Id == payslip.NetPayLineId)!, currentMonth);
+        }
+
+        return written;
+    }
+
+    private IReadOnlyList<PlannedAmount> ReplanNetPay(Payslip payslip, Line netPay, DateOnly currentMonth) =>
+        netPay.ReplanNetPay(Year, currentMonth, month => PayslipCalculator.NetPay(PayslipLinesFor(payslip, month)));
+
+    // What each of a payslip's lines plans for a month; a month nothing is planned for plans R0
+    private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month) =>
+        _lines
+            .Where(l => l.PayslipId == payslip.Id && l.PayslipKind is not null)
+            .Select(l => (
+                l.PayslipKind!.Value,
+                l.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount ?? Money.Zero(PlanCalculator.Currency)));
+
+    /// <summary>
+    /// Reads a payslip's taxable income for each month of the year: its earnings plus company contributions, less
+    /// deductions before tax, as the lines plan them. A month nothing is planned for reads R0. It is worked out on each
+    /// read and not stored.
+    /// </summary>
+    /// <param name="payslipId">The payslip.</param>
+    /// <returns>The taxable income of months 1 to 12, or why it can't be read: the payslip isn't in the budget.</returns>
+    public Result<IReadOnlyList<Money>, BudgetError> TaxableIncome(PayslipId payslipId)
+    {
+        Payslip? payslip = _payslips.Find(p => p.Id == payslipId);
+        if (payslip is null)
+        {
+            return new PayslipNotFoundError(payslipId);
+        }
+
+        return Result.Success<IReadOnlyList<Money>, BudgetError>(
+            [.. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+                .Select(month => PayslipCalculator.TaxableIncome(PayslipLinesFor(payslip, month)))]);
+    }
 }

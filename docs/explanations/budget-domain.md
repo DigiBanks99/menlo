@@ -292,6 +292,12 @@ A line's `rentalShares` (`[{ rentalUnitId, fromMonth, percent }]`, earliest mont
 
 A line's `payerChanges` (`[{ fromMonth, payers }]`, earliest month first) come back in the line's own responses. `BudgetPlanHandlers.ChangePayersAsync` does the work behind the endpoint.
 
+### Net pay and taxable income
+
+- A payslip's **net pay** is a line made with it. Its plan is worked out from the payslip's lines, not committed: earnings, less deductions before tax, tax and deductions after tax (`PayslipCalculator.NetPay`). Company contributions don't change it. Whenever a payslip line is recalculated (a commit, an override, a proposal commit), `Budget.Replan` recalculates the net pay from the current month to December in the same save, and stores it like any plan. A frozen month keeps what it had, and an override on the net pay stays on top of what the lines work out.
+- A payslip's **taxable income** is earnings plus company contributions, less deductions before tax (`PayslipCalculator.TaxableIncome`). `Budget.TaxableIncome` reads it for each month from what the lines plan. It is worked out on each read and not stored.
+- `GET /api/budgets/{year}/payslips/{id}` answers with the payslip, its net pay line, `netPayPlan` (what the net pay plans in each planned month) and `taxableIncome` (months 1 to 12), in rand. The add and rename endpoints answer with the same body.
+
 ## Not built yet
 
 - Utility recovery and the rental view, and what the month strip and side rail show of them. CD's default for `Features:Budget` is `false`.
