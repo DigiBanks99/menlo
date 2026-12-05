@@ -1,0 +1,20 @@
+@*
+    The side rail's "Who it is for" section: which lines the grid shows. A choice is a link: the filter is in the URL
+    (?who=), and choosing one re-renders the grid with only the lines for that member, tag or the household.
+*@
+<nav aria-label="Who it is for" data-testid="budget-who">
+    <ul class="budget-who__list">
+        @foreach (BudgetWhoChoice choice in Model.Choices)
+        {
+            <li>
+                <a class="budget-who__choice" href="@choice.Url" aria-current="@choice.AriaCurrent"
+                   data-testid="budget-who-choice" @attributes="BudgetRegion.GoTo(choice.Url)">@choice.Name</a>
+            </li>
+        }
+    </ul>
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetWhoModel Model { get; set; } = null!;
+}

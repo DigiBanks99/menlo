@@ -1,0 +1,13 @@
+@*
+    The note above the grid while the "Who it is for" filter is set: whose lines it shows, and a link back to every line.
+*@
+<MnlCluster Gap="MnlGap.Sm" Align="MnlAlign.Center" data-testid="budget-who-notice">
+    <MnlBadge Tone="MnlTone.Info" Size="MnlSize.Sm" Dot="true">Lines for @Model.Label</MnlBadge>
+    <MnlButton Href="@Model.ClearUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
+               data-testid="budget-who-clear" @attributes="BudgetRegion.GoTo(Model.ClearUrl)">Show every line</MnlButton>
+</MnlCluster>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetWhoNoticeModel Model { get; set; } = null!;
+}

@@ -30,6 +30,10 @@
                     {
                         <BudgetPayslips Model="payslips" />
                     }
+                    @if (Model.Filter is { } filter)
+                    {
+                        <BudgetWhoNotice Model="filter" />
+                    }
                     @if (Model.MonthTable is { } monthTable)
                     {
                         <BudgetMonthTable Model="monthTable" />

@@ -1,0 +1,35 @@
+/* A column of linked choices */
+.budget-who__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mnl-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.budget-who__choice {
+    display: block;
+    padding: var(--mnl-space-2) var(--mnl-space-3);
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-xl);
+    background: var(--mnl-surface);
+    color: var(--mnl-text);
+    font-size: var(--mnl-text-sm);
+    text-decoration: none;
+}
+
+.budget-who__choice:hover {
+    background: var(--mnl-surface-alt);
+}
+
+.budget-who__choice:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: 2px;
+}
+
+.budget-who__choice[aria-current="true"] {
+    background: var(--mnl-accent-soft);
+    border-color: var(--mnl-accent);
+    font-weight: var(--mnl-weight-semibold);
+}
