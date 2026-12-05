@@ -168,6 +168,20 @@ It is all or nothing, checked before anything changes: it is refused for a propo
 
 From [Task: Actuals from payment splits](https://github.com/DigiBanks99/menlo/issues/724) and [Task: Stand-ins](https://github.com/DigiBanks99/menlo/issues/725). `GET /api/budgets/{year}/plan` gives each line `actuals`, twelve months, January first: the sum of the payment splits on the line in that month, by the month of the payment's date. A refund counts against the line, so it lowers the sum. Where a line has no split in a month, its planned amount **stands in** as its `actuals` for the month, and `standIns` is `true` for it. A split of R0 (Nothing this month) is recorded, so it is `0` and not a stand-in. An unsorted split on the line's category in a month turns the stand-in off for the lines of that category with nothing recorded then: their `actuals` is `null` for the month and `standIns` is `false`. Each category has `unsorted`, twelve months of the sum of its unsorted splits (refunds counted the same way), `null` for a month with none and `null` altogether for a category with no unsorted split in the year. A line's `actuals` leave out the unsorted splits on its category, and a line a switched-on proposal adds has no `actuals` or `standIns`. A stand-in takes the plan's amount, not a preview's. `BudgetActualsQuery.ReadActualsAsync` reads the year's splits in one query and `Actuals` adds them up; `BudgetPlanHandlers.GetAsync` puts them in the plan, so a preview carries them unchanged.
 
+### Variance bands and judgements
+
+From [Task: Variance bands](https://github.com/DigiBanks99/menlo/issues/726) and [Task: Judge fixed and event lines](https://github.com/DigiBanks99/menlo/issues/727). `VarianceBands.Judge` (`Menlo.Lib.Budget`) puts a recorded actual in a `VarianceBand` against its plan, the same for every line type. **OnPlan** is within 5% of the plan or R50, whichever is larger. Beyond that, an actual is **Better** the right way (under on an expense, over on income), and **Worse** the wrong way. It is **WellWorse** when it is more than 20% of the plan and at least R500 the wrong way; against a plan of R0, any amount counts as more than 20%. **NotKnown** is grey: nothing recorded, or the month is still open. The numbers are constants on `VarianceBands`. `JudgeCurrentMonth` shows only what is certain in the current month: an expense already beyond the on-plan band keeps its Worse or WellWorse band, income that has met its plan is OnPlan, and anything else is NotKnown.
+
+`GET /api/budgets/{year}/plan` gives each line `bands`, twelve months, January first. A month with nothing recorded, a stand-in, or one after the current month is `NotKnown`; a completed month is judged on its recorded actual; the current month goes by `JudgeCurrentMonth`.
+
+`FixedAndEventJudge.Judge` judges a fixed or event line on its variance year to date: the recorded actuals of the completed months against the plan of those same months. A stand-in month is skipped and a captured R0 counts, so an event paid a month late nets out once the earlier month has its captured R0. A line under an unsorted split is not judged. The band comes from the year-to-date totals, and the text is silent when the line is on plan or nothing is known:
+
+| Line | Text |
+|---|---|
+| Fixed, off to date | `R270 over to date`, or `under` |
+| Fixed, two or more completed months off plan by the same amount (within R50) | `Price may have changed` |
+| Event, off year to date | `R200 over for the year`, or `under` |
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) and [Task: Triggers at year copy](https://github.com/DigiBanks99/menlo/issues/720) and [Task: Event lines and all-year-R0 lines at year copy](https://github.com/DigiBanks99/menlo/issues/721) and [Task: Page: the year copy checklist](https://github.com/DigiBanks99/menlo/issues/722) built it.
