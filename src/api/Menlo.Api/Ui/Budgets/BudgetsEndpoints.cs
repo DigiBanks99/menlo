@@ -53,6 +53,9 @@ internal static class BudgetsEndpoints
         BudgetProposalHandlers proposalHandlers,
         ReceiptHandlers receiptHandlers,
         BudgetViewHandlers viewHandlers,
+        BudgetLineHandlers lineHandlers,
+        MemberHandlers memberHandlers,
+        BeneficiaryTagHandlers tagHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -97,9 +100,18 @@ internal static class BudgetsEndpoints
                 ? household
                 : (await viewHandlers.GetMemberAsync(query.Year, Guid.Parse(query.View), cancellationToken)).GetValueOrDefault();
 
+        // The "Who it is for" filter's choices are read only while its section is open or it is set, and who each line
+        // is for only while it is set
+        BudgetWhoChoices? who = budget is not null && (query.Panel == BudgetRailSection.WhoKey || query.Who is not null)
+            ? new BudgetWhoChoices(await memberHandlers.ListAsync(cancellationToken), await tagHandlers.ListAsync(cancellationToken))
+            : null;
+        IReadOnlyDictionary<Guid, BeneficiaryDto>? beneficiaries = budget is not null && query.Who is not null
+            ? await lineHandlers.BeneficiariesAsync(query.Year, cancellationToken)
+            : null;
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, who, beneficiaries));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

@@ -19,7 +19,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Edit">The category whose form is open, or null when none is.</param>
 /// <param name="Month">The month, from 1 to 12, whose table is open, or null when the grid is shown.</param>
 /// <param name="View">"household" or a member's ID for that view of the year, or null for the whole plan.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null)
+/// <param name="Who">The "Who it is for" filter: "household", "member:{id}" or "tag:{id}", or null for every line.</param>
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -29,13 +30,13 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"]);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"]);
 
     /// <summary>
     /// Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid, and a
-    /// view that is neither "household" nor a member's ID shows the whole plan.
+    /// view that is neither "household" nor a member's ID shows the whole plan. A filter that names no one shows every line.
     /// </summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null)
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
@@ -49,7 +50,8 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int openMonth) && openMonth is >= 1 and <= 12
                 ? openMonth
                 : null,
-            ViewOf(view));
+            ViewOf(view),
+            BudgetWhoFilter.Normalise(who));
     }
 
     // The household's, or a member's: a member's is kept as the ID alone, so one address has one spelling
@@ -77,6 +79,11 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
         if (View is not null)
         {
             url += $"&view={View}";
+        }
+
+        if (Who is not null)
+        {
+            url += $"&who={Uri.EscapeDataString(Who)}";
         }
 
         return Edit is { } edit ? $"{url}&edit={edit}" : url;
@@ -114,6 +121,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="MonthTable">The open month's table, shown in place of the grid; null while the grid shows.</param>
 /// <param name="Views">The header's view picker; null while the year has no budget.</param>
 /// <param name="Payslips">A member's payslips, shown above the grid in their view; none in any other view.</param>
+/// <param name="Filter">The note above the grid while the "Who it is for" filter is set; null otherwise.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -133,7 +141,8 @@ public sealed record BudgetPageModel(
     BudgetPreviewBannerModel? Preview = null,
     BudgetMonthTableModel? MonthTable = null,
     BudgetViewPickerModel? Views = null,
-    IReadOnlyList<BudgetPayslipBlockModel>? Payslips = null)
+    IReadOnlyList<BudgetPayslipBlockModel>? Payslips = null,
+    BudgetWhoNoticeModel? Filter = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -168,6 +177,8 @@ public sealed record BudgetPageModel(
     /// <param name="household">The household view, which fills the view picker; none when the year has no budget.</param>
     /// <param name="view">The view the query chose, whose nets and lines the page shows in place of the plan's; none
     /// while the page shows the whole plan.</param>
+    /// <param name="who">What the "Who it is for" filter offers: the members who have signed in and the beneficiary tags.</param>
+    /// <param name="beneficiaries">Who each line is for, by line ID, which the filter reads; none while it isn't loaded.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -184,7 +195,9 @@ public sealed record BudgetPageModel(
         PlanDto? formPlan = null,
         MonthTableDto? month = null,
         BudgetViewDto? household = null,
-        BudgetViewDto? view = null)
+        BudgetViewDto? view = null,
+        BudgetWhoChoices? who = null,
+        IReadOnlyDictionary<Guid, BeneficiaryDto>? beneficiaries = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -213,6 +226,7 @@ public sealed record BudgetPageModel(
         }
 
         IReadOnlyList<BudgetCategoryRow> rows = BudgetCategoryRow.From(query, categories, plan, currentMonth, formPlan);
+        BudgetWhoModel whoModel = BudgetWhoModel.For(query, who ?? BudgetWhoChoices.None);
 
         BudgetRailItem[] rail =
         [
@@ -231,7 +245,8 @@ public sealed record BudgetPageModel(
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
                     ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan)
                     : null,
-                section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year) : null))
+                section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year) : null,
+                section.Key == BudgetRailSection.WhoKey ? whoModel : null))
         ];
 
         return new BudgetPageModel(
@@ -252,13 +267,14 @@ public sealed record BudgetPageModel(
                 $"A budget plans what the household expects to earn and spend in {year}, month by month.",
                 $"Create the {year} budget"),
             query.Url(),
-            view is null ? rows : BudgetViewGrid.Apply(rows, view, currentMonth),
+            BudgetWhoFilter.Apply(view is null ? rows : BudgetViewGrid.Apply(rows, view, currentMonth), query.Who, beneficiaries),
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
             month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()),
             household is null ? null : BudgetViewPickerModel.For(query, household),
-            view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null);
+            view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
+            query.Who is null ? null : whoModel.Notice);
     }
 }
 
@@ -374,6 +390,9 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     /// <summary>The key of the Year tools section: copying the year to the next one.</summary>
     public const string YearKey = "year";
 
+    /// <summary>The key of the "Who it is for" section: which lines the grid shows, by who they are for.</summary>
+    public const string WhoKey = "who";
+
     /// <summary>The key of the "How to read the grid" section.</summary>
     public const string KeyKey = "key";
 
@@ -385,7 +404,7 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
         new(TriggersKey, "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
         new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
         new(YearKey, "Year tools", MnlIconName.Calendar, "Nothing to show yet."),
-        new("who", "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
+        new(WhoKey, "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
         new(KeyKey, "How to read the grid", MnlIconName.Info, "Months before this month are frozen and shaded: their plan can no longer change. This month is marked.")
     ];
 
@@ -405,6 +424,7 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
 /// <param name="Triggers">What the Triggers section shows; null for the other sections, and while the triggers aren't loaded.</param>
 /// <param name="Proposals">What the Proposals section shows; null for the other sections, and while the proposals aren't loaded.</param>
 /// <param name="YearTools">What the Year tools section shows; null for the other sections.</param>
+/// <param name="Who">What the "Who it is for" section shows; null for the other sections.</param>
 public sealed record BudgetRailItem(
     BudgetRailSection Section,
     string ToggleUrl,
@@ -414,7 +434,8 @@ public sealed record BudgetRailItem(
     BudgetChecklistModel? Checklist = null,
     BudgetTriggersModel? Triggers = null,
     BudgetProposalsModel? Proposals = null,
-    BudgetYearToolsModel? YearTools = null)
+    BudgetYearToolsModel? YearTools = null,
+    BudgetWhoModel? Who = null)
 {
     /// <summary>The value of the icon link's aria-expanded.</summary>
     public string Expanded => IsOpen ? "true" : "false";
