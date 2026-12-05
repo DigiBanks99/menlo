@@ -80,7 +80,7 @@ internal static class BudgetLinesEndpoints
                     working.Id,
                     new StageProposalChangeRequest(
                         ProposalChangeKind.NewLine,
-                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut)),
+                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind)),
                     cancellationToken),
                 cancellationToken);
             if (staged.IsSuccess)
@@ -101,7 +101,7 @@ internal static class BudgetLinesEndpoints
                 values,
                 beneficiary => services.Lines.AddLineAsync(
                     year,
-                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut),
+                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind),
                     cancellationToken),
                 cancellationToken);
             if (added.IsSuccess)
@@ -180,7 +180,7 @@ internal static class BudgetLinesEndpoints
                 beneficiary => services.Lines.EditLineAsync(
                     year,
                     lineId,
-                    new EditLineRequest(values.CategoryId, values.Name, values.LineType, values.Payers, beneficiary, values.CanBeCut),
+                    new EditLineRequest(values.CategoryId, values.Name, values.LineType, values.Payers, beneficiary, values.CanBeCut, values.PayslipId, values.PayslipKind),
                     cancellationToken),
                 cancellationToken);
             if (edited.IsSuccess)
@@ -269,7 +269,8 @@ internal sealed class LinePageServices(
     BudgetLineHandlers lines,
     MemberHandlers members,
     BeneficiaryTagHandlers tags,
-    BudgetProposalHandlers proposals)
+    BudgetProposalHandlers proposals,
+    BudgetViewHandlers views)
 {
     public BudgetHandlers Budgets { get; } = budgets;
 
@@ -281,12 +282,15 @@ internal sealed class LinePageServices(
 
     public BudgetProposalHandlers Proposals { get; } = proposals;
 
-    /// <summary>The categories, members and tags a line's form offers.</summary>
+    public BudgetViewHandlers Views { get; } = views;
+
+    /// <summary>The categories, members, tags and payslips a line's form offers.</summary>
     public async Task<BudgetLineChoices> ChoicesAsync(BudgetDto budget, CancellationToken cancellationToken) =>
         BudgetLineChoices.From(
             budget.Categories,
             await Members.ListAsync(cancellationToken),
-            await Tags.ListAsync(cancellationToken));
+            await Tags.ListAsync(cancellationToken),
+            (await Views.GetHouseholdAsync(budget.Year, cancellationToken)).GetValueOrDefault()?.Payslips);
 
     /// <summary>A year's budget and one of its lines; either is null when it doesn't exist.</summary>
     public async Task<(BudgetDto? Budget, LineDto? Line)> LineAsync(int year, Guid lineId, CancellationToken cancellationToken)

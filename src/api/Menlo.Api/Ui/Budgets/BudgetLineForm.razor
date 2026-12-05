@@ -86,6 +86,20 @@
                 <MnlInput Name="newTag" Id="line-new-tag" Value="@Model.Input.NewTag" Invalid="@Model.Errors.Has("newTag")"
                           autocomplete="off" maxlength="100" data-testid="line-new-tag" />
             </MnlFormField>
+            @if (Model.Payslips.Count > 0)
+            {
+                <MnlFormField Label="Payslip" For="line-payslip" Error="@Model.Errors.For("payslipId")"
+                              Hint="@(Model.InPayslip ? "A payslip line can move to another payslip, not leave it." : "Put it in a member's payslip to count it towards their taxable income and net pay.")">
+                    <MnlSelect Name="payslipId" Id="line-payslip" Value="@Model.Input.PayslipId" Options="Model.Payslips"
+                               Placeholder="@(Model.InPayslip ? null : "Not in a payslip")"
+                               Invalid="@Model.Errors.Has("payslipId")" data-testid="line-payslip" />
+                </MnlFormField>
+                <MnlFormField Label="What it is on the payslip" For="line-payslip-kind" Error="@Model.Errors.For("payslipKind")"
+                              Hint="Needed when the line is in a payslip.">
+                    <MnlSelect Name="payslipKind" Id="line-payslip-kind" Value="@Model.Input.PayslipKind" Options="BudgetPayslipBlockModel.KindOptions"
+                               Placeholder="Choose a kind" Invalid="@Model.Errors.Has("payslipKind")" data-testid="line-payslip-kind" />
+                </MnlFormField>
+            }
             <MnlCheckbox Name="canBeCut" Id="line-can-be-cut" Label="Can be cut: the agent may suggest cutting it"
                          Checked="@Model.Input.CanBeCut" data-testid="line-can-be-cut" />
         </ChildContent>

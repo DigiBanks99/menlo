@@ -43,19 +43,23 @@ public sealed record BudgetLinePanelModel(
 /// <param name="Categories">The lowest-level categories, labelled with their parent, such as "Home › Water".</param>
 /// <param name="Members">The members who have signed in.</param>
 /// <param name="Tags">The beneficiary tags.</param>
+/// <param name="Payslips">The payslips a line can be put in, each labelled with its owner, such as "Main job (Sam)".</param>
 public sealed record BudgetLineChoices(
     IReadOnlyList<MnlOption> Categories,
     IReadOnlyList<MemberDto> Members,
-    IReadOnlyList<BeneficiaryTagDto> Tags)
+    IReadOnlyList<BeneficiaryTagDto> Tags,
+    IReadOnlyList<MnlOption>? Payslips = null)
 {
     /// <summary>The choices for a budget.</summary>
     /// <param name="categories">The budget's top-level categories, each with its subcategories.</param>
     /// <param name="members">The members who have signed in.</param>
     /// <param name="tags">The beneficiary tags.</param>
+    /// <param name="payslips">The budget's payslips, with their owners.</param>
     public static BudgetLineChoices From(
         IReadOnlyList<CategoryDto> categories,
         IReadOnlyList<MemberDto> members,
-        IReadOnlyList<BeneficiaryTagDto> tags) =>
+        IReadOnlyList<BeneficiaryTagDto> tags,
+        IReadOnlyList<ViewPayslipDto>? payslips = null) =>
         new(
             [
                 .. categories.SelectMany(top => top.Children.Count == 0
@@ -63,7 +67,14 @@ public sealed record BudgetLineChoices(
                     : top.Children.Select(child => new MnlOption(child.Id.ToString(), $"{top.Name} › {child.Name}")))
             ],
             members,
-            tags);
+            tags,
+            [
+                .. (payslips ?? []).Select(payslip => new MnlOption(
+                    payslip.Id.ToString(),
+                    members.FirstOrDefault(member => member.Id == payslip.OwnerId) is { } owner
+                        ? $"{payslip.Name} ({owner.DisplayName})"
+                        : payslip.Name))
+            ]);
 
     /// <summary>Whether a category is one a line can sit in.</summary>
     public bool HoldsLines(Guid categoryId) => Categories.Any(option => option.Value == categoryId.ToString());
@@ -80,6 +91,8 @@ public sealed record BudgetLineChoices(
 /// <param name="Beneficiary">Who it is for: "household", "member:{id}", "tag:{id}" or "new".</param>
 /// <param name="NewTag">The name of a new beneficiary tag, used when <paramref name="Beneficiary"/> is "new".</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
+/// <param name="PayslipId">The payslip it is in, or empty when it is in none.</param>
+/// <param name="PayslipKind">What it is on the payslip, such as "Earning"; empty when it is in none.</param>
 public sealed record BudgetLineInput(
     string CategoryId,
     string Name,
@@ -88,7 +101,9 @@ public sealed record BudgetLineInput(
     IReadOnlyList<BudgetLinePayerInput> Payers,
     string Beneficiary,
     string NewTag,
-    bool CanBeCut)
+    bool CanBeCut,
+    string PayslipId = "",
+    string PayslipKind = "")
 {
     /// <summary>The value of the beneficiary choice for the household.</summary>
     public const string Household = "household";
@@ -126,7 +141,9 @@ public sealed record BudgetLineInput(
             _ => Household
         },
         string.Empty,
-        line.CanBeCut);
+        line.CanBeCut,
+        line.PayslipId?.ToString() ?? string.Empty,
+        line.PayslipKind?.ToString() ?? string.Empty);
 
     /// <summary>What a line's form sent. Payer rows with neither a member nor a share are left out.</summary>
     public static BudgetLineInput From(IFormCollection form)
@@ -150,7 +167,9 @@ public sealed record BudgetLineInput(
             payers,
             form["beneficiary"].ToString(),
             form["newTag"].ToString().Trim(),
-            form["canBeCut"].ToString() == "true");
+            form["canBeCut"].ToString() == "true",
+            form["payslipId"].ToString(),
+            form["payslipKind"].ToString());
     }
 
     /// <summary>
@@ -221,8 +240,32 @@ public sealed record BudgetLineInput(
             }
         }
 
+        // A payslip line has a kind; a line in no payslip has none
+        Guid? payslipId = null;
+        PayslipKind? payslipKind = null;
+        if (PayslipId.Length > 0)
+        {
+            if (!Guid.TryParse(PayslipId, out Guid payslip))
+            {
+                errors = errors.Add("payslipId", "Choose a payslip from the list.");
+            }
+            else
+            {
+                payslipId = payslip;
+            }
+
+            if (Enum.TryParse(PayslipKind, out PayslipKind kind) && Enum.IsDefined(kind))
+            {
+                payslipKind = kind;
+            }
+            else
+            {
+                errors = errors.Add("payslipKind", "Choose what the line is on the payslip.");
+            }
+        }
+
         return errors.IsValid
-            ? (new BudgetLineValues(categoryId, Name, direction, lineType!.Value, payers, beneficiary, newTag ? NewTag : null, CanBeCut), errors)
+            ? (new BudgetLineValues(categoryId, Name, direction, lineType!.Value, payers, beneficiary, newTag ? NewTag : null, CanBeCut, payslipId, payslipKind), errors)
             : (null, errors);
     }
 
@@ -290,6 +333,8 @@ public sealed record BudgetLineInput(
         InvalidLineNameError => FormErrors.None.Add("name", error.Message),
         InvalidLineDirectionError => FormErrors.None.Add("direction", error.Message),
         InvalidLineTypeError => FormErrors.None.Add("lineType", error.Message),
+        PayslipNotFoundError => FormErrors.None.Add("payslipId", error.Message),
+        InvalidPayslipKindError or InvalidPayslipLineError => FormErrors.None.Add("payslipKind", error.Message),
         InvalidPayersError or PayerNotAMemberError => FormErrors.None.Add(PayersKey, error.Message),
         InvalidBeneficiaryError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
             FormErrors.None.Add("beneficiary", error.Message),
@@ -313,6 +358,8 @@ public sealed record BudgetLinePayerInput(string MemberId, string Percent);
 /// <param name="Beneficiary">Who it is for; null when it is for a new tag.</param>
 /// <param name="NewTag">The name of the new beneficiary tag it is for, or null.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
+/// <param name="PayslipId">The payslip it is in, or null.</param>
+/// <param name="PayslipKind">What it is on the payslip; null when it is in none.</param>
 public sealed record BudgetLineValues(
     Guid CategoryId,
     string Name,
@@ -321,7 +368,9 @@ public sealed record BudgetLineValues(
     IReadOnlyList<PayerDto> Payers,
     BeneficiaryDto? Beneficiary,
     string? NewTag,
-    bool CanBeCut);
+    bool CanBeCut,
+    Guid? PayslipId = null,
+    PayslipKind? PayslipKind = null);
 
 /// <summary>
 /// The form that adds a line or changes one, with what was typed and what was wrong with it.
@@ -334,6 +383,8 @@ public sealed record BudgetLineValues(
 /// <param name="Members">The members who can pay for it.</param>
 /// <param name="Beneficiaries">Who it can be for: the household, each member, each tag and a new tag.</param>
 /// <param name="Errors">What is wrong with it.</param>
+/// <param name="Payslips">The payslips it can be put in, empty when the budget has none.</param>
+/// <param name="InPayslip">Whether it is in a payslip now, which it can't leave: it can move to another one.</param>
 public sealed record BudgetLineFormModel(
     string Action,
     bool IsNew,
@@ -342,7 +393,9 @@ public sealed record BudgetLineFormModel(
     string DirectionText,
     IReadOnlyList<MnlOption> Members,
     IReadOnlyList<MnlOption> Beneficiaries,
-    FormErrors Errors)
+    FormErrors Errors,
+    IReadOnlyList<MnlOption> Payslips,
+    bool InPayslip = false)
 {
     /// <summary>The choices of direction.</summary>
     public static IReadOnlyList<MnlOption> Directions { get; } = [new("expense", "Expense"), new("income", "Income")];
@@ -375,7 +428,8 @@ public sealed record BudgetLineFormModel(
             choices.Categories,
             line.Direction == LineDirection.Income ? "Income" : "Expense",
             choices,
-            errors);
+            errors,
+            line.PayslipId is not null);
 
     private static BudgetLineFormModel Create(
         string action,
@@ -384,7 +438,8 @@ public sealed record BudgetLineFormModel(
         IReadOnlyList<MnlOption> categories,
         string directionText,
         BudgetLineChoices choices,
-        FormErrors errors) =>
+        FormErrors errors,
+        bool inPayslip = false) =>
         new(
             action,
             isNew,
@@ -398,7 +453,9 @@ public sealed record BudgetLineFormModel(
                 .. choices.Tags.Select(t => new MnlOption($"tag:{t.Id}", t.Name)),
                 new MnlOption(BudgetLineInput.NewTagChoice, "Someone else: a new tag")
             ],
-            errors);
+            errors,
+            choices.Payslips ?? [],
+            inPayslip);
 
     /// <summary>The submit button's text.</summary>
     public string SubmitLabel => IsNew ? "Add line" : "Save";
