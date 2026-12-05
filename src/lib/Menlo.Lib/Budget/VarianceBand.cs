@@ -1,5 +1,5 @@
-using System.Text.Json.Serialization;
 using Menlo.Lib.Budget.Entities;
+using System.Text.Json.Serialization;
 
 namespace Menlo.Lib.Budget;
 

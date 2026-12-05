@@ -1,5 +1,5 @@
-using System.Globalization;
 using Menlo.Lib.Budget.Entities;
+using System.Globalization;
 
 namespace Menlo.Lib.Budget;
 
