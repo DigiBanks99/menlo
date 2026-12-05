@@ -25,6 +25,20 @@ internal static class UiHtml
         node.QuerySelector($"[data-testid='{testId}']")
         ?? throw new ShouldAssertException($"No element has data-testid '{testId}'.");
 
+    /// <summary>
+    /// A grid cell's text without the actual under its planned amount, trimmed.
+    /// </summary>
+    public static string PlannedText(this IElement cell)
+    {
+        IElement copy = (IElement)cell.Clone(true);
+        foreach (IElement actual in copy.QuerySelectorAll("[data-testid='budget-actual']"))
+        {
+            actual.Remove();
+        }
+
+        return copy.TextContent.Trim();
+    }
+
     /// <summary>The first element with a <c>data-testid</c>, or null.</summary>
     public static IElement? FindByTestId(this IParentNode node, string testId) =>
         node.QuerySelector($"[data-testid='{testId}']");

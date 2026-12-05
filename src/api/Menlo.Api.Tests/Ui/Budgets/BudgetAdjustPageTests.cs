@@ -297,7 +297,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
             cells[index].QuerySelector("[data-testid='budget-line-calculated']").ShouldBeNull();
         }
 
-        cells[7].TextContent.Trim().ShouldBe("2\u00a0200.00");
+        cells[7].PlannedText().ShouldBe("2\u00a0200.00");
         page.ByTestId("budget-line-row").QuerySelectorAll("[data-overridden]").Length.ShouldBe(1);
     }
 
@@ -333,7 +333,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
             cells[index].QuerySelector("[data-testid='budget-line-layers-description']").ShouldBeNull();
         }
 
-        cells[7].TextContent.Trim().ShouldBe("2\u00a0200.00");
+        cells[7].PlannedText().ShouldBe("2\u00a0200.00");
         page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(1);
     }
 

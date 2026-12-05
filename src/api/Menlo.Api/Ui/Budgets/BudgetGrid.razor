@@ -7,6 +7,10 @@
     empty state sits below it, outside the scroll, so it stays in view on a phone.
 *@
 <div class="budget-grid" data-testid="budget-grid">
+    @if (Model.ShowActualsLegend)
+    {
+        <BudgetActualLegend />
+    }
     <div class="budget-grid__scroll" role="region" aria-label="@($"{Model.Title} grid")" tabindex="0">
         <table class="budget-grid__table">
             <thead>
@@ -93,6 +97,7 @@
                                         <span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span>
                                         <span class="budget-grid__calculated" data-testid="budget-line-calculated"><span class="mnl-visually-hidden">Calculated </span>@calculated</span>
                                         <BudgetLayers Letters="line.Layers[i]" />
+                                        <BudgetActual Cell="line.ActualIn(i)" />
                                     </td>
                                 }
                                 else if (line.WasIn(i) is { } was)
@@ -101,11 +106,12 @@
                                         <del class="budget-grid__was" data-testid="budget-line-was"><span class="mnl-visually-hidden">Was </span>@was</del>
                                         <ins class="budget-grid__now" data-testid="budget-line-now"><span class="mnl-visually-hidden">Proposed </span>@line.Months[i]</ins>
                                         <BudgetLayers Letters="line.Layers[i]" />
+                                        <BudgetActual Cell="line.ActualIn(i)" />
                                     </td>
                                 }
                                 else
                                 {
-                                    <td data-month="@Model.Months[i].State" data-testid="budget-line-amount">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /></td>
+                                    <td data-month="@Model.Months[i].State" data-testid="budget-line-amount">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /><BudgetActual Cell="line.ActualIn(i)" /></td>
                                 }
                             }
                             @if (line.WasTotal is { } wasTotal)

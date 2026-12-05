@@ -1,0 +1,15 @@
+@*
+    A month's actual under its planned amount: on a band in its variance colour, and styled differently when it is the
+    plan standing in for a month with nothing recorded. The band's meaning is also in text for a screen reader.
+*@
+@if (Cell is { } cell)
+{
+    <span class="budget-actual" data-band="@cell.Band" data-standin="@cell.StandIn" data-testid="budget-actual">
+        <span class="mnl-visually-hidden">@cell.Label, @cell.BandLabel: </span>@cell.Text
+    </span>
+}
+
+@code {
+    [Parameter]
+    public BudgetActualCell? Cell { get; set; }
+}

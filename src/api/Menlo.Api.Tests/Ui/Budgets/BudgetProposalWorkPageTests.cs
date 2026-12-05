@@ -295,7 +295,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
 
         cells[7].GetAttribute("data-changed").ShouldBeNull();
         cells[7].FindByTestId("budget-line-was").ShouldBeNull();
-        Plain(cells[7].TextContent.Trim()).ShouldBe("1 000.00");
+        Plain(cells[7].PlannedText()).ShouldBe("1 000.00");
         foreach (IElement cell in cells[8..])
         {
             cell.GetAttribute("data-changed").ShouldBe("true");

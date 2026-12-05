@@ -1,0 +1,11 @@
+@*
+    One line above the grid saying what the bands under each planned amount mean, and how a stand-in looks.
+*@
+<ul class="budget-legend" aria-label="How to read the actuals" data-testid="budget-actuals-legend">
+    @foreach (BudgetLegendEntry entry in BudgetLegendEntry.All)
+    {
+        <li class="budget-legend__entry" data-testid="budget-actuals-legend-entry">
+            <span class="budget-legend__swatch" data-band="@entry.Band" data-standin="@entry.StandIn" aria-hidden="true"></span>@entry.Label
+        </li>
+    }
+</ul>
