@@ -280,3 +280,108 @@ public sealed record SeasonalVariationDto(
     decimal? Percent,
     decimal? Amount,
     IReadOnlyList<PlannedMonthDto> PlannedMonths);
+
+/// <summary>
+/// A month of a budget year as a table, from <c>GET /api/budgets/{year}/months/{month}</c>. Nothing in it is stored:
+/// the judgements depend on the current month.
+/// </summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="State">Whether the month is <c>Frozen</c> (over), <c>Current</c> or <c>Ahead</c>.</param>
+/// <param name="LineTypes">The lines per line type, in the order fixed, variable, provision, event. A type with no
+/// lines is left out.</param>
+/// <param name="Categories">Every category, each top-level one followed by its subcategories, by name.</param>
+/// <param name="Net">The month's net.</param>
+public sealed record MonthTableDto(
+    int Year,
+    int Month,
+    BudgetMonthState State,
+    IReadOnlyList<MonthLineTypeDto> LineTypes,
+    IReadOnlyList<MonthCategoryDto> Categories,
+    MonthNetDto Net);
+
+/// <summary>
+/// The lines of one line type in a month's table.
+/// </summary>
+/// <param name="LineType">The line type.</param>
+/// <param name="Lines">Its lines, by name.</param>
+public sealed record MonthLineTypeDto(LineType LineType, IReadOnlyList<MonthLineDto> Lines);
+
+/// <summary>
+/// A line in a month's table.
+/// </summary>
+/// <param name="Id">The line's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="CategoryId">The lowest-level category it is in.</param>
+/// <param name="Direction">Whether it is income or an expense.</param>
+/// <param name="Planned">What it plans for the month, in rand.</param>
+/// <param name="Actual">Its actual for the month, in rand: what is recorded, or the plan standing in.
+/// <see langword="null"/> when an unsorted split on its category turns the stand-in off.</param>
+/// <param name="IsStandIn">Whether <paramref name="Actual"/> is the plan standing in.</param>
+/// <param name="Variance">The actual less the plan, or <see langword="null"/> when there is no actual.</param>
+/// <param name="YearToDatePlanned">What it plans from January to this month.</param>
+/// <param name="YearToDateActual">Its actuals from January to this month, stand-ins counted.</param>
+/// <param name="Band">How it is judged: <c>NotKnown</c>, <c>OnPlan</c>, <c>Better</c>, <c>Worse</c> or
+/// <c>WellWorse</c>. A line under an unsorted split on its category isn't judged.</param>
+/// <param name="Text">What is off, such as <c>R270 over to date</c>, or <see langword="null"/> when there is nothing
+/// to say.</param>
+public sealed record MonthLineDto(
+    Guid Id,
+    string Name,
+    Guid CategoryId,
+    LineDirection Direction,
+    decimal Planned,
+    decimal? Actual,
+    bool IsStandIn,
+    decimal? Variance,
+    decimal YearToDatePlanned,
+    decimal YearToDateActual,
+    VarianceBand Band,
+    string? Text);
+
+/// <summary>
+/// A category in a month's table. Its figures are in its <paramref name="Direction"/>: an expense category shows what
+/// is spent, not a negative.
+/// </summary>
+/// <param name="Id">The category's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="ParentId">The top-level category it sits under, or <see langword="null"/> when it is top-level.</param>
+/// <param name="Direction">Income when its lines plan more income than expenses, otherwise expense.</param>
+/// <param name="Planned">What it plans for the month, in rand.</param>
+/// <param name="Actual">Its actuals for the month, stand-ins and unsorted payments counted.</param>
+/// <param name="Variance">The actual less the plan.</param>
+/// <param name="YearToDatePlanned">What it plans from January to this month.</param>
+/// <param name="YearToDateActual">Its actuals from January to this month.</param>
+/// <param name="Unsorted">What is unsorted on it in this month, or <see langword="null"/> when nothing is.</param>
+/// <param name="Band">Its total against its total plan. It has no judgement text of its own.</param>
+/// <param name="Text">How much is unsorted, such as <c>R500 unsorted</c>, or <see langword="null"/>.</param>
+public sealed record MonthCategoryDto(
+    Guid Id,
+    string Name,
+    Guid? ParentId,
+    LineDirection Direction,
+    decimal Planned,
+    decimal Actual,
+    decimal Variance,
+    decimal YearToDatePlanned,
+    decimal YearToDateActual,
+    decimal? Unsorted,
+    VarianceBand Band,
+    string? Text);
+
+/// <summary>
+/// A month's net: income less expenses, in rand.
+/// </summary>
+/// <param name="Planned">What the month plans.</param>
+/// <param name="Actual">The month's actuals, stand-ins and unsorted payments counted.</param>
+/// <param name="Variance">The actual less the plan.</param>
+/// <param name="YearToDatePlanned">What is planned from January to this month.</param>
+/// <param name="YearToDateActual">The actuals from January to this month.</param>
+/// <param name="Band">The net's band, higher than planned being better. <c>NotKnown</c> until the month is over.</param>
+public sealed record MonthNetDto(
+    decimal Planned,
+    decimal Actual,
+    decimal Variance,
+    decimal YearToDatePlanned,
+    decimal YearToDateActual,
+    VarianceBand Band);
