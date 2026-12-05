@@ -270,7 +270,7 @@ public sealed record BudgetLineInput(
     }
 
     // Whole percentages from 1 to 100, each member once, adding to 100
-    private static (List<PayerDto> Payers, string? Problem) PayersOf(IReadOnlyList<BudgetLinePayerInput> rows)
+    internal static (List<PayerDto> Payers, string? Problem) PayersOf(IReadOnlyList<BudgetLinePayerInput> rows)
     {
         List<PayerDto> payers = [];
         if (rows.Count == 0)

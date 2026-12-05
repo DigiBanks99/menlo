@@ -1,0 +1,80 @@
+@*
+    Changes who pays for one line from a month onwards: the payers and their shares from that month to December.
+    Earlier months keep who paid then. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-payers-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="From" For="adjust-payers-month" Error="@Model.Errors.For("fromMonth")"
+                              Hint="This split applies from this month to December. Earlier months keep who paid then.">
+                    <MnlSelect Name="fromMonth" Id="adjust-payers-month" Value="@Model.FromMonth" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("fromMonth")" data-testid="adjust-payers-month" />
+                </MnlFormField>
+                <div data-mnl-rows data-testid="adjust-payers">
+                    <MnlFormField Label="Who pays" For="adjust-payer" Error="@Model.Errors.For(BudgetAdjustPayersFormModel.PayersKey)"
+                                  Hint="Members who have signed in, with shares adding to 100%.">
+                        <MnlStack Gap="MnlGap.Sm">
+                            <div class="budget-adjust-payers__rows" data-mnl-rows-list>
+                                @for (int i = 0; i < Model.PayerRows.Count; i++)
+                                {
+                                    BudgetLinePayerInput row = Model.PayerRows[i];
+                                    <div class="budget-adjust-payers__row" data-mnl-row data-testid="adjust-payer-row">
+                                        <MnlSelect Name="payerId" Id="@(i == 0 ? "adjust-payer" : $"adjust-payer-{i}")" Value="@row.MemberId" Options="Model.Members"
+                                                   Placeholder="Choose a member" Invalid="@Model.Errors.Has(BudgetAdjustPayersFormModel.PayersKey)"
+                                                   aria-label="Member who pays" data-testid="adjust-payer" />
+                                        <MnlInput Name="payerPercent" Id="@($"adjust-payer-percent-{i}")" Type="number" Value="@row.Percent"
+                                                  Invalid="@Model.Errors.Has(BudgetAdjustPayersFormModel.PayersKey)"
+                                                  min="1" max="100" step="1" inputmode="numeric" aria-label="Share (%)"
+                                                  data-mnl-rows-value data-testid="adjust-payer-percent" />
+                                        <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                                                   aria-label="Remove this payer" title="Remove this payer" data-mnl-rows-remove />
+                                    </div>
+                                }
+                            </div>
+                            <template data-mnl-rows-template>
+                                <div class="budget-adjust-payers__row" data-mnl-row data-testid="adjust-payer-row">
+                                    <MnlSelect Name="payerId" Id="adjust-payer-added" Value="" Options="Model.Members" Placeholder="Choose a member"
+                                               aria-label="Member who pays" data-testid="adjust-payer" />
+                                    <MnlInput Name="payerPercent" Id="adjust-payer-percent-added" Type="number" Value="0" min="1" max="100" step="1" inputmode="numeric"
+                                              aria-label="Share (%)" data-mnl-rows-value data-testid="adjust-payer-percent" />
+                                    <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                                               aria-label="Remove this payer" title="Remove this payer" data-mnl-rows-remove />
+                                </div>
+                            </template>
+                            <MnlCluster Justify="MnlJustify.Between">
+                                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus"
+                                           data-mnl-rows-add data-testid="adjust-payer-add">Add a payer</MnlButton>
+                                <output class="budget-adjust-payers__total" data-mnl-rows-total data-target="100" data-suffix="%"
+                                        data-on-target="@Model.PayersOnTarget" aria-label="Shares in total"
+                                        data-testid="adjust-payers-total">@Model.PayersTotal</output>
+                            </MnlCluster>
+                        </MnlStack>
+                    </MnlFormField>
+                </div>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustPayersFormModel Model { get; set; } = null!;
+}
