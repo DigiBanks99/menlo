@@ -507,6 +507,19 @@ public sealed class PayslipNotFoundError(PayslipId payslipId)
 }
 
 /// <summary>
+/// Error indicating a member whose view was asked for who hasn't signed in, so isn't a household member.
+/// </summary>
+/// <param name="userId">The member given.</param>
+public sealed class MemberNotFoundError(UserId userId)
+    : BudgetError("Budget.MemberNotFound", "There is no such member.")
+{
+    /// <summary>
+    /// Gets the member given.
+    /// </summary>
+    public UserId UserId { get; } = userId;
+}
+
+/// <summary>
 /// Error indicating a payslip's owner who hasn't signed in, so isn't a household member.
 /// </summary>
 /// <param name="userId">The owner given.</param>

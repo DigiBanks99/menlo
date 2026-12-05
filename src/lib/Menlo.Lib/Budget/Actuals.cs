@@ -90,6 +90,12 @@ public sealed class Actuals
     }
 
     /// <summary>
+    /// Gets what is unsorted across every category in a month.
+    /// </summary>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public decimal UnsortedTotal(int month) => _unsorted.Where(entry => entry.Key.Month == month).Sum(entry => entry.Value);
+
+    /// <summary>
     /// Gets what is unsorted on a category in a month.
     /// </summary>
     /// <returns>The sum of the category's unsorted splits, or <see langword="null"/> when it has none that month.</returns>
