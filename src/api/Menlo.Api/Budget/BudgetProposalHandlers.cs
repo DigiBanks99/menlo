@@ -88,6 +88,55 @@ public sealed class BudgetProposalHandlers(
     }
 
     /// <summary>
+    /// Runs the rules pass over a year and follows what it finds: each finding on a line the agent may change becomes a
+    /// follow suggestion, see <see cref="BudgetAggregate.Follow"/>. A line the agent never changes (income, payslip and
+    /// rental share lines) is left out, because a finding about it is only a fact. Everything is saved together. A run
+    /// calls this.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>What came of each finding that could be followed, or why it is refused: the year has no budget.</returns>
+    public async Task<Result<IReadOnlyList<SuggestionResultDto>, BudgetError>> FollowAsync(
+        int year,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
+        List<SuggestionResultDto> results = [];
+        foreach (Finding finding in RulesPass.Run(year, currentMonth, budget.Lines, actuals))
+        {
+            Line line = budget.Lines.Single(l => l.Id == finding.LineId);
+            if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.RentalShares.Count > 0)
+            {
+                continue;
+            }
+
+            Result<SuggestionResult, BudgetError> followed = budget.Follow(finding, actuals, currentMonth);
+            if (followed.IsFailure)
+            {
+                return followed.Error;
+            }
+
+            if (followed.Value.Outcome != SuggestionOutcome.NothingToFollow)
+            {
+                results.Add(new SuggestionResultDto(
+                    followed.Value.Outcome,
+                    followed.Value.Proposal is { } proposal ? ToDto(proposal) : null));
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return results;
+    }
+
+    /// <summary>
     /// Renames a proposal.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>

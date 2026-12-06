@@ -184,12 +184,21 @@ From [Task: Suggestions and drop memory](https://github.com/DigiBanks99/menlo/is
 - **Unchanged**: it already says the same.
 - **LeftAlone**: a member has **worked on** it (`WorkedOn`), by renaming it or staging a change into it or taking one out, so the agent never replaces it.
 - **Remembered**: a member dropped this suggestion and the line isn't doing worse than it was, so nothing is made.
+- **NothingToFollow**: only `Follow` gives it, see "Follow suggestions".
 
 Only an expense line can be suggested for: an income line, a payslip line or a line that takes a rental share is refused (`Budget.SuggestionNotAllowed`), as is a line the budget doesn't have (`Budget.LineNotFound`) or a blank or too long name or reason (`Budget.InvalidProposalName`, `Budget.InvalidSuggestionReason`).
 
 **Drop memory.** Dropping a suggestion (`DropProposal`) is remembered as a `DroppedSuggestion` in `budget.dropped_suggestions`: the line, the trigger and the band the suggestion was made at, one for each line and trigger. The agent makes that suggestion again only when the line's band is worse than the one remembered (`VarianceBand` order: `WellWorse` is worse than `Worse`). Dropping the same suggestion again updates the band. The memory belongs to one year's budget, so a new year starts without it, and year copy leaves the agent's suggestions behind. Committing a suggestion remembers nothing, and removing a line takes its suggestions and memory with it. Dropping a proposal a member made remembers nothing.
 
 `GET /api/budgets/{year}/proposals` (and the other endpoints that answer a proposal) gives a suggestion a `suggestion`: `{ trigger, lineId, band, reason, workedOn }`, which is absent for a proposal a member made. A run offers each finding through `BudgetProposalHandlers.SuggestAsync`, which has no endpoint. Members read and act on suggestions through the proposal endpoints.
+
+#### Follow suggestions
+
+From [Task: Follow suggestions](https://github.com/DigiBanks99/menlo/issues/755). `Budget.Follow(finding, actuals, currentMonth)` turns a finding into a **follow**: a suggestion holding one dated change from the first open month to the level the line is actually paid at, which the budget stages without counting it as a member's work on it. The level is the average of the last 3 completed, recorded months for a variable line or a provision, and the latest completed, recorded month for a fixed line, rounded to the cent. It is offered through `Suggest`, so a line has one open suggestion for each trigger, a run replaces its own (and the change in it) when the level moves, and a suggestion a member worked on or dropped is left as it is. The name reads "Follow Food at R3 100" and the reason is the finding's reason followed by "Following it plans R3 100 a month from June, in place of R2 500."
+
+The change is checked through the preview: `Preview` with the suggestion switched on alone must plan the level in that month, with no conflict, or the suggestion isn't kept. `NothingToFollow` comes back for an event line's missed month (an event line has no baseline to change), a line that already plans its level, a line with nothing recorded, and a year with no open month. Income, payslip and rental share lines are refused as for any suggestion.
+
+`BudgetProposalHandlers.FollowAsync(year)` runs the rules pass over the year with the current month and the year's actuals, follows each finding on a line the agent may change, and saves them together. It returns what came of each finding that could be followed. It has no endpoint, because a run calls it.
 
 ### Actuals
 
