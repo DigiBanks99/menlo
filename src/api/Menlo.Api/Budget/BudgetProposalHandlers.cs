@@ -50,6 +50,44 @@ public sealed class BudgetProposalHandlers(
     }
 
     /// <summary>
+    /// Offers a suggestion for a line, as the agent: see <see cref="BudgetAggregate.Suggest"/>. A run calls this for
+    /// each finding.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="request">The line, what the agent noticed, how the line is doing, and the name and reason.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>What came of it, or why it is refused: the year has no budget or no such line, the line is one the agent
+    /// never changes, or the name or reason is blank or too long.</returns>
+    public async Task<Result<SuggestionResultDto, BudgetError>> SuggestAsync(
+        int year,
+        SuggestRequest request,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<SuggestionResult, BudgetError> suggested = budget.Suggest(
+            new LineId(request.LineId),
+            request.Trigger,
+            request.Band,
+            request.Name,
+            request.Reason);
+        if (suggested.IsFailure)
+        {
+            return suggested.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return new SuggestionResultDto(
+            suggested.Value.Outcome,
+            suggested.Value.Proposal is { } proposal ? ToDto(proposal) : null);
+    }
+
+    /// <summary>
     /// Renames a proposal.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
@@ -390,7 +428,18 @@ public sealed class BudgetProposalHandlers(
     private static Money Rand(decimal amount) => Money.Create(amount, PlanCalculator.Currency).Value;
 
     private static ProposalDto ToDto(Proposal proposal) =>
-        new(proposal.Id.Value, proposal.Name, [.. proposal.Changes.Select(ToDto)]);
+        new(
+            proposal.Id.Value,
+            proposal.Name,
+            [.. proposal.Changes.Select(ToDto)],
+            proposal.Trigger is { } trigger
+                ? new SuggestionDto(
+                    trigger,
+                    proposal.SuggestedLineId!.Value.Value,
+                    proposal.Band ?? VarianceBand.NotKnown,
+                    proposal.Reason ?? string.Empty,
+                    proposal.WorkedOn)
+                : null);
 
     private static ProposalChangeDto ToDto(ProposalChange change) => new(
         change.Id.Value,

@@ -1,3 +1,4 @@
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 
 namespace Menlo.Api.Budget;
@@ -20,7 +21,47 @@ public sealed record RenameProposalRequest(string? Name);
 /// <param name="Id">The proposal's ID.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Changes">The changes staged into it, in the order they were staged. Empty when it has none.</param>
-public sealed record ProposalDto(Guid Id, string Name, IReadOnlyList<ProposalChangeDto>? Changes = null);
+/// <param name="Suggestion">What the agent noticed and why, when the agent wrote the proposal: its marker. Absent for a
+/// proposal a member made.</param>
+public sealed record ProposalDto(
+    Guid Id,
+    string Name,
+    IReadOnlyList<ProposalChangeDto>? Changes = null,
+    SuggestionDto? Suggestion = null);
+
+/// <summary>
+/// The agent's marker on a proposal it wrote, with its trigger and reason.
+/// </summary>
+/// <param name="Trigger">What the agent noticed: <c>variableOverTrend</c>, <c>variableUnderTrend</c>,
+/// <c>provisionOver</c>, <c>fixedAmountChanged</c> or <c>eventMissed</c>.</param>
+/// <param name="LineId">The line the suggestion is about.</param>
+/// <param name="Band">How the line was doing when the agent made the suggestion.</param>
+/// <param name="Reason">Why it was made: what it noticed and the figures behind it.</param>
+/// <param name="WorkedOn">Whether a member has worked on it, in which case the agent leaves it alone.</param>
+public sealed record SuggestionDto(
+    SuggestionTrigger Trigger,
+    Guid LineId,
+    VarianceBand Band,
+    string Reason,
+    bool WorkedOn);
+
+/// <summary>
+/// What the agent offers for a line: handed to <c>BudgetProposalHandlers.SuggestAsync</c>, which a run calls. It has no
+/// endpoint of its own.
+/// </summary>
+/// <param name="LineId">The line the suggestion is about.</param>
+/// <param name="Trigger">What the agent noticed.</param>
+/// <param name="Band">How the line is doing now.</param>
+/// <param name="Name">The suggestion's name, as a proposal's.</param>
+/// <param name="Reason">Why it is made, at most 500 characters.</param>
+public sealed record SuggestRequest(Guid LineId, SuggestionTrigger Trigger, VarianceBand Band, string? Name, string? Reason);
+
+/// <summary>
+/// What came of offering a suggestion.
+/// </summary>
+/// <param name="Outcome">Whether it was made, replaced, already there, left alone or remembered as dropped.</param>
+/// <param name="Proposal">The suggestion, or <see langword="null"/> when it was remembered as dropped.</param>
+public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto? Proposal);
 
 /// <summary>
 /// The body of <c>POST /api/budgets/{year}/proposals/{id}/changes</c>: one change to stage into the proposal. What is

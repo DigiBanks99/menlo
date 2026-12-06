@@ -245,6 +245,7 @@ public sealed partial class Budget
 
         // What proposals staged to the line has nothing left to change
         _proposals.ForEach(proposal => proposal.TakeOutLine(line.Id));
+        ForgetSuggestionsAbout(line.Id);
         AddDomainEvent(new LineRemovedEvent(Id, line.Id, line.CategoryId, line.Name));
 
         return UnitResult.Success<BudgetError>();

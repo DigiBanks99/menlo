@@ -214,6 +214,33 @@ namespace Menlo.Application.Migrations
                     b.ToTable("categories", "budget");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.DroppedSuggestion", b =>
+                {
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.Property<string>("Trigger")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("trigger");
+
+                    b.Property<string>("Band")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("band");
+
+                    b.HasKey("BudgetId", "LineId", "Trigger")
+                        .HasName("pk_dropped_suggestions");
+
+                    b.ToTable("dropped_suggestions", "budget");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
                 {
                     b.Property<Guid>("Id")
@@ -492,6 +519,11 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Band")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("band");
+
                     b.Property<Guid>("BudgetId")
                         .HasColumnType("uuid")
                         .HasColumnName("budget_id");
@@ -517,6 +549,24 @@ namespace Menlo.Application.Migrations
                         .HasMaxLength(90)
                         .HasColumnType("character varying(90)")
                         .HasColumnName("name");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("SuggestedLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_line_id");
+
+                    b.Property<string>("Trigger")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("trigger");
+
+                    b.Property<bool>("WorkedOn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("worked_on");
 
                     b.HasKey("Id")
                         .HasName("pk_proposals");
@@ -837,6 +887,16 @@ namespace Menlo.Application.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_categories_categories_parent_id");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.DroppedSuggestion", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("DroppedSuggestions")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_dropped_suggestions_budgets_budget_id");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
@@ -1424,6 +1484,8 @@ namespace Menlo.Application.Migrations
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Budget", b =>
                 {
                     b.Navigation("Categories");
+
+                    b.Navigation("DroppedSuggestions");
 
                     b.Navigation("Lines");
 
