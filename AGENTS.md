@@ -2,6 +2,11 @@
 
 Menlo is an AI-enhanced household management application, built for one South African household. What it does, its features and capabilities, and the principles every Requirement is shaped by are in [`docs/explanations/product-vision.md`](docs/explanations/product-vision.md).
 
+## Working with the owner
+
+- When a request or an answer can be read more than one way, ask before acting. Don't pick a reading and proceed, and don't create or change issues, branches or PRs on a guess.
+- When the owner answers a question you asked, such as "do it now", it answers that question. Act on that choice and nothing else, and don't swap in a different option you prefer.
+
 ## Where Things Live
 
 - **Backend**: `src/api/` (Menlo.Api, Menlo.AppHost) and `src/lib/` (Menlo.Lib, Menlo.AI)
