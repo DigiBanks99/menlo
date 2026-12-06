@@ -89,6 +89,75 @@ public sealed class BudgetFollowEndpointTests(PostgresApiFixture fixture) : Test
     }
 
     [Test]
+    public async Task ARunNeverFollowsAnIncomeLineEvenWhenItIsPaidOffPlan()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory january = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 1, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient client = await january.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        HttpResponseMessage added = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(food.CategoryId, "Rent received", LineDirection.Income, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            Cancellation);
+        added.EnsureSuccessStatusCode();
+        LineDto rent = (await added.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits", new CommitRequest(1, [new LineAmountDto(rent.Id, 10000m)]), Cancellation)).EnsureSuccessStatusCode();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        await PayAsync(may, year, rent.Id, member, PaymentKind.IncomePayment, 2, 8000m, 3, 8000m, 4, 8000m);
+
+        Result<IReadOnlyList<SuggestionResultDto>, BudgetError> run = await FollowAsync(may, year);
+
+        run.IsSuccess.ShouldBeTrue();
+        run.Value.ShouldBeEmpty();
+        (await StoredAsync(may, year)).Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARunInAPastYearHasNoOpenMonthSoItMakesNothing()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory later = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year + 1, 2, 10, 10, 0, 0, TimeSpan.Zero));
+        await PayAsync(later, year, food.Id, member, 9, 3000m, 10, 3000m, 11, 3000m);
+
+        Result<IReadOnlyList<SuggestionResultDto>, BudgetError> run = await FollowAsync(later, year);
+
+        run.Value.ShouldBeEmpty();
+        (await StoredAsync(later, year)).Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARunInTheYearBeforeItHasBegunMakesNothing()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory earlier = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year - 1, 11, 10, 10, 0, 0, TimeSpan.Zero));
+        await PayAsync(earlier, year, food.Id, member, 1, 3000m);
+
+        (await FollowAsync(earlier, year)).Value.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARunDoesNotReplaceASuggestionAMemberRenamed()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+        SuggestionResultDto made = (await FollowAsync(may, year)).Value.Single();
+        (await client.PatchAsJsonAsync(
+            $"/api/budgets/{year}/proposals/{made.Proposal!.Id}", new RenameProposalRequest("Mine"), Cancellation)).EnsureSuccessStatusCode();
+        await PayAsync(may, year, food.Id, member, 1, 6000m);
+
+        SuggestionResultDto second = (await FollowAsync(may, year)).Value.Single();
+
+        second.Outcome.ShouldBe(SuggestionOutcome.LeftAlone);
+        (await StoredAsync(may, year)).Proposals.ShouldHaveSingleItem().Name.ShouldBe("Mine");
+    }
+
+    [Test]
     public async Task AYearWithNoBudgetIsRefused()
     {
         int year = TestYears.Next();
@@ -147,8 +216,12 @@ public sealed class BudgetFollowEndpointTests(PostgresApiFixture fixture) : Test
         return (line, member);
     }
 
+    private static Task PayAsync(
+        PostgresTestWebApplicationFactory factory, int year, Guid lineId, User member, params object[] monthsAndAmounts) =>
+        PayAsync(factory, year, lineId, member, PaymentKind.ExpensePayment, monthsAndAmounts);
+
     private static async Task PayAsync(
-        PostgresTestWebApplicationFactory factory, int year, Guid lineId, User member, params object[] monthsAndAmounts)
+        PostgresTestWebApplicationFactory factory, int year, Guid lineId, User member, PaymentKind kind, params object[] monthsAndAmounts)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
@@ -157,7 +230,7 @@ public sealed class BudgetFollowEndpointTests(PostgresApiFixture fixture) : Test
         {
             Money amount = Money.Create((decimal)monthsAndAmounts[i + 1], "ZAR").Value;
             context.Payments.Add(Payment.Record(budget, new NewPayment(
-                PaymentKind.ExpensePayment,
+                kind,
                 new DateOnly(year, (int)monthsAndAmounts[i], 14),
                 amount,
                 member.Id,

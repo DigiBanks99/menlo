@@ -1,5 +1,6 @@
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Shouldly;
@@ -161,6 +162,92 @@ public sealed class FollowSuggestionTests
         Actuals actuals = Actuals.From([Spend(1, home.Salary, 20000), Spend(2, home.Salary, 20000), Spend(3, home.Salary, 20000)]);
 
         home.Budget.Follow(Finding(home.Salary, SuggestionTrigger.FixedAmountChanged), actuals, June).IsFailure.ShouldBeTrue();
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AFindingOnALineTheBudgetDoesNotHaveIsRefused()
+    {
+        Home home = SetUp();
+        Finding stray = new(LineId.NewId(), "Gone", LineDirection.Expense, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, "Gone is off plan.");
+
+        home.Budget.Follow(stray, FoodActuals(home), June).Error.ShouldBeOfType<LineNotFoundError>();
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ALineWithNothingRecordedHasNothingToFollow()
+    {
+        Home home = SetUp();
+
+        Follow(home, Actuals.None, SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.NothingToFollow);
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AMonthRecordedAfterTheCurrentMonthIsNotTheLevel()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([Spend(6, home.Food, 9000), Spend(7, home.Food, 9000)]);
+
+        Follow(home, actuals, SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.NothingToFollow);
+    }
+
+    [Test]
+    public void AnEventLineHasNothingToFollowWhateverTheTrigger()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([Spend(3, home.Trip, 5000)]);
+
+        Follow(home, actuals, SuggestionTrigger.VariableOverTrend, home.Trip).Outcome.ShouldBe(SuggestionOutcome.NothingToFollow);
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AMonthThatNetsBelowZeroAfterRefundsHasNothingToFollow()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([Spend(3, home.Food, -500), Spend(4, home.Food, -500), Spend(5, home.Food, -500)]);
+
+        Follow(home, actuals, SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.NothingToFollow);
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void ALineThatWasPaidNothingFollowsToZero()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([Spend(3, home.Food, 0), Spend(4, home.Food, 0), Spend(5, home.Food, 0)]);
+
+        Proposal suggestion = Follow(home, actuals, SuggestionTrigger.VariableUnderTrend).Proposal!;
+
+        suggestion.Changes.ShouldHaveSingleItem().Amount!.Value.Amount.ShouldBe(0m);
+    }
+
+    [Test]
+    public void ASuggestionThePreviewDoesNotShowTakingEffectIsNotKept()
+    {
+        Home home = SetUp();
+
+        // An override in the month wins over any change to the baseline, so the follow would plan nothing new
+        home.Budget.Override(home.Food.Id, 6, Rand(2000), June);
+
+        SuggestionResult result = Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);
+
+        result.Outcome.ShouldBe(SuggestionOutcome.NothingToFollow);
+        result.Proposal.ShouldBeNull();
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AReplacementThePreviewDoesNotShowTakingEffectIsDroppedToo()
+    {
+        Home home = SetUp();
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);
+        home.Budget.Override(home.Food.Id, 6, Rand(2000), June);
+        Actuals moved = Actuals.From([Spend(3, home.Food, 3400), Spend(4, home.Food, 3400), Spend(5, home.Food, 3400)]);
+
+        Follow(home, moved, SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.NothingToFollow);
         home.Budget.Proposals.ShouldBeEmpty();
     }
 
