@@ -31,12 +31,19 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
     /// <summary>The query value that selects the household view.</summary>
     public const string Household = "household";
 
+    /// <summary>What a rental unit's ID follows in the query value that selects its view.</summary>
+    public const string RentalPrefix = "rental:";
+
+    /// <summary>The query value that selects a rental unit's view.</summary>
+    public static string RentalValue(Guid rentalUnitId) => $"{RentalPrefix}{rentalUnitId}";
+
     /// <summary>
     /// The picker for a year.
     /// </summary>
     /// <param name="query">The page's state: each choice keeps it, and changes the view.</param>
     /// <param name="household">The household view, whose member nets fill the picker.</param>
-    public static BudgetViewPickerModel For(BudgetQuery query, BudgetViewDto household) => new(
+    /// <param name="rentalUnits">The household's rental units' views, each listed after the members with its rental profit.</param>
+    public static BudgetViewPickerModel For(BudgetQuery query, BudgetViewDto household, IReadOnlyList<RentalViewDto>? rentalUnits = null) => new(
     [
         new BudgetViewChoice("Whole plan", (query with { View = null }).Url(), query.View is null, null),
         new BudgetViewChoice(
@@ -52,8 +59,38 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
                 (query with { View = id }).Url(),
                 string.Equals(query.View, id, StringComparison.OrdinalIgnoreCase),
                 MoneyFormat.Number(member.NetPlanned.Sum()));
+        }),
+        .. (rentalUnits ?? []).Select(unit =>
+        {
+            string value = RentalValue(unit.RentalUnitId);
+            return new BudgetViewChoice(
+                unit.Name,
+                (query with { View = value }).Url(),
+                string.Equals(query.View, value, StringComparison.OrdinalIgnoreCase),
+                MoneyFormat.Number(unit.Months.Sum(month => month.ProfitPlanned)));
         })
     ]);
+}
+
+/// <summary>
+/// A rental unit's view read as the page's other views are: its rental profit is the net, and its lines are the grid's.
+/// </summary>
+internal static class RentalViewAsView
+{
+    /// <summary>The rental unit's view in the shape the page shows a view from.</summary>
+    public static BudgetViewDto Of(RentalViewDto rental) => new(
+        rental.Year,
+        null,
+        [],
+        [.. rental.Lines.Select(line => new ViewLineDto(line.LineId, line.Name, line.CategoryId, line.Direction, line.Planned, line.Actual))],
+        new ViewTotalsDto(
+            [.. rental.Months.Select(month => month.IncomePlanned)],
+            [.. rental.Months.Select(month => month.IncomeActual)],
+            [.. rental.Months.Select(month => month.ExpensesPlanned)],
+            [.. rental.Months.Select(month => month.ExpensesActual)],
+            [.. rental.Months.Select(month => month.ProfitPlanned)],
+            [.. rental.Months.Select(month => month.ProfitActual)]),
+        null);
 }
 
 /// <summary>

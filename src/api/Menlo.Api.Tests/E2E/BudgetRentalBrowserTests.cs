@@ -3,8 +3,10 @@ using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace Menlo.Api.Tests.E2E;
@@ -81,6 +83,77 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
 
         app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberPicksARentalUnitAndTheGridShowsItsRentalProfit()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        string unit = await RentedHomeAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(2);
+        ILocator choice = page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit });
+        await ItShouldListTheUnitWithItsRentalProfit();
+
+        await choice.ClickAsync();
+        await ItShouldShowTheUnitsView();
+
+        await page.GetByTestId("budget-view-choice").Filter(new() { HasText = "Whole plan" }).ClickAsync();
+        await ItShouldShowTheWholePlanAgain();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        // Rates is R4 000 from March and the unit has 30% of it, so the unit's profit is R1 600 less R1 200, R400 a month
+        async Task ItShouldListTheUnitWithItsRentalProfit() =>
+            await Expect(choice.GetByTestId("budget-view-net")).ToContainTextAsync(MoneyFormat.Number(10 * 400m));
+
+        async Task ItShouldShowTheUnitsView()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}$"));
+            await Expect(choice).ToHaveAttributeAsync("aria-current", "true");
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(1_200m));
+            await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Number(400m));
+        }
+
+        async Task ItShouldShowTheWholePlanAgain() =>
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(4_000m));
+    }
+
+    // A year with Rates at R4 000 a month from March, 30% of it shared with a rental unit that recovers R1 600 a month; returns the unit's name
+    private static async Task<string> RentedHomeAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        User member = await UserApiTestData.ProvisionUserAsync(
+            services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Rental Browser Member");
+        string name = $"Garden flat {Guid.NewGuid():N}"[..20];
+
+        using IServiceScope scope = services.CreateScope();
+        BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+        BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+        RentalUnitDto unit = (await scope.ServiceProvider.GetRequiredService<RentalUnitHandlers>().CreateAsync(name, cancellation)).Value;
+
+        (await budgets.CreateAsync(year, cancellation)).IsSuccess.ShouldBeTrue();
+        Guid home = (await budgets.AddCategoryAsync(year, "Home", null, cancellation)).Value.Id;
+        Guid rates = (await lines.AddLineAsync(
+            year,
+            new AddLineRequest(home, "Rates", LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            cancellation)).Value.Id;
+        Guid recovery = (await lines.AddLineAsync(
+            year,
+            new AddLineRequest(home, "Tenant utilities", LineDirection.Income, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true), RentalUnitId: unit.Id),
+            cancellation)).Value.Id;
+        (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(rates, 4_000m), new LineAmountDto(recovery, 1_600m)]), cancellation)).IsSuccess.ShouldBeTrue();
+        (await plan.SetRentalShareAsync(year, rates, new RentalShareRequest(unit.Id, 30m, 3), cancellation)).IsSuccess.ShouldBeTrue();
+
+        return name;
     }
 
     // A year with Home, holding Rates paid by a member; returns Home's ID

@@ -58,6 +58,7 @@ internal static class BudgetsEndpoints
         MemberHandlers memberHandlers,
         BeneficiaryTagHandlers tagHandlers,
         RentalUnitHandlers rentalUnitHandlers,
+        RentalViewHandlers rentalViewHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -96,11 +97,33 @@ internal static class BudgetsEndpoints
         // The views are read through the same handlers as the JSON endpoints: the household's fills the picker, and the
         // one the query chose gives the nets and lines the page shows
         BudgetViewDto? household = budget is null ? null : (await viewHandlers.GetHouseholdAsync(query.Year, cancellationToken)).GetValueOrDefault();
+
+        // Each rental unit's view is read the same way, to list it in the picker with its rental profit
+        List<RentalViewDto> rentalViews = [];
+        if (household is not null)
+        {
+            foreach (RentalUnitDto unit in await rentalUnitHandlers.ListAsync(cancellationToken))
+            {
+                if ((await rentalViewHandlers.GetAsync(query.Year, unit.Id, cancellationToken)).TryGetValue(out RentalViewDto? rental))
+                {
+                    rentalViews.Add(rental);
+                }
+            }
+        }
+
         BudgetViewDto? view = household is null || query.View is null
             ? null
             : query.View == BudgetViewPickerModel.Household
                 ? household
-                : (await viewHandlers.GetMemberAsync(query.Year, Guid.Parse(query.View), cancellationToken)).GetValueOrDefault();
+                : query.RentalUnitView is { } rentalUnit
+                    ? rentalViews.FirstOrDefault(rental => rental.RentalUnitId == rentalUnit) is { } selected ? RentalViewAsView.Of(selected) : null
+                    : (await viewHandlers.GetMemberAsync(query.Year, Guid.Parse(query.View), cancellationToken)).GetValueOrDefault();
+
+        // A view that can't be read, such as a rental unit that has gone, shows the whole plan, with its choice selected
+        if (view is null && query.View is not null)
+        {
+            query = query with { View = null };
+        }
 
         // The "Who it is for" filter's choices are read only while its section is open or it is set, and who each line
         // is for only while it is set
@@ -118,7 +141,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, who, beneficiaries, rentalUnits));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
