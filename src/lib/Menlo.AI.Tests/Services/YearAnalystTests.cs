@@ -1,5 +1,6 @@
+using Menlo.AI.Analysis;
+using Menlo.AI.Configuration;
 using Menlo.AI.Interfaces;
-using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using System.Text.Json;
 
-namespace Menlo.Api.Tests.Budget;
+namespace Menlo.AI.Tests.Services;
 
 /// <summary>
 /// Pass 2: the prompt the model is given, the schema it must answer in, and what is made of its answer.
@@ -42,7 +43,7 @@ public sealed class YearAnalystTests
              "roomToCut":[{"line":"L2","reason":"Food has slack."}]}
             """));
 
-        var result = await analyst.AnalyseAsync(Input(), Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await analyst.AnalyseAsync(Input(), Cancellation);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ShouldSatisfyAllConditions(
@@ -54,7 +55,7 @@ public sealed class YearAnalystTests
     [Test]
     public async Task AnEmptyAnalysisIsValid()
     {
-        var result = await Analyst(Reply("""{"negativeNets":[],"causes":[],"roomToCut":[]}""")).AnalyseAsync(Input(), Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Analyst(Reply("""{"negativeNets":[],"causes":[],"roomToCut":[]}""")).AnalyseAsync(Input(), Cancellation);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.NegativeNets.ShouldBeEmpty();
@@ -89,7 +90,7 @@ public sealed class YearAnalystTests
     [Arguments("""{"negativeNets":[],"causes":[],"roomToCut":[{"line":"L1","reason":"Rent can't be cut."}]}""")]
     public async Task AReplyThatIsNotTheStructureAskedForFailsThePass(string reply)
     {
-        var result = await Analyst(Reply(reply)).AnalyseAsync(Input(), Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Analyst(Reply(reply)).AnalyseAsync(Input(), Cancellation);
 
         result.IsFailure.ShouldBeTrue();
         result.Error.Failure.ShouldBe(ModelPassFailure.Invalid);
@@ -101,7 +102,7 @@ public sealed class YearAnalystTests
         IChatClient chat = Substitute.For<IChatClient>();
         chat.GetResponseAsync(default!, default, default).ReturnsForAnyArgs<Task<ChatResponse>>(_ => throw new HttpRequestException("refused"));
 
-        var result = await new YearAnalyst(chat, Gate(), Options(), NullLogger<YearAnalyst>.Instance).AnalyseAsync(Input(), Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await new YearAnalyst(chat, Gate(), Options(), NullLogger<YearAnalyst>.Instance).AnalyseAsync(Input(), Cancellation);
 
         result.Error.Failure.ShouldBe(ModelPassFailure.Unavailable);
     }
@@ -116,7 +117,7 @@ public sealed class YearAnalystTests
             return new ChatResponse();
         });
 
-        var result = await new YearAnalyst(chat, Gate(), Options(TimeSpan.FromMilliseconds(50)), NullLogger<YearAnalyst>.Instance)
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await new YearAnalyst(chat, Gate(), Options(TimeSpan.FromMilliseconds(50)), NullLogger<YearAnalyst>.Instance)
             .AnalyseAsync(Input(), Cancellation);
 
         result.Error.Failure.ShouldBe(ModelPassFailure.TimedOut);
@@ -185,8 +186,8 @@ public sealed class YearAnalystTests
         return gate;
     }
 
-    private static IOptions<BudgetAgentOptions> Options(TimeSpan? passTimeout = null) =>
-        Microsoft.Extensions.Options.Options.Create(new BudgetAgentOptions { PassTimeout = passTimeout ?? TimeSpan.FromMinutes(1) });
+    private static IOptions<AiSettings> Options(TimeSpan? passTimeout = null) =>
+        Microsoft.Extensions.Options.Options.Create(new AiSettings { AnalysisTimeout = passTimeout ?? TimeSpan.FromMinutes(1) });
 
     private static IChatClient Reply(string json)
     {

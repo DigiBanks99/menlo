@@ -55,4 +55,10 @@ public sealed class AiSettings
     /// text call, but a CPU server may be slow with a long list of lines.
     /// </summary>
     public TimeSpan MappingTimeout { get; init; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// How long the chat call that analyses a whole budget year may take before it is cancelled. It starts once the call is
+    /// through the model gate.
+    /// </summary>
+    public TimeSpan AnalysisTimeout { get; init; } = TimeSpan.FromMinutes(3);
 }

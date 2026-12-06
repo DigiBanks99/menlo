@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.AI.Analysis;
 using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -15,7 +16,7 @@ namespace Menlo.Api.Budget;
 public sealed class YearAnalysisHandlers(
     IBudgetContext context,
     BudgetViewHandlers views,
-    IYearAnalyst analyst,
+    YearAnalyst analyst,
     TimeProvider time)
 {
     /// <summary>

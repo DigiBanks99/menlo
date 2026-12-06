@@ -1,18 +1,20 @@
 using CSharpFunctionalExtensions;
 using Menlo.AI.Configuration;
 using Menlo.AI.Interfaces;
+using Menlo.AI.Services;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Menlo.Api.Budget;
+namespace Menlo.AI.Analysis;
 
 /// <summary>
 /// A line as the analysis sees it.
@@ -81,20 +83,6 @@ public sealed record YearAnalysis(
     IReadOnlyList<LineNote> RoomToCut);
 
 /// <summary>
-/// The second pass of the agent: one model call over the whole budget.
-/// </summary>
-public interface IYearAnalyst
-{
-    /// <summary>
-    /// Asks the model to analyse a year.
-    /// </summary>
-    /// <param name="input">The plan and the findings.</param>
-    /// <param name="cancellationToken">A token to cancel the call.</param>
-    /// <returns>The analysis, or why the pass failed.</returns>
-    Task<Result<YearAnalysis, ModelPassError>> AnalyseAsync(YearAnalysisInput input, CancellationToken cancellationToken);
-}
-
-/// <summary>
 /// Pass 2: asks the chat model to analyse the whole year at once. The prompt and the schema are here, with the Budget
 /// feature. The model sees short keys (L1, N1), not ids, and the schema limits every answer to a key it was offered, so
 /// it can't name a line that isn't there or ask for a cut on a line that can't be cut. It analyses and doesn't
@@ -103,8 +91,8 @@ public interface IYearAnalyst
 public sealed class YearAnalyst(
     IChatClient chat,
     IModelGate gate,
-    IOptions<BudgetAgentOptions> options,
-    ILogger<YearAnalyst> logger) : IYearAnalyst
+    IOptions<AiSettings> settings,
+    ILogger<YearAnalyst> logger)
 {
     internal const string SchemaName = "year_analysis";
 
@@ -118,17 +106,22 @@ public sealed class YearAnalyst(
         "- roomToCut: lines marked CAN BE CUT that have room to be cut, each with a short reason. Only lines marked " +
         "CAN BE CUT may appear.";
 
-    private readonly TimeSpan _timeout = options.Value.PassTimeout;
+    private readonly bool _enableThinking = settings.Value.EnableThinking;
+    private readonly TimeSpan _timeout = settings.Value.AnalysisTimeout;
 
+    /// <summary>
+    /// Asks the model to analyse a year with one call.
+    /// </summary>
+    /// <param name="input">The plan and the findings.</param>
+    /// <param name="cancellationToken">A token to cancel the call.</param>
+    /// <returns>The analysis, or why the pass failed.</returns>
     public async Task<Result<YearAnalysis, ModelPassError>> AnalyseAsync(YearAnalysisInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        ChatOptions chatOptions = new()
-        {
-            ResponseFormat = ChatResponseFormat.ForJsonSchema(
-                BuildSchema(input), SchemaName, "An analysis of a budget year: which nets go negative, and which lines matter.")
-        };
+        ChatOptions chatOptions = LlamaChatOptions.Create(_enableThinking);
+        chatOptions.ResponseFormat = ChatResponseFormat.ForJsonSchema(
+            BuildSchema(input), SchemaName, "An analysis of a budget year: which nets go negative, and which lines matter.");
 
         // The timeout starts once the call is through the gate: waiting behind another call must not count against it
         using IDisposable lease = await gate.EnterAsync(cancellationToken);
