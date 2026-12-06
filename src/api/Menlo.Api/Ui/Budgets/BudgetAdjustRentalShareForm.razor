@@ -1,0 +1,50 @@
+@*
+    Sets the share of an expense line that a rental unit carries from a month onwards: a percentage, from that month to
+    December. Earlier months keep the share they had, and no planned amount changes. A share of 0 ends it. It answers
+    422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-rental-share-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <MnlFormField Label="From" For="adjust-rental-month" Error="@Model.Errors.For("fromMonth")"
+                              Hint="This share applies from this month to December. Earlier months keep the share they had.">
+                    <MnlSelect Name="fromMonth" Id="adjust-rental-month" Value="@Model.FromMonth" Options="Model.Months"
+                               Invalid="@Model.Errors.Has("fromMonth")" data-testid="adjust-rental-month" />
+                </MnlFormField>
+                <MnlFormField Label="Rental unit" For="adjust-rental-unit" Error="@Model.Errors.For("rentalUnitId")">
+                    <MnlSelect Name="rentalUnitId" Id="adjust-rental-unit" Value="@Model.UnitId" Options="Model.Units"
+                               Invalid="@Model.Errors.Has("rentalUnitId")" data-testid="adjust-rental-unit" />
+                </MnlFormField>
+                <MnlFormField Label="Share of the line (%)" For="adjust-rental-percent" Error="@Model.Errors.For("percent")"
+                              Hint="The part of this line the unit carries. Enter 0 to end its share.">
+                    <MnlInput Name="percent" Id="adjust-rental-percent" Type="number" Value="@Model.Percent"
+                              Invalid="@Model.Errors.Has("percent")" min="0" max="100" step="any" inputmode="decimal"
+                              data-testid="adjust-rental-percent" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustRentalShareFormModel Model { get; set; } = null!;
+}

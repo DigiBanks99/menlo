@@ -179,6 +179,7 @@ public sealed record BudgetPageModel(
     /// while the page shows the whole plan.</param>
     /// <param name="who">What the "Who it is for" filter offers: the members who have signed in and the beneficiary tags.</param>
     /// <param name="beneficiaries">Who each line is for, by line ID, which the filter reads; none while it isn't loaded.</param>
+    /// <param name="rentalUnits">The household's rental units, for the Year tools section; none while it isn't loaded.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -197,7 +198,8 @@ public sealed record BudgetPageModel(
         BudgetViewDto? household = null,
         BudgetViewDto? view = null,
         BudgetWhoChoices? who = null,
-        IReadOnlyDictionary<Guid, BeneficiaryDto>? beneficiaries = null)
+        IReadOnlyDictionary<Guid, BeneficiaryDto>? beneficiaries = null,
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -245,7 +247,7 @@ public sealed record BudgetPageModel(
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
                     ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan)
                     : null,
-                section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year) : null,
+                section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year, rentalUnits ?? []) : null,
                 section.Key == BudgetRailSection.WhoKey ? whoModel : null))
         ];
 

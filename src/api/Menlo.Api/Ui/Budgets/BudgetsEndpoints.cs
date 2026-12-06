@@ -41,6 +41,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetTriggerPages();
         budgets.MapBudgetProposalPages();
         budgets.MapBudgetCopyPages();
+        budgets.MapBudgetRentalUnitPages();
 
         return app;
     }
@@ -56,6 +57,7 @@ internal static class BudgetsEndpoints
         BudgetLineHandlers lineHandlers,
         MemberHandlers memberHandlers,
         BeneficiaryTagHandlers tagHandlers,
+        RentalUnitHandlers rentalUnitHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -109,9 +111,14 @@ internal static class BudgetsEndpoints
             ? await lineHandlers.BeneficiariesAsync(query.Year, cancellationToken)
             : null;
 
+        // The rental units, only while the Year tools section is open to list them
+        IReadOnlyList<RentalUnitDto>? rentalUnits = budget is not null && query.Panel == BudgetRailSection.YearKey
+            ? await rentalUnitHandlers.ListAsync(cancellationToken)
+            : null;
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, who, beneficiaries));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, who, beneficiaries, rentalUnits));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

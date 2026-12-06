@@ -1,0 +1,5 @@
+/* The rename form takes the whole row */
+.budget-rental-units__item--editing {
+    padding-block-end: var(--mnl-space-2);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+}

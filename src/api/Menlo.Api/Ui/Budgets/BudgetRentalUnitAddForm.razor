@@ -1,0 +1,27 @@
+@*
+    Adds a rental unit to the household: a name. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-rental-units__form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-rental-unit-add-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-rental-unit-form-error">@problem</MnlAlert>
+            }
+            <MnlFormField Label="New rental unit" For="rental-unit-add-name" Error="@Model.Errors.For("name")"
+                          Hint="A part of the property you let, such as Garden flat.">
+                <MnlInput Name="name" Id="rental-unit-add-name" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                          maxlength="100" autocomplete="off" data-testid="budget-rental-unit-name-input" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="budget-rental-unit-add">Add rental unit</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetRentalUnitAddFormModel Model { get; set; } = null!;
+}
