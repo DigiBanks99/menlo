@@ -8,6 +8,7 @@ using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -123,6 +124,80 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         page.FindByTestId("budget-create-offer").ShouldNotBeNull();
         page.FindByTestId("budget-proposals").ShouldBeNull();
         page.FindByTestId("budget-proposal-add-form").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheNavigationCountsTheOpenSuggestionsOfTheCurrentYearAndHidesTheCountWhileThereAreNone()
+    {
+        await using Setup setup = await SetupAsync();
+        IHtmlDocument none = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+
+        await setup.SuggestAsync("Plan for what Water costs", "Water was R640 against R500 planned.");
+        IHtmlDocument one = await (await setup.Client.GetAsync("/", Cancellation)).DocumentAsync();
+
+        none.FindByTestId("agent-suggestion-count").ShouldBeNull();
+        one.ByTestId("agent-suggestion-count").TextContent.ShouldBe("1");
+        one.ByTestId("mnl-nav-marker-/budgets").TextContent.ShouldContain("1 suggestion from the agent");
+    }
+
+    [Test]
+    public async Task TheNavigationCountsNothingWhileTheBudgetIsOff()
+    {
+        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(null, At(2026, 7));
+        await using (factory)
+        {
+            HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
+
+            IHtmlDocument page = await (await client.GetAsync("/", Cancellation)).DocumentAsync();
+
+            page.FindByTestId("mnl-nav-marker-/budgets").ShouldBeNull();
+        }
+    }
+
+    [Test]
+    public async Task TheSectionOffersCheckNowAndSaysWhatTheLastCheckDid()
+    {
+        await using Setup setup = await SetupAsync(runner: new FixedRunner(new AgentRunSummary(2, 1)));
+        (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/agent/runs", [])).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await setup.Agent.WhenIdleAsync(setup.Year);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+
+        page.ByTestId("budget-agent-check").TextContent.Trim().ShouldBe("Check now");
+        page.ByTestId("budget-agent-check-form").GetAttribute("hx-post").ShouldBe($"/budgets/{setup.Year}/agent/runs");
+        page.ByTestId("budget-agent-last-run").TextContent.ShouldBe("Last check made 3 suggestions.");
+        page.FindByTestId("budget-agent-offline").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task CheckNowStartsARunAndToastsAndAYearWithNoBudgetIsGone()
+    {
+        FixedRunner runner = new(new AgentRunSummary(0, 0));
+        await using Setup setup = await SetupAsync(runner: runner);
+
+        HttpResponseMessage started = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/agent/runs", []);
+        await setup.Agent.WhenIdleAsync(setup.Year);
+        using JsonDocument triggers = JsonDocument.Parse(started.Triggers());
+        HttpResponseMessage gone = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{TestYears.Next()}/agent/runs", []);
+        using JsonDocument goneTriggers = JsonDocument.Parse(gone.Triggers());
+
+        started.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldStartWith("Checking the budget.");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        runner.Calls.ShouldBe(1);
+        goneTriggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
+    }
+
+    [Test]
+    public async Task TheSectionNoticesWhileTheModelIsOffline()
+    {
+        await using Setup setup = await SetupAsync(modelAvailable: false);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+
+        page.ByTestId("budget-agent-offline").TextContent.ShouldContain("model is offline");
+        page.ByTestId("budget-agent-check").ShouldNotBeNull();
+        page.FindByTestId("budget-agent-last-run").ShouldBeNull();
     }
 
     [Test]
@@ -309,14 +384,46 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
     }
 
-    private async Task<Setup> SetupAsync()
+    private async Task<Setup> SetupAsync(IAgentRunner? runner = null, bool modelAvailable = true)
     {
+        // The clock says it is July of the year, so the navigation counts that year's suggestions
         int year = TestYears.Next();
-        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, At(year, 7));
+        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
+            BudgetOn,
+            At(year, 7),
+            services =>
+            {
+                services.RemoveAll<IModelProbe>();
+                services.AddSingleton<IModelProbe>(new ScriptedModelProbe(modelAvailable));
+                if (runner is not null)
+                {
+                    services.RemoveAll<IAgentRunner>();
+                    services.AddSingleton(runner);
+                }
+            });
         HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
 
         return new Setup(factory, client, year);
+    }
+
+    private sealed class ScriptedModelProbe(bool available) : IModelProbe
+    {
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(available);
+    }
+
+    private sealed class FixedRunner(AgentRunSummary summary) : IAgentRunner
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public Task<AgentRunSummary> RunAsync(int year, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _calls);
+
+            return Task.FromResult(summary);
+        }
     }
 
     private sealed class Setup(PostgresTestWebApplicationFactory factory, HttpClient client, int year) : IAsyncDisposable
@@ -324,6 +431,8 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         public HttpClient Client => client;
 
         public int Year => year;
+
+        public BudgetAgent Agent => factory.Services.GetRequiredService<BudgetAgent>();
 
         public async Task<ProposalDto> AddAsync(string name)
         {

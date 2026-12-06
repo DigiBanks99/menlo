@@ -11,6 +11,7 @@ using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Playwright;
 using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
@@ -688,6 +689,51 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(holiday.GetByTestId("budget-proposal-reason")).ToHaveCountAsync(0);
         app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberChecksNowAndSeesTheSuggestionCountOnTheNavigationAndTheOfflineNotice()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(
+            BudgetOn,
+            MidMarch(year),
+            services =>
+            {
+                services.RemoveAll<IModelProbe>();
+                services.AddSingleton<IModelProbe>(new OfflineModel());
+            }));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetProposalHandlers proposals = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Rates").Id;
+            (await proposals.SuggestAsync(
+                year,
+                new SuggestRequest(rates, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, "Plan for what Rates costs", "Rates was R2 100 against R1 800 planned."),
+                cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+
+        await Expect(page.GetByTestId("agent-suggestion-count")).ToHaveTextAsync("1");
+        await Expect(page.GetByTestId("budget-agent-offline")).ToContainTextAsync("model is offline");
+
+        await page.GetByTestId("budget-agent-check").ClickAsync();
+        await app.HtmxIdleAsync();
+
+        await Expect(page.GetByTestId("budget-agent-last-run")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("budget-agent-check")).ToBeVisibleAsync();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    private sealed class OfflineModel : IModelProbe
+    {
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
     [Test]

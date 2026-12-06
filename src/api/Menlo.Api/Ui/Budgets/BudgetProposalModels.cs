@@ -12,7 +12,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Items">The proposals; empty while there are none.</param>
 /// <param name="Add">The form that creates a proposal.</param>
 /// <param name="Empty">What the list says while it is empty, or null while there are proposals.</param>
-public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Items, BudgetProposalAddFormModel Add, string? Empty)
+/// <param name="Agent">The agent's Check now and notices at the head of the section, or null when its status isn't loaded.</param>
+public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Items, BudgetProposalAddFormModel Add, string? Empty, BudgetAgentModel? Agent = null)
 {
     /// <summary>The address of a year's proposals.</summary>
     public static string BaseUrl(int year) => $"{BudgetQuery.Path}/{year.ToString(CultureInfo.InvariantCulture)}/proposals";
@@ -47,6 +48,7 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// <param name="previewed">What the page's preview says of each proposal it applied or blocked, or null when
     /// nothing is previewed.</param>
     /// <param name="plan">The plan, whose lines name what each staged change is to, or null.</param>
+    /// <param name="agent">How the agent stands, or null when it isn't loaded.</param>
     public static BudgetProposalsModel For(
         int year,
         IReadOnlyList<ProposalDto> proposals,
@@ -54,7 +56,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
         Guid? workingId = null,
         IReadOnlyCollection<Guid>? switchedOn = null,
         IReadOnlyList<PreviewProposalDto>? previewed = null,
-        PlanDto? plan = null) =>
+        PlanDto? plan = null,
+        AgentStatusDto? agent = null) =>
         new(
             [.. proposals.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(p => p.Id)
@@ -66,7 +69,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
                     previewed?.FirstOrDefault(v => v.Id == p.Id)?.Conflict,
                     plan))],
             BudgetProposalAddFormModel.For(year),
-            proposals.Count == 0 ? emptyText : null);
+            proposals.Count == 0 ? emptyText : null,
+            agent is null ? null : BudgetAgentModel.For(year, agent));
 }
 
 /// <summary>
