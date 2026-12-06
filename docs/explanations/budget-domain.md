@@ -164,6 +164,17 @@ It is all or nothing, checked before anything changes: it is refused for a propo
 
 `POST /api/budgets/{year}/proposals/{id}/commit` answers 200 with the recalculated plan, the shape of `GET …/plan`. Refusals are 404 `Budget.NotFound` or `Budget.ProposalNotFound`, and 422 for the others. It answers 404 while `Features:Budget` is off. `BudgetProposalHandlers.CommitAsync` does the work, saving the plan's changes and the deletion in one transaction.
 
+#### The rules pass
+
+From [Task: The rules pass: findings](https://github.com/DigiBanks99/menlo/issues/754). `RulesPass.Run(year, currentMonth, lines, actuals)` is the agent's first pass. It judges every line of a year and returns `Finding`s: the line, its direction, the `SuggestionTrigger`, the `VarianceBand` and a `Reason` with the figures, which becomes a suggestion's reason. It needs no model, reads the same judgements as the month table, and stores nothing, because findings depend on the current month. The current month is never judged until it ends, a year that hasn't begun has no findings, and a past year is judged whole. A line is skipped while an unsorted split covers its category. A line has at most one finding for each trigger, and a finding can be about an income line, which `Budget.Suggest` then refuses.
+
+| Trigger | Line type | Found when |
+| --- | --- | --- |
+| `VariableOverTrend`, `VariableUnderTrend` | Variable | The last 3 completed, recorded months are off their allowances beyond the on-plan band, over or under |
+| `ProvisionOver` | Provision | It has used more than its annual amount, beyond the on-plan band |
+| `FixedAmountChanged` | Fixed | Its last two completed, recorded months (stand-ins skipped) are each off plan and paid within R50 of each other |
+| `EventMissed` | Event | A completed month with an amount planned has nothing recorded on the line from then on; a late payment in a later month means it was only late |
+
 #### Suggestions and drop memory
 
 From [Task: Suggestions and drop memory](https://github.com/DigiBanks99/menlo/issues/753). A **suggestion** is a proposal the agent wrote. It is a `Proposal` with a `Trigger` (what the agent noticed: `VariableOverTrend`, `VariableUnderTrend`, `ProvisionOver`, `FixedAmountChanged` or `EventMissed`), the `SuggestedLineId`, the `Band` the line was in when it was made, and a `Reason`: what it noticed and the figures behind it, 1 to 500 characters. A proposal a member made has none of these and `IsSuggestion` is false. `Budget.Suggest(lineId, trigger, band, name, reason)` makes one, and returns a `SuggestionResult` with what came of it:
