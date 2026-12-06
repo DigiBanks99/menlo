@@ -18,5 +18,8 @@ public enum ProposalChangeKind
     ConditionalChange = 3,
 
     /// <summary>A line that exists only inside the proposal until it is committed.</summary>
-    NewLine = 4
+    NewLine = 4,
+
+    /// <summary>Who pays for a line from a month onwards.</summary>
+    PayersChange = 5
 }

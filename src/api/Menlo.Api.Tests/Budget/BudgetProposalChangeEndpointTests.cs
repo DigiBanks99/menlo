@@ -326,6 +326,112 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     }
 
     [Test]
+    public async Task AWhoPaysChangeIsStoredWithItsPayersShownInTheProposalAndThePlanStays()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        User other = await OtherMemberAsync(factory);
+        PlanDto planBefore = await GetPlanAsync(client, year);
+        PayerDto[] payers = [new(s.Member.Id.Value, 60), new(other.Id.Value, 40)];
+
+        ProposalChangeDto staged = await StagedAsync(client, year, s.Proposal.Id, WhoPays(s.Water.Id, 6, payers));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+        Line stored = await StoredLineAsync(factory, year, s.Water.Id);
+
+        staged.ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.PayersChange),
+            c => c.LineId.ShouldBe(s.Water.Id),
+            c => c.Month.ShouldBe(6),
+            c => c.Amount.ShouldBeNull(),
+            c => c.Payers.ShouldNotBeNull().OrderBy(p => p.Percent).ShouldBe(payers.OrderBy(p => p.Percent)));
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Payers.ShouldNotBeNull().Count.ShouldBe(2);
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+        stored.PayerChanges.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AWhoPaysChangeIsPreviewedAndCommittedFromItsMonth()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        User other = await OtherMemberAsync(factory);
+        await StagedAsync(client, year, s.Proposal.Id, WhoPays(s.Water.Id, 7, [new PayerDto(other.Id.Value, 100)]));
+
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id}", Json, Cancellation)).ShouldNotBeNull();
+        HttpResponseMessage commit = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        Line committed = await StoredLineAsync(factory, year, s.Water.Id);
+
+        IReadOnlyList<PlanPayersDto> previewed = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id)
+            .Payers.ShouldNotBeNull();
+        previewed.Where(p => p.Month < 7).ShouldAllBe(p => !p.Proposed && p.Payers.Single().UserId == s.Member.Id.Value);
+        previewed.Where(p => p.Month >= 7).ShouldAllBe(p => p.Proposed && p.Payers.Single().UserId == other.Id.Value);
+        commit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        committed.PayersFor(6).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(s.Member.Id, 100)]);
+        committed.PayersFor(7).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(other.Id, 100)]);
+        committed.PlannedAmounts.Where(p => p.Month >= 5).ShouldAllBe(p => p.Amount.Amount == 500m);
+    }
+
+    [Test]
+    public async Task StagingTheSameLineAndMonthAgainShowsOneWhoPaysChangeWithTheNewPayers()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        User other = await OtherMemberAsync(factory);
+        ProposalChangeDto first = await StagedAsync(client, year, s.Proposal.Id, WhoPays(s.Water.Id, 6, [new PayerDto(other.Id.Value, 100)]));
+
+        ProposalChangeDto again = await StagedAsync(client, year, s.Proposal.Id, WhoPays(s.Water.Id, 6, [new PayerDto(s.Member.Id.Value, 100)]));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+
+        again.Id.ShouldBe(first.Id);
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().Payers.ShouldNotBeNull().ShouldHaveSingleItem().UserId.ShouldBe(s.Member.Id.Value);
+    }
+
+    [Test]
+    public async Task ARefusedWhoPaysChangeIsNeverStagedOrShown()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        PayerDto[] self = [new(s.Member.Id.Value, 100)];
+
+        (StageProposalChangeRequest Request, HttpStatusCode Status, string Code)[] refusals =
+        [
+            (WhoPays(null, 6, self), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (WhoPays(s.Water.Id, null, self), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (WhoPays(s.Water.Id, 13, self), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (WhoPays(s.Water.Id, 6, [new PayerDto(s.Member.Id.Value, 60)]), HttpStatusCode.BadRequest, "Budget.InvalidPayers"),
+            (WhoPays(s.Water.Id, 6, null), HttpStatusCode.BadRequest, "Budget.InvalidPayers"),
+            (WhoPays(s.Water.Id, 6, [new PayerDto(Guid.NewGuid(), 100)]), HttpStatusCode.UnprocessableEntity, "Budget.PayerNotAMember"),
+            (WhoPays(Guid.NewGuid(), 6, self), HttpStatusCode.NotFound, "Budget.LineNotFound")
+        ];
+
+        List<string> problems = [];
+        foreach ((StageProposalChangeRequest request, HttpStatusCode status, string code) in refusals)
+        {
+            HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, request);
+            using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+            string actual = $"{(int)response.StatusCode} {body.RootElement.GetProperty("code").GetString()}";
+            if (actual != $"{(int)status} {code}")
+            {
+                problems.Add($"{request}: expected {(int)status} {code}, got {actual}");
+            }
+        }
+
+        problems.ShouldBeEmpty();
+        (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldNotBeNull().ShouldBeEmpty();
+        (await StoredChangeCountAsync(factory, year)).ShouldBe(0);
+    }
+
+    [Test]
     public async Task AnUnknownKindOrANonsenseBodyIsRefusedWith400AndStagesNothing()
     {
         int year = TestYears.Next();
@@ -504,6 +610,9 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static StageProposalChangeRequest Dated(Guid? lineId, int? month, decimal? amount) =>
         new(ProposalChangeKind.DatedChange, lineId, month, amount);
 
+    private static StageProposalChangeRequest WhoPays(Guid? lineId, int? month, IReadOnlyList<PayerDto>? payers) =>
+        new(ProposalChangeKind.PayersChange, lineId, month, Payers: payers);
+
     private static StageProposalChangeRequest EventAmount(Guid lineId, int month, decimal amount) =>
         new(ProposalChangeKind.EventAmount, lineId, month, amount);
 
@@ -585,6 +694,13 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == year, Cancellation);
         return budget.Proposals.Sum(p => p.Changes.Count);
     }
+
+    private static Task<User> OtherMemberAsync(PostgresTestWebApplicationFactory factory) =>
+        UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"other-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Other Member");
 
     private static async Task<Setup> SetUpAsync(PostgresTestWebApplicationFactory factory, HttpClient client, int year)
     {

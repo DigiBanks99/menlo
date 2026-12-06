@@ -1,3 +1,4 @@
+using Menlo.AI.Analysis;
 using Menlo.AI.Proposals;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -12,6 +13,7 @@ namespace Menlo.AI.Tests.Proposals;
 public sealed class ProposalToolTests
 {
     private static readonly UserId Wilma = UserId.NewId();
+    private static readonly UserId Pieter = UserId.NewId();
     private static readonly DateOnly January = new(2027, 1, 1);
     private static readonly DateOnly June = new(2027, 6, 1);
 
@@ -46,17 +48,102 @@ public sealed class ProposalToolTests
     }
 
     [Test]
-    public void TheToolOffersThreeFunctionsAndAFourthSuggestionIsRefused()
+    public void TheToolOffersItsFunctionsAndAFourthSuggestionIsRefused()
     {
         ProposalTool tool = SetUp();
 
-        tool.Functions.Select(f => f.Name).ShouldBe(["follow_line", "cut_line", "pause_line"]);
+        tool.Functions.Select(f => f.Name).ShouldBe(["follow_line", "cut_line", "pause_line", "change_payers", "move_money"]);
         Parse(tool.PauseLine("L1", 6, 7, "Pause one.")).GetProperty("status").GetString().ShouldBe("accepted");
         Parse(tool.FollowLine("L2", 6, 3400m, "Two.")).GetProperty("status").GetString().ShouldBe("accepted");
         Parse(tool.FollowLine("L2", 9, 3300m, "Three.")).GetProperty("status").GetString().ShouldBe("refused");
         Parse(tool.FollowLine("L3", 6, 100m, "Three.")).GetProperty("status").GetString().ShouldBe("accepted");
 
         Parse(tool.FollowLine("L3", 9, 200m, "Four.")).GetProperty("reason").GetString().ShouldBe("tooManyCandidates");
+    }
+
+    [Test]
+    public void AWhoPaysCandidateIsRefusedUntilThePayersWereLookedUpInThisRun()
+    {
+        (ProposalTool tool, PayersTool payers) = SetUpWithPayers();
+        PayerShare[] split = [new("Wilma", 50), new("Pieter", 50)];
+
+        JsonElement before = Parse(tool.ChangePayers("L1", 6, split, "Share."));
+        JsonElement moveBefore = Parse(tool.MoveMoney("L1", 6, "Wilma", "Pieter", 20, "Move."));
+        payers.LinePayers("L1");
+        JsonElement after = Parse(tool.ChangePayers("L1", 6, split, "Share."));
+
+        before.GetProperty("reason").GetString().ShouldBe("payersNotLookedUp");
+        moveBefore.GetProperty("reason").GetString().ShouldBe("payersNotLookedUp");
+        after.GetProperty("status").GetString().ShouldBe("accepted");
+        after.GetProperty("kind").GetString().ShouldBe("whoPays");
+        after.GetProperty("payersAfter").EnumerateArray().Select(p => p.GetProperty("percent").GetInt32()).ShouldBe([50, 50]);
+        after.GetProperty("nets").EnumerateArray().Single(n => n.GetProperty("net").GetString() == "Pieter")
+            .GetProperty("planned")[5].GetDecimal().ShouldBe(-3000m);
+    }
+
+    [Test]
+    public void ALookupOfOneLineDoesNotOpenAnother()
+    {
+        (ProposalTool tool, PayersTool payers) = SetUpWithPayers();
+        payers.LinePayers("L2");
+
+        JsonElement answer = Parse(tool.ChangePayers("L1", 6, [new("Wilma", 50), new("Pieter", 50)], "Share."));
+
+        answer.GetProperty("reason").GetString().ShouldBe("payersNotLookedUp");
+    }
+
+    [Test]
+    public void AWhoPaysCandidateNamesOnlyMembersAndTheSharesMustAddUpToOneHundred()
+    {
+        (ProposalTool tool, PayersTool payers) = SetUpWithPayers();
+        payers.LinePayers("L1");
+
+        JsonElement stranger = Parse(tool.ChangePayers("L1", 6, [new("Wilma", 50), new("Nobody", 50)], "Share."));
+        JsonElement short100 = Parse(tool.ChangePayers("L1", 6, [new("Wilma", 50), new("Pieter", 40)], "Share."));
+        JsonElement unknownLine = Parse(tool.MoveMoney("L9", 6, "Wilma", "Pieter", 10, "Move."));
+
+        stranger.GetProperty("reason").GetString().ShouldBe("unknownMember");
+        short100.GetProperty("reason").GetString().ShouldBe("invalidPayers");
+        unknownLine.GetProperty("reason").GetString().ShouldBe("unknownLine");
+    }
+
+    [Test]
+    public void MovingMoneyIsAnsweredWithTheNewSplitAndNets()
+    {
+        (ProposalTool tool, PayersTool payers) = SetUpWithPayers();
+        payers.LinePayers("L1");
+
+        JsonElement answer = Parse(tool.MoveMoney("L1", 6, "wilma", "Pieter", 30, "Pieter takes some."));
+
+        tool.Functions.Select(f => f.Name).ShouldContain("move_money");
+        tool.Functions.Select(f => f.Name).ShouldContain("change_payers");
+        answer.GetProperty("status").GetString().ShouldBe("accepted");
+        answer.GetProperty("kind").GetString().ShouldBe("moveMoney");
+        answer.GetProperty("payersBefore").EnumerateArray().Select(p => p.GetProperty("percent").GetInt32()).ShouldBe([100]);
+        answer.GetProperty("payersAfter").EnumerateArray().Select(p => (p.GetProperty("member").GetString(), p.GetProperty("percent").GetInt32()))
+            .ShouldBe([("Wilma", 70), ("Pieter", 30)]);
+    }
+
+    private static (ProposalTool Tool, PayersTool Payers) SetUpWithPayers()
+    {
+        BudgetAggregate budget = BudgetAggregate.Create(2027).Value;
+        Category home = budget.AddCategory("Home", null).Value;
+        HashSet<UserId> members = [Wilma, Pieter];
+        Line Add(string name, LineDirection direction) => budget.AddLine(
+            new NewLine(home.Id, name, direction, LineType.Fixed, [new Payer(Wilma, 100)], Beneficiary.Household, true),
+            members,
+            new HashSet<BeneficiaryTagId>()).Value;
+
+        Line food = Add("Food", LineDirection.Expense);
+        Line pets = Add("Pets", LineDirection.Expense);
+        Line salary = Add("Salary", LineDirection.Income);
+        budget.Commit(1, [new LineAmount(food.Id, Rand(6000)), new LineAmount(pets.Id, Rand(100)), new LineAmount(salary.Id, Rand(9000))], January);
+
+        Dictionary<UserId, string> names = new() { [Wilma] = "Wilma", [Pieter] = "Pieter" };
+        Dictionary<string, LineId> keys = new() { ["L1"] = food.Id, ["L2"] = pets.Id };
+        PayerLookups lookups = new();
+        ProposalCheck check = new(budget, June, MemberActuals.None, names);
+        return (new ProposalTool(check, keys, lookups), new PayersTool(budget, June, keys, names, lookups));
     }
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;

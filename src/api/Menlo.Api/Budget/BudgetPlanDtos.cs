@@ -123,6 +123,8 @@ public sealed record PlanCategoryDto(
 /// <param name="Bands">For each of the twelve months, January first, the band the line's actual is in against its
 /// plan. A month with nothing recorded, a stand-in, or one still ahead is <c>NotKnown</c>, and the current month
 /// shows only what is certain. <see langword="null"/> altogether for a line a proposal stages.</param>
+/// <param name="Payers">In a preview, for a line a switched-on proposal changes who pays for, who pays in each of the
+/// twelve months, January first; otherwise <see langword="null"/>.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -138,7 +140,16 @@ public sealed record PlanLineDto(
     Guid? ProposalId = null,
     IReadOnlyList<decimal?>? Actuals = null,
     IReadOnlyList<bool>? StandIns = null,
-    IReadOnlyList<VarianceBand>? Bands = null);
+    IReadOnlyList<VarianceBand>? Bands = null,
+    IReadOnlyList<PlanPayersDto>? Payers = null);
+
+/// <summary>
+/// Who pays for a line in one month of a preview.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Payers">The members who pay, with the share each pays.</param>
+/// <param name="Proposed">Whether a switched-on proposal changes who pays in this month.</param>
+public sealed record PlanPayersDto(int Month, IReadOnlyList<PayerDto> Payers, bool Proposed);
 
 /// <summary>
 /// One month of a line in the plan.

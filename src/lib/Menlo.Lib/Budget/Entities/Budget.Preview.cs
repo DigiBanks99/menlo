@@ -101,7 +101,7 @@ public sealed partial class Budget
                 List<int> shared =
                 [
                     .. other.Changes
-                        .Where(c => c.LineId == change.LineId && c.Kind != ProposalChangeKind.NewLine)
+                        .Where(c => c.LineId == change.LineId && c.Kind != ProposalChangeKind.NewLine && c.ChangesPayers == change.ChangesPayers)
                         .SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))
                         .Intersect(months)
                         .Order()
@@ -141,7 +141,8 @@ public sealed partial class Budget
             Year,
             currentMonth,
             line.SeasonalVariations);
-        HashSet<int> changed = [.. changes.SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
+        HashSet<int> changed = [.. changes.Where(c => !c.ChangesPayers).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
+        IReadOnlyList<ProposedPayers> payers = PreviewPayers(line, changes, firstOpenMonth);
 
         List<PreviewedMonth> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
@@ -187,7 +188,41 @@ public sealed partial class Budget
             }
         }
 
-        return new PreviewedLine(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, months);
+        return new PreviewedLine(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, months)
+        {
+            Payers = payers
+        };
+    }
+
+    // Who pays in each month with the who-pays changes on top of the stored splits: a change replaces the split starting
+    // in its month, a commit starts one staged earlier in the first open month, and a split stands until a later one
+    private static List<ProposedPayers> PreviewPayers(
+        Line line,
+        IReadOnlyList<ProposalChange> changes,
+        int firstOpenMonth)
+    {
+        Dictionary<int, IReadOnlyList<Payer>> splits = line.PayerChanges
+            .GroupBy(change => change.FromMonth)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<Payer>)[.. group.Select(change => new Payer(change.UserId, change.Percent))]);
+        HashSet<int> changed = []; // the months a proposed split starts in
+        foreach (ProposalChange change in changes.Where(c => c.ChangesPayers).OrderBy(c => c.Month).ThenBy(c => c.Position))
+        {
+            int from = Math.Max(change.Month!.Value, firstOpenMonth);
+            if (from <= PlanCalculator.MonthsInYear)
+            {
+                splits[from] = [.. change.Payers.Select(payer => payer with { })];
+                changed.Add(from);
+            }
+        }
+
+        List<ProposedPayers> months = [];
+        for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+        {
+            int? start = splits.Keys.Where(key => key <= month).Select(key => (int?)key).Max();
+            months.Add(new ProposedPayers(month, start is { } key ? splits[key] : line.Payers, start is { } begun && changed.Contains(begun)));
+        }
+
+        return months;
     }
 
     private PreviewedLine PreviewNewLine(
