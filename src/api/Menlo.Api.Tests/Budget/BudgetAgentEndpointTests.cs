@@ -10,6 +10,7 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -129,6 +130,84 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         stopped!.Outcome.ShouldBe(AgentRunOutcome.TimedOut);
         runner.Calls.ShouldBe(2);
         agent.LastRun(year)!.Outcome.ShouldBe(AgentRunOutcome.Running);
+    }
+
+    [Test]
+    public async Task ARunAsksTheModelForTheAnalysisOnceAfterTheFollowSuggestions()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        EmptyAnalysisChat chat = new();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                UseChat(services, chat);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+
+        AgentRunDto run = may.Services.GetRequiredService<BudgetAgent>().LastRun(year).ShouldNotBeNull();
+        run.Outcome.ShouldBe(AgentRunOutcome.Completed);
+        run.Created.ShouldBe(1);
+        chat.Calls.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task AFailedAnalysisLeavesTheFollowSuggestionsAndTheRunCompleted()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        EmptyAnalysisChat chat = new(fails: true);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                UseChat(services, chat);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+
+        AgentRunDto run = may.Services.GetRequiredService<BudgetAgent>().LastRun(year).ShouldNotBeNull();
+        run.Outcome.ShouldBe(AgentRunOutcome.Completed);
+        run.Created.ShouldBe(1);
+        chat.Calls.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task WithTheModelDownARunMakesTheFollowSuggestionsAndDoesNotAskTheModel()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        EmptyAnalysisChat chat = new();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: false);
+                UseChat(services, chat);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+
+        AgentRunDto run = may.Services.GetRequiredService<BudgetAgent>().LastRun(year).ShouldNotBeNull();
+        run.Outcome.ShouldBe(AgentRunOutcome.Completed);
+        run.Created.ShouldBe(1);
+        chat.Calls.ShouldBe(0);
     }
 
     [Test]
@@ -257,6 +336,41 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     {
         services.RemoveAll<IModelProbe>();
         services.AddSingleton<IModelProbe>(new ScriptedModelProbe(available));
+        UseChat(services, new EmptyAnalysisChat());
+    }
+
+    private static void UseChat(IServiceCollection services, IChatClient chat)
+    {
+        services.RemoveAll<IChatClient>();
+        services.AddSingleton(chat);
+    }
+
+    // Answers every call with an analysis that finds nothing, and counts them
+    private sealed class EmptyAnalysisChat(bool fails = false) : IChatClient
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _calls);
+
+            return fails
+                ? throw new HttpRequestException("refused")
+                : Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, """{"negativeNets":[],"causes":[],"roomToCut":[]}""")));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class ScriptedModelProbe(bool available) : IModelProbe
