@@ -3,12 +3,20 @@
     A proposal the preview blocks says why.
     The one being worked on says so, and its work button stops working on it instead. The rename button swaps this
     row for its form; the drop and commit buttons ask first. A proposal with changes lists them, each with a button
-    that takes it out of the proposal.
+    that takes it out of the proposal. A proposal the agent wrote carries its marker, what it noticed and its reason.
 *@
-<li class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-testid="budget-proposal">
+<li class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-agent="@Model.FromAgent" data-testid="budget-proposal">
     <span class="budget-proposals__text">
         <span class="budget-proposals__name" data-testid="budget-proposal-name">@Model.Name</span>
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposal-changes">@Model.ChangeSummary</MnlText>
+        @if (Model.Suggestion is { } suggestion)
+        {
+            <span class="budget-proposals__agent">
+                <MnlBadge Tone="MnlTone.Accent" Size="MnlSize.Sm" Icon="MnlIconName.Lightbulb" data-testid="budget-proposal-agent">@suggestion.Marker</MnlBadge>
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposal-trigger">@suggestion.Trigger</MnlText>
+            </span>
+            <MnlText Size="MnlTextSize.Sm" data-testid="budget-proposal-reason">@suggestion.Reason</MnlText>
+        }
         @if (Model.IsWorking)
         {
             <MnlBadge Tone="MnlTone.Info" Size="MnlSize.Sm" Dot="true" data-testid="budget-proposal-working">Working on it</MnlBadge>

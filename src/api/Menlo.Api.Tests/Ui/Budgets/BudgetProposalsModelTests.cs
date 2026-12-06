@@ -1,5 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 
 namespace Menlo.Api.Tests.Ui.Budgets;
@@ -259,5 +260,32 @@ public sealed class BudgetProposalsModelTests
         ]);
         item.Changes![0].TakeOutLabel.ShouldStartWith("Take out Rates");
         item.Changes[0].TakeOutLabel.ShouldEndWith("from New school");
+    }
+
+    [Test]
+    [Arguments(SuggestionTrigger.VariableOverTrend, "Running over its trend")]
+    [Arguments(SuggestionTrigger.VariableUnderTrend, "Running under its trend")]
+    [Arguments(SuggestionTrigger.ProvisionOver, "Provision going over")]
+    [Arguments(SuggestionTrigger.FixedAmountChanged, "Paid at a new amount")]
+    [Arguments(SuggestionTrigger.EventMissed, "Nothing recorded for the event")]
+    public void AnAgentProposalCarriesItsMarkerTriggerAndReason(SuggestionTrigger trigger, string expected)
+    {
+        ProposalDto proposal = new(
+            Guid.NewGuid(), "Plan for what Water costs", null,
+            new SuggestionDto(trigger, Guid.NewGuid(), VarianceBand.Worse, "Water was R640 against R500 planned.", false));
+
+        BudgetProposalItem item = BudgetProposalItem.For(2026, proposal);
+
+        item.FromAgent.ShouldBe("true");
+        item.Suggestion.ShouldNotBeNull().ShouldBe(new BudgetSuggestionItem("Suggested by the agent", expected, "Water was R640 against R500 planned."));
+    }
+
+    [Test]
+    public void AMembersProposalHasNoMarker()
+    {
+        BudgetProposalItem item = BudgetProposalItem.For(2026, Proposal("New school"));
+
+        item.FromAgent.ShouldBe("false");
+        item.Suggestion.ShouldBeNull();
     }
 }

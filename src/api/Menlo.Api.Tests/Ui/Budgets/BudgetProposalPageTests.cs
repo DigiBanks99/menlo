@@ -2,7 +2,12 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -37,6 +42,27 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         rows.Select(r => r.ByTestId("budget-proposal-name").TextContent.Trim()).ShouldBe(["New school", "Zoo trip"]);
         rows.Select(r => r.ByTestId("budget-proposal-changes").TextContent.Trim()).ShouldBe(["No changes yet", "No changes yet"]);
         page.FindByTestId("budget-proposals-empty").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task ASuggestionIsMarkedAsFromTheAgentWithItsReasonAndAMembersProposalIsNot()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.AddAsync("Holiday");
+        await setup.SuggestAsync("Plan for what Water costs", "Water was R640 against R500 planned.");
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IElement[] rows = [.. page.ByTestId("budget-proposals-list").QuerySelectorAll("[data-testid='budget-proposal']")];
+        IElement holiday = rows.Single(r => r.ByTestId("budget-proposal-name").TextContent.Trim() == "Holiday");
+        IElement water = rows.Single(r => r.ByTestId("budget-proposal-name").TextContent.Trim() == "Plan for what Water costs");
+
+        holiday.GetAttribute("data-agent").ShouldBe("false");
+        holiday.FindByTestId("budget-proposal-agent").ShouldBeNull();
+        holiday.FindByTestId("budget-proposal-reason").ShouldBeNull();
+        water.GetAttribute("data-agent").ShouldBe("true");
+        water.ByTestId("budget-proposal-agent").TextContent.Trim().ShouldBe("Suggested by the agent");
+        water.ByTestId("budget-proposal-trigger").TextContent.Trim().ShouldBe("Running over its trend");
+        water.ByTestId("budget-proposal-reason").TextContent.Trim().ShouldBe("Water was R640 against R500 planned.");
     }
 
     [Test]
@@ -305,6 +331,29 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
             response.EnsureSuccessStatusCode();
 
             return (await response.Content.ReadFromJsonAsync<ProposalDto>(Cancellation))!;
+        }
+
+        public async Task SuggestAsync(string name, string reason)
+        {
+            HttpResponseMessage category = await client.PostAsJsonAsync($"/api/budgets/{year}/categories", new AddCategoryRequest("Home"), Cancellation);
+            category.EnsureSuccessStatusCode();
+            Guid categoryId = (await category.Content.ReadFromJsonAsync<CategoryDto>(Cancellation))!.Id;
+            using IServiceScope scope = factory.Services.CreateScope();
+            User member = await UserApiTestData.ProvisionUserAsync(
+                factory.Services,
+                externalId: $"external-{Guid.NewGuid():N}",
+                email: $"member-{Guid.NewGuid():N}@menlo.app",
+                displayName: "Suggestion Member");
+            HttpResponseMessage line = await client.PostAsJsonAsync(
+                $"/api/budgets/{year}/lines",
+                new AddLineRequest(categoryId, "Water", LineDirection.Expense, LineType.Variable, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+                Cancellation);
+            line.EnsureSuccessStatusCode();
+            Guid lineId = (await line.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id;
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>().SuggestAsync(
+                year,
+                new SuggestRequest(lineId, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, name, reason),
+                Cancellation)).IsSuccess.ShouldBeTrue();
         }
 
         public async Task<IReadOnlyList<ProposalDto>> ListAsync() =>
