@@ -15,6 +15,7 @@ public static class RentalUnitEndpoints
     public static IHostApplicationBuilder AddMenloRentalUnits(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<RentalUnitHandlers>();
+        builder.Services.AddScoped<RentalTaxYearHandlers>();
         return builder;
     }
 
@@ -53,7 +54,33 @@ public static class RentalUnitEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status404NotFound);
 
+        units
+            .MapGet("/{id:guid}/tax-years/{startYear:int}", GetTaxYear)
+            .WithName("GetRentalUnitTaxYear")
+            .WithSummary("Reads a rental unit's rental profit for a tax year, March to February: each month with its amount and whether it is actual, planned or projected, and the total.")
+            .Produces<RentalTaxYearDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return api;
+    }
+
+    private static async Task<IResult> GetTaxYear(
+        Guid id,
+        int startYear,
+        RentalTaxYearHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<RentalTaxYearDto, BudgetError> report = await handlers.GetAsync(id, startYear, cancellationToken);
+        if (report.IsSuccess)
+        {
+            return Results.Ok(report.Value);
+        }
+
+        return report.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(report.Error, "The tax year's first year has no budget", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(report.Error, "There is no such rental unit", StatusCodes.Status404NotFound)
+        };
     }
 
     private static async Task<IResult> Create(
