@@ -59,6 +59,7 @@ internal static class BudgetsEndpoints
         BeneficiaryTagHandlers tagHandlers,
         RentalUnitHandlers rentalUnitHandlers,
         RentalViewHandlers rentalViewHandlers,
+        RentalTaxYearHandlers taxYearHandlers,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -125,6 +126,13 @@ internal static class BudgetsEndpoints
             query = query with { View = null };
         }
 
+        // The tax-year report is read through the same handler as the JSON endpoint, only while the switch is on
+        RentalTaxYearDto? taxYear = null;
+        if (view is not null && query.TaxYear && query.RentalUnitView is { } taxUnit)
+        {
+            taxYear = (await taxYearHandlers.GetAsync(taxUnit, query.Year, cancellationToken)).GetValueOrDefault();
+        }
+
         // The "Who it is for" filter's choices are read only while its section is open or it is set, and who each line
         // is for only while it is set
         BudgetWhoChoices? who = budget is not null && (query.Panel == BudgetRailSection.WhoKey || query.Who is not null)
@@ -141,7 +149,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

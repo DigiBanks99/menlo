@@ -1,0 +1,62 @@
+/* The report sits in the frame where the grid would; it scrolls sideways inside its own region. */
+.tax-year__scroll {
+    overflow-x: auto;
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-lg);
+    background: var(--mnl-surface);
+    box-shadow: var(--mnl-shadow-sm);
+}
+
+.tax-year__scroll:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: -2px;
+}
+
+.tax-year__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--mnl-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.tax-year__table th,
+.tax-year__table td {
+    padding: var(--mnl-space-2) var(--mnl-space-3);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+    text-align: end;
+    white-space: nowrap;
+}
+
+.tax-year__table thead th {
+    background: var(--mnl-surface-alt);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.tax-year__table .tax-year__month,
+.tax-year__table .tax-year__label {
+    text-align: start;
+}
+
+.tax-year__table th.tax-year__month {
+    font-weight: var(--mnl-weight-regular);
+}
+
+.tax-year__table td[data-sign="negative"] {
+    color: var(--mnl-error);
+}
+
+/* A month that isn't yet actual is dimmer, and a projected one is in italics, as the grid's stand-ins are */
+.tax-year__table tr[data-label="planned"] .tax-year__label {
+    color: var(--mnl-subtext);
+}
+
+.tax-year__table tr[data-label="projected"] .tax-year__label {
+    color: var(--mnl-subtext);
+    font-style: italic;
+}
+
+.tax-year__table tfoot th,
+.tax-year__table tfoot td {
+    font-weight: var(--mnl-weight-semibold);
+    border-block-start: 1px solid var(--mnl-border);
+}
