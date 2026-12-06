@@ -1,4 +1,6 @@
+using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 
 namespace Menlo.Api.Budget;
 
@@ -30,7 +32,7 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes) : IAgentRunne
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         BudgetProposalHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
 
-        var followed = await handlers.FollowAsync(year, cancellationToken);
+        Result<IReadOnlyList<SuggestionResultDto>, BudgetError> followed = await handlers.FollowAsync(year, cancellationToken);
         if (followed.IsFailure)
         {
             throw new InvalidOperationException($"The run for {year} was refused: {followed.Error}");
@@ -73,7 +75,10 @@ public sealed class BudgetAgent(
 
             RunState state = new(year, time.GetUtcNow());
             _latest[year] = state;
-            state.Completion = Task.Run(() => ExecuteAsync(state));
+
+            // The timeout starts here, not when the thread pool gets to the run, so it is measured from the start
+            CancellationTokenSource timeout = new(options.Value.RunTimeout, time);
+            state.Completion = Task.Run(() => ExecuteAsync(state, timeout));
 
             return state.ToDto();
         }
@@ -104,9 +109,9 @@ public sealed class BudgetAgent(
         }
     }
 
-    private async Task ExecuteAsync(RunState state)
+    private async Task ExecuteAsync(RunState state, CancellationTokenSource timeout)
     {
-        using CancellationTokenSource timeout = new(options.Value.RunTimeout, time);
+        using CancellationTokenSource timeoutScope = timeout;
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, lifetime.ApplicationStopping);
         AgentRunOutcome outcome;
         AgentRunSummary summary = new(0, 0);

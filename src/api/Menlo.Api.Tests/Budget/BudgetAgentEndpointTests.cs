@@ -11,10 +11,10 @@ using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using System.Net;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
@@ -31,6 +31,8 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(30);
+
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
@@ -44,7 +46,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
 
         HttpResponseMessage started = await client.PostAsync($"/api/budgets/{year}/agent/runs", null, Cancellation);
-        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year).WaitAsync(WaitLimit, Cancellation);
         AgentStatusDto status = (await client.GetFromJsonAsync<AgentStatusDto>($"/api/budgets/{year}/agent/status", Json, Cancellation)).ShouldNotBeNull();
 
         started.StatusCode.ShouldBe(HttpStatusCode.Accepted);
@@ -90,7 +92,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         AgentRunDto second = await StartAsync(client, year);
         AgentStatusDto running = (await client.GetFromJsonAsync<AgentStatusDto>($"/api/budgets/{year}/agent/status", Json, Cancellation)).ShouldNotBeNull();
         runner.Gate.SetResult(new AgentRunSummary(2, 1));
-        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year).WaitAsync(WaitLimit, Cancellation);
         AgentStatusDto done = (await client.GetFromJsonAsync<AgentStatusDto>($"/api/budgets/{year}/agent/status", Json, Cancellation)).ShouldNotBeNull();
 
         runner.Calls.ShouldBe(1);
@@ -121,10 +123,12 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         BudgetAgent agent = may.Services.GetRequiredService<BudgetAgent>();
 
         await StartAsync(client, year);
+        await runner.WaitForCallsAsync(1);
         clock.Advance(TimeSpan.FromMinutes(10));
-        await agent.WhenIdleAsync(year);
+        await agent.WhenIdleAsync(year).WaitAsync(WaitLimit, Cancellation);
         AgentRunDto? stopped = agent.LastRun(year);
         await StartAsync(client, year);
+        await runner.WaitForCallsAsync(2);
 
         stopped!.Outcome.ShouldBe(AgentRunOutcome.TimedOut);
         runner.Calls.ShouldBe(2);
@@ -142,7 +146,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
         await StartAsync(client, year);
-        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year).WaitAsync(WaitLimit, Cancellation);
 
         may.Services.GetRequiredService<BudgetAgent>().LastRun(year)!.Outcome.ShouldBe(AgentRunOutcome.Failed);
     }
@@ -274,6 +278,19 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         public bool Fails { get; init; }
 
         public int Calls => Volatile.Read(ref _calls);
+
+        /// <summary>
+        /// Waits, for a bounded time, until the runner has been called the given number of times.
+        /// </summary>
+        public async Task WaitForCallsAsync(int calls)
+        {
+            using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+            limit.CancelAfter(WaitLimit);
+            while (Calls < calls)
+            {
+                await Task.Delay(10, limit.Token);
+            }
+        }
 
         public IReadOnlyList<int> Years
         {
