@@ -182,6 +182,16 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     }
 
     /// <summary>
+    /// Stages a change the agent made into its own suggestion, which doesn't count as a member working on it. Only the
+    /// budget calls this.
+    /// </summary>
+    internal void StageSuggested(ProposalChange change)
+    {
+        change.Place(_changes.Count == 0 ? 1 : _changes.Max(c => c.Position) + 1);
+        _changes.Add(change);
+    }
+
+    /// <summary>
     /// Takes a change out of the proposal. Only the budget calls this.
     /// </summary>
     /// <returns>Whether the proposal had it.</returns>

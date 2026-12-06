@@ -18,7 +18,11 @@ public enum SuggestionOutcome
     LeftAlone = 4,
 
     /// <summary>A member dropped this suggestion and the line isn't doing worse, so it wasn't made again.</summary>
-    Remembered = 5
+    Remembered = 5,
+
+    /// <summary>The finding isn't one a follow can answer, the plan already plans the recent level, or the preview
+    /// didn't show the change taking effect, so nothing was suggested.</summary>
+    NothingToFollow = 6
 }
 
 /// <summary>

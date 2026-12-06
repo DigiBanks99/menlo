@@ -164,7 +164,7 @@ What the budget remembers of a suggestion a member dropped: the line, what the a
 _Avoid_: Blocklist, mute
 
 **Follow**:
-A suggested change that moves a budget line's plan to what is actually being paid. Any line can be followed.
+A suggested change that moves a budget line's plan to what is actually being paid. Only expense lines are followed.
 
 **Cut**:
 A suggested change that plans a budget line below what is being paid, which only works if the household spends less. Only a line marked as one that can be cut is ever cut.
