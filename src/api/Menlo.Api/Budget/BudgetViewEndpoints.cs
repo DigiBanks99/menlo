@@ -40,7 +40,7 @@ public static class BudgetViewEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         views
-            .MapGet("/rental-units/{id:guid}", GetRentalUnit)
+            .MapGet("/rental-units/{rentalUnitId:guid}", GetRentalUnit)
             .WithName("GetBudgetRentalUnitView")
             .WithSummary("Reads a rental unit's view of a year: per month, its utility recovery income less its rental shares of expenses, planned, actual and judged.")
             .Produces<RentalViewDto>()
@@ -51,11 +51,11 @@ public static class BudgetViewEndpoints
 
     private static async Task<IResult> GetRentalUnit(
         int year,
-        Guid id,
+        Guid rentalUnitId,
         RentalViewHandlers handlers,
         CancellationToken cancellationToken)
     {
-        Result<RentalViewDto, BudgetError> view = await handlers.GetAsync(year, id, cancellationToken);
+        Result<RentalViewDto, BudgetError> view = await handlers.GetAsync(year, rentalUnitId, cancellationToken);
         if (view.IsSuccess)
         {
             return Results.Ok(view.Value);
