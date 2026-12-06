@@ -213,6 +213,12 @@ An accepted candidate carries the line's planned amount and band before and afte
 
 `ProposalTool` (`Menlo.AI/Proposals`) exposes the check to the agent as `follow_line`, `cut_line` and `pause_line`. The agent names lines by the keys it was offered (`L1`, `L2`), and each answer is JSON: `accepted` with the bands and nets, or `refused` with the reason and message.
 
+#### A line over a period
+
+From [Task: Tool: a line over a period against plan](https://github.com/DigiBanks99/menlo/issues/910). `LinePeriod.Read(budget, line, fromMonth, toMonth, currentMonth, actuals)` (`Menlo.Lib/Budget`) gives a line's planned, actual, variance and band for each month from one month to another. Each month is the line's row in `MonthTable.Build` for that month, so the figures and the band are the ones the month table shows, with no maths of its own. It returns nothing for a line the budget doesn't have, or months that aren't a period of the year.
+
+`LinePeriodTool` (`Menlo.AI/Analysis`) exposes it to the analysis agent as `line_over_period`. The agent names lines by the keys it was offered (`L1`, `L2`), and each answer is JSON: `ok` with the line's name, type, whether it can be cut and its months, or `refused` with a message.
+
 #### The nightly run and Check now
 
 From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/issues/756). A **run** is `BudgetProposalHandlers.FollowAsync(year)`, started by `BudgetAgent` (`Menlo.Api/Budget`). It needs no model.
