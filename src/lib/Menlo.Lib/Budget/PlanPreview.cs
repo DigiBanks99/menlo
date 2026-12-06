@@ -63,7 +63,21 @@ public sealed record PreviewedLine(
 {
     /// <summary>Gets whether the line is a new line a proposal stages, which isn't in the plan.</summary>
     public bool IsNew => ProposalId is not null;
+
+    /// <summary>
+    /// Gets who pays for each of the twelve months, January first, when an applied proposal changes who pays for the
+    /// line; otherwise it is empty and the stored payers pay.
+    /// </summary>
+    public IReadOnlyList<ProposedPayers> Payers { get; init; } = [];
 }
+
+/// <summary>
+/// Who pays for a line in one month of a preview.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Payers">The members who pay, with the share each pays.</param>
+/// <param name="IsProposed">Whether an applied proposal changes who pays in this month.</param>
+public sealed record ProposedPayers(int Month, IReadOnlyList<Payer> Payers, bool IsProposed);
 
 /// <summary>
 /// One month of a line in a preview. A frozen month keeps what is stored.

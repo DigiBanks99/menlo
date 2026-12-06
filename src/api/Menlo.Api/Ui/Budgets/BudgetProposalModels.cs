@@ -266,6 +266,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.DatedChange => $"{line}: {Amount(change.Amount)} from {Month(change.Month)}",
             ProposalChangeKind.EventAmount => $"{line}: {Amount(change.Amount)} in {Month(change.Month)}",
             ProposalChangeKind.ConditionalChange => $"{line}: {ConditionalText(change)} from its trigger",
+            ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
             _ => $"New line {line}"
         };
     }

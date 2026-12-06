@@ -5,6 +5,7 @@ using Menlo.Application.Common;
 using Menlo.Application.Tests.Fixtures;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.ValueObjects;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
@@ -483,6 +484,85 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         void ItShouldKeepTheCopy() => next.ShouldNotBeNull().Lines.ShouldHaveSingleItem()
             .CopiedFromLineId.ShouldBeNull();
     }
+
+    [Test]
+    public async Task ALineIsFollowedBackAcrossYearsThroughTheLinesItWasCopiedFrom()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        UnusedYear();
+        (BudgetAggregate first, Line water, _, User wilma) = await SaveBudgetWithALineAsync(year);
+        await ChangeAsync(year, b => b.Commit(1, [new LineAmount(water.Id, Money.Create(300m, "ZAR").Value)], new DateOnly(year, 1, 1)));
+        BudgetAggregate second = (await LoadAsync(year))!.CopyToNextYear().Value;
+        await SaveAsync(second);
+        BudgetAggregate third = second.CopyToNextYear().Value;
+        await SaveAsync(third);
+        await SavePaymentAsync(Payment.Record(first, WaterPayment(first, water, wilma, 3, 350m)).Value);
+        await SavePaymentAsync(Payment.Record(third, WaterPayment(third, third.Lines.Single(), wilma, 4, 500m)).Value);
+
+        LineHistory? history = await ReadHistoryAsync(third.Lines.Single().Id);
+
+        ItShouldReachBackThroughEveryYear();
+        ItShouldLoadEachYearsPlanAndRecordedActuals();
+
+        void ItShouldReachBackThroughEveryYear() => history.ShouldNotBeNull().Years
+            .Select(y => y.Year).ShouldBe([year + 2, year + 1, year]);
+
+        void ItShouldLoadEachYearsPlanAndRecordedActuals() => history!.ShouldSatisfyAllConditions(
+            h => h.Years[2].Months[2].Planned.Amount.ShouldBe(300m),
+            h => h.Years[2].Months[2].Actual!.Value.Amount.ShouldBe(350m),
+            h => h.Years[1].Months[2].Planned.Amount.ShouldBe(300m),
+            h => h.Years[1].Months.ShouldAllBe(m => m.Actual == null),
+            h => h.Years[0].Months[3].Actual!.Value.Amount.ShouldBe(500m));
+    }
+
+    [Test]
+    public async Task ALineWithNoEarlierLineIsItsOwnHistory()
+    {
+        (BudgetAggregate budget, Line water, _, _) = await SaveBudgetWithALineAsync();
+
+        LineHistory? history = await ReadHistoryAsync(water.Id);
+
+        history.ShouldNotBeNull().Years.ShouldHaveSingleItem().Year.ShouldBe(budget.Year);
+    }
+
+    [Test]
+    public async Task ALineRemovedAndAddedAgainEndsTheChainWithoutFailing()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        (BudgetAggregate first, Line water, _, _) = await SaveBudgetWithALineAsync(year);
+        BudgetAggregate second = first.CopyToNextYear().Value;
+        await SaveAsync(second);
+        await ChangeAsync(year, b => b.RemoveLine(water.Id, hasPayments: false, hasFrozenPlannedAmount: false));
+
+        LineHistory? history = await ReadHistoryAsync(second.Lines.Single().Id);
+
+        history.ShouldNotBeNull().Years.ShouldHaveSingleItem().Year.ShouldBe(year + 1);
+    }
+
+    [Test]
+    public async Task ALineNoBudgetHasHasNoHistory()
+    {
+        LineHistory? history = await ReadHistoryAsync(LineId.NewId());
+
+        history.ShouldBeNull();
+    }
+
+    private async Task<LineHistory?> ReadHistoryAsync(LineId lineId)
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        return await context.ReadLineHistoryAsync(lineId, Cancellation);
+    }
+
+    private static NewPayment WaterPayment(BudgetAggregate budget, Line line, User member, int month, decimal amount) => new(
+        PaymentKind.ExpensePayment,
+        new DateOnly(budget.Year, month, 10),
+        Money.Create(amount, "ZAR").Value,
+        member.Id,
+        null,
+        [new NewPaymentSplit(line.Id, null, Money.Create(amount, "ZAR").Value)]);
 
     private async Task<(BudgetAggregate Budget, Line Water, Category Transport, User Member)> SaveBudgetWithALineAsync(int? year = null)
     {
