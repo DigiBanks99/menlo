@@ -16,12 +16,15 @@ public static class BudgetAgentEndpoints
         builder.Services.AddOptions<BudgetAgentOptions>()
             .Bind(builder.Configuration.GetSection(BudgetAgentOptions.SectionName))
             .Validate(o => o.RunTimeout > TimeSpan.Zero, $"{BudgetAgentOptions.SectionName}:RunTimeout must be positive.")
+            .Validate(o => o.PassTimeout > TimeSpan.Zero, $"{BudgetAgentOptions.SectionName}:PassTimeout must be positive.")
             .Validate(o => o.MissedAfter >= TimeSpan.Zero, $"{BudgetAgentOptions.SectionName}:MissedAfter can't be negative.")
             .ValidateOnStart();
         builder.Services.AddHttpClient(nameof(ModelProbe));
         builder.Services.AddSingleton<IModelProbe, ModelProbe>();
         builder.Services.AddSingleton<IAgentRunner, FollowAgentRunner>();
+        builder.Services.AddSingleton<IYearAnalyst, YearAnalyst>();
         builder.Services.AddSingleton<BudgetAgent>();
+        builder.Services.AddScoped<YearAnalysisHandlers>();
         builder.Services.AddScoped<BudgetAgentHandlers>();
         builder.Services.AddHostedService<BudgetAgentWorker>();
         return builder;
