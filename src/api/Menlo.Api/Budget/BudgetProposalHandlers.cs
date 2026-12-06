@@ -361,9 +361,10 @@ public sealed class BudgetProposalHandlers(
             ProposalChangeKind.DatedChange => StageDatedChange(budget, id, request),
             ProposalChangeKind.EventAmount => StageEventAmount(budget, id, request),
             ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
+            ProposalChangeKind.PayersChange => await StagePayersChangeAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, a conditionalChange or a newLine.")
+                "A change is a datedChange, an eventAmount, a conditionalChange, a payersChange or a newLine.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -425,6 +426,32 @@ public sealed class BudgetProposalHandlers(
             new TriggerId(triggerId),
             request.Percent,
             request.Amount is { } amount ? Rand(amount) : null);
+    }
+
+    private async Task<Result<ProposalChange, BudgetError>> StagePayersChangeAsync(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.LineId is not { } lineId)
+        {
+            return new InvalidProposalChangeError("A who-pays change needs a lineId.");
+        }
+
+        if (request.Month is not { } month)
+        {
+            return new InvalidProposalChangeError("A who-pays change needs a month.");
+        }
+
+        List<Payer> payers = BudgetLineHandlers.ToPayers(request.Payers);
+
+        return budget.StagePayersChange(
+            proposalId,
+            new LineId(lineId),
+            month,
+            payers,
+            await lines.SignedInAsync(payers, null, cancellationToken));
     }
 
     private async Task<Result<ProposalChange, BudgetError>> StageNewLineAsync(
@@ -498,7 +525,10 @@ public sealed class BudgetProposalHandlers(
         change.Amount?.Amount,
         change.Percent,
         change.TriggerId?.Value,
-        change.Kind == ProposalChangeKind.NewLine ? ToProposedLine(change) : null);
+        change.Kind == ProposalChangeKind.NewLine ? ToProposedLine(change) : null,
+        change.Kind == ProposalChangeKind.PayersChange
+            ? [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]
+            : null);
 
     private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
         change.CategoryId!.Value.Value,

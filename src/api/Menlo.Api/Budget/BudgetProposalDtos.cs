@@ -69,17 +69,19 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// </summary>
 /// <param name="Kind">What kind of change: <c>datedChange</c> (a line's amount from a month onwards),
 /// <c>eventAmount</c> (an event line's amount in one month), <c>conditionalChange</c> (from a trigger's month onwards)
-/// or <c>newLine</c>.</param>
+/// <c>payersChange</c> (who pays for a line from a month onwards) or <c>newLine</c>.</param>
 /// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
 /// proposal. Not for a <c>newLine</c>.</param>
-/// <param name="Month">The month, from 1 to 12, a <c>datedChange</c> starts in or an <c>eventAmount</c> is planned in.
-/// A dated change may start before the current month: a commit starts it in the current month.</param>
+/// <param name="Month">The month, from 1 to 12, a <c>datedChange</c> or <c>payersChange</c> starts in or an
+/// <c>eventAmount</c> is planned in. A dated change or who-pays change may start before the current month: a commit starts it in the current month.</param>
 /// <param name="Amount">The amount in rand: a dated change's or an event amount's, not below zero, or a conditional
 /// change's rise, negative for a fall. A conditional change gives this or <paramref name="Percent"/>.</param>
 /// <param name="Percent">A conditional change's percentage, such as 10 for +10%, not below -100.</param>
 /// <param name="TriggerId">The trigger a <c>conditionalChange</c> follows.</param>
 /// <param name="Line">The new line, for a <c>newLine</c>, as when a line is added to the plan. A payslip line or utility
 /// recovery line can't be proposed.</param>
+/// <param name="Payers">The new payers of a <c>payersChange</c>, with whole percentage shares from 1 to 100 that add up
+/// to 100. The line is a line of the budget.</param>
 public sealed record StageProposalChangeRequest(
     ProposalChangeKind? Kind,
     Guid? LineId = null,
@@ -87,7 +89,8 @@ public sealed record StageProposalChangeRequest(
     decimal? Amount = null,
     decimal? Percent = null,
     Guid? TriggerId = null,
-    AddLineRequest? Line = null);
+    AddLineRequest? Line = null,
+    IReadOnlyList<PayerDto>? Payers = null);
 
 /// <summary>
 /// A change staged into a proposal. The plan is not changed by it.
@@ -100,6 +103,7 @@ public sealed record StageProposalChangeRequest(
 /// <param name="Percent">A conditional change's percentage.</param>
 /// <param name="TriggerId">The trigger a conditional change follows.</param>
 /// <param name="Line">The new line, for a new line.</param>
+/// <param name="Payers">The new payers, for a who-pays change.</param>
 public sealed record ProposalChangeDto(
     Guid Id,
     ProposalChangeKind Kind,
@@ -108,7 +112,8 @@ public sealed record ProposalChangeDto(
     decimal? Amount,
     decimal? Percent,
     Guid? TriggerId,
-    ProposedLineDto? Line);
+    ProposedLineDto? Line,
+    IReadOnlyList<PayerDto>? Payers = null);
 
 /// <summary>
 /// A new line staged into a proposal, which exists only inside it until it is committed.

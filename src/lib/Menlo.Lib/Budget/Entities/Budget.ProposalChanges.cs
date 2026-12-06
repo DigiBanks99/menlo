@@ -181,6 +181,67 @@ public sealed partial class Budget
     }
 
     /// <summary>
+    /// Stages who pays for an existing line from a month onwards, as <see cref="SetPayers"/> would change it at commit.
+    /// Staging the same line and month again replaces the payers. Unlike committing, an earlier month than the current
+    /// one is allowed: a commit starts it in the current month. Planned amounts don't change.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line of the budget. A new line staged in the proposal has its payers when it is
+    /// staged.</param>
+    /// <param name="fromMonth">The month, from 1 to 12, the split starts in.</param>
+    /// <param name="payers">The new payers, with whole percentage shares from 1 to 100 that add up to 100.</param>
+    /// <param name="members">The members, among the payers, who have signed in. The budget can't tell, so the caller
+    /// says.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal or line, the month isn't a
+    /// month of the year, the payers are wrong, a payer isn't a member, or the line is a new line of the proposal.</returns>
+    public Result<ProposalChange, BudgetError> StagePayersChange(
+        ProposalId proposalId,
+        LineId lineId,
+        int fromMonth,
+        IReadOnlyList<Payer> payers,
+        IReadOnlySet<UserId> members)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(fromMonth);
+        }
+
+        if (PayersProblem(payers) is { } problem)
+        {
+            return new InvalidPayersError(problem);
+        }
+
+        if (!_lines.Exists(l => l.Id == lineId))
+        {
+            return proposal.Changes.Any(c => c.NewLineId == lineId)
+                ? new InvalidProposalChangeError("A new line has its payers when it is staged, so there is no who-pays change to stage for it.")
+                : new LineNotFoundError(lineId);
+        }
+
+        if (payers.FirstOrDefault(payer => !members.Contains(payer.UserId)) is { } stranger)
+        {
+            return new PayerNotAMemberError(stranger.UserId);
+        }
+
+        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
+            c.Kind == ProposalChangeKind.PayersChange && c.LineId == lineId && c.Month == fromMonth);
+        if (existing is not null)
+        {
+            existing.ReplacePayers(payers);
+            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
+            return existing;
+        }
+
+        return Stage(proposal, ProposalChange.PayersChange(proposalId, lineId, fromMonth, payers));
+    }
+
+    /// <summary>
     /// Stages a new line: it exists only inside the proposal until the proposal is committed, so it can't conflict with
     /// anything. Changes staged afterwards name it by the new change's ID. Payslip lines and utility recovery lines
     /// can't be staged: they are added to the plan.

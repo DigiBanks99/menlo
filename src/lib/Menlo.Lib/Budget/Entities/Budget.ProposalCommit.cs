@@ -75,6 +75,11 @@ public sealed partial class Budget
                 case ProposalChangeKind.EventAmount when change.Month >= firstOpenMonth:
                     LineFor(change.LineId!.Value).SetEventAmount(change.Month.Value, change.Amount!.Value);
                     break;
+                case ProposalChangeKind.PayersChange:
+                    int payersFrom = Math.Max(change.Month!.Value, firstOpenMonth);
+                    LineFor(change.LineId!.Value).SetPayersFrom(payersFrom, change.Payers);
+                    AddDomainEvent(new LinePayersChangedEvent(Id, change.LineId!.Value, payersFrom));
+                    break;
                 case ProposalChangeKind.ConditionalChange:
                     LineFor(change.LineId!.Value).AddConditionalChange(change.TriggerId!.Value, change.Percent, change.Amount);
                     break;

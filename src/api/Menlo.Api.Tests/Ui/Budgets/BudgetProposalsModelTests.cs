@@ -278,7 +278,8 @@ public sealed class BudgetProposalsModelTests
             new(Guid.NewGuid(), ProposalChangeKind.ConditionalChange, rates, null, -200m, null, Guid.NewGuid(), null),
             new(Guid.NewGuid(), ProposalChangeKind.ConditionalChange, rates, null, null, null, Guid.NewGuid(), null),
             new(Guid.NewGuid(), ProposalChangeKind.DatedChange, Guid.NewGuid(), 0, null, null, null, null),
-            new(Guid.NewGuid(), ProposalChangeKind.NewLine, Guid.NewGuid(), null, null, null, null, gym)
+            new(Guid.NewGuid(), ProposalChangeKind.NewLine, Guid.NewGuid(), null, null, null, null, gym),
+            new(Guid.NewGuid(), ProposalChangeKind.PayersChange, rates, 8, null, null, null, null, [new PayerDto(Guid.NewGuid(), 100)])
         ];
 
         BudgetProposalItem item = BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan);
@@ -292,7 +293,8 @@ public sealed class BudgetProposalsModelTests
             "Rates: -R200.00 from its trigger",
             "Rates: a change from its trigger",
             "A line: no amount from the start of the year",
-            "New line Gym"
+            "New line Gym",
+            "Rates: who pays changes from August"
         ]);
         item.Changes![0].TakeOutLabel.ShouldStartWith("Take out Rates");
         item.Changes[0].TakeOutLabel.ShouldEndWith("from New school");
