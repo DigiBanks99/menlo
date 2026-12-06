@@ -202,7 +202,7 @@ The change is checked through the preview: `Preview` with the suggestion switche
 
 #### The nightly run and Check now
 
-From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/issues/756). A **run** is `BudgetProposalHandlers.FollowAsync(year)`, started by `BudgetAgent` (`Menlo.Api/Budget`). It needs no model.
+From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/issues/756). A **run** is `FollowAgentRunner`, started by `BudgetAgent` (`Menlo.Api/Budget`). It makes the follow suggestions with `BudgetProposalHandlers.FollowAsync(year)`, which need no model, then asks the model for the full-year analysis (see Pass 2 below).
 
 - `BudgetAgentWorker` is a hosted service. It starts a run for the current year (Africa/Johannesburg) once a night at `Menlo:Agent:NightlyAt` (local time, default `02:00`), and only while `Features:Budget` is on. There is no catch-up: a night the app was down for, or woke more than `Menlo:Agent:MissedAfter` (default 1 hour) late for, is missed.
 - `POST /api/budgets/{year}/agent/runs` ("Check now") answers `202` with the run, `AgentRunDto` (`year`, `startedAt`, `finishedAt`, `outcome`, `created`, `replaced`), and the run carries on in the background. While a run for that year is going it answers with that run instead of starting a second: one in-process lock, because prod is one container. A year with no budget answers `404`.
@@ -217,6 +217,7 @@ From [Task: Pass 2: full-year analysis](https://github.com/DigiBanks99/menlo/iss
 
 - The input (`YearAnalysisInput`) is every line's planned amount in each month with its type and whether it can be cut, each member's planned net and the household's, and the rules pass's findings for the year, read through the same household view and `RulesPass` as everything else.
 - `YearAnalyst` (`Menlo.AI/Analysis`) holds the prompt, the JSON schema and the parser, and asks the chat model through `IChatClient`. The model sees short keys (`L1` for a line, `N1` for a net), not IDs, and the schema limits every answer to a key it was offered. `roomToCut` offers only lines marked can be cut.
+- A run calls it after the follow suggestions, and only when the model server answers. A failed analysis is logged and doesn't fail the run, so the follow suggestions are already written. Nothing reads its result.
 - The call goes through the model gate, and `Menlo:AI:AnalysisTimeout` (default 3 minutes) starts once the call is through it.
 - The answer is validated. A net or line that wasn't offered, a month outside 1 to 12, a line that can't be cut named as having room, a missing reason or a reply that isn't the JSON asked for fails the pass with `ModelPassError(Invalid)`. A model that doesn't answer fails it as `Unavailable`, and one that takes too long as `TimedOut`. A year with no budget is `BudgetNotFoundError`.
 
