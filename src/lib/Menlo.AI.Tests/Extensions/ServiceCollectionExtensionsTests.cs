@@ -114,7 +114,11 @@ public sealed class ServiceCollectionExtensionsTests
     [Arguments("VisionTimeout", "00:00:00", "Menlo:AI:VisionTimeout must be positive and at most 1.00:00:00.")]
     [Arguments("VisionTimeout", "-00:00:01", "Menlo:AI:VisionTimeout must be positive and at most 1.00:00:00.")]
     [Arguments("VisionTimeout", "30.00:00:00", "Menlo:AI:VisionTimeout must be positive and at most 1.00:00:00.")]
-    public async Task AVisionSettingIsInvalid(string key, string value, string message)
+    [Arguments("AnalysisTimeout", "00:00:00", "Menlo:AI:AnalysisTimeout must be positive and at most 1.00:00:00.")]
+    [Arguments("AnalysisTimeout", "30.00:00:00", "Menlo:AI:AnalysisTimeout must be positive and at most 1.00:00:00.")]
+    [Arguments("AnalysisMaxIterations", "0", "Menlo:AI:AnalysisMaxIterations must be from 1 to 100.")]
+    [Arguments("AnalysisMaxIterations", "101", "Menlo:AI:AnalysisMaxIterations must be from 1 to 100.")]
+    public async Task ASettingIsInvalid(string key, string value, string message)
     {
         using IHost host = BuildHost(new()
         {

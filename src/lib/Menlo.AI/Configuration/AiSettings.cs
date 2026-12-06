@@ -55,4 +55,16 @@ public sealed class AiSettings
     /// text call, but a CPU server may be slow with a long list of lines.
     /// </summary>
     public TimeSpan MappingTimeout { get; init; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// How long the analysis agent's whole run, every model call and tool call in it, may take before it is cancelled. It
+    /// starts once the run is through the model gate.
+    /// </summary>
+    public TimeSpan AnalysisTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How many times the analysis agent may go back to the model after a tool call in one run. When it is reached, the
+    /// run stops and the pass fails as invalid.
+    /// </summary>
+    public int AnalysisMaxIterations { get; init; } = 12;
 }

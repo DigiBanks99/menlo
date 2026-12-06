@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.AI.Analysis;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 
@@ -23,9 +24,11 @@ public interface IAgentRunner
 }
 
 /// <summary>
-/// The run: the rules pass and the follow suggestions it leads to, which need no model.
+/// The run: the rules pass and the follow suggestions it leads to, which need no model, then the analysis agent, which
+/// does. The analysis can't fail the run: with the model down, or when its pass fails, the follow suggestions are already
+/// written.
 /// </summary>
-public sealed class FollowAgentRunner(IServiceScopeFactory scopes) : IAgentRunner
+public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<FollowAgentRunner> logger) : IAgentRunner
 {
     public async Task<AgentRunSummary> RunAsync(int year, CancellationToken cancellationToken)
     {
@@ -38,9 +41,27 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes) : IAgentRunne
             throw new InvalidOperationException($"The run for {year} was refused: {followed.Error}");
         }
 
+        await AnalyseAsync(scope.ServiceProvider, year, cancellationToken);
+
         return new AgentRunSummary(
             followed.Value.Count(r => r.Outcome == SuggestionOutcome.Created),
             followed.Value.Count(r => r.Outcome == SuggestionOutcome.Replaced));
+    }
+
+    private async Task AnalyseAsync(IServiceProvider services, int year, CancellationToken cancellationToken)
+    {
+        if (!await services.GetRequiredService<IModelProbe>().IsAvailableAsync(cancellationToken))
+        {
+            logger.LogInformation("The model is unavailable, so the analysis for {Year} was left for another run.", year);
+            return;
+        }
+
+        Result<YearAnalysis, BudgetError> analysed =
+            await services.GetRequiredService<YearAnalysisHandlers>().AnalyseAsync(year, cancellationToken);
+        if (analysed.IsFailure)
+        {
+            logger.LogWarning("The analysis for {Year} gave nothing: {Error}", year, analysed.Error.Message);
+        }
     }
 }
 

@@ -72,6 +72,22 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
         return ToDto(year, BudgetView.Personal(budget, member, actuals), null);
     }
 
+    /// <summary>
+    /// Reads the members of a budget by name: the members who have signed in, and anyone the budget names who hasn't.
+    /// </summary>
+    /// <param name="budget">The budget.</param>
+    /// <param name="actuals">What the budget's payments add up to, by member.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Each member's name, or Member for one who hasn't signed in.</returns>
+    public async Task<IReadOnlyDictionary<UserId, string>> ReadMemberNamesAsync(
+        BudgetAggregate budget, MemberActuals actuals, CancellationToken cancellationToken)
+    {
+        List<UserId> members = await MembersOfAsync(budget, actuals, cancellationToken);
+        Dictionary<UserId, string> names = await users.Users.AsNoTracking().ToDictionaryAsync(user => user.Id, user => user.DisplayName, cancellationToken);
+
+        return members.ToDictionary(member => member, member => names.GetValueOrDefault(member) ?? "Member");
+    }
+
     // The members who have signed in, plus anyone the budget names who hasn't: a payer, an owner or a payment's member
     private async Task<List<UserId>> MembersOfAsync(BudgetAggregate budget, MemberActuals actuals, CancellationToken cancellationToken)
     {
