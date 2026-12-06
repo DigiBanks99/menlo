@@ -85,3 +85,62 @@ public sealed record BudgetViewDto(
     IReadOnlyList<ViewLineDto> Lines,
     ViewTotalsDto Totals,
     IReadOnlyList<MemberNetDto>? Members);
+
+/// <summary>
+/// A line in a rental unit's view: the unit's part of it in each month, in rand, January first.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Name">The line's name.</param>
+/// <param name="CategoryId">The lowest-level category the line is in.</param>
+/// <param name="Direction">"Income" for a utility recovery line, "Expense" for one the unit shares.</param>
+/// <param name="Planned">What the unit's part of the line plans.</param>
+/// <param name="Actual">The unit's part of the line's actual, or the plan standing in; <see langword="null"/> where an
+/// unsorted split turns the stand-in off.</param>
+public sealed record RentalViewLineDto(
+    Guid LineId,
+    string Name,
+    Guid CategoryId,
+    string Direction,
+    IReadOnlyList<decimal> Planned,
+    IReadOnlyList<decimal?> Actual);
+
+/// <summary>
+/// A rental unit's rental profit in one month, in rand.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="State">"Frozen" for a month that is over, "Current", or "Ahead".</param>
+/// <param name="IncomePlanned">The utility recovery planned.</param>
+/// <param name="IncomeActual">The utility recovery's actual.</param>
+/// <param name="ExpensesPlanned">The unit's rental shares of expenses, planned.</param>
+/// <param name="ExpensesActual">The unit's rental shares of expenses, actual.</param>
+/// <param name="ProfitPlanned">The utility recovery less the rental shares, planned.</param>
+/// <param name="ProfitActual">The utility recovery less the rental shares, actual.</param>
+/// <param name="Variance">The actual profit less the planned profit.</param>
+/// <param name="Band">The judgement: "NotKnown" until the month is over, then "OnPlan", "Better", "Worse" or
+/// "WellWorse".</param>
+public sealed record RentalViewMonthDto(
+    int Month,
+    string State,
+    decimal IncomePlanned,
+    decimal IncomeActual,
+    decimal ExpensesPlanned,
+    decimal ExpensesActual,
+    decimal ProfitPlanned,
+    decimal ProfitActual,
+    decimal Variance,
+    string Band);
+
+/// <summary>
+/// A rental unit's view of a budget year.
+/// </summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="RentalUnitId">The rental unit's ID.</param>
+/// <param name="Name">The rental unit's name.</param>
+/// <param name="Lines">Its utility recovery lines, then the expenses it shares.</param>
+/// <param name="Months">Its rental profit in each month, January first.</param>
+public sealed record RentalViewDto(
+    int Year,
+    Guid RentalUnitId,
+    string Name,
+    IReadOnlyList<RentalViewLineDto> Lines,
+    IReadOnlyList<RentalViewMonthDto> Months);
