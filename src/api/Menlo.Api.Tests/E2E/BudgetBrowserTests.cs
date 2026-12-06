@@ -4,6 +4,7 @@ using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
@@ -653,6 +654,40 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
 
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberSeesWhichProposalsTheAgentSuggestedAndWhy()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetProposalHandlers proposals = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Rates").Id;
+            (await proposals.CreateAsync(year, new CreateProposalRequest("Holiday"), cancellation)).IsSuccess.ShouldBeTrue();
+            (await proposals.SuggestAsync(
+                year,
+                new SuggestRequest(rates, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, "Plan for what Rates costs", "Rates was R2 100 against R1 800 planned."),
+                cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator suggested = page.GetByTestId("budget-proposal").Filter(new() { HasText = "Plan for what Rates costs" });
+        ILocator holiday = page.GetByTestId("budget-proposal").Filter(new() { HasText = "Holiday" });
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+
+        await Expect(suggested.GetByTestId("budget-proposal-agent")).ToHaveTextAsync("Suggested by the agent");
+        await Expect(suggested.GetByTestId("budget-proposal-trigger")).ToHaveTextAsync("Running over its trend");
+        await Expect(suggested.GetByTestId("budget-proposal-reason")).ToHaveTextAsync("Rates was R2 100 against R1 800 planned.");
+        await Expect(holiday.GetByTestId("budget-proposal-agent")).ToHaveCountAsync(0);
+        await Expect(holiday.GetByTestId("budget-proposal-reason")).ToHaveCountAsync(0);
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]

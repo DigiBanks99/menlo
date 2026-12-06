@@ -40,3 +40,11 @@
     gap: var(--mnl-space-2);
     overflow-wrap: anywhere;
 }
+
+/* The agent's marker and what it noticed, above its reason */
+.budget-proposals__agent {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mnl-space-2);
+}

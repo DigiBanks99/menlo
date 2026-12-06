@@ -91,6 +91,7 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
 /// <param name="CommitUrl">The address that commits it.</param>
 /// <param name="CommitLabel">The commit button's accessible name.</param>
 /// <param name="CommitConfirm">What the commit button asks before it commits the proposal.</param>
+/// <param name="Suggestion">The agent's marker and reason when the agent wrote it, or null for a member's proposal.</param>
 public sealed record BudgetProposalItem(
     Guid Id,
     string Name,
@@ -110,8 +111,12 @@ public sealed record BudgetProposalItem(
     IReadOnlyList<BudgetProposalChangeItem>? Changes = null,
     string CommitUrl = "",
     string CommitLabel = "",
-    string CommitConfirm = "")
+    string CommitConfirm = "",
+    BudgetSuggestionItem? Suggestion = null)
 {
+    /// <summary>The value of the row's data-agent: "true" while the agent wrote the proposal.</summary>
+    public string FromAgent => Suggestion is null ? "false" : "true";
+
     /// <summary>Whether it holds a change to list or commit.</summary>
     public bool HasChanges => Changes is { Count: > 0 };
 
@@ -157,7 +162,8 @@ public sealed record BudgetProposalItem(
             [.. (proposal.Changes ?? []).Select(change => BudgetProposalChangeItem.For(year, proposal, change, plan))],
             BudgetProposalsModel.CommitUrl(year, proposal.Id),
             $"Commit {proposal.Name}",
-            $"Commit {proposal.Name}? Its changes go into the plan from this month, and the proposal is deleted.");
+            $"Commit {proposal.Name}? Its changes go into the plan from this month, and the proposal is deleted.",
+            proposal.Suggestion is { } suggestion ? BudgetSuggestionItem.For(suggestion) : null);
     }
 
     /// <summary>
@@ -187,6 +193,32 @@ public sealed record BudgetProposalItem(
         0 => "No changes yet",
         1 => "1 change",
         _ => $"{count.ToString(CultureInfo.InvariantCulture)} changes"
+    };
+}
+
+/// <summary>
+/// The agent's marker on a proposal it wrote.
+/// </summary>
+/// <param name="Marker">The marker's text: "Suggested by the agent".</param>
+/// <param name="Trigger">What the agent noticed, in a few words.</param>
+/// <param name="Reason">Why it was suggested: what it noticed and the figures behind it.</param>
+public sealed record BudgetSuggestionItem(string Marker, string Trigger, string Reason)
+{
+    /// <summary>The marker every suggestion carries.</summary>
+    public const string AgentMarker = "Suggested by the agent";
+
+    /// <summary>The marker for a suggestion.</summary>
+    public static BudgetSuggestionItem For(SuggestionDto suggestion) =>
+        new(AgentMarker, TriggerText(suggestion.Trigger), suggestion.Reason);
+
+    private static string TriggerText(SuggestionTrigger trigger) => trigger switch
+    {
+        SuggestionTrigger.VariableOverTrend => "Running over its trend",
+        SuggestionTrigger.VariableUnderTrend => "Running under its trend",
+        SuggestionTrigger.ProvisionOver => "Provision going over",
+        SuggestionTrigger.FixedAmountChanged => "Paid at a new amount",
+        SuggestionTrigger.EventMissed => "Nothing recorded for the event",
+        _ => "Noticed by the agent"
     };
 }
 
