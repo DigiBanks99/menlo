@@ -95,7 +95,7 @@ public sealed class ShellTests
 
         document.Find("[data-testid='mnl-nav-marker-/budgets']").TextContent.ShouldBe("2");
         document.Find("a[href='/budgets'] .mnl-app-shell__badge--marker").ShouldNotBeNull();
-        document.Find("[data-testid='mnl-nav-marker-/']").ShouldBeNull();
+        document.QuerySelectorAll("[data-testid='mnl-nav-marker-/']").ShouldBeEmpty();
     }
 
     [Test]
