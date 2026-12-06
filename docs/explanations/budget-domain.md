@@ -218,6 +218,12 @@ A candidate can also change who pays (`ChangePayers`) or move percentage points 
 
 `ProposalTool` (`Menlo.AI/Proposals`) exposes the check to the agent as `follow_line`, `cut_line`, `pause_line`, `change_payers` and `move_money`. The agent names lines by the keys it was offered (`L1`, `L2`) and members by name, and each answer is JSON: `accepted` with the bands, nets and, for who-pays candidates, the payers before and after, or `refused` with the reason and message. A who-pays candidate is refused (`payersNotLookedUp`) unless the line was read with `line_payers` in the same run and every member it names was shown there; the two tools share a `PayerLookups`.
 
+#### A line over a period
+
+From [Task: Tool: a line over a period against plan](https://github.com/DigiBanks99/menlo/issues/910). `LinePeriod.Read(budget, line, fromMonth, toMonth, currentMonth, actuals)` (`Menlo.Lib/Budget`) gives a line's planned, actual, variance and band for each month from one month to another. Each month is the line's row in `MonthTable.Build` for that month, so the figures and the band are the ones the month table shows, with no maths of its own. It returns nothing for a line the budget doesn't have, or months that aren't a period of the year.
+
+`LinePeriodTool` (`Menlo.AI/Analysis`) exposes it to the analysis agent as `line_over_period`. The agent names lines by the keys it was offered (`L1`, `L2`), and each answer is JSON: `ok` with the line's name, type, whether it can be cut and its months, or `refused` with a message.
+
 #### The nightly run and Check now
 
 From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/issues/756). A **run** is `BudgetProposalHandlers.FollowAsync(year)`, started by `BudgetAgent` (`Menlo.Api/Budget`). It needs no model.
