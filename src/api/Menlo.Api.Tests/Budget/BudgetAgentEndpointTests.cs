@@ -122,10 +122,14 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         BudgetAgent agent = may.Services.GetRequiredService<BudgetAgent>();
 
         await StartAsync(client, year);
+
+        // The run starts on another thread: the timeout can only fire once it is going, so wait for the runner
+        await WaitUntilAsync(() => runner.Calls == 1);
         clock.Advance(TimeSpan.FromMinutes(10));
         await agent.WhenIdleAsync(year);
         AgentRunDto? stopped = agent.LastRun(year);
         await StartAsync(client, year);
+        await WaitUntilAsync(() => runner.Calls == 2);
 
         stopped!.Outcome.ShouldBe(AgentRunOutcome.TimedOut);
         runner.Calls.ShouldBe(2);
@@ -303,6 +307,16 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         await Task.Delay(500, Cancellation);
 
         runner.Calls.ShouldBe(0);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> done)
+    {
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!done())
+        {
+            await Task.Delay(10, limit.Token);
+        }
     }
 
     private static async Task StepUntilAsync(FakeTimeProvider clock, TimeSpan total, Func<bool> done)
