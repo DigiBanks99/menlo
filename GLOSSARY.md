@@ -12,6 +12,10 @@ _Avoid_: Pillar, module
 Something any feature can use, such as lists or notifications. Capabilities are the horizontals.
 _Avoid_: Pillar, module, shared feature
 
+**Agent**:
+An AI model with agency. It is given a goal and tools, and it decides for itself which tools to call, in what order and how often, reads what they return and corrects itself until it has a result. An agent is always an AI agent. A worker, a runner, a pipeline, a workflow or a feature that happens to call a model is not an agent, and neither is a single model call with a fixed prompt. The deterministic work, such as arithmetic and checks, is done by the agent's tools, so the model only interprets.
+_Avoid_: Using "agent" as a name for a group of steps or classes, bot, assistant
+
 **Household**:
 The one group of people Menlo serves. Menlo holds a single household's data, so the household is implied: there is no household record, and nothing in the domain, database or API is scoped by one.
 _Avoid_: Family account, tenant, workspace

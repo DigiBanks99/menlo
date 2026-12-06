@@ -749,31 +749,3 @@ public sealed class InvalidSuggestionReasonError(string? reason)
     /// </summary>
     public string? Reason { get; } = reason;
 }
-
-/// <summary>
-/// Why one of the agent's model passes gave nothing. The problems the pass was for are queued for the next run.
-/// </summary>
-public enum ModelPassFailure
-{
-    /// <summary>The model server didn't answer.</summary>
-    Unavailable,
-
-    /// <summary>The model took longer than the pass may.</summary>
-    TimedOut,
-
-    /// <summary>The model answered, but not in the structure asked for.</summary>
-    Invalid
-}
-
-/// <summary>
-/// Error indicating a model pass of the agent failed.
-/// </summary>
-/// <param name="failure">Why it failed.</param>
-public sealed class ModelPassError(ModelPassFailure failure)
-    : BudgetError("Budget.ModelPassFailed", $"The model pass failed: {failure}.")
-{
-    /// <summary>
-    /// Gets why the pass failed.
-    /// </summary>
-    public ModelPassFailure Failure { get; } = failure;
-}
