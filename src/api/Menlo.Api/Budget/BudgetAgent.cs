@@ -1,0 +1,158 @@
+using Menlo.Lib.Budget.Entities;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// What a run did.
+/// </summary>
+/// <param name="Created">How many suggestions it made.</param>
+/// <param name="Replaced">How many of its own it replaced.</param>
+public sealed record AgentRunSummary(int Created, int Replaced);
+
+/// <summary>
+/// The work of one run, apart from starting and timing it, so the work can be replaced in a test.
+/// </summary>
+public interface IAgentRunner
+{
+    /// <summary>
+    /// Judges a year and writes the agent's suggestions.
+    /// </summary>
+    Task<AgentRunSummary> RunAsync(int year, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The run: the rules pass and the follow suggestions it leads to, which need no model.
+/// </summary>
+public sealed class FollowAgentRunner(IServiceScopeFactory scopes) : IAgentRunner
+{
+    public async Task<AgentRunSummary> RunAsync(int year, CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        BudgetProposalHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+
+        var followed = await handlers.FollowAsync(year, cancellationToken);
+        if (followed.IsFailure)
+        {
+            throw new InvalidOperationException($"The run for {year} was refused: {followed.Error}");
+        }
+
+        return new AgentRunSummary(
+            followed.Value.Count(r => r.Outcome == SuggestionOutcome.Created),
+            followed.Value.Count(r => r.Outcome == SuggestionOutcome.Replaced));
+    }
+}
+
+/// <summary>
+/// Starts and tracks the agent's runs. Menlo runs as one process, so one in-process lock is all it takes for a year to
+/// have one run at a time: starting a run while one is going joins it. A run is stopped when it takes longer than
+/// <see cref="BudgetAgentOptions.RunTimeout"/>, and nothing makes up for a run that was missed.
+/// </summary>
+public sealed class BudgetAgent(
+    IAgentRunner runner,
+    Microsoft.Extensions.Options.IOptions<BudgetAgentOptions> options,
+    TimeProvider time,
+    IHostApplicationLifetime lifetime,
+    ILogger<BudgetAgent> logger)
+{
+    private readonly object _lock = new();
+    private readonly Dictionary<int, RunState> _latest = [];
+
+    /// <summary>
+    /// Starts a run for a year, or joins the one that is going.
+    /// </summary>
+    /// <param name="year">The budget year.</param>
+    /// <returns>The run, which is still going when it starts.</returns>
+    public AgentRunDto StartOrJoin(int year)
+    {
+        lock (_lock)
+        {
+            if (_latest.TryGetValue(year, out RunState? current) && current.Outcome == AgentRunOutcome.Running)
+            {
+                return current.ToDto();
+            }
+
+            RunState state = new(year, time.GetUtcNow());
+            _latest[year] = state;
+            state.Completion = Task.Run(() => ExecuteAsync(state));
+
+            return state.ToDto();
+        }
+    }
+
+    /// <summary>
+    /// Gets the latest run for a year since the app started.
+    /// </summary>
+    /// <param name="year">The budget year.</param>
+    /// <returns>The run, or <see langword="null"/> when there has been none.</returns>
+    public AgentRunDto? LastRun(int year)
+    {
+        lock (_lock)
+        {
+            return _latest.TryGetValue(year, out RunState? state) ? state.ToDto() : null;
+        }
+    }
+
+    /// <summary>
+    /// Waits for the run for a year that is going, if any.
+    /// </summary>
+    /// <param name="year">The budget year.</param>
+    public Task WhenIdleAsync(int year)
+    {
+        lock (_lock)
+        {
+            return _latest.TryGetValue(year, out RunState? state) ? state.Completion ?? Task.CompletedTask : Task.CompletedTask;
+        }
+    }
+
+    private async Task ExecuteAsync(RunState state)
+    {
+        using CancellationTokenSource timeout = new(options.Value.RunTimeout, time);
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, lifetime.ApplicationStopping);
+        AgentRunOutcome outcome;
+        AgentRunSummary summary = new(0, 0);
+        try
+        {
+            summary = await runner.RunAsync(state.Year, linked.Token);
+            outcome = AgentRunOutcome.Completed;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            logger.LogWarning("The agent's run for {Year} took longer than {Timeout} and was stopped.", state.Year, options.Value.RunTimeout);
+            outcome = AgentRunOutcome.TimedOut;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "The agent's run for {Year} failed.", state.Year);
+            outcome = AgentRunOutcome.Failed;
+        }
+
+        lock (_lock)
+        {
+            state.Finish(outcome, summary, time.GetUtcNow());
+        }
+    }
+
+    private sealed class RunState(int year, DateTimeOffset startedAt)
+    {
+        public int Year { get; } = year;
+
+        public DateTimeOffset StartedAt { get; } = startedAt;
+
+        public DateTimeOffset? FinishedAt { get; private set; }
+
+        public AgentRunOutcome Outcome { get; private set; } = AgentRunOutcome.Running;
+
+        public AgentRunSummary Summary { get; private set; } = new(0, 0);
+
+        public Task? Completion { get; set; }
+
+        public void Finish(AgentRunOutcome outcome, AgentRunSummary summary, DateTimeOffset at)
+        {
+            Outcome = outcome;
+            Summary = summary;
+            FinishedAt = at;
+        }
+
+        public AgentRunDto ToDto() => new(Year, StartedAt, FinishedAt, Outcome, Summary.Created, Summary.Replaced);
+    }
+}
