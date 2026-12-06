@@ -1,0 +1,15 @@
+@*
+    One rental unit in the list: its name and a button that swaps this row for its rename form.
+*@
+<li class="budget-rental-units__item" data-testid="budget-rental-unit">
+    <span class="budget-rental-units__name" data-testid="budget-rental-unit-name">@Model.Name</span>
+    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+               aria-label="@Model.EditLabel" title="@Model.EditLabel"
+               hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
+               data-testid="budget-rental-unit-edit" />
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetRentalUnitItem Model { get; set; } = null!;
+}

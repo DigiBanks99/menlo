@@ -5,15 +5,19 @@ using System.Globalization;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// What the side rail's Year tools section shows: the way to copy the year to the next one.
+/// What the side rail's Year tools section shows: the way to copy the year to the next one, and the household's
+/// rental units.
 /// </summary>
 /// <param name="CopyUrl">The address of the year copy checklist.</param>
 /// <param name="CopyLabel">The link's text, such as "Copy to 2027".</param>
-public sealed record BudgetYearToolsModel(string CopyUrl, string CopyLabel)
+/// <param name="RentalUnits">The household's rental units, with the form that adds one.</param>
+public sealed record BudgetYearToolsModel(string CopyUrl, string CopyLabel, BudgetRentalUnitsModel RentalUnits)
 {
     /// <summary>The section for a year.</summary>
-    public static BudgetYearToolsModel For(int year) =>
-        new(BudgetCopyPageModel.Url(year), $"Copy to {(year + 1).ToString(CultureInfo.InvariantCulture)}");
+    /// <param name="year">The calendar year.</param>
+    /// <param name="rentalUnits">The household's rental units.</param>
+    public static BudgetYearToolsModel For(int year, IReadOnlyList<RentalUnitDto> rentalUnits) =>
+        new(BudgetCopyPageModel.Url(year), $"Copy to {(year + 1).ToString(CultureInfo.InvariantCulture)}", BudgetRentalUnitsModel.For(rentalUnits));
 }
 
 /// <summary>

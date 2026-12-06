@@ -1,0 +1,33 @@
+@*
+    Renames a rental unit, in place of its row. It answers 422 with this form again, and its errors; Cancel brings
+    the row back.
+*@
+<li class="budget-rental-units__item--editing" data-testid="budget-rental-unit-editing">
+    <form class="budget-rental-units__form" hx-put="@Model.Action" hx-target="closest li" hx-swap="outerHTML" novalidate
+          data-testid="budget-rental-unit-edit-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="budget-rental-unit-form-error">@problem</MnlAlert>
+                }
+                <MnlFormField Label="Name" For="@NameId" Error="@Model.Errors.For("name")">
+                    <MnlInput Name="name" Id="@NameId" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              maxlength="100" autocomplete="off" data-testid="budget-rental-unit-edit-name" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-rental-unit-edit-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-rental-unit-edit-save">Save</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetRentalUnitEditFormModel Model { get; set; } = null!;
+
+    private string NameId => $"rental-unit-name-{Model.Id}";
+}

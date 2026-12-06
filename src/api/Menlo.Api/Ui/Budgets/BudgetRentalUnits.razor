@@ -1,0 +1,26 @@
+@*
+    The rental units in the side rail's Year tools: the household's units, each of which can be renamed in place, and
+    the form that adds one. The frame reloads when either saves.
+*@
+<MnlStack Gap="MnlGap.Sm" data-testid="budget-rental-units">
+    <MnlHeading Level="3" Size="MnlTextSize.Sm">Rental units</MnlHeading>
+    @if (Model.Empty is { } empty)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-rental-units-empty">@empty</MnlText>
+    }
+    else
+    {
+        <ul class="budget-rental-units__list" aria-label="Rental units" data-testid="budget-rental-units-list">
+            @foreach (BudgetRentalUnitItem item in Model.Items)
+            {
+                <BudgetRentalUnitRow Model="item" />
+            }
+        </ul>
+    }
+    <BudgetRentalUnitAddForm Model="Model.Add" />
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetRentalUnitsModel Model { get; set; } = null!;
+}

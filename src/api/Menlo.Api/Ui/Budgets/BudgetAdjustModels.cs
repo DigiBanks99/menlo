@@ -27,15 +27,22 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
     public static string Url(int year, Guid lineId) => $"{BudgetLineFormModel.LineUrl(year, lineId)}/adjust";
 
     /// <summary>The panel for a line.</summary>
-    public static BudgetAdjustPanelModel For(int year, PlanLineDto line) =>
-        line.LineType == LineType.Event
+    public static BudgetAdjustPanelModel For(int year, PlanLineDto line)
+    {
+        // A rental unit carries a share of an expense, never of income
+        BudgetAdjustAction[] rental = line.Direction == LineDirection.Expense
+            ? [new BudgetAdjustAction("Rental share from a month", "rental-share", BudgetAdjustRentalShareFormModel.FormUrl(year, line.Id))]
+            : [];
+
+        return line.LineType == LineType.Event
             // An event line has no baseline to change: it has amounts in chosen months
             ? new(
                 line.Name,
                 "Choose how to change this line's plan.",
                 [
                     new BudgetAdjustAction("Event amounts", "event-amounts", BudgetAdjustEventAmountsFormModel.FormUrl(year, line.Id)),
-                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id))
+                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id)),
+                    .. rental
                 ])
             : new(
                 line.Name,
@@ -46,8 +53,10 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                     new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Once something happens", "conditional", BudgetAdjustConditionalFormModel.FormUrl(year, line.Id)),
-                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id))
+                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id)),
+                    .. rental
                 ]);
+    }
 }
 
 /// <summary>A kind of change on the Adjust menu.</summary>
@@ -684,4 +693,73 @@ public sealed record BudgetAdjustPayersFormModel(
 
     private static int Share(BudgetLinePayerInput row) =>
         int.TryParse(row.Percent, NumberStyles.None, CultureInfo.InvariantCulture, out int percent) ? percent : 0;
+}
+
+/// <summary>
+/// The "Rental share from a month" form: the percentage of an expense line that a rental unit carries from a month to
+/// December. Earlier months keep the share they had, and no planned amount changes. A share of 0 ends it.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Months">The months it can start in: the current month to December.</param>
+/// <param name="FromMonth">The month chosen, as the form sends it.</param>
+/// <param name="Units">The household's rental units.</param>
+/// <param name="UnitId">The rental unit chosen, as the form sends it.</param>
+/// <param name="Percent">The percentage typed, or the unit's share in the first month offered.</param>
+/// <param name="Message">Why there is nothing to save, or null.</param>
+/// <param name="Errors">What is wrong with the form.</param>
+public sealed record BudgetAdjustRentalShareFormModel(
+    string Action,
+    IReadOnlyList<MnlOption> Months,
+    string FromMonth,
+    IReadOnlyList<MnlOption> Units,
+    string UnitId,
+    string Percent,
+    string? Message,
+    FormErrors Errors)
+{
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/rental-share";
+
+    /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    public static BudgetAdjustRentalShareFormModel For(
+        int year,
+        LineDto line,
+        IReadOnlyList<RentalUnitDto> units,
+        DateOnly currentMonth,
+        string? fromMonth = null,
+        string? unitId = null,
+        string? percent = null,
+        FormErrors? errors = null)
+    {
+        int[] open = BudgetPlanFormModel.OpenMonths(year, currentMonth);
+        string chosenMonth = fromMonth is not null && open.Any(m => m.ToString(CultureInfo.InvariantCulture) == fromMonth)
+            ? fromMonth
+            : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+        string chosenUnit = unitId is not null && units.Any(u => u.Id.ToString() == unitId)
+            ? unitId
+            : units.Count > 0 ? units[0].Id.ToString() : string.Empty;
+
+        // Untouched, the form shows the share the first unit carries in the first month offered
+        string shown = percent ?? (open.Length > 0 && Guid.TryParse(chosenUnit, out Guid unit)
+            ? InEffect(line, unit, open[0]).ToString(CultureInfo.InvariantCulture)
+            : "0");
+
+        string? message = units.Count == 0
+            ? "Add a rental unit in the Year tools first."
+            : open.Length == 0 ? $"Every month of {year.ToString(CultureInfo.InvariantCulture)} is frozen: a rental share can no longer change." : null;
+
+        return new BudgetAdjustRentalShareFormModel(
+            FormUrl(year, line.Id),
+            [.. open.Select(m => new MnlOption(m.ToString(CultureInfo.InvariantCulture), BudgetPlanFormModel.MonthName(year, m)))],
+            chosenMonth,
+            [.. units.Select(u => new MnlOption(u.Id.ToString(), u.Name))],
+            chosenUnit,
+            shown,
+            message,
+            errors ?? FormErrors.None);
+    }
+
+    // The unit's share in a month: the latest of its shares starting in or before it, else 0
+    private static decimal InEffect(LineDto line, Guid unitId, int month) =>
+        line.RentalShares?.Where(s => s.RentalUnitId == unitId && s.FromMonth <= month).MaxBy(s => s.FromMonth)?.Percent ?? 0;
 }

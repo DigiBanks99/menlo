@@ -80,7 +80,7 @@ internal static class BudgetLinesEndpoints
                     working.Id,
                     new StageProposalChangeRequest(
                         ProposalChangeKind.NewLine,
-                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind)),
+                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind, RentalUnitId: values.RentalUnitId)),
                     cancellationToken),
                 cancellationToken);
             if (staged.IsSuccess)
@@ -101,7 +101,7 @@ internal static class BudgetLinesEndpoints
                 values,
                 beneficiary => services.Lines.AddLineAsync(
                     year,
-                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind),
+                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind, RentalUnitId: values.RentalUnitId),
                     cancellationToken),
                 cancellationToken);
             if (added.IsSuccess)
@@ -270,7 +270,8 @@ internal sealed class LinePageServices(
     MemberHandlers members,
     BeneficiaryTagHandlers tags,
     BudgetProposalHandlers proposals,
-    BudgetViewHandlers views)
+    BudgetViewHandlers views,
+    RentalUnitHandlers rentalUnits)
 {
     public BudgetHandlers Budgets { get; } = budgets;
 
@@ -284,13 +285,16 @@ internal sealed class LinePageServices(
 
     public BudgetViewHandlers Views { get; } = views;
 
+    public RentalUnitHandlers RentalUnits { get; } = rentalUnits;
+
     /// <summary>The categories, members, tags and payslips a line's form offers.</summary>
     public async Task<BudgetLineChoices> ChoicesAsync(BudgetDto budget, CancellationToken cancellationToken) =>
         BudgetLineChoices.From(
             budget.Categories,
             await Members.ListAsync(cancellationToken),
             await Tags.ListAsync(cancellationToken),
-            (await Views.GetHouseholdAsync(budget.Year, cancellationToken)).GetValueOrDefault()?.Payslips);
+            (await Views.GetHouseholdAsync(budget.Year, cancellationToken)).GetValueOrDefault()?.Payslips,
+            await RentalUnits.ListAsync(cancellationToken));
 
     /// <summary>A year's budget and one of its lines; either is null when it doesn't exist.</summary>
     public async Task<(BudgetDto? Budget, LineDto? Line)> LineAsync(int year, Guid lineId, CancellationToken cancellationToken)

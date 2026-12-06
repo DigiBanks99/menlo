@@ -28,6 +28,8 @@ internal static class BudgetAdjustEndpoints
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/from-month", FromMonth);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/payers", PayersForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/payers", Payers);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/rental-share", RentalShareForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/rental-share", RentalShare);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonthForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/one-month", OneMonth);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/one-month/{month:int}", RemoveOverride);
@@ -264,6 +266,111 @@ internal static class BudgetAdjustEndpoints
 
         return Render.Invalid<BudgetAdjustPayersForm>(
             BudgetAdjustPayersFormModel.For(year, line, await memberHandlers.ListAsync(cancellationToken), currentMonth, fromText, rows, errors));
+    }
+
+    private static async Task<IResult> RentalShareForm(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetLineHandlers lineHandlers,
+        RentalUnitHandlers rentalUnitHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, new LineNotFoundError(new LineId(lineId)));
+        }
+
+        return Render.Fragment<BudgetAdjustRentalShareForm>(
+            BudgetAdjustRentalShareFormModel.For(year, line, await rentalUnitHandlers.ListAsync(cancellationToken), BudgetCalendar.CurrentMonth(time.GetUtcNow())));
+    }
+
+    private static async Task<IResult> RentalShare(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        BudgetLineHandlers lineHandlers,
+        BudgetPlanHandlers planHandlers,
+        BudgetProposalHandlers proposalHandlers,
+        RentalUnitHandlers rentalUnitHandlers,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        BudgetWorkState work = await BudgetWork.StateAsync(context, year, proposalHandlers, cancellationToken);
+        if (work.Lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
+        LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, new LineNotFoundError(new LineId(lineId)));
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        string fromText = form["fromMonth"].ToString();
+        string unitText = form["rentalUnitId"].ToString();
+        string percentText = form["percent"].ToString().Trim();
+        FormErrors errors = FormErrors.None;
+
+        // The handler refuses a frozen month; here only a value that isn't a month at all is refused
+        bool monthOk = int.TryParse(fromText, NumberStyles.None, CultureInfo.InvariantCulture, out int fromMonth) && fromMonth is >= 1 and <= 12;
+        if (!monthOk)
+        {
+            errors = errors.Add("fromMonth", "Choose a month from this month to December.");
+        }
+
+        if (!Guid.TryParse(unitText, out Guid unitId))
+        {
+            errors = errors.Add("rentalUnitId", "Choose the rental unit.");
+        }
+
+        if (!decimal.TryParse(percentText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal percent) || percent is < 0 or > 100)
+        {
+            errors = errors.Add("percent", "Enter a percentage from 0 to 100. Enter 0 to end the unit's share.");
+        }
+
+        if (errors.IsValid && work.Proposal is { } working)
+        {
+            // A proposal holds amounts, not rental shares: the plan changes behind no banner
+            errors = errors.AddForm(BudgetWork.CantHold("Setting a rental share", working));
+        }
+        else if (errors.IsValid)
+        {
+            Result<RentalShareDto, BudgetError> set = await planHandlers.SetRentalShareAsync(
+                year,
+                lineId,
+                new RentalShareRequest(unitId, percent, fromMonth),
+                cancellationToken);
+            if (set.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"Saved the rental share of {line.Name} from {BudgetPlanFormModel.MonthName(year, fromMonth)}.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            if (set.Error is BudgetNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, set.Error);
+            }
+
+            errors = set.Error switch
+            {
+                RentalShareMonthFrozenError or InvalidMonthError => errors.Add("fromMonth", set.Error.Message),
+                RentalUnitNotFoundError => errors.Add("rentalUnitId", set.Error.Message),
+                InvalidRentalShareError => errors.Add("percent", set.Error.Message),
+                _ => errors.AddForm(set.Error.Message)
+            };
+        }
+
+        return Render.Invalid<BudgetAdjustRentalShareForm>(
+            BudgetAdjustRentalShareFormModel.For(year, line, await rentalUnitHandlers.ListAsync(cancellationToken), currentMonth, fromText, unitText, percentText, errors));
     }
 
     private static async Task<IResult> OneMonthForm(

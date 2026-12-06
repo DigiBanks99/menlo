@@ -44,22 +44,26 @@ public sealed record BudgetLinePanelModel(
 /// <param name="Members">The members who have signed in.</param>
 /// <param name="Tags">The beneficiary tags.</param>
 /// <param name="Payslips">The payslips a line can be put in, each labelled with its owner, such as "Main job (Sam)".</param>
+/// <param name="RentalUnits">The household's rental units, which an income line can be utility recovery for.</param>
 public sealed record BudgetLineChoices(
     IReadOnlyList<MnlOption> Categories,
     IReadOnlyList<MemberDto> Members,
     IReadOnlyList<BeneficiaryTagDto> Tags,
-    IReadOnlyList<MnlOption>? Payslips = null)
+    IReadOnlyList<MnlOption>? Payslips = null,
+    IReadOnlyList<MnlOption>? RentalUnits = null)
 {
     /// <summary>The choices for a budget.</summary>
     /// <param name="categories">The budget's top-level categories, each with its subcategories.</param>
     /// <param name="members">The members who have signed in.</param>
     /// <param name="tags">The beneficiary tags.</param>
     /// <param name="payslips">The budget's payslips, with their owners.</param>
+    /// <param name="rentalUnits">The household's rental units.</param>
     public static BudgetLineChoices From(
         IReadOnlyList<CategoryDto> categories,
         IReadOnlyList<MemberDto> members,
         IReadOnlyList<BeneficiaryTagDto> tags,
-        IReadOnlyList<ViewPayslipDto>? payslips = null) =>
+        IReadOnlyList<ViewPayslipDto>? payslips = null,
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null) =>
         new(
             [
                 .. categories.SelectMany(top => top.Children.Count == 0
@@ -74,7 +78,8 @@ public sealed record BudgetLineChoices(
                     members.FirstOrDefault(member => member.Id == payslip.OwnerId) is { } owner
                         ? $"{payslip.Name} ({owner.DisplayName})"
                         : payslip.Name))
-            ]);
+            ],
+            [.. (rentalUnits ?? []).Select(unit => new MnlOption(unit.Id.ToString(), unit.Name))]);
 
     /// <summary>Whether a category is one a line can sit in.</summary>
     public bool HoldsLines(Guid categoryId) => Categories.Any(option => option.Value == categoryId.ToString());
@@ -93,6 +98,7 @@ public sealed record BudgetLineChoices(
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
 /// <param name="PayslipId">The payslip it is in, or empty when it is in none.</param>
 /// <param name="PayslipKind">What it is on the payslip, such as "Earning"; empty when it is in none.</param>
+/// <param name="RentalUnitId">The rental unit an income line is utility recovery for; empty when it is for none.</param>
 public sealed record BudgetLineInput(
     string CategoryId,
     string Name,
@@ -103,7 +109,8 @@ public sealed record BudgetLineInput(
     string NewTag,
     bool CanBeCut,
     string PayslipId = "",
-    string PayslipKind = "")
+    string PayslipKind = "",
+    string RentalUnitId = "")
 {
     /// <summary>The value of the beneficiary choice for the household.</summary>
     public const string Household = "household";
@@ -143,7 +150,8 @@ public sealed record BudgetLineInput(
         string.Empty,
         line.CanBeCut,
         line.PayslipId?.ToString() ?? string.Empty,
-        line.PayslipKind?.ToString() ?? string.Empty);
+        line.PayslipKind?.ToString() ?? string.Empty,
+        line.RentalUnitId?.ToString() ?? string.Empty);
 
     /// <summary>What a line's form sent. Payer rows with neither a member nor a share are left out.</summary>
     public static BudgetLineInput From(IFormCollection form)
@@ -169,7 +177,8 @@ public sealed record BudgetLineInput(
             form["newTag"].ToString().Trim(),
             form["canBeCut"].ToString() == "true",
             form["payslipId"].ToString(),
-            form["payslipKind"].ToString());
+            form["payslipKind"].ToString(),
+            form["rentalUnitId"].ToString());
     }
 
     /// <summary>
@@ -264,8 +273,26 @@ public sealed record BudgetLineInput(
             }
         }
 
+        // Utility recovery is chosen when the line is added, and only an income line can be it
+        Guid? rentalUnitId = null;
+        if (adding && RentalUnitId.Length > 0)
+        {
+            if (!Guid.TryParse(RentalUnitId, out Guid unit))
+            {
+                errors = errors.Add("rentalUnitId", "Choose a rental unit from the list.");
+            }
+            else if (direction != LineDirection.Income)
+            {
+                errors = errors.Add("rentalUnitId", "Only an income line can be utility recovery for a rental unit.");
+            }
+            else
+            {
+                rentalUnitId = unit;
+            }
+        }
+
         return errors.IsValid
-            ? (new BudgetLineValues(categoryId, Name, direction, lineType!.Value, payers, beneficiary, newTag ? NewTag : null, CanBeCut, payslipId, payslipKind), errors)
+            ? (new BudgetLineValues(categoryId, Name, direction, lineType!.Value, payers, beneficiary, newTag ? NewTag : null, CanBeCut, payslipId, payslipKind, rentalUnitId), errors)
             : (null, errors);
     }
 
@@ -336,6 +363,7 @@ public sealed record BudgetLineInput(
         PayslipNotFoundError => FormErrors.None.Add("payslipId", error.Message),
         InvalidPayslipKindError or InvalidPayslipLineError => FormErrors.None.Add("payslipKind", error.Message),
         InvalidPayersError or PayerNotAMemberError => FormErrors.None.Add(PayersKey, error.Message),
+        UtilityRecoveryNotIncomeError or RentalUnitNotFoundError => FormErrors.None.Add("rentalUnitId", error.Message),
         InvalidBeneficiaryError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
             FormErrors.None.Add("beneficiary", error.Message),
         InvalidBeneficiaryTagNameError or BeneficiaryTagNameTakenError => FormErrors.None.Add("newTag", error.Message),
@@ -360,6 +388,7 @@ public sealed record BudgetLinePayerInput(string MemberId, string Percent);
 /// <param name="CanBeCut">Whether the agent may suggest cutting it.</param>
 /// <param name="PayslipId">The payslip it is in, or null.</param>
 /// <param name="PayslipKind">What it is on the payslip; null when it is in none.</param>
+/// <param name="RentalUnitId">The rental unit an income line is utility recovery for, or null.</param>
 public sealed record BudgetLineValues(
     Guid CategoryId,
     string Name,
@@ -370,7 +399,8 @@ public sealed record BudgetLineValues(
     string? NewTag,
     bool CanBeCut,
     Guid? PayslipId = null,
-    PayslipKind? PayslipKind = null);
+    PayslipKind? PayslipKind = null,
+    Guid? RentalUnitId = null);
 
 /// <summary>
 /// The form that adds a line or changes one, with what was typed and what was wrong with it.
@@ -385,6 +415,7 @@ public sealed record BudgetLineValues(
 /// <param name="Errors">What is wrong with it.</param>
 /// <param name="Payslips">The payslips it can be put in, empty when the budget has none.</param>
 /// <param name="InPayslip">Whether it is in a payslip now, which it can't leave: it can move to another one.</param>
+/// <param name="RentalUnits">The rental units an income line can be utility recovery for.</param>
 public sealed record BudgetLineFormModel(
     string Action,
     bool IsNew,
@@ -395,7 +426,8 @@ public sealed record BudgetLineFormModel(
     IReadOnlyList<MnlOption> Beneficiaries,
     FormErrors Errors,
     IReadOnlyList<MnlOption> Payslips,
-    bool InPayslip = false)
+    bool InPayslip = false,
+    IReadOnlyList<MnlOption>? RentalUnits = null)
 {
     /// <summary>The choices of direction.</summary>
     public static IReadOnlyList<MnlOption> Directions { get; } = [new("expense", "Expense"), new("income", "Income")];
@@ -455,7 +487,16 @@ public sealed record BudgetLineFormModel(
             ],
             errors,
             choices.Payslips ?? [],
-            inPayslip);
+            inPayslip,
+            choices.RentalUnits ?? []);
+
+    /// <summary>Whether a new line offers the choice of a rental unit it is utility recovery for.</summary>
+    public bool OffersRentalUnits => IsNew && RentalUnits is { Count: > 0 };
+
+    /// <summary>The rental unit a line is utility recovery for, which can't change once the line is added; null when it is for none.</summary>
+    public string? RecoveryFor => IsNew || Input.RentalUnitId.Length == 0
+        ? null
+        : RentalUnits?.FirstOrDefault(unit => unit.Value == Input.RentalUnitId)?.Label;
 
     /// <summary>The submit button's text.</summary>
     public string SubmitLabel => IsNew ? "Add line" : "Save";

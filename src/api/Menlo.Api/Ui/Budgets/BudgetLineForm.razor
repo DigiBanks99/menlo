@@ -33,6 +33,18 @@
                 </MnlFormField>
                 <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="line-direction-text">@Model.DirectionText</MnlText>
             }
+            @if (Model.OffersRentalUnits)
+            {
+                <MnlFormField Label="Utility recovery for" For="line-rental-unit" Error="@Model.Errors.For("rentalUnitId")"
+                              Hint="For an income line that recovers utilities from a tenant, recorded net, as received. It can't be changed once the line is added.">
+                    <MnlSelect Name="rentalUnitId" Id="line-rental-unit" Value="@Model.Input.RentalUnitId" Options="Model.RentalUnits!"
+                               Placeholder="Not utility recovery" Invalid="@Model.Errors.Has("rentalUnitId")" data-testid="line-rental-unit" />
+                </MnlFormField>
+            }
+            else if (Model.RecoveryFor is { } recoveryFor)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="line-recovery-text">Utility recovery for @recoveryFor</MnlText>
+            }
             <MnlFormField Label="Type" For="line-type" Error="@Model.Errors.For("lineType")">
                 <MnlSelect Name="lineType" Id="line-type" Value="@Model.Input.LineType" Options="BudgetLineFormModel.LineTypes"
                            Invalid="@Model.Errors.Has("lineType")" data-testid="line-type" />
