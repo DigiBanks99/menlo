@@ -33,6 +33,7 @@ flowchart LR
 | `IVisionService` → `VisionService`           | Scoped    | Image prompts                                                                                  |
 | `IModelGate` → `ModelGate`                   | Singleton | The gate every model call goes through                                                         |
 | `IReceiptReader` → `ReceiptReader`           | Scoped    | Reads a slip's photos into a `ReceiptReading`                                                  |
+| `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 
 The decision client (`AiClientKeys.Decision`) is for decisions such as ranking the budget agent's suggestions; set `DecisionModel` to move them to a stronger model without moving chat. Callers build their own agents and options over it, so the client itself asks the model not to think unless `EnableThinking` is on, on top of the caller's options. A caller's `RawRepresentationFactory` must return `ChatCompletionOptions` or null; any other type throws `InvalidOperationException`.
 
@@ -53,6 +54,8 @@ Settings bind from `Menlo:AI` (`AiSettings`) and are validated on start.
 | `Menlo:AI:ApiKey`         | none         | The server's `--api-key`. When blank, the client sends `no-key`, which llama.cpp ignores unless it has a key |
 | `Menlo:AI:EnableThinking` | `false`      | When false, each request sends `chat_template_kwargs.enable_thinking = false`                           |
 | `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the home server                 |
+| `Menlo:AI:AnalysisTimeout` | 10 minutes  | Positive, at most one day. How long the analysis agent's whole run may take once it is through the gate |
+| `Menlo:AI:AnalysisMaxIterations` | 12    | From 1 to 100. How many times the analysis agent may go back to the model after tool calls in one run   |
 
 ## The model gate
 
