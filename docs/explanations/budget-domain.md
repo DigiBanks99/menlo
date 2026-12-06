@@ -214,7 +214,9 @@ An accepted candidate carries the line's planned amount and band before and afte
 - A clash: the candidate changes a line in a month an accepted candidate already changes, which the preview reports as blocked.
 - A fourth candidate (`MaxCandidates` is 3), and a candidate with no reason or one over `Proposal.MaxReasonLength`.
 
-`ProposalTool` (`Menlo.AI/Proposals`) exposes the check to the agent as `follow_line`, `cut_line` and `pause_line`. The agent names lines by the keys it was offered (`L1`, `L2`), and each answer is JSON: `accepted` with the bands and nets, or `refused` with the reason and message.
+A candidate can also change who pays (`ChangePayers`) or move percentage points of one payer's share to another member (`MoveMoney`, where the check works out the new split). Planned amounts stay as they are and the nets come from the preview. It is refused unless the shares are whole percentages from 1 to 100 that add up to 100 and every payer is a household member. Income, payslip, rental share and utility recovery lines, and months that are over, are refused as for any candidate. A line needn't be marked can be cut, and a net below zero isn't needed.
+
+`ProposalTool` (`Menlo.AI/Proposals`) exposes the check to the agent as `follow_line`, `cut_line`, `pause_line`, `change_payers` and `move_money`. The agent names lines by the keys it was offered (`L1`, `L2`) and members by name, and each answer is JSON: `accepted` with the bands, nets and, for who-pays candidates, the payers before and after, or `refused` with the reason and message. A who-pays candidate is refused (`payersNotLookedUp`) unless the line was read with `line_payers` in the same run and every member it names was shown there; the two tools share a `PayerLookups`.
 
 #### The nightly run and Check now
 
