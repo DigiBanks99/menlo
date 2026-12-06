@@ -30,17 +30,24 @@
                     {
                         <BudgetPayslips Model="payslips" />
                     }
+                    @if (Model.TaxYear is { } taxYear)
+                    {
+                        <BudgetTaxYear Model="taxYear" />
+                    }
                     @if (Model.Filter is { } filter)
                     {
                         <BudgetWhoNotice Model="filter" />
                     }
-                    @if (Model.MonthTable is { } monthTable)
+                    @if (Model.TaxYear is not { IsOn: true })
                     {
-                        <BudgetMonthTable Model="monthTable" />
-                    }
-                    else
-                    {
-                        <BudgetGrid Model="Model" />
+                        if (Model.MonthTable is { } monthTable)
+                        {
+                            <BudgetMonthTable Model="monthTable" />
+                        }
+                        else
+                        {
+                            <BudgetGrid Model="Model" />
+                        }
                     }
                 </MnlStack>
             </BudgetRail>

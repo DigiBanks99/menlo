@@ -123,6 +123,46 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
             await Expect(rates).ToContainTextAsync(MoneyFormat.Number(4_000m));
     }
 
+    [Test]
+    public async Task AMemberSwitchesToTheTaxYearAndBackToTheGrid()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        string unit = await RentedHomeAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit }).ClickAsync();
+        await Expect(page.GetByTestId("budget-tax-year-switch")).ToHaveTextAsync("Tax year");
+
+        await page.GetByTestId("budget-tax-year-switch").ClickAsync();
+        await ItShouldShowTheTaxYearInPlaceOfTheGrid();
+
+        await page.GetByTestId("budget-tax-year-switch").ClickAsync();
+        await ItShouldShowTheGridAgain();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        // March is the current month, so it is plan like the months to come; the unit's profit is R400 a month to December
+        async Task ItShouldShowTheTaxYearInPlaceOfTheGrid()
+        {
+            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}&taxyear=1$"));
+            await Expect(page.GetByTestId("budget-tax-year-month")).ToHaveCountAsync(12);
+            await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Number(400m));
+            await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-label")).ToHaveTextAsync("Planned");
+            await Expect(page.GetByTestId("budget-tax-year-month").Nth(9).GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Number(400m));
+            await Expect(page.GetByTestId("budget-tax-year-total")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-line-row")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldShowTheGridAgain()
+        {
+            await Expect(page.GetByTestId("budget-tax-year-month")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-line-row").First).ToBeVisibleAsync();
+        }
+    }
+
     // A year with Rates at R4 000 a month from March, 30% of it shared with a rental unit that recovers R1 600 a month; returns the unit's name
     private static async Task<string> RentedHomeAsync(IServiceProvider services, int year)
     {

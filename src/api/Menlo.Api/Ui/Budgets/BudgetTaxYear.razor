@@ -1,0 +1,54 @@
+@*
+    The "Tax year" switch on a rental unit's view and, while it is on, the unit's rental profit for the tax year, March to
+    February, in the grid's place: each month with its amount and whether it is actual, planned or projected, then the
+    total. The switch is a link, as the view picker's choices are: the state is in the URL (?taxyear=1).
+*@
+<section class="tax-year" data-testid="budget-tax-year" data-on="@(Model.IsOn ? "true" : "false")">
+    <MnlStack Gap="MnlGap.Sm">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.Center">
+            @if (Model.IsOn)
+            {
+                <MnlHeading Level="2" Size="MnlTextSize.Md" data-testid="budget-tax-year-title">@Model.Title</MnlHeading>
+            }
+            <MnlButton Href="@Model.SwitchUrl" Variant="@(Model.IsOn ? MnlButtonVariant.Ghost : MnlButtonVariant.Secondary)" Size="MnlSize.Sm"
+                       aria-pressed="@(Model.IsOn ? "true" : "false")" data-testid="budget-tax-year-switch"
+                       @attributes="BudgetRegion.GoTo(Model.SwitchUrl)">@(Model.IsOn ? "Back to the grid" : "Tax year")</MnlButton>
+        </MnlCluster>
+        @if (Model.IsOn)
+        {
+            <div class="tax-year__scroll" role="region" aria-label="@Model.Title" tabindex="0">
+                <table class="tax-year__table">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="tax-year__month">Month</th>
+                            <th scope="col">Rental profit</th>
+                            <th scope="col" class="tax-year__label">Source</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (BudgetTaxYearMonthRow row in Model.Months)
+                        {
+                            <tr data-testid="budget-tax-year-month" data-label="@row.LabelKey">
+                                <th scope="row" class="tax-year__month">@row.Month</th>
+                                <td data-sign="@row.Sign" data-testid="budget-tax-year-amount">@row.Amount</td>
+                                <td class="tax-year__label" data-testid="budget-tax-year-label">@row.Label</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr data-testid="budget-tax-year-total-row">
+                            <th scope="row" class="tax-year__month">Total</th>
+                            <td data-sign="@Model.TotalSign" data-testid="budget-tax-year-total">@Model.Total</td>
+                            <td class="tax-year__label"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        }
+    </MnlStack>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTaxYearModel Model { get; set; } = null!;
+}

@@ -20,7 +20,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Month">The month, from 1 to 12, whose table is open, or null when the grid is shown.</param>
 /// <param name="View">"household", a member's ID, or "rental:" and a rental unit's ID for that view of the year, or null for the whole plan.</param>
 /// <param name="Who">The "Who it is for" filter: "household", "member:{id}" or "tag:{id}", or null for every line.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null)
+/// <param name="TaxYear">Whether a rental unit's view shows its tax-year report, March of the year to the next February, in place of the grid.</param>
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -30,18 +31,20 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"]);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"]);
 
     /// <summary>
     /// Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid, and a
     /// view that is neither "household", a member's ID nor a rental unit's shows the whole plan. A filter that names no one shows every line.
     /// </summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null)
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
             ? parsed
             : currentYear;
+
+        string? parsedView = ViewOf(view);
 
         return new BudgetQuery(
             parsedYear,
@@ -50,8 +53,9 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int openMonth) && openMonth is >= 1 and <= 12
                 ? openMonth
                 : null,
-            ViewOf(view),
-            BudgetWhoFilter.Normalise(who));
+            parsedView,
+            BudgetWhoFilter.Normalise(who),
+            taxYear == "1" && parsedView?.StartsWith(BudgetViewPickerModel.RentalPrefix, StringComparison.Ordinal) == true);
     }
 
     // The household's, a member's or a rental unit's: each ID is kept as the ID alone, so one address has one spelling
@@ -95,11 +99,20 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             url += $"&who={Uri.EscapeDataString(Who)}";
         }
 
+        // The tax-year report belongs to a rental unit's view, so no other view keeps it
+        if (TaxYear && RentalUnitView is not null)
+        {
+            url += "&taxyear=1";
+        }
+
         return Edit is { } edit ? $"{url}&edit={edit}" : url;
     }
 
     /// <summary>The address with a section opened, or closed when it is the one already open.</summary>
     public string Toggle(string panel) => (this with { Panel = Panel == panel ? null : panel }).Url();
+
+    /// <summary>The address with the rental unit's tax-year report shown, or the grid again when it already is.</summary>
+    public string ToggleTaxYear() => (this with { TaxYear = !TaxYear }).Url();
 
     /// <summary>The address with a month's table open, or the grid again when it is the one already open.</summary>
     public string ToggleMonth(int month) => (this with { Month = Month == month ? null : month }).Url();
@@ -131,6 +144,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Views">The header's view picker; null while the year has no budget.</param>
 /// <param name="Payslips">A member's payslips, shown above the grid in their view; none in any other view.</param>
 /// <param name="Filter">The note above the grid while the "Who it is for" filter is set; null otherwise.</param>
+/// <param name="TaxYear">The "Tax year" switch and, while it is on, the report in the grid's place; null outside a rental unit's view.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -151,7 +165,8 @@ public sealed record BudgetPageModel(
     BudgetMonthTableModel? MonthTable = null,
     BudgetViewPickerModel? Views = null,
     IReadOnlyList<BudgetPayslipBlockModel>? Payslips = null,
-    BudgetWhoNoticeModel? Filter = null)
+    BudgetWhoNoticeModel? Filter = null,
+    BudgetTaxYearModel? TaxYear = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -190,6 +205,7 @@ public sealed record BudgetPageModel(
     /// <param name="who">What the "Who it is for" filter offers: the members who have signed in and the beneficiary tags.</param>
     /// <param name="beneficiaries">Who each line is for, by line ID, which the filter reads; none while it isn't loaded.</param>
     /// <param name="rentalUnits">The household's rental units, for the Year tools section; none while it isn't loaded.</param>
+    /// <param name="taxYear">The rental unit's tax-year report, read while the query asks for it.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -210,7 +226,8 @@ public sealed record BudgetPageModel(
         IReadOnlyList<RentalViewDto>? rentalViews = null,
         BudgetWhoChoices? who = null,
         IReadOnlyDictionary<Guid, BeneficiaryDto>? beneficiaries = null,
-        IReadOnlyList<RentalUnitDto>? rentalUnits = null)
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null,
+        RentalTaxYearDto? taxYear = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -287,7 +304,8 @@ public sealed record BudgetPageModel(
             month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()),
             household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews),
             view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
-            query.Who is null ? null : whoModel.Notice);
+            query.Who is null ? null : whoModel.Notice,
+            view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null);
     }
 }
 
