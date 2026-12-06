@@ -80,6 +80,12 @@ public sealed partial class Budget
             return new ProposalNotFoundError(proposalId);
         }
 
+        // A member's drop is remembered, so the agent doesn't make the suggestion again until the line is doing worse
+        if (proposal.IsSuggestion)
+        {
+            RememberDropped(proposal);
+        }
+
         _proposals.Remove(proposal);
         AddDomainEvent(new ProposalDroppedEvent(Id, proposalId));
 

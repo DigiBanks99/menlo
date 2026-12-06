@@ -155,6 +155,10 @@ _Avoid_: Scenario, draft, plan
 A proposal the agent wrote, with the reason it was made: what it noticed and the figures behind it. It aims to keep every budget line on plan and every net at zero or above, as far as it can.
 _Avoid_: Recommendation, reallocation, option set
 
+**Drop memory**:
+What the budget remembers of a suggestion a member dropped: the line, what the agent noticed and how the line was doing. The agent doesn't make that suggestion again until the line is doing worse, and a new year starts without it.
+_Avoid_: Blocklist, mute
+
 **Follow**:
 A suggested change that moves a budget line's plan to what is actually being paid. Any line can be followed.
 

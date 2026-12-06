@@ -722,3 +722,30 @@ public sealed class PayerChangeMonthFrozenError(int month)
     /// </summary>
     public int Month { get; } = month;
 }
+
+/// <summary>
+/// Error indicating the agent can't suggest a change to a line: it only changes expense lines, never an income line, a
+/// payslip line or a line that takes a rental share.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class SuggestionNotAllowedError(LineId lineId)
+    : BudgetError("Budget.SuggestionNotAllowed", "The agent only suggests changes to expense lines, never to income, payslip or rental share lines.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a suggestion's reason is blank or longer than <see cref="Proposal.MaxReasonLength"/> characters.
+/// </summary>
+/// <param name="reason">The reason given.</param>
+public sealed class InvalidSuggestionReasonError(string? reason)
+    : BudgetError("Budget.InvalidSuggestionReason", $"A suggestion needs a reason, of at most {Proposal.MaxReasonLength} characters.")
+{
+    /// <summary>
+    /// Gets the reason given.
+    /// </summary>
+    public string? Reason { get; } = reason;
+}

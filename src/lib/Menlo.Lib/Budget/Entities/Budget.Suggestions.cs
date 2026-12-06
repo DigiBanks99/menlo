@@ -1,0 +1,120 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The agent's suggestions: proposals it wrote, with the reason, and what the budget remembers of the ones a member
+/// dropped.
+/// </summary>
+public sealed partial class Budget
+{
+    private readonly List<DroppedSuggestion> _droppedSuggestions = [];
+
+    /// <summary>
+    /// Gets what the budget remembers of dropped suggestions.
+    /// </summary>
+    public IReadOnlyCollection<DroppedSuggestion> DroppedSuggestions => _droppedSuggestions.AsReadOnly();
+
+    /// <summary>
+    /// Offers a suggestion for a line, as the agent. A line has one open suggestion for each trigger: the agent
+    /// replaces its own when the figures moved, but never one a member has worked on, and it doesn't make a suggestion
+    /// again that a member dropped until the line is doing worse than it was then. Only an expense line can be
+    /// suggested for. It is never an income line, a payslip line or a line that takes a rental share, which the agent
+    /// never changes.
+    /// </summary>
+    /// <param name="lineId">The line the suggestion is about.</param>
+    /// <param name="trigger">What the agent noticed.</param>
+    /// <param name="band">How the line is doing now.</param>
+    /// <param name="name">The suggestion's name, as a proposal's.</param>
+    /// <param name="reason">What it noticed and the figures behind it, at most <see cref="Proposal.MaxReasonLength"/>
+    /// characters.</param>
+    /// <returns>What came of it, or why it is refused: the budget has no such line, the line is one the agent never
+    /// changes, or the name or reason is blank or too long.</returns>
+    public Result<SuggestionResult, BudgetError> Suggest(
+        LineId lineId,
+        SuggestionTrigger trigger,
+        VarianceBand band,
+        string? name,
+        string? reason)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.RentalShares.Count > 0)
+        {
+            return new SuggestionNotAllowedError(lineId);
+        }
+
+        string? trimmedName = name?.Trim();
+        if (string.IsNullOrEmpty(trimmedName) || trimmedName.Length > Proposal.MaxNameLength)
+        {
+            return new InvalidProposalNameError(name);
+        }
+
+        string? trimmedReason = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmedReason) || trimmedReason.Length > Proposal.MaxReasonLength)
+        {
+            return new InvalidSuggestionReasonError(reason);
+        }
+
+        DroppedSuggestion? dropped = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
+        if (dropped is not null && !dropped.AllowsSuggestingAt(band))
+        {
+            return new SuggestionResult(SuggestionOutcome.Remembered, null);
+        }
+
+        Proposal? open = _proposals.Find(p => p.SuggestedLineId == lineId && p.Trigger == trigger);
+        if (open is not null)
+        {
+            if (open.WorkedOn)
+            {
+                return new SuggestionResult(SuggestionOutcome.LeftAlone, open);
+            }
+
+            if (open.Says(trimmedName, band, trimmedReason))
+            {
+                return new SuggestionResult(SuggestionOutcome.Unchanged, open);
+            }
+
+            open.Restate(trimmedName, band, trimmedReason);
+            return new SuggestionResult(SuggestionOutcome.Replaced, open);
+        }
+
+        Proposal suggestion = Proposal.CreateSuggestion(Id, trimmedName, lineId, trigger, band, trimmedReason);
+        _proposals.Add(suggestion);
+        AddDomainEvent(new ProposalCreatedEvent(Id, suggestion.Id));
+
+        return new SuggestionResult(SuggestionOutcome.Created, suggestion);
+    }
+
+    // A dropped suggestion is remembered by line and trigger, with how the line was doing when it was dropped
+    private void RememberDropped(Proposal suggestion)
+    {
+        LineId lineId = suggestion.SuggestedLineId!.Value;
+        SuggestionTrigger trigger = suggestion.Trigger!.Value;
+        VarianceBand band = suggestion.Band ?? VarianceBand.NotKnown;
+
+        DroppedSuggestion? remembered = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
+        if (remembered is null)
+        {
+            _droppedSuggestions.Add(DroppedSuggestion.Remember(Id, lineId, trigger, band));
+        }
+        else
+        {
+            remembered.Update(band);
+        }
+    }
+
+    // What the agent said about a line that has gone has nothing left to say, and nothing is left to remember
+    private void ForgetSuggestionsAbout(LineId lineId)
+    {
+        _proposals.RemoveAll(p => p.SuggestedLineId == lineId);
+        _droppedSuggestions.RemoveAll(d => d.LineId == lineId);
+    }
+}

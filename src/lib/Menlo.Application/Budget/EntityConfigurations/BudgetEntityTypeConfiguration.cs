@@ -82,6 +82,15 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
         builder.Navigation(budget => budget.Proposals)
             .AutoInclude();
 
+        // ... and what it remembers of the suggestions members dropped
+        builder.HasMany(budget => budget.DroppedSuggestions)
+            .WithOne()
+            .HasForeignKey(dropped => dropped.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.DroppedSuggestions)
+            .AutoInclude();
+
         builder.Ignore(budget => budget.DomainEvents);
     }
 }

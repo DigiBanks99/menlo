@@ -164,6 +164,22 @@ It is all or nothing, checked before anything changes: it is refused for a propo
 
 `POST /api/budgets/{year}/proposals/{id}/commit` answers 200 with the recalculated plan, the shape of `GET …/plan`. Refusals are 404 `Budget.NotFound` or `Budget.ProposalNotFound`, and 422 for the others. It answers 404 while `Features:Budget` is off. `BudgetProposalHandlers.CommitAsync` does the work, saving the plan's changes and the deletion in one transaction.
 
+#### Suggestions and drop memory
+
+From [Task: Suggestions and drop memory](https://github.com/DigiBanks99/menlo/issues/753). A **suggestion** is a proposal the agent wrote. It is a `Proposal` with a `Trigger` (what the agent noticed: `VariableOverTrend`, `VariableUnderTrend`, `ProvisionOver`, `FixedAmountChanged` or `EventMissed`), the `SuggestedLineId`, the `Band` the line was in when it was made, and a `Reason`: what it noticed and the figures behind it, 1 to 500 characters. A proposal a member made has none of these and `IsSuggestion` is false. `Budget.Suggest(lineId, trigger, band, name, reason)` makes one, and returns a `SuggestionResult` with what came of it:
+
+- **Created**: a new suggestion. A line has at most one open suggestion for each trigger.
+- **Replaced**: the line's open suggestion for that trigger said something else, so its name, band and reason are replaced and the changes the agent staged go. It keeps its ID.
+- **Unchanged**: it already says the same.
+- **LeftAlone**: a member has **worked on** it (`WorkedOn`), by renaming it or staging a change into it or taking one out, so the agent never replaces it.
+- **Remembered**: a member dropped this suggestion and the line isn't doing worse than it was, so nothing is made.
+
+Only an expense line can be suggested for: an income line, a payslip line or a line that takes a rental share is refused (`Budget.SuggestionNotAllowed`), as is a line the budget doesn't have (`Budget.LineNotFound`) or a blank or too long name or reason (`Budget.InvalidProposalName`, `Budget.InvalidSuggestionReason`).
+
+**Drop memory.** Dropping a suggestion (`DropProposal`) is remembered as a `DroppedSuggestion` in `budget.dropped_suggestions`: the line, the trigger and the band the suggestion was made at, one for each line and trigger. The agent makes that suggestion again only when the line's band is worse than the one remembered (`VarianceBand` order: `WellWorse` is worse than `Worse`). Dropping the same suggestion again updates the band. The memory belongs to one year's budget, so a new year starts without it, and year copy leaves the agent's suggestions behind. Committing a suggestion remembers nothing, and removing a line takes its suggestions and memory with it. Dropping a proposal a member made remembers nothing.
+
+`GET /api/budgets/{year}/proposals` (and the other endpoints that answer a proposal) gives a suggestion a `suggestion`: `{ trigger, lineId, band, reason, workedOn }`, which is absent for a proposal a member made. A run offers each finding through `BudgetProposalHandlers.SuggestAsync`, which has no endpoint. Members read and act on suggestions through the proposal endpoints.
+
 ### Actuals
 
 From [Task: Actuals from payment splits](https://github.com/DigiBanks99/menlo/issues/724) and [Task: Stand-ins](https://github.com/DigiBanks99/menlo/issues/725). `GET /api/budgets/{year}/plan` gives each line `actuals`, twelve months, January first: the sum of the payment splits on the line in that month, by the month of the payment's date. A refund counts against the line, so it lowers the sum. Where a line has no split in a month, its planned amount **stands in** as its `actuals` for the month, and `standIns` is `true` for it. A split of R0 (Nothing this month) is recorded, so it is `0` and not a stand-in. An unsorted split on the line's category in a month turns the stand-in off for the lines of that category with nothing recorded then: their `actuals` is `null` for the month and `standIns` is `false`. Each category has `unsorted`, twelve months of the sum of its unsorted splits (refunds counted the same way), `null` for a month with none and `null` altogether for a category with no unsorted split in the year. A line's `actuals` leave out the unsorted splits on its category, and a line a switched-on proposal adds has no `actuals` or `standIns`. A stand-in takes the plan's amount, not a preview's. `BudgetActualsQuery.ReadActualsAsync` reads the year's splits in one query and `Actuals` adds them up; `BudgetPlanHandlers.GetAsync` puts them in the plan, so a preview carries them unchanged.

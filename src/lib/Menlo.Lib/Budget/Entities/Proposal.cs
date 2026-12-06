@@ -15,6 +15,9 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     /// <summary>The longest name a proposal can have.</summary>
     public const int MaxNameLength = 90;
 
+    /// <summary>The longest reason a suggestion can give.</summary>
+    public const int MaxReasonLength = 500;
+
     private readonly List<ProposalChange> _changes = [];
 
     /// <summary>
@@ -54,6 +57,38 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     public string Name { get; private set; }
 
     /// <summary>
+    /// Gets what the agent noticed that made it write this proposal, or <see langword="null"/> for a proposal a member
+    /// made. A proposal with a trigger is a suggestion.
+    /// </summary>
+    public SuggestionTrigger? Trigger { get; private set; }
+
+    /// <summary>
+    /// Gets the line a suggestion is about, or <see langword="null"/> for a proposal a member made.
+    /// </summary>
+    public LineId? SuggestedLineId { get; private set; }
+
+    /// <summary>
+    /// Gets how the suggested line was doing when the agent made the suggestion, which drop memory compares with.
+    /// </summary>
+    public VarianceBand? Band { get; private set; }
+
+    /// <summary>
+    /// Gets why the agent made the suggestion: what it noticed and the figures behind it.
+    /// </summary>
+    public string? Reason { get; private set; }
+
+    /// <summary>
+    /// Gets whether a member has worked on a suggestion, by renaming it or changing what is staged in it. The agent
+    /// doesn't replace a suggestion a member has worked on.
+    /// </summary>
+    public bool WorkedOn { get; private set; }
+
+    /// <summary>
+    /// Gets whether the agent wrote this proposal.
+    /// </summary>
+    public bool IsSuggestion => Trigger is not null;
+
+    /// <summary>
     /// Gets the changes staged into the proposal, in the order they were staged.
     /// </summary>
     public IReadOnlyList<ProposalChange> Changes => [.. _changes.OrderBy(change => change.Position)];
@@ -83,6 +118,54 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
         modifiedAt: null);
 
     /// <summary>
+    /// Makes a suggestion: a proposal the agent wrote, with its reason. Only the budget calls this.
+    /// </summary>
+    internal static Proposal CreateSuggestion(
+        BudgetId budgetId,
+        string name,
+        LineId lineId,
+        SuggestionTrigger trigger,
+        VarianceBand band,
+        string reason)
+    {
+        Proposal proposal = Create(budgetId, name);
+        proposal.Trigger = trigger;
+        proposal.SuggestedLineId = lineId;
+        proposal.Band = band;
+        proposal.Reason = reason;
+        return proposal;
+    }
+
+    /// <summary>
+    /// Whether this suggestion already says what the agent would now say. Only the budget calls this.
+    /// </summary>
+    internal bool Says(string name, VarianceBand band, string reason) =>
+        Name == name && Band == band && Reason == reason;
+
+    /// <summary>
+    /// Replaces what the agent said, because the figures moved. The changes the agent staged go with it. Only the
+    /// budget calls this.
+    /// </summary>
+    internal void Restate(string name, VarianceBand band, string reason)
+    {
+        Name = name;
+        Band = band;
+        Reason = reason;
+        _changes.Clear();
+    }
+
+    /// <summary>
+    /// Notes that a member has worked on a suggestion. Only the budget calls this.
+    /// </summary>
+    internal void MarkWorkedOn()
+    {
+        if (IsSuggestion)
+        {
+            WorkedOn = true;
+        }
+    }
+
+    /// <summary>
     /// Makes next year's copy of the proposal, without its changes, which the budget carries. Only the budget calls
     /// this.
     /// </summary>
@@ -95,13 +178,23 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     {
         change.Place(_changes.Count == 0 ? 1 : _changes.Max(c => c.Position) + 1);
         _changes.Add(change);
+        MarkWorkedOn();
     }
 
     /// <summary>
     /// Takes a change out of the proposal. Only the budget calls this.
     /// </summary>
     /// <returns>Whether the proposal had it.</returns>
-    internal bool TakeOut(ProposalChangeId id) => _changes.RemoveAll(c => c.Id == id) > 0;
+    internal bool TakeOut(ProposalChangeId id)
+    {
+        bool tookOut = _changes.RemoveAll(c => c.Id == id) > 0;
+        if (tookOut)
+        {
+            MarkWorkedOn();
+        }
+
+        return tookOut;
+    }
 
     /// <summary>
     /// Takes out every change that names a line, because the line has gone, and the line's own staging when it is a
@@ -117,7 +210,11 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     /// <summary>
     /// Renames the proposal. Only the budget calls this, once it has checked the name.
     /// </summary>
-    internal void Rename(string name) => Name = name;
+    internal void Rename(string name)
+    {
+        Name = name;
+        MarkWorkedOn();
+    }
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation)

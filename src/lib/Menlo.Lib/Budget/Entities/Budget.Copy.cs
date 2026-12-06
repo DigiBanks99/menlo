@@ -134,7 +134,8 @@ public sealed partial class Budget
         next._lines.AddRange(_lines.Where(line => lines.ContainsKey(line.Id)).Select(line => lines[line.Id]));
 
         // Proposals carry with their changes, naming next year's lines, triggers and categories
-        foreach (Proposal proposal in _proposals)
+        // The agent's suggestions stay with the year they were made for: it makes next year's from next year's actuals
+        foreach (Proposal proposal in _proposals.Where(p => !p.IsSuggestion))
         {
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
             CarryProposalChanges(proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), categories);
