@@ -37,7 +37,8 @@ public sealed partial class Budget
 
         int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
         decimal? level = firstOpenMonth > PlanCalculator.MonthsInYear ? null : RecentLevel(line, finding.Trigger, actuals, currentMonth);
-        if (level is null)
+        // Refunds can net a month below zero, and a plan never goes below zero, so there is no level to follow
+        if (level is null or < 0)
         {
             return new SuggestionResult(SuggestionOutcome.NothingToFollow, null);
         }
