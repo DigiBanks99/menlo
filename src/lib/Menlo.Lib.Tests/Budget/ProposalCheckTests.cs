@@ -258,6 +258,99 @@ public sealed class ProposalCheckTests
         Refusal(home.Check().Cut(home.Food.Id, 6, Rand(5000), "Override wins."), RefusalReason.NothingToChange);
     }
 
+    [Test]
+    public void AChangeOfWhoPaysIsAcceptedWithTheNetsFromThePreviewAndNoAmountChanges()
+    {
+        Home home = SetUp();
+
+        CheckedCandidate candidate = home.Check().ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 50), new Payer(Anna, 50)], "Share the food.").Value;
+
+        candidate.Kind.ShouldBe(CandidateKind.WhoPays);
+        candidate.Steps.ShouldBeEmpty();
+        candidate.Line.PlannedBefore.ShouldBe(6000m);
+        candidate.Line.PlannedAfter.ShouldBe(6000m);
+        candidate.PayersBefore!.Select(p => (p.Name, p.Percent)).ShouldBe([("Wilma", 100)]);
+        candidate.PayersAfter!.Select(p => (p.Name, p.Percent)).ShouldBe([("Wilma", 50), ("Anna", 50)]);
+        candidate.Nets.Single(n => n.MemberId == Wilma).Planned[5].ShouldBe(2000m);
+        candidate.Nets.Single(n => n.MemberId == Wilma).FirstNegativeMonth.ShouldBeNull();
+        candidate.Nets.Single(n => n.MemberId == Anna).Planned[5].ShouldBe(-3000m);
+        candidate.Nets.Single(n => n.MemberId == Anna).FirstNegativeMonth.ShouldBe(6);
+        candidate.Nets.Single(n => n.MemberId is null).Planned[5].ShouldBe(-1000m);
+        home.Budget.Proposals.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AChangeOfWhoPaysIsRefusedUnlessTheSharesAddUpToOneHundredAmongMembers()
+    {
+        Home home = SetUp();
+        UserId stranger = UserId.NewId();
+
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 50), new Payer(Anna, 40)], "Short."), RefusalReason.InvalidPayers);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 60), new Payer(Anna, 60)], "Over."), RefusalReason.InvalidPayers);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 100), new Payer(Wilma, 0)], "Repeat."), RefusalReason.InvalidPayers);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, [], "None."), RefusalReason.InvalidPayers);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 50), new Payer(stranger, 50)], "Stranger."), RefusalReason.UnknownMember);
+    }
+
+    [Test]
+    public void AChangeOfWhoPaysKeepsTheHardLimitsFrozenMonthsAndDoingNothing()
+    {
+        Home home = SetUp();
+        IReadOnlyList<Payer> split = [new Payer(Wilma, 50), new Payer(Anna, 50)];
+
+        Refusal(home.Check().ChangePayers(home.Gift.Id, 6, split, "Income."), RefusalReason.IncomeLine);
+        Refusal(home.Check().ChangePayers(home.Tax.Id, 6, split, "Payslip."), RefusalReason.PayslipLine);
+        Refusal(home.Check().ChangePayers(home.Recovery.Id, 6, split, "Recovery."), RefusalReason.UtilityRecoveryLine);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 5, split, "Frozen."), RefusalReason.FrozenMonth);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 13, split, "No month."), RefusalReason.UnknownMonth);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 100)], "Same."), RefusalReason.NothingToChange);
+        Refusal(home.Check().ChangePayers(home.Food.Id, 6, split, " "), RefusalReason.ReasonRequired);
+        home.Check().ChangePayers(home.Trip.Id, 6, split, "An event line has payers too.").IsSuccess.ShouldBeTrue();
+    }
+
+    [Test]
+    public void AChangeOfWhoPaysClashesWithOneAcceptedInTheSameMonthAndCountsTowardsTheLimit()
+    {
+        Home home = SetUp();
+        ProposalCheck check = home.Check();
+
+        check.ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 50), new Payer(Anna, 50)], "One.").IsSuccess.ShouldBeTrue();
+        Refusal(check.ChangePayers(home.Food.Id, 6, [new Payer(Anna, 100)], "Clash."), RefusalReason.ClashesWithCandidate);
+        check.Follow(home.Food.Id, 6, Rand(5000), "A dated change of amounts doesn't clash with who pays.").IsSuccess.ShouldBeTrue();
+        check.ChangePayers(home.Subscriptions.Id, 8, [new Payer(Anna, 100)], "Three.").IsSuccess.ShouldBeTrue();
+        Refusal(check.ChangePayers(home.Insurance.Id, 10, [new Payer(Anna, 100)], "Four."), RefusalReason.TooManyCandidates);
+    }
+
+    [Test]
+    public void MovingMoneyWorksOutTheNewSplitAndRefusesWhatCantMove()
+    {
+        Home home = SetUp();
+        ProposalCheck check = home.Check();
+        check.ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 70), new Payer(Anna, 30)], "Start.").IsSuccess.ShouldBeTrue();
+
+        CheckedCandidate moved = check.MoveMoney(home.Subscriptions.Id, 8, Wilma, Anna, 20, "Anna takes some.").Value;
+
+        moved.Kind.ShouldBe(CandidateKind.MoveMoney);
+        moved.PayersBefore!.Select(p => (p.Name, p.Percent)).ShouldBe([("Wilma", 100)]);
+        moved.PayersAfter!.Select(p => (p.Name, p.Percent)).ShouldBe([("Wilma", 80), ("Anna", 20)]);
+        Refusal(check.MoveMoney(home.Food.Id, 9, Wilma, Anna, 10, "Food was changed already."), RefusalReason.ClashesWithCandidate);
+        Refusal(home.Check().MoveMoney(home.Food.Id, 9, Wilma, Anna, 101, "Too much."), RefusalReason.InvalidPayers);
+        Refusal(home.Check().MoveMoney(home.Food.Id, 9, Wilma, Wilma, 10, "Self."), RefusalReason.NothingToChange);
+        Refusal(home.Check().MoveMoney(home.Food.Id, 6, Anna, Wilma, 10, "Anna pays nothing."), RefusalReason.InvalidPayers);
+        Refusal(home.Check().MoveMoney(home.Food.Id, 6, Wilma, UserId.NewId(), 10, "Stranger."), RefusalReason.UnknownMember);
+    }
+
+    [Test]
+    public void MovingAllOfAShareHandsTheLineOver()
+    {
+        Home home = SetUp();
+
+        CheckedCandidate moved = home.Check().MoveMoney(home.Food.Id, 6, Wilma, Anna, 100, "Anna pays it all.").Value;
+
+        moved.PayersAfter!.Select(p => (p.Name, p.Percent)).ShouldBe([("Anna", 100)]);
+        moved.Nets.Single(n => n.MemberId == Wilma).Planned[5].ShouldBe(5000m);
+    }
+
     private static CandidateRefusal Refusal(CSharpFunctionalExtensions.Result<CheckedCandidate, CandidateRefusal> result, RefusalReason reason)
     {
         result.IsFailure.ShouldBeTrue();

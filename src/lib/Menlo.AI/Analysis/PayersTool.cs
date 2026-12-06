@@ -18,11 +18,13 @@ namespace Menlo.AI.Analysis;
 /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
 /// <param name="lines">The lines the agent was offered, by key.</param>
 /// <param name="members">The members, by name, who could pay.</param>
+/// <param name="lookups">Where each answer is recorded, for the proposal tool to check a change of who pays against.</param>
 public sealed class PayersTool(
     Menlo.Lib.Budget.Entities.Budget budget,
     DateOnly currentMonth,
     IReadOnlyDictionary<string, LineId> lines,
-    IReadOnlyDictionary<UserId, string> members)
+    IReadOnlyDictionary<UserId, string> members,
+    PayerLookups? lookups = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -52,6 +54,19 @@ public sealed class PayersTool(
         int firstOpen = Math.Min(BudgetCalendar.FirstOpenMonth(budget.Year, currentMonth), PlanCalculator.MonthsInYear);
         IReadOnlyList<Payer> current = found.PayersFor(firstOpen);
         HashSet<UserId> paying = [.. current.Select(p => p.UserId)];
+        IReadOnlyList<int> laterMonths =
+        [
+            .. found.PayerChanges
+                .Where(c => c.FromMonth > firstOpen)
+                .Select(c => c.FromMonth)
+                .Distinct()
+                .Order()
+        ];
+        lookups?.Record(
+            id,
+            current.Select(p => p.UserId)
+                .Concat(laterMonths.SelectMany(m => found.PayersFor(m).Select(p => p.UserId)))
+                .Concat(members.Keys.Where(m => !paying.Contains(m))));
 
         return Serialize(new Answer(
             "ok",
@@ -60,12 +75,7 @@ public sealed class PayersTool(
             found.Direction.ToString(),
             firstOpen,
             Shares(current),
-            [.. found.PayerChanges
-                .Where(c => c.FromMonth > firstOpen)
-                .Select(c => c.FromMonth)
-                .Distinct()
-                .Order()
-                .Select(m => new Change(m, Shares(found.PayersFor(m))))],
+            [.. laterMonths.Select(m => new Change(m, Shares(found.PayersFor(m))))],
             [.. members.Where(m => !paying.Contains(m.Key)).Select(m => m.Value).Order()]));
     }
 

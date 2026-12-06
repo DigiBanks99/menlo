@@ -295,7 +295,7 @@ public sealed partial class Budget
         return null;
     }
 
-    private static string? PayersProblem(IReadOnlyList<Payer> payers)
+    internal static string? PayersProblem(IReadOnlyList<Payer> payers)
     {
         if (payers.Count == 0)
         {
