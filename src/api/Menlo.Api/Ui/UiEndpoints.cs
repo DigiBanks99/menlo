@@ -48,6 +48,7 @@ internal static class UiEndpoints
             .RequireAuthorization(MenloPolicies.RequireAuthenticated)
             .DisableAntiforgery()
             .AddEndpointFilter(ReceiptsNav.CountAsync)
+            .AddEndpointFilter(BudgetAgentNav.CountAsync)
             .ExcludeFromDescription();
 
         ui.MapSignInPage();

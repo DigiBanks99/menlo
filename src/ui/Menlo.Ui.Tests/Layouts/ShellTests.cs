@@ -78,6 +78,27 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task GivenANavItemWithAMarker_WhenTheAppShellIsRendered()
+    {
+        MnlNavItem[] items =
+        [
+            new("Home", "/", MnlIconName.House),
+            new("Budgets", "/budgets", MnlIconName.Wallet, Marker: Rendered.Text("2"))
+        ];
+
+        IDocument document = await Rendered.ComponentAsync<MnlAppShell>(new Dictionary<string, object?>
+        {
+            ["NavItems"] = items,
+            ["CurrentPath"] = "/",
+            ["ChildContent"] = Rendered.Text("Page")
+        });
+
+        document.Find("[data-testid='mnl-nav-marker-/budgets']").TextContent.ShouldBe("2");
+        document.Find("a[href='/budgets'] .mnl-app-shell__badge--marker").ShouldNotBeNull();
+        document.Find("[data-testid='mnl-nav-marker-/']").ShouldBeNull();
+    }
+
+    [Test]
     public async Task GivenAToast_WhenTheDocumentIsRendered()
     {
         IDocument document = await Rendered.ComponentAsync<MnlDocument>(new Dictionary<string, object?>

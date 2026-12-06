@@ -18,6 +18,7 @@ internal static class BudgetProposalsEndpoints
 {
     public static RouteGroupBuilder MapBudgetProposalPages(this RouteGroupBuilder budgets)
     {
+        budgets.MapPost("{year:int}/agent/runs", CheckNow);
         budgets.MapPost("{year:int}/proposals", Create);
         budgets.MapGet("{year:int}/proposals/{proposalId:guid}", Row);
         budgets.MapGet("{year:int}/proposals/{proposalId:guid}/edit", EditForm);
@@ -32,6 +33,25 @@ internal static class BudgetProposalsEndpoints
         budgets.MapDelete("{year:int}/proposals/on", SwitchOffAll);
 
         return budgets;
+    }
+
+    // Starts the agent's run, or joins the one that is going. It answers at once; the suggestions land in the list later
+    private static async Task<IResult> CheckNow(
+        int year,
+        HttpContext context,
+        BudgetAgentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<AgentRunDto, BudgetError> run = await handlers.StartRunAsync(year, cancellationToken);
+        if (run.IsFailure)
+        {
+            return Gone(context, run.Error);
+        }
+
+        return new HxResponse()
+            .Toast("Checking the budget. Suggestions appear in Proposals when it is done.")
+            .Raise(UiEvents.BudgetChanged)
+            .NoContent(context);
     }
 
     private static async Task<IResult> Create(

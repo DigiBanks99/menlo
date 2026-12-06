@@ -22,6 +22,10 @@
                         {
                             <span class="mnl-app-shell__badge" @attributes="item.BadgeAttributes" data-testid="@($"mnl-nav-badge-{item.Href}")">@item.Badge</span>
                         }
+                        @if (item.Marker is not null)
+                        {
+                            <span class="mnl-app-shell__badge mnl-app-shell__badge--marker" data-testid="@($"mnl-nav-marker-{item.Href}")">@item.Marker</span>
+                        }
                     </a>
                 </li>
             }

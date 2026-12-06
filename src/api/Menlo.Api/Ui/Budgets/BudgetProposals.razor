@@ -3,6 +3,10 @@
     that creates one. A proposal can be renamed in place or dropped; the frame reloads when either saves.
 *@
 <MnlStack Gap="MnlGap.Md" data-testid="budget-proposals">
+    @if (Model.Agent is { } agent)
+    {
+        <BudgetAgentHeader Model="agent" />
+    }
     @if (Model.Empty is { } empty)
     {
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposals-empty">@empty</MnlText>
