@@ -14,6 +14,7 @@ public static class BudgetViewEndpoints
     public static IHostApplicationBuilder AddMenloBudgetViews(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<BudgetViewHandlers>();
+        builder.Services.AddScoped<RentalViewHandlers>();
         return builder;
     }
 
@@ -38,7 +39,33 @@ public static class BudgetViewEndpoints
             .Produces<BudgetViewDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        views
+            .MapGet("/rental-units/{id:guid}", GetRentalUnit)
+            .WithName("GetBudgetRentalUnitView")
+            .WithSummary("Reads a rental unit's view of a year: per month, its utility recovery income less its rental shares of expenses, planned, actual and judged.")
+            .Produces<RentalViewDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return api;
+    }
+
+    private static async Task<IResult> GetRentalUnit(
+        int year,
+        Guid id,
+        RentalViewHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<RentalViewDto, BudgetError> view = await handlers.GetAsync(year, id, cancellationToken);
+        if (view.IsSuccess)
+        {
+            return Results.Ok(view.Value);
+        }
+
+        return view.Error switch
+        {
+            BudgetNotFoundError => BudgetEndpoints.Problem(view.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            _ => BudgetEndpoints.Problem(view.Error, "There is no such rental unit", StatusCodes.Status404NotFound)
+        };
     }
 
     private static async Task<IResult> GetHousehold(

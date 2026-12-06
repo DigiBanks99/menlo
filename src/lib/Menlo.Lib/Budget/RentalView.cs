@@ -1,0 +1,146 @@
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
+
+namespace Menlo.Lib.Budget;
+
+/// <summary>
+/// A line in a rental unit's view: the part of it that belongs to the unit, in each month.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Name">The line's name.</param>
+/// <param name="CategoryId">The lowest-level category the line is in.</param>
+/// <param name="Direction">Whether the line is utility recovery income or an expense the unit shares.</param>
+/// <param name="Planned">What the unit's part of the line plans in each month, January first. Utility recovery counts
+/// all of its line; an expense counts the unit's rental share of it.</param>
+/// <param name="Actual">The unit's part of the line's actual in each month: what is recorded, or the plan standing in;
+/// <see langword="null"/> where an unsorted split turns the stand-in off.</param>
+public sealed record RentalViewLine(
+    LineId LineId,
+    string Name,
+    CategoryId CategoryId,
+    LineDirection Direction,
+    IReadOnlyList<decimal> Planned,
+    IReadOnlyList<decimal?> Actual);
+
+/// <summary>
+/// A rental unit's rental profit in one month.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="State">Whether the month is over, still open, or yet to come.</param>
+/// <param name="IncomePlanned">The utility recovery planned.</param>
+/// <param name="IncomeActual">The utility recovery's actual.</param>
+/// <param name="ExpensesPlanned">The unit's rental shares of expenses, planned.</param>
+/// <param name="ExpensesActual">The unit's rental shares of expenses, actual.</param>
+/// <param name="ProfitPlanned">The utility recovery less the rental shares, planned.</param>
+/// <param name="ProfitActual">The utility recovery less the rental shares, actual.</param>
+/// <param name="Variance">The actual profit less the planned profit.</param>
+/// <param name="Band">The profit's band, with higher than planned better. It is grey until the month is over.</param>
+public sealed record RentalViewMonth(
+    int Month,
+    BudgetMonthState State,
+    decimal IncomePlanned,
+    decimal IncomeActual,
+    decimal ExpensesPlanned,
+    decimal ExpensesActual,
+    decimal ProfitPlanned,
+    decimal ProfitActual,
+    decimal Variance,
+    VarianceBand Band);
+
+/// <summary>
+/// A rental unit's view of a budget year: per month, its utility recovery income less its rental shares of expenses,
+/// planned, actual and judged with the same rules as a net. There is one figure per rental unit.
+/// </summary>
+/// <param name="RentalUnitId">The rental unit.</param>
+/// <param name="Lines">The unit's utility recovery lines, then the expenses it shares, by name.</param>
+/// <param name="Months">The rental profit in each month, January first.</param>
+public sealed record RentalView(
+    RentalUnitId RentalUnitId,
+    IReadOnlyList<RentalViewLine> Lines,
+    IReadOnlyList<RentalViewMonth> Months)
+{
+    private const int MonthCount = PlanCalculator.MonthsInYear;
+    private const decimal Whole = 100m;
+
+    /// <summary>
+    /// Works out a rental unit's view of a year.
+    /// </summary>
+    /// <param name="year">The budget's calendar year.</param>
+    /// <param name="rentalUnitId">The rental unit.</param>
+    /// <param name="lines">The budget's lines, with their planned amounts and rental shares.</param>
+    /// <param name="actuals">What the year's payments add up to.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    public static RentalView Of(
+        int year,
+        RentalUnitId rentalUnitId,
+        IReadOnlyCollection<Line> lines,
+        Actuals actuals,
+        DateOnly currentMonth)
+    {
+        List<RentalViewLine> viewLines = [];
+        foreach (Line line in lines.OrderBy(l => l.Direction).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            decimal[] share = line.Direction == LineDirection.Income
+                ? [.. Enumerable.Repeat(line.RentalUnitId == rentalUnitId ? Whole : 0m, MonthCount)]
+                : [.. Enumerable.Range(1, MonthCount).Select(m => line.RentalShareFor(rentalUnitId, m))];
+            if (share.All(s => s == 0m))
+            {
+                continue;
+            }
+
+            decimal[] planned = PlannedMonths(line);
+            viewLines.Add(new RentalViewLine(
+                line.Id,
+                line.Name,
+                line.CategoryId,
+                line.Direction,
+                [.. planned.Select((amount, i) => amount * share[i] / Whole)],
+                [.. Enumerable.Range(1, MonthCount).Select(m =>
+                    actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1])?.Amount * share[m - 1] / Whole)]));
+        }
+
+        List<RentalViewMonth> months = [];
+        for (int month = 1; month <= MonthCount; month++)
+        {
+            int i = month - 1;
+            decimal incomePlanned = viewLines.Where(l => l.Direction == LineDirection.Income).Sum(l => l.Planned[i]);
+            decimal incomeActual = viewLines.Where(l => l.Direction == LineDirection.Income).Sum(l => l.Actual[i] ?? 0m);
+            decimal expensesPlanned = viewLines.Where(l => l.Direction == LineDirection.Expense).Sum(l => l.Planned[i]);
+            decimal expensesActual = viewLines.Where(l => l.Direction == LineDirection.Expense).Sum(l => l.Actual[i] ?? 0m);
+            decimal profitPlanned = incomePlanned - expensesPlanned;
+            decimal profitActual = incomeActual - expensesActual;
+
+            // Like a net, the profit is judged once its month is over, and only if something is recorded in it
+            BudgetMonthState state = BudgetCalendar.StateOf(year, month, currentMonth);
+            bool anythingRecorded = viewLines.Any(l => actuals.ForLine(l.LineId, month) is not null);
+            VarianceBand band = state == BudgetMonthState.Frozen && anythingRecorded
+                ? VarianceBands.Judge(LineDirection.Income, profitPlanned, profitActual)
+                : VarianceBand.NotKnown;
+
+            months.Add(new RentalViewMonth(
+                month,
+                state,
+                incomePlanned,
+                incomeActual,
+                expensesPlanned,
+                expensesActual,
+                profitPlanned,
+                profitActual,
+                profitActual - profitPlanned,
+                band));
+        }
+
+        return new RentalView(rentalUnitId, viewLines, months);
+    }
+
+    private static decimal[] PlannedMonths(Line line)
+    {
+        decimal[] planned = new decimal[MonthCount];
+        foreach (PlannedAmount amount in line.PlannedAmounts)
+        {
+            planned[amount.Month - 1] = amount.Amount.Amount;
+        }
+
+        return planned;
+    }
+}
