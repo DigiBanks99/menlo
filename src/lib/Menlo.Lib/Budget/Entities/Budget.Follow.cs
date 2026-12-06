@@ -99,7 +99,7 @@ public sealed partial class Budget
 
     // What a line is actually being paid, from its recorded completed months, or null when a follow can't answer the
     // trigger or there is nothing recorded
-    private decimal? RecentLevel(Line line, SuggestionTrigger trigger, Actuals actuals, DateOnly currentMonth)
+    internal decimal? RecentLevel(Line line, SuggestionTrigger trigger, Actuals actuals, DateOnly currentMonth)
     {
         if (trigger == SuggestionTrigger.EventMissed || line.LineType == LineType.Event)
         {

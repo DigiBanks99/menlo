@@ -200,6 +200,19 @@ The change is checked through the preview: `Preview` with the suggestion switche
 
 `BudgetProposalHandlers.FollowAsync(year)` runs the rules pass over the year with the current month and the year's actuals, follows each finding on a line the agent may change, and saves them together. It returns what came of each finding that could be followed. It has no endpoint, because a run calls it.
 
+#### The proposal check
+
+From [Task: Proposal tool: follow, cut and pause](https://github.com/DigiBanks99/menlo/issues/763). `ProposalCheck` (`Menlo.Lib/Budget`) is the check the proposal agent's candidates pass through. One check holds one problem's candidates: `Follow(line, fromMonth, amount, reason)`, `Cut(...)` and `Pause(line, fromMonth, resumeMonth, reason)` each answer with a `CheckedCandidate` or a `CandidateRefusal` (a `RefusalReason` and a message to correct from). A candidate is a dated change (a pause is two: down to R0 and back to what the line stored for the resume month). It is applied to the plan preview in memory, as a `Proposal` that is never added to the budget, so nothing in the budget changes.
+
+An accepted candidate carries the line's planned amount and band before and after (what is being paid, from `Budget.RecentLevel`, judged against the plan in the candidate's first month) and every member's net and the household's, worked out by `BudgetView.Personal` over the preview with every candidate accepted so far applied, each with its first open month below zero. Refusals:
+
+- Hard limits: an income line, a payslip line or net pay, a line that takes a rental share, a utility recovery line, an event line, a month that is over, an unknown line or month, a negative amount, and a change the preview doesn't show taking effect (an override in the month wins).
+- A cut or pause on a line not marked can be cut, and a cut or pause when no net is below zero (with the candidates accepted so far applied), so a surplus alone never causes one. A cut that doesn't plan lower, a follow that doesn't change the plan, and a pause on a line already planned at nothing plan nothing new.
+- A clash: the candidate changes a line in a month an accepted candidate already changes, which the preview reports as blocked.
+- A fourth candidate (`MaxCandidates` is 3), and a candidate with no reason or one over `Proposal.MaxReasonLength`.
+
+`ProposalTool` (`Menlo.AI/Proposals`) exposes the check to the agent as `follow_line`, `cut_line` and `pause_line`. The agent names lines by the keys it was offered (`L1`, `L2`), and each answer is JSON: `accepted` with the bands and nets, or `refused` with the reason and message.
+
 #### The nightly run and Check now
 
 From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/issues/756). A **run** is `BudgetProposalHandlers.FollowAsync(year)`, started by `BudgetAgent` (`Menlo.Api/Budget`). It needs no model.

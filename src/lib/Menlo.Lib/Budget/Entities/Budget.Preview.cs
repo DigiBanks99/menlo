@@ -35,6 +35,15 @@ public sealed partial class Budget
             switchedOn.Add(proposal);
         }
 
+        return Preview(switchedOn, currentMonth);
+    }
+
+    /// <summary>
+    /// Previews proposals that need not be kept in the budget, such as candidates the agent is checking. Nothing in the
+    /// budget changes.
+    /// </summary>
+    internal Result<PlanPreview, BudgetError> Preview(IReadOnlyList<Proposal> switchedOn, DateOnly currentMonth)
+    {
         int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
         Dictionary<TriggerId, int> triggerMonths = _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
 
