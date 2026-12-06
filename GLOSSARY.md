@@ -155,6 +155,10 @@ _Avoid_: Scenario, draft, plan
 A proposal the agent wrote, with the reason it was made: what it noticed and the figures behind it. It aims to keep every budget line on plan and every net at zero or above, as far as it can.
 _Avoid_: Recommendation, reallocation, option set
 
+**Finding**:
+A fact the agent's rules pass found about a line, with the figures behind it, before it becomes a suggestion: a variable line over or under trend, a provision going over, a fixed line paid at a new amount, an event line missed.
+_Avoid_: Alert, warning
+
 **Drop memory**:
 What the budget remembers of a suggestion a member dropped: the line, what the agent noticed and how the line was doing. The agent doesn't make that suggestion again until the line is doing worse, and a new year starts without it.
 _Avoid_: Blocklist, mute
