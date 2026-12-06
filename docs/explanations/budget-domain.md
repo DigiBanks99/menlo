@@ -216,8 +216,8 @@ From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/
 From [Task: Pass 2: full-year analysis](https://github.com/DigiBanks99/menlo/issues/761). `YearAnalysisHandlers.AnalyseAsync(year)` makes one model call over the whole budget and returns a `YearAnalysis`: which nets go negative and from which month (`NegativeNets`), which lines cause it (`Causes`), and which lines marked can be cut have room (`RoomToCut`). It analyses only: it makes no suggestion, and the model does no arithmetic.
 
 - The input (`YearAnalysisInput`) is every line's planned amount in each month with its type and whether it can be cut, each member's planned net and the household's, and the rules pass's findings for the year, read through the same household view and `RulesPass` as everything else.
-- `YearAnalyst` (`Menlo.Api/Budget`) holds the prompt, the JSON schema and the parser, and asks the chat model through `IChatClient`. The model sees short keys (`L1` for a line, `N1` for a net), not IDs, and the schema limits every answer to a key it was offered. `roomToCut` offers only lines marked can be cut.
-- The call goes through the model gate, and `Menlo:Agent:PassTimeout` (default 3 minutes) starts once the call is through it.
+- `YearAnalyst` (`Menlo.AI/Analysis`) holds the prompt, the JSON schema and the parser, and asks the chat model through `IChatClient`. The model sees short keys (`L1` for a line, `N1` for a net), not IDs, and the schema limits every answer to a key it was offered. `roomToCut` offers only lines marked can be cut.
+- The call goes through the model gate, and `Menlo:AI:AnalysisTimeout` (default 3 minutes) starts once the call is through it.
 - The answer is validated. A net or line that wasn't offered, a month outside 1 to 12, a line that can't be cut named as having room, a missing reason or a reply that isn't the JSON asked for fails the pass with `ModelPassError(Invalid)`. A model that doesn't answer fails it as `Unavailable`, and one that takes too long as `TimedOut`. A year with no budget is `BudgetNotFoundError`.
 
 ### Actuals
