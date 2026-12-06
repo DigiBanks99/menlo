@@ -5,6 +5,7 @@ Menlo is an AI-enhanced household management application, built for one South Af
 ## Working with the owner
 
 - When a request or an answer can be read more than one way, ask before acting. Don't pick a reading and proceed, and don't create or change issues, branches or PRs on a guess.
+- Ask one question at a time. Put the most important one first and hold the rest until it is answered.
 - When the owner answers a question you asked, such as "do it now", it answers that question. Act on that choice and nothing else, and don't swap in a different option you prefer.
 
 ## Where Things Live
