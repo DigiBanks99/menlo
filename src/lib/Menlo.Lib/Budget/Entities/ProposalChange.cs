@@ -6,7 +6,7 @@ using Menlo.Lib.Common.ValueObjects;
 namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
-/// One change staged into a proposal: a dated change, an event line amount, a conditional change or a new line. It
+/// One change staged into a proposal: a dated change, an event line amount, a conditional change, a who-pays change or a new line. It
 /// has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is
 /// committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
@@ -52,8 +52,8 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public LineId? LineId { get; private set; }
 
     /// <summary>
-    /// Gets the month, from 1 to 12, a dated change starts in, or an event amount is planned in. It is empty for the
-    /// other kinds.
+    /// Gets the month, from 1 to 12, a dated change or a who-pays change starts in, or an event amount is planned in.
+    /// It is empty for the other kinds.
     /// </summary>
     public int? Month { get; private set; }
 
@@ -100,7 +100,8 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public bool CanBeCut { get; private set; }
 
     /// <summary>
-    /// Gets the members who pay for a new line, with the share each pays. It is empty for the other kinds.
+    /// Gets the members who pay for a new line, or who pay for a line from a who-pays change's month, with the share
+    /// each pays. It is empty for the other kinds.
     /// </summary>
     public IReadOnlyList<Payer> Payers => _payers.AsReadOnly();
 
@@ -131,6 +132,12 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// the other kinds.
     /// </summary>
     public LineId? NewLineId => Kind == ProposalChangeKind.NewLine ? new LineId(Id.Value) : null;
+
+    /// <summary>
+    /// Gets whether the change is to who pays for its line rather than to what the line plans. Changes to who pays and
+    /// changes to the plan never clash with each other.
+    /// </summary>
+    public bool ChangesPayers => Kind == ProposalChangeKind.PayersChange;
 
     /// <summary>
     /// Gets the line the change is about: a line it names, or the new line it is.
@@ -217,9 +224,23 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     }
 
     /// <summary>
+    /// Stages who pays for a line from a month onwards. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange PayersChange(ProposalId proposalId, LineId lineId, int month, IEnumerable<Payer> payers)
+    {
+        ProposalChange change = new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.PayersChange)
+        {
+            LineId = lineId,
+            Month = month
+        };
+        change._payers.AddRange(payers);
+        return change;
+    }
+
+    /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
     /// open month when it was staged earlier, as a commit starts it; an event amount in its month; a conditional change
-    /// from its trigger's month. A new line changes no line of the plan, so it has none. A frozen month is never
+    /// from its trigger's month, and a who-pays change from its month. A new line changes no line of the plan, so it has none. A frozen month is never
     /// changed, so it is never among them.
     /// </summary>
     /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
@@ -228,7 +249,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     {
         int? from = Kind switch
         {
-            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount => Month,
+            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.PayersChange => Month,
             ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
             _ => null
         };
@@ -253,6 +274,16 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// budget calls this.
     /// </summary>
     internal void ReplaceAmount(Money amount) => Amount = amount;
+
+    /// <summary>
+    /// Replaces the payers of a who-pays change, such as the same line's change in the same month. Only the budget
+    /// calls this.
+    /// </summary>
+    internal void ReplacePayers(IEnumerable<Payer> payers)
+    {
+        _payers.Clear();
+        _payers.AddRange(payers);
+    }
 
     /// <summary>
     /// Makes the same change in another proposal of next year's budget, naming next year's copy of its line or

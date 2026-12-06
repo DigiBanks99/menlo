@@ -108,7 +108,7 @@ public sealed record BudgetView(
         foreach (Line line in budget.Lines.Where(l => l.PayslipId is null && !netPayLines.Contains(l.Id)).OrderBy(l => l.Direction).ThenBy(l => l.Name))
         {
             decimal[] planned = PlannedMonths(line, preview);
-            decimal[] share = [.. Enumerable.Range(1, Months).Select(m => ShareOf(line, member, m))];
+            decimal[] share = [.. Enumerable.Range(1, Months).Select(m => ShareOf(line, member, m, preview))];
             if (share.All(s => s == 0m) && !Enumerable.Range(1, Months).Any(m => own.ForLine(line.Id, m) is not null))
             {
                 continue;
@@ -239,8 +239,15 @@ public sealed record BudgetView(
     }
 
     // A member's share of a line in a month, from 0 to 1
-    private static decimal ShareOf(Line line, UserId member, int month) =>
-        line.PayersFor(month).Where(payer => payer.UserId == member).Sum(payer => payer.Percent) / 100m;
+    private static decimal ShareOf(Line line, UserId member, int month, PlanPreview? preview = null)
+    {
+        PreviewedLine? previewed = preview?.Lines.FirstOrDefault(l => l.Id == line.Id && !l.IsNew);
+        IReadOnlyList<Payer> payers = previewed is { Payers.Count: > 0 }
+            ? previewed.Payers[month - 1].Payers
+            : line.PayersFor(month);
+
+        return payers.Where(payer => payer.UserId == member).Sum(payer => payer.Percent) / 100m;
+    }
 
     private static decimal? ActualOf(Line line, int month, decimal planned, decimal share, Actuals household, Actuals own)
     {

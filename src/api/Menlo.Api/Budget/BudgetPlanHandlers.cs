@@ -783,7 +783,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             previewed is null ? null : months,
             Actuals: [.. lineActuals.Select(a => a?.Amount)],
             StandIns: [.. lineActuals.Select(a => a?.IsStandIn ?? false)],
-            Bands: [.. lineActuals.Select((actual, i) => BandOf(line.Direction, months[i], actual, BudgetCalendar.StateOf(year, i + 1, currentMonth)))]);
+            Bands: [.. lineActuals.Select((actual, i) => BandOf(line.Direction, months[i], actual, BudgetCalendar.StateOf(year, i + 1, currentMonth)))],
+            Payers: previewed is { Payers.Count: > 0 } && previewed.Payers.Any(p => p.IsProposed)
+                ? [.. previewed.Payers.Select(p => new PlanPayersDto(p.Month, [.. p.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))], p.IsProposed))]
+                : null);
     }
 
     // Only a recorded actual is judged: a stand-in or nothing is not known yet, and an open month shows what is certain
