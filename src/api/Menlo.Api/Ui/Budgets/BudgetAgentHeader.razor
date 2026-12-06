@@ -1,0 +1,26 @@
+@*
+    The agent at the head of the Proposals section: what its last check did, the Check now button, and a notice while
+    the model is offline. Check now starts a run, or joins the one that is going; it answers at once and the
+    suggestions appear in the list when the run is done.
+*@
+<div class="budget-agent" data-testid="budget-agent">
+    <MnlCluster Justify="MnlJustify.Between">
+        @if (Model.LastRun is { } lastRun)
+        {
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-agent-last-run">@lastRun</MnlText>
+        }
+        <form hx-post="@Model.CheckUrl" hx-swap="none" data-testid="budget-agent-check-form">
+            <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Zap"
+                       Disabled="Model.Running" data-testid="budget-agent-check">Check now</MnlButton>
+        </form>
+    </MnlCluster>
+    @if (Model.Offline is { } offline)
+    {
+        <MnlAlert Tone="MnlTone.Warning" data-testid="budget-agent-offline">@offline</MnlAlert>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAgentModel Model { get; set; } = null!;
+}

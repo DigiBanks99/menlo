@@ -107,6 +107,42 @@ public sealed class BudgetProposalsModelTests
         page.Rail.Where(i => i.Section.Key != BudgetRailSection.ProposalsKey).ShouldAllBe(i => i.Proposals == null);
     }
 
+    [Test]
+    public void TheAgentHeaderIsLeftOutUntilItsStatusIsLoaded() =>
+        BudgetProposalsModel.For(2026, [], Empty).Agent.ShouldBeNull();
+
+    [Test]
+    public void TheAgentHeaderPostsToTheRunsAddressAndNoticesAnOfflineModel()
+    {
+        BudgetAgentModel online = BudgetProposalsModel.For(2026, [], Empty, agent: new AgentStatusDto(false, null, true, 0)).Agent!;
+        BudgetAgentModel offline = BudgetProposalsModel.For(2026, [], Empty, agent: new AgentStatusDto(false, null, false, 0)).Agent!;
+
+        online.ShouldSatisfyAllConditions(
+            a => a.CheckUrl.ShouldBe("/budgets/2026/agent/runs"),
+            a => a.Offline.ShouldBeNull(),
+            a => a.LastRun.ShouldBeNull(),
+            a => a.Running.ShouldBeFalse());
+        offline.Offline.ShouldBe(BudgetAgentModel.OfflineNotice);
+    }
+
+    [Test]
+    [Arguments(AgentRunOutcome.Running, 0, 0, "Checking the budget now.")]
+    [Arguments(AgentRunOutcome.Completed, 0, 0, "Last check found nothing new to suggest.")]
+    [Arguments(AgentRunOutcome.Completed, 1, 0, "Last check made 1 suggestion.")]
+    [Arguments(AgentRunOutcome.Completed, 2, 3, "Last check made 5 suggestions.")]
+    [Arguments(AgentRunOutcome.TimedOut, 0, 0, "Last check took too long and was stopped.")]
+    [Arguments(AgentRunOutcome.Failed, 0, 0, "Last check failed.")]
+    public void TheAgentHeaderSaysWhatTheLastRunDid(AgentRunOutcome outcome, int created, int replaced, string expected)
+    {
+        DateTimeOffset at = new(2026, 7, 15, 2, 0, 0, TimeSpan.Zero);
+        AgentRunDto run = new(2026, at, outcome == AgentRunOutcome.Running ? null : at, outcome, created, replaced);
+
+        BudgetAgentModel model = BudgetAgentModel.For(2026, new AgentStatusDto(outcome == AgentRunOutcome.Running, run, true, 0));
+
+        model.LastRun.ShouldBe(expected);
+        model.Running.ShouldBe(outcome == AgentRunOutcome.Running);
+    }
+
     // ---- Switching on ----
 
     private static ProposalConflictDto Conflict(params int[] months) =>

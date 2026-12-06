@@ -70,6 +70,12 @@
   text-align: center;
 }
 
+/* The second pill: something the app did for you, apart from what waits on you */
+.mnl-app-shell__badge--marker {
+  background-color: var(--mnl-accent-soft);
+  color: var(--mnl-text);
+}
+
 .mnl-app-shell__badge:not(:has(*)) {
   display: none;
 }

@@ -1,3 +1,4 @@
+using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Ui.Components;
 using Menlo.Ui.Layouts;
@@ -33,11 +34,11 @@ public sealed record PageContext(
 
     /// <summary>
     /// The app's primary navigation. The Budget item shows only while <see cref="BudgetFeatureFlag"/> is on, with the
-    /// count of receipts waiting to be checked.
+    /// count of receipts waiting to be checked and the count of the agent's open suggestions.
     /// </summary>
-    public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration, ReceiptCountModel? receipts = null) =>
+    public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration, ReceiptCountModel? receipts = null, int suggestions = 0) =>
         configuration.GetValue<bool>(BudgetFeatureFlag)
-            ? [Home, ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), Analytics]
+            ? [Home, BudgetAgentNav.WithSuggestions(ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), suggestions), Analytics]
             : [Home, Analytics];
 
     /// <summary>
@@ -57,7 +58,7 @@ public sealed record PageContext(
             context.Request.Path.Value ?? "/",
             userName,
             Flash.Take(context),
-            NavItemsFor(configuration, ReceiptsNav.CountOf(context)),
+            NavItemsFor(configuration, ReceiptsNav.CountOf(context), BudgetAgentNav.CountOf(context)),
             configuration.GetValue<bool>(BudgetFeatureFlag));
     }
 }

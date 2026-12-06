@@ -74,6 +74,20 @@ public sealed class BudgetAgentHandlers(IBudgetContext context, BudgetAgent agen
     }
 
     /// <summary>
+    /// Counts the suggestions of the agent that are open in a year. It doesn't ask the model server, so it is cheap
+    /// enough for every page.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>How many are open; none when the year has no budget.</returns>
+    public async Task<int> OpenSuggestionsAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+
+        return budget?.Proposals.Count(p => p.IsSuggestion) ?? 0;
+    }
+
+    /// <summary>
     /// Reads how the agent stands for a year.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>

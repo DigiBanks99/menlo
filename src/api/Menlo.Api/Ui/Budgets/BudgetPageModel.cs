@@ -194,6 +194,7 @@ public sealed record BudgetPageModel(
     /// proposal being worked on; none when the year has no budget.</param>
     /// <param name="triggers">The year's triggers, for the Triggers section; none when it isn't loaded or the year has no budget.</param>
     /// <param name="proposals">The year's proposals, for the Proposals section; none when it isn't loaded or the year has no budget.</param>
+    /// <param name="agent">How the agent stands, for the Proposals section; none when it isn't loaded.</param>
     /// <param name="working">The proposal the member is working on; none while they work on the plan.</param>
     /// <param name="switchedOn">The proposals the member has switched on, first switched on first.</param>
     /// <param name="formPlan">The plan the category forms are filled from; the plan itself when none is given.</param>
@@ -217,6 +218,7 @@ public sealed record BudgetPageModel(
         PlanDto? plan = null,
         IReadOnlyList<TriggerDto>? triggers = null,
         IReadOnlyList<ProposalDto>? proposals = null,
+        AgentStatusDto? agent = null,
         ProposalDto? working = null,
         IReadOnlyCollection<Guid>? switchedOn = null,
         PlanDto? formPlan = null,
@@ -273,7 +275,7 @@ public sealed record BudgetPageModel(
                     ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
-                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan)
+                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan, agent)
                     : null,
                 section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year, rentalUnits ?? []) : null,
                 section.Key == BudgetRailSection.WhoKey ? whoModel : null))

@@ -52,6 +52,7 @@ internal static class BudgetsEndpoints
         BudgetPlanHandlers planHandlers,
         BudgetTriggerHandlers triggerHandlers,
         BudgetProposalHandlers proposalHandlers,
+        BudgetAgentHandlers agentHandlers,
         ReceiptHandlers receiptHandlers,
         BudgetViewHandlers viewHandlers,
         BudgetLineHandlers lineHandlers,
@@ -89,6 +90,11 @@ internal static class BudgetsEndpoints
         IReadOnlyList<ProposalDto>? proposals = budget is not null && query.Panel == BudgetRailSection.ProposalsKey
             ? await proposalHandlers.ListAsync(query.Year, cancellationToken)
             : null;
+
+        // The agent's status, with the model probe, only while the Proposals section is open to show it
+        AgentStatusDto? agent = proposals is null
+            ? null
+            : (await agentHandlers.StatusAsync(query.Year, cancellationToken)).GetValueOrDefault();
 
         // The month's table is read through the same handler as the JSON endpoint, and only while the month is open
         MonthTableDto? month = budget is not null && query.Month is { } openMonth
@@ -149,7 +155,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear));
+            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

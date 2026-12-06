@@ -16,12 +16,17 @@ namespace Menlo.Ui.Layouts;
 /// Attributes for the badge's element, so the host can keep it up to date: for example the htmx attributes that swap
 /// the badge's content when the server pushes a new count. A badge exists when this or <paramref name="Badge"/> is set.
 /// </param>
+/// <param name="Marker">
+/// A second pill after the badge, for something the app did for you, such as a count of suggestions. It hides itself
+/// while it is empty.
+/// </param>
 public sealed record MnlNavItem(
     string Label,
     string Href,
     MnlIconName Icon,
     RenderFragment? Badge = null,
-    IReadOnlyDictionary<string, object>? BadgeAttributes = null)
+    IReadOnlyDictionary<string, object>? BadgeAttributes = null,
+    RenderFragment? Marker = null)
 {
     /// <summary>
     /// Whether this item is the current section for the given request path.
