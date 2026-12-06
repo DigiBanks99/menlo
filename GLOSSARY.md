@@ -88,7 +88,7 @@ _Avoid_: Service provider share, rebate
 A rental unit's income minus its rental shares of expenses, which is its rental profit.
 
 **Tax year**:
-The year March to February that tax is assessed on. It spans two budgets. The rental view reports a rental unit's rental profit for a tax year, from actuals for months that have passed and the plan for months to come.
+The year March to February that tax is assessed on. It spans two budgets. The rental view reports a rental unit's rental profit for a tax year, from actuals for months that have passed and the plan for months to come, and projects a month in a year with no budget from the last budget's December plan.
 _Avoid_: Financial year, fiscal year
 
 **Baseline**:

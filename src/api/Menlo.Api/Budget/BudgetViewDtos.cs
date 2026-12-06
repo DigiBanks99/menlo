@@ -144,3 +144,28 @@ public sealed record RentalViewDto(
     string Name,
     IReadOnlyList<RentalViewLineDto> Lines,
     IReadOnlyList<RentalViewMonthDto> Months);
+
+/// <summary>
+/// A month of a rental unit's tax-year report, in rand.
+/// </summary>
+/// <param name="Year">The calendar year the month is in.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Amount">The rental profit: the utility recovery less the rental shares.</param>
+/// <param name="Label">"Actual" for a month that is over, "Planned" for the current month or one to come in a year
+/// with a budget, "Projected" for one in a year with none.</param>
+public sealed record RentalTaxYearMonthDto(int Year, int Month, decimal Amount, string Label);
+
+/// <summary>
+/// A rental unit's rental profit for a tax year, March to February.
+/// </summary>
+/// <param name="StartYear">The calendar year the tax year starts in, in March.</param>
+/// <param name="RentalUnitId">The rental unit's ID.</param>
+/// <param name="Name">The rental unit's name.</param>
+/// <param name="Months">The twelve months, March first.</param>
+/// <param name="Total">The twelve months' rental profit added up.</param>
+public sealed record RentalTaxYearDto(
+    int StartYear,
+    Guid RentalUnitId,
+    string Name,
+    IReadOnlyList<RentalTaxYearMonthDto> Months,
+    decimal Total);
