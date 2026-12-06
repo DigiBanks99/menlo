@@ -88,7 +88,13 @@ public sealed record BudgetView(
     /// <param name="budget">The budget, with its lines and payslips.</param>
     /// <param name="member">The member.</param>
     /// <param name="actuals">What the year's payments add up to.</param>
-    public static BudgetView Personal(Budget.Entities.Budget budget, UserId member, MemberActuals actuals)
+    /// <param name="preview">A preview whose planned amounts stand in for the stored ones, or <see langword="null"/> for
+    /// the stored plan.</param>
+    public static BudgetView Personal(
+        Budget.Entities.Budget budget,
+        UserId member,
+        MemberActuals actuals,
+        PlanPreview? preview = null)
     {
         Actuals own = actuals.For(member);
         List<ViewPayslip> payslips = [];
@@ -101,7 +107,7 @@ public sealed record BudgetView(
         List<ViewLine> lines = [];
         foreach (Line line in budget.Lines.Where(l => l.PayslipId is null && !netPayLines.Contains(l.Id)).OrderBy(l => l.Direction).ThenBy(l => l.Name))
         {
-            decimal[] planned = PlannedMonths(line);
+            decimal[] planned = PlannedMonths(line, preview);
             decimal[] share = [.. Enumerable.Range(1, Months).Select(m => ShareOf(line, member, m))];
             if (share.All(s => s == 0m) && !Enumerable.Range(1, Months).Any(m => own.ForLine(line.Id, m) is not null))
             {
@@ -213,12 +219,20 @@ public sealed record BudgetView(
             [.. incomeActual.Select((amount, i) => amount - expensesActual[i])]);
     }
 
-    private static decimal[] PlannedMonths(Line line)
+    private static decimal[] PlannedMonths(Line line, PlanPreview? preview = null)
     {
         decimal[] planned = new decimal[Months];
         foreach (PlannedAmount amount in line.PlannedAmounts)
         {
             planned[amount.Month - 1] = amount.Amount.Amount;
+        }
+
+        if (preview?.Lines.FirstOrDefault(l => l.Id == line.Id && !l.IsNew) is { } previewed)
+        {
+            foreach (PreviewedMonth month in previewed.Months)
+            {
+                planned[month.Month - 1] = month.Amount.Amount;
+            }
         }
 
         return planned;
