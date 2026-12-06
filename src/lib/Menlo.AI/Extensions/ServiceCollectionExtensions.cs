@@ -1,4 +1,3 @@
-using Menlo.AI.Analysis;
 using Menlo.AI.Configuration;
 using Menlo.AI.Interfaces;
 using Menlo.AI.Services;
@@ -52,9 +51,6 @@ public static class ServiceCollectionExtensions
                 .Validate(
                     settings => settings.MappingTimeout > TimeSpan.Zero && settings.MappingTimeout <= MaxVisionTimeout,
                     $"{AiSettings.SectionName}:MappingTimeout must be positive and at most {MaxVisionTimeout}.")
-                .Validate(
-                    settings => settings.AnalysisTimeout > TimeSpan.Zero && settings.AnalysisTimeout <= MaxVisionTimeout,
-                    $"{AiSettings.SectionName}:AnalysisTimeout must be positive and at most {MaxVisionTimeout}.")
                 .ValidateOnStart();
 
             builder.Services.AddSingleton<IChatClient>(sp =>
@@ -97,7 +93,6 @@ public static class ServiceCollectionExtensions
             builder.Services.AddScoped<IVisionService, VisionService>();
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
             builder.Services.AddScoped<IReceiptItemMapper, ReceiptItemMapper>();
-            builder.Services.AddScoped<YearAnalyst>();
 
             return builder;
         }
