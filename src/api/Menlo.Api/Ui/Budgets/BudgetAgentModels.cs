@@ -9,7 +9,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="CheckUrl">The address Check now posts to.</param>
 /// <param name="Running">Whether a run is going, so Check now has nothing to start.</param>
 /// <param name="LastRun">What the latest run did, in words, or null when there has been none since the app started.</param>
-/// <param name="Offline">The notice shown while the model server doesn't answer, or null while it does.</param>
+/// <param name="Offline">The notice shown while the model server doesn't answer or problems wait for it, or null when
+/// neither. It says how many problems are queued.</param>
 public sealed record BudgetAgentModel(string CheckUrl, bool Running, string? LastRun, string? Offline)
 {
     /// <summary>The notice shown while the model server doesn't answer.</summary>
@@ -27,7 +28,24 @@ public sealed record BudgetAgentModel(string CheckUrl, bool Running, string? Las
             RunsUrl(year),
             status.Running,
             status.LastRun is { } run ? Describe(run) : null,
-            status.ModelAvailable ? null : OfflineNotice);
+            Notice(status));
+
+    private static string? Notice(AgentStatusDto status)
+    {
+        int queued = status.QueuedProblems.Count;
+        string waiting = queued switch
+        {
+            0 => string.Empty,
+            1 => "1 problem is waiting for it and will be picked up by the next check.",
+            _ => $"{queued.ToString(CultureInfo.InvariantCulture)} problems are waiting for it and will be picked up by the next check."
+        };
+        if (!status.ModelAvailable)
+        {
+            return queued == 0 ? OfflineNotice : $"{OfflineNotice} {waiting}";
+        }
+
+        return queued == 0 ? null : $"The agent's model didn't finish its last check. {waiting}";
+    }
 
     private static string Describe(AgentRunDto run) => run.Outcome switch
     {

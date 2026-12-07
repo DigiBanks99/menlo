@@ -26,9 +26,10 @@ public interface IAgentRunner
 /// <summary>
 /// The run: the rules pass and the follow suggestions it leads to, which need no model, then the analysis agent and the
 /// proposal agent, which do, and the suggestions their checked candidates are published as. They can't fail the run: with
-/// the model down, or when a pass fails, the follow suggestions are already written.
+/// the model down, or when a pass fails or times out, the follow suggestions are already written and the year's problems
+/// are queued for the next run, which takes them off once its passes finish.
 /// </summary>
-public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<FollowAgentRunner> logger) : IAgentRunner
+public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQueue queue, ILogger<FollowAgentRunner> logger) : IAgentRunner
 {
     public async Task<AgentRunSummary> RunAsync(int year, CancellationToken cancellationToken)
     {
@@ -50,8 +51,9 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
     }
 
     /// <summary>
-    /// The model passes, which can't fail the run: whatever goes wrong in them is logged and the follow suggestions, already
-    /// written, stay. Only the run being stopped, by its timeout or the app shutting down, ends them early.
+    /// The model passes, which can't fail the run: whatever goes wrong in them is logged, the problems are queued and the
+    /// follow suggestions, already written, stay. The run being stopped, by its timeout or the app shutting down, ends them
+    /// early; a run that timed out queues the problems too.
     /// </summary>
     private async Task<IReadOnlyList<SuggestionResultDto>> ProposeSafelyAsync(IServiceProvider services, int year, CancellationToken cancellationToken)
     {
@@ -59,9 +61,16 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
         {
             return await ProposeAsync(services, year, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // Stopped by the run's timeout (or the app stopping): the token is spent, so the problems are read without it
+            await QueueAsync(services, year, ModelPassFailure.TimedOut);
+            throw;
+        }
+        catch (Exception ex)
         {
             logger.LogWarning(ex, "The model passes for {Year} failed; the follow suggestions stay.", year);
+            await QueueAsync(services, year, ModelPassFailure.Unavailable);
             return [];
         }
     }
@@ -71,6 +80,7 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
         if (!await services.GetRequiredService<IModelProbe>().IsAvailableAsync(cancellationToken))
         {
             logger.LogInformation("The model is unavailable, so the analysis for {Year} was left for another run.", year);
+            await QueueAsync(services, year, ModelPassFailure.Unavailable);
             return [];
         }
 
@@ -79,8 +89,16 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
         if (proposed.IsFailure)
         {
             logger.LogWarning("The analysis and proposals for {Year} gave nothing: {Error}", year, proposed.Error.Message);
+            if (proposed.Error is ModelPassError failed)
+            {
+                await QueueAsync(services, year, failed.Failure);
+            }
+
             return [];
         }
+
+        // The passes finished, so nothing waits for the model any more, whatever the publishing comes to
+        queue.Clear(year);
 
         Result<IReadOnlyList<SuggestionResultDto>, BudgetError> published =
             await services.GetRequiredService<BudgetProposalHandlers>().PublishAsync(year, proposed.Value, cancellationToken);
@@ -91,6 +109,27 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
         }
 
         return published.Value;
+    }
+
+    /// <summary>
+    /// Puts the year's problems on the queue. Reading them is rules only, and if it fails the queue is left as it was.
+    /// </summary>
+    private async Task QueueAsync(IServiceProvider services, int year, ModelPassFailure reason)
+    {
+        try
+        {
+            Result<IReadOnlyList<QueuedProblem>, BudgetError> problems =
+                await services.GetRequiredService<YearProposalHandlers>().ReadProblemsAsync(year, CancellationToken.None);
+            if (problems.IsSuccess)
+            {
+                queue.Queue(year, problems.Value, reason);
+                logger.LogInformation("{Count} problems for {Year} wait for the next run: {Reason}.", problems.Value.Count, year, reason);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The problems for {Year} could not be queued.", year);
+        }
     }
 }
 

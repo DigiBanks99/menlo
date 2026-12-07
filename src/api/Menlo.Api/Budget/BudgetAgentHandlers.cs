@@ -55,7 +55,7 @@ public sealed class ModelProbe(IHttpClientFactory httpClients, IOptions<AiSettin
 /// What can be done with the budget agent: start a run and read how it stands. The JSON endpoints call these, and so
 /// will the budget page.
 /// </summary>
-public sealed class BudgetAgentHandlers(IBudgetContext context, BudgetAgent agent, IModelProbe model)
+public sealed class BudgetAgentHandlers(IBudgetContext context, BudgetAgent agent, IModelProbe model, BudgetAgentQueue queue)
 {
     /// <summary>
     /// Starts a run for a year, or joins the one that is going. It answers at once; the run goes on in the background.
@@ -107,6 +107,7 @@ public sealed class BudgetAgentHandlers(IBudgetContext context, BudgetAgent agen
             last?.Outcome == AgentRunOutcome.Running,
             last,
             await model.IsAvailableAsync(cancellationToken),
-            budget.Proposals.Count(p => p.IsSuggestion));
+            budget.Proposals.Count(p => p.IsSuggestion),
+            queue.For(year));
     }
 }

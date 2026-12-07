@@ -43,4 +43,11 @@ public sealed record AgentRunDto(
 /// been none.</param>
 /// <param name="ModelAvailable">Whether the model server answers. The rules need no model, so a run works without it.</param>
 /// <param name="OpenSuggestions">How many suggestions of the agent are open in the year.</param>
-public sealed record AgentStatusDto(bool Running, AgentRunDto? LastRun, bool ModelAvailable, int OpenSuggestions);
+/// <param name="QueuedProblems">The problems waiting for the model: the model was unavailable, or a pass timed out or
+/// failed, so the next run picks them up. Empty when nothing waits.</param>
+public sealed record AgentStatusDto(
+    bool Running,
+    AgentRunDto? LastRun,
+    bool ModelAvailable,
+    int OpenSuggestions,
+    IReadOnlyList<QueuedProblemDto> QueuedProblems);
