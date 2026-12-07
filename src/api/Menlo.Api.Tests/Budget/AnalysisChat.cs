@@ -46,16 +46,20 @@ internal sealed class AnalysisChat(Func<string, string>? answer = null, bool fai
             _toolAnswers.AddRange(results.Select(r => r.Result?.ToString() ?? string.Empty));
         }
 
-        FunctionCallContent? next = results.Length switch
-        {
-            0 => new FunctionCallContent("1", "line_over_period", new Dictionary<string, object?> { ["line"] = "L1", ["fromMonth"] = 1, ["toMonth"] = 12 }),
-            1 => new FunctionCallContent("2", "previous_years", new Dictionary<string, object?> { ["line"] = "L1" }),
-            2 => new FunctionCallContent("3", "whole_year", new Dictionary<string, object?>()),
-            _ => null
-        };
+        // The proposal agent reads the analysis and says it has nothing to suggest
+        bool proposing = options?.Tools?.OfType<AIFunction>().Any(t => t.Name == "read_analysis") == true;
+        FunctionCallContent? next = proposing
+            ? results.Length == 0 ? new FunctionCallContent("1", "read_analysis", new Dictionary<string, object?>()) : null
+            : results.Length switch
+            {
+                0 => new FunctionCallContent("1", "line_over_period", new Dictionary<string, object?> { ["line"] = "L1", ["fromMonth"] = 1, ["toMonth"] = 12 }),
+                1 => new FunctionCallContent("2", "previous_years", new Dictionary<string, object?> { ["line"] = "L1" }),
+                2 => new FunctionCallContent("3", "whole_year", new Dictionary<string, object?>()),
+                _ => null
+            };
 
         return Task.FromResult(new ChatResponse(next is null
-            ? new ChatMessage(ChatRole.Assistant, answer?.Invoke("L1") ?? Empty)
+            ? new ChatMessage(ChatRole.Assistant, proposing ? "{\"summary\":\"Nothing to suggest.\"}" : answer?.Invoke("L1") ?? Empty)
             : new ChatMessage(ChatRole.Assistant, [next])));
     }
 

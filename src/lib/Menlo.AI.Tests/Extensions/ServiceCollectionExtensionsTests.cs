@@ -117,6 +117,8 @@ public sealed class ServiceCollectionExtensionsTests
     [Arguments("AnalysisTimeout", "00:00:00", "Menlo:AI:AnalysisTimeout must be positive and at most 1.00:00:00.")]
     [Arguments("AnalysisTimeout", "30.00:00:00", "Menlo:AI:AnalysisTimeout must be positive and at most 1.00:00:00.")]
     [Arguments("AnalysisMaxIterations", "0", "Menlo:AI:AnalysisMaxIterations must be from 1 to 100.")]
+    [Arguments("ProposalTimeout", "00:00:00", "Menlo:AI:ProposalTimeout must be positive and at most 1.00:00:00.")]
+    [Arguments("ProposalMaxIterations", "0", "Menlo:AI:ProposalMaxIterations must be from 1 to 100.")]
     [Arguments("AnalysisMaxIterations", "101", "Menlo:AI:AnalysisMaxIterations must be from 1 to 100.")]
     public async Task ASettingIsInvalid(string key, string value, string message)
     {

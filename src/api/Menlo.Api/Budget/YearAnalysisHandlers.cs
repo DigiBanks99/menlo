@@ -30,6 +30,26 @@ public sealed class YearAnalysisHandlers(
     /// problems wait for the next run.</returns>
     public async Task<Result<YearAnalysis, BudgetError>> AnalyseAsync(int year, CancellationToken cancellationToken)
     {
+        Result<YearAnalysisInput, BudgetError> input = await ReadInputAsync(year, cancellationToken);
+        if (input.IsFailure)
+        {
+            return input.Error;
+        }
+
+        Result<YearAnalysis, ModelPassError> analysis = await agent.AnalyseAsync(input.Value, cancellationToken);
+
+        return analysis.IsSuccess ? analysis.Value : analysis.Error;
+    }
+
+    /// <summary>
+    /// Gathers what the agents work on for a year: the budget, what was paid, the members, each line's earlier years and
+    /// what the rules found.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The input, or why there is none: the year has no budget.</returns>
+    public async Task<Result<YearAnalysisInput, BudgetError>> ReadInputAsync(int year, CancellationToken cancellationToken)
+    {
         BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
         if (budget is null)
         {
@@ -51,9 +71,6 @@ public sealed class YearAnalysisHandlers(
             }
         }
 
-        Result<YearAnalysis, ModelPassError> analysis = await agent.AnalyseAsync(
-            new YearAnalysisInput(budget, currentMonth, actuals, memberActuals, members, histories, findings), cancellationToken);
-
-        return analysis.IsSuccess ? analysis.Value : analysis.Error;
+        return new YearAnalysisInput(budget, currentMonth, actuals, memberActuals, members, histories, findings);
     }
 }

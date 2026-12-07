@@ -67,4 +67,16 @@ public sealed class AiSettings
     /// run stops and the pass fails as invalid.
     /// </summary>
     public int AnalysisMaxIterations { get; init; } = 12;
+
+    /// <summary>
+    /// How long the proposal agent's whole run, every model call and tool call in it, may take before it is cancelled. It
+    /// starts once the run is through the model gate.
+    /// </summary>
+    public TimeSpan ProposalTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How many times the proposal agent may go back to the model after a tool call in one run. When it is reached, the
+    /// run stops and the pass fails as invalid.
+    /// </summary>
+    public int ProposalMaxIterations { get; init; } = 20;
 }
