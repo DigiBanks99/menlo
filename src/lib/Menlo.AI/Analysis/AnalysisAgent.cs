@@ -128,8 +128,8 @@ public sealed class AnalysisAgent(
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        List<Line> lines = [.. input.Budget.Lines.OrderBy(l => l.Direction).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)];
-        Dictionary<string, LineId> keys = lines.Select((line, index) => (line, index)).ToDictionary(x => $"L{x.index + 1}", x => x.line.Id);
+        List<Line> lines = LineKeys.Order(input.Budget);
+        Dictionary<string, LineId> keys = LineKeys.ByKey(lines);
         Dictionary<string, LineHistory> histories = lines.Select((line, index) => (line, index)).ToDictionary(
             x => $"L{x.index + 1}",
             x => input.Histories.TryGetValue(x.line.Id, out LineHistory? history)

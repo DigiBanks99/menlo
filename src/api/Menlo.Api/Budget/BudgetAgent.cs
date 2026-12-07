@@ -1,5 +1,5 @@
 using CSharpFunctionalExtensions;
-using Menlo.AI.Analysis;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 
@@ -24,8 +24,8 @@ public interface IAgentRunner
 }
 
 /// <summary>
-/// The run: the rules pass and the follow suggestions it leads to, which need no model, then the analysis agent, which
-/// does. The analysis can't fail the run: with the model down, or when its pass fails, the follow suggestions are already
+/// The run: the rules pass and the follow suggestions it leads to, which need no model, then the analysis agent and the
+/// proposal agent, which do. They can't fail the run: with the model down, or when a pass fails, the follow suggestions are already
 /// written.
 /// </summary>
 public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<FollowAgentRunner> logger) : IAgentRunner
@@ -56,11 +56,11 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
             return;
         }
 
-        Result<YearAnalysis, BudgetError> analysed =
-            await services.GetRequiredService<YearAnalysisHandlers>().AnalyseAsync(year, cancellationToken);
-        if (analysed.IsFailure)
+        Result<IReadOnlyList<CheckedCandidate>, BudgetError> proposed =
+            await services.GetRequiredService<YearProposalHandlers>().ProposeAsync(year, cancellationToken);
+        if (proposed.IsFailure)
         {
-            logger.LogWarning("The analysis for {Year} gave nothing: {Error}", year, analysed.Error.Message);
+            logger.LogWarning("The analysis and proposals for {Year} gave nothing: {Error}", year, proposed.Error.Message);
         }
     }
 }

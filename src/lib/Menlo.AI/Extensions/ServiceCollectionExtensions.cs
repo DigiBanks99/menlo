@@ -1,6 +1,7 @@
 using Menlo.AI.Analysis;
 using Menlo.AI.Configuration;
 using Menlo.AI.Interfaces;
+using Menlo.AI.Proposals;
 using Menlo.AI.Services;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -58,6 +59,12 @@ public static class ServiceCollectionExtensions
                 .Validate(
                     settings => settings.AnalysisMaxIterations is >= 1 and <= 100,
                     $"{AiSettings.SectionName}:AnalysisMaxIterations must be from 1 to 100.")
+                .Validate(
+                    settings => settings.ProposalTimeout > TimeSpan.Zero && settings.ProposalTimeout <= MaxVisionTimeout,
+                    $"{AiSettings.SectionName}:ProposalTimeout must be positive and at most {MaxVisionTimeout}.")
+                .Validate(
+                    settings => settings.ProposalMaxIterations is >= 1 and <= 100,
+                    $"{AiSettings.SectionName}:ProposalMaxIterations must be from 1 to 100.")
                 .ValidateOnStart();
 
             builder.Services.AddSingleton<IChatClient>(sp =>
@@ -101,6 +108,7 @@ public static class ServiceCollectionExtensions
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
             builder.Services.AddScoped<IReceiptItemMapper, ReceiptItemMapper>();
             builder.Services.AddScoped<AnalysisAgent>();
+            builder.Services.AddScoped<ProposalAgent>();
 
             return builder;
         }

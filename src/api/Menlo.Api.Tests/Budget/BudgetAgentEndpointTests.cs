@@ -159,7 +159,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         AgentRunDto run = may.Services.GetRequiredService<BudgetAgent>().LastRun(year).ShouldNotBeNull();
         run.Outcome.ShouldBe(AgentRunOutcome.Completed);
         run.Created.ShouldBe(1);
-        chat.Calls.ShouldBe(4);
+        chat.Calls.ShouldBe(6);
     }
 
     [Test]
