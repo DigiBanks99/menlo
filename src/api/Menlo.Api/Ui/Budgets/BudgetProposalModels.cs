@@ -222,6 +222,8 @@ public sealed record BudgetSuggestionItem(string Marker, string Trigger, string 
         SuggestionTrigger.ProvisionOver => "Provision going over",
         SuggestionTrigger.FixedAmountChanged => "Paid at a new amount",
         SuggestionTrigger.EventMissed => "Nothing recorded for the event",
+        SuggestionTrigger.NetFollow or SuggestionTrigger.NetCut or SuggestionTrigger.NetPause
+            or SuggestionTrigger.NetWhoPays or SuggestionTrigger.NetMoveMoney => "A net would go below zero",
         _ => "Noticed by the agent"
     };
 }

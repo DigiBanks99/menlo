@@ -4,9 +4,11 @@ namespace Menlo.Api.Tests.Budget;
 
 /// <summary>
 /// A fake chat client for the analysis agent: it reads line L1, then its previous years, then the whole year, and then
-/// answers with what the script makes of the line key. It counts the calls the agent made to it, and can fail them.
+/// answers with what the script makes of the line key. The proposal agent reads the analysis and then makes the tool call
+/// the script gives for the number of tool answers it has had, or says it has nothing to suggest. It counts the calls the
+/// agent made to it, and can fail them.
 /// </summary>
-internal sealed class AnalysisChat(Func<string, string>? answer = null, bool fails = false) : IChatClient
+internal sealed class AnalysisChat(Func<string, string>? answer = null, bool fails = false, Func<int, FunctionCallContent?>? propose = null) : IChatClient
 {
     private const string Empty = """{"negativeNets":[],"causes":[],"roomToCut":[]}""";
 
@@ -46,10 +48,10 @@ internal sealed class AnalysisChat(Func<string, string>? answer = null, bool fai
             _toolAnswers.AddRange(results.Select(r => r.Result?.ToString() ?? string.Empty));
         }
 
-        // The proposal agent reads the analysis and says it has nothing to suggest
+        // The proposal agent reads the analysis, then makes the calls it is scripted to, then says it is done
         bool proposing = options?.Tools?.OfType<AIFunction>().Any(t => t.Name == "read_analysis") == true;
         FunctionCallContent? next = proposing
-            ? results.Length == 0 ? new FunctionCallContent("1", "read_analysis", new Dictionary<string, object?>()) : null
+            ? results.Length == 0 ? new FunctionCallContent("1", "read_analysis", new Dictionary<string, object?>()) : propose?.Invoke(results.Length)
             : results.Length switch
             {
                 0 => new FunctionCallContent("1", "line_over_period", new Dictionary<string, object?> { ["line"] = "L1", ["fromMonth"] = 1, ["toMonth"] = 12 }),
@@ -59,7 +61,7 @@ internal sealed class AnalysisChat(Func<string, string>? answer = null, bool fai
             };
 
         return Task.FromResult(new ChatResponse(next is null
-            ? new ChatMessage(ChatRole.Assistant, proposing ? "{\"summary\":\"Nothing to suggest.\"}" : answer?.Invoke("L1") ?? Empty)
+            ? new ChatMessage(ChatRole.Assistant, proposing ? "{\"summary\":\"Done.\"}" : answer?.Invoke("L1") ?? Empty)
             : new ChatMessage(ChatRole.Assistant, [next])));
     }
 
