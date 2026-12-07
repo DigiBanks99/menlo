@@ -41,12 +41,29 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
             throw new InvalidOperationException($"The run for {year} was refused: {followed.Error}");
         }
 
-        IReadOnlyList<SuggestionResultDto> proposed = await ProposeAsync(scope.ServiceProvider, year, cancellationToken);
+        IReadOnlyList<SuggestionResultDto> proposed = await ProposeSafelyAsync(scope.ServiceProvider, year, cancellationToken);
         IEnumerable<SuggestionResultDto> results = followed.Value.Concat(proposed);
 
         return new AgentRunSummary(
             results.Count(r => r.Outcome == SuggestionOutcome.Created),
             results.Count(r => r.Outcome == SuggestionOutcome.Replaced));
+    }
+
+    /// <summary>
+    /// The model passes, which can't fail the run: whatever goes wrong in them is logged and the follow suggestions, already
+    /// written, stay. Only the run being stopped, by its timeout or the app shutting down, ends them early.
+    /// </summary>
+    private async Task<IReadOnlyList<SuggestionResultDto>> ProposeSafelyAsync(IServiceProvider services, int year, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ProposeAsync(services, year, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The model passes for {Year} failed; the follow suggestions stay.", year);
+            return [];
+        }
     }
 
     private async Task<IReadOnlyList<SuggestionResultDto>> ProposeAsync(IServiceProvider services, int year, CancellationToken cancellationToken)

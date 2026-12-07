@@ -125,7 +125,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
 
         await StartAsync(client, year);
         await runner.WaitForCallsAsync(1);
-        clock.Advance(TimeSpan.FromMinutes(10));
+        clock.Advance(TimeSpan.FromMinutes(30));
         await agent.WhenIdleAsync(year).WaitAsync(WaitLimit, Cancellation);
         AgentRunDto? stopped = agent.LastRun(year);
         await StartAsync(client, year);
@@ -323,6 +323,32 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     }
 
     [Test]
+    public async Task AnUnexpectedErrorInTheModelPassesLeavesTheFollowSuggestionsAndTheRunCompleted()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                services.RemoveAll<IModelProbe>();
+                services.AddSingleton<IModelProbe>(new ThrowingModelProbe());
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+
+        AgentRunDto run = may.Services.GetRequiredService<BudgetAgent>().LastRun(year).ShouldNotBeNull();
+        run.Outcome.ShouldBe(AgentRunOutcome.Completed);
+        run.Created.ShouldBe(1);
+        (await ListAsync(client, year)).ShouldContain(p => p.Suggestion != null);
+    }
+
+    [Test]
     public async Task ARunThatFailsIsRecordedAsFailed()
     {
         int year = TestYears.Next();
@@ -458,6 +484,11 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     {
         services.RemoveAll<IChatClient>();
         services.AddSingleton(chat);
+    }
+
+    private sealed class ThrowingModelProbe : IModelProbe
+    {
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("The probe broke.");
     }
 
     private sealed class ScriptedModelProbe(bool available) : IModelProbe
