@@ -189,6 +189,114 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     }
 
     [Test]
+    public async Task ARunPublishesTheCheckedCandidatesAsSuggestionsReplacesThemWhenTheFiguresMoveAndRemembersDrops()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        decimal level = 3200m;
+        AnalysisChat chat = new(propose: calls => calls == 1
+            ? new FunctionCallContent("2", "follow_line", new Dictionary<string, object?>
+            {
+                ["line"] = "L1",
+                ["fromMonth"] = 6,
+                ["amount"] = level,
+                ["reason"] = "Food is paid at about R3 000."
+            })
+            : null);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                UseChat(services, chat);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        BudgetAgent agent = may.Services.GetRequiredService<BudgetAgent>();
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+        AgentRunDto first = agent.LastRun(year).ShouldNotBeNull();
+        ProposalDto suggestion = (await ListAsync(client, year)).Single(p => p.Suggestion?.Trigger == SuggestionTrigger.NetFollow);
+        AgentStatusDto status = (await client.GetFromJsonAsync<AgentStatusDto>($"/api/budgets/{year}/agent/status", Json, Cancellation)).ShouldNotBeNull();
+
+        first.Outcome.ShouldBe(AgentRunOutcome.Completed);
+        first.Created.ShouldBe(2);
+        suggestion.Suggestion!.Reason.ShouldBe("Food is paid at about R3 000.");
+        suggestion.Suggestion.LineId.ShouldBe(food.Id);
+        suggestion.Name.ShouldBe("Follow Food at R3 200");
+        suggestion.Changes.ShouldHaveSingleItem().Amount.ShouldBe(3200m);
+        status.OpenSuggestions.ShouldBe(2);
+
+        // The same candidate again changes nothing
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+        AgentRunDto again = agent.LastRun(year).ShouldNotBeNull();
+        again.Created.ShouldBe(0);
+        again.Replaced.ShouldBe(0);
+
+        // The figures moved, so the open suggestion is replaced and keeps its ID
+        level = 3300m;
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+        agent.LastRun(year)!.Replaced.ShouldBe(1);
+        ProposalDto replaced = (await ListAsync(client, year)).Single(p => p.Suggestion?.Trigger == SuggestionTrigger.NetFollow);
+        replaced.Id.ShouldBe(suggestion.Id);
+        replaced.Name.ShouldBe("Follow Food at R3 300");
+
+        // A dropped suggestion is remembered, so the next run doesn't make it again
+        (await client.DeleteAsync($"/api/budgets/{year}/proposals/{suggestion.Id}", Cancellation)).EnsureSuccessStatusCode();
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+        agent.LastRun(year)!.Created.ShouldBe(0);
+        (await ListAsync(client, year)).ShouldNotContain(p => p.Suggestion != null && p.Suggestion.Trigger == SuggestionTrigger.NetFollow);
+        (await client.GetFromJsonAsync<AgentStatusDto>($"/api/budgets/{year}/agent/status", Json, Cancellation))!.OpenSuggestions.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task ACandidateTheCheckRefusedIsNotPublishedAndTheAgentCanCorrectItself()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        AnalysisChat chat = new(propose: calls => calls switch
+        {
+            1 => new FunctionCallContent("2", "cut_line", new Dictionary<string, object?>
+            {
+                ["line"] = "L1",
+                ["fromMonth"] = 6,
+                ["amount"] = 1000m,
+                ["reason"] = "Food could go down."
+            }),
+            2 => new FunctionCallContent("3", "follow_line", new Dictionary<string, object?>
+            {
+                ["line"] = "L1",
+                ["fromMonth"] = 6,
+                ["amount"] = 3000m,
+                ["reason"] = "Food is paid at R3 000."
+            }),
+            _ => null
+        });
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                UseChat(services, chat);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+
+        IReadOnlyList<ProposalDto> suggestions = [.. (await ListAsync(client, year)).Where(p => p.Suggestion is not null)];
+        suggestions.Select(p => p.Suggestion!.Trigger).ShouldBe([SuggestionTrigger.VariableOverTrend, SuggestionTrigger.NetFollow], ignoreOrder: true);
+        suggestions.ShouldNotContain(p => p.Suggestion!.Trigger == SuggestionTrigger.NetCut);
+    }
+
+    [Test]
     public async Task WithTheModelDownARunMakesTheFollowSuggestionsAndDoesNotAskTheModel()
     {
         int year = TestYears.Next();
@@ -320,6 +428,9 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
 
         await Task.Delay(100, Cancellation);
     }
+
+    private static async Task<IReadOnlyList<ProposalDto>> ListAsync(HttpClient client, int year) =>
+        (await client.GetFromJsonAsync<IReadOnlyList<ProposalDto>>($"/api/budgets/{year}/proposals", Json, Cancellation)).ShouldNotBeNull();
 
     private static async Task<AgentRunDto> StartAsync(HttpClient client, int year)
     {

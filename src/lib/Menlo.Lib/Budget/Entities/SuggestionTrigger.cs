@@ -21,5 +21,20 @@ public enum SuggestionTrigger
     FixedAmountChanged = 4,
 
     /// <summary>An event line's month has passed with nothing recorded.</summary>
-    EventMissed = 5
+    EventMissed = 5,
+
+    /// <summary>A net goes below zero, and a follow of a line answers it.</summary>
+    NetFollow = 6,
+
+    /// <summary>A net goes below zero, and a cut to a line answers it.</summary>
+    NetCut = 7,
+
+    /// <summary>A net goes below zero, and pausing a line for some months answers it.</summary>
+    NetPause = 8,
+
+    /// <summary>A net goes below zero, and a change of who pays a line answers it.</summary>
+    NetWhoPays = 9,
+
+    /// <summary>A net goes below zero, and moving money between members answers it.</summary>
+    NetMoveMoney = 10
 }

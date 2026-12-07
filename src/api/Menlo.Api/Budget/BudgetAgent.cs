@@ -25,8 +25,8 @@ public interface IAgentRunner
 
 /// <summary>
 /// The run: the rules pass and the follow suggestions it leads to, which need no model, then the analysis agent and the
-/// proposal agent, which do. They can't fail the run: with the model down, or when a pass fails, the follow suggestions are already
-/// written.
+/// proposal agent, which do, and the suggestions their checked candidates are published as. They can't fail the run: with
+/// the model down, or when a pass fails, the follow suggestions are already written.
 /// </summary>
 public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<FollowAgentRunner> logger) : IAgentRunner
 {
@@ -41,19 +41,20 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
             throw new InvalidOperationException($"The run for {year} was refused: {followed.Error}");
         }
 
-        await AnalyseAsync(scope.ServiceProvider, year, cancellationToken);
+        IReadOnlyList<SuggestionResultDto> proposed = await ProposeAsync(scope.ServiceProvider, year, cancellationToken);
+        IEnumerable<SuggestionResultDto> results = followed.Value.Concat(proposed);
 
         return new AgentRunSummary(
-            followed.Value.Count(r => r.Outcome == SuggestionOutcome.Created),
-            followed.Value.Count(r => r.Outcome == SuggestionOutcome.Replaced));
+            results.Count(r => r.Outcome == SuggestionOutcome.Created),
+            results.Count(r => r.Outcome == SuggestionOutcome.Replaced));
     }
 
-    private async Task AnalyseAsync(IServiceProvider services, int year, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<SuggestionResultDto>> ProposeAsync(IServiceProvider services, int year, CancellationToken cancellationToken)
     {
         if (!await services.GetRequiredService<IModelProbe>().IsAvailableAsync(cancellationToken))
         {
             logger.LogInformation("The model is unavailable, so the analysis for {Year} was left for another run.", year);
-            return;
+            return [];
         }
 
         Result<IReadOnlyList<CheckedCandidate>, BudgetError> proposed =
@@ -61,7 +62,18 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, ILogger<Follo
         if (proposed.IsFailure)
         {
             logger.LogWarning("The analysis and proposals for {Year} gave nothing: {Error}", year, proposed.Error.Message);
+            return [];
         }
+
+        Result<IReadOnlyList<SuggestionResultDto>, BudgetError> published =
+            await services.GetRequiredService<BudgetProposalHandlers>().PublishAsync(year, proposed.Value, cancellationToken);
+        if (published.IsFailure)
+        {
+            logger.LogWarning("The suggestions for {Year} weren't published: {Error}", year, published.Error.Message);
+            return [];
+        }
+
+        return published.Value;
     }
 }
 

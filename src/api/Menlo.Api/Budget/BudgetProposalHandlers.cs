@@ -137,6 +137,50 @@ public sealed class BudgetProposalHandlers(
     }
 
     /// <summary>
+    /// Writes the candidates the check accepted as suggestions: up to <see cref="ProposalCheck.MaxCandidates"/>, each a
+    /// proposal marked as from the agent, with its reason and everything it changes. It replaces the agent's own open
+    /// suggestion when the figures moved, leaves one a member worked on or dropped, and needs no model.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="candidates">The checked candidates, in the order the check accepted them.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>What came of each candidate, or why it is refused: the year has no budget.</returns>
+    public async Task<Result<IReadOnlyList<SuggestionResultDto>, BudgetError>> PublishAsync(
+        int year,
+        IReadOnlyList<CheckedCandidate> candidates,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        List<SuggestionResultDto> results = [];
+        foreach (CheckedCandidate candidate in candidates.OrderBy(c => c.Number).Take(ProposalCheck.MaxCandidates))
+        {
+            Result<SuggestionResult, BudgetError> suggested = budget.SuggestCandidate(candidate, currentMonth);
+            if (suggested.IsFailure)
+            {
+                // A candidate the budget no longer allows, such as for a line removed since, doesn't stop the others
+                continue;
+            }
+
+            if (suggested.Value.Outcome != SuggestionOutcome.NothingToFollow)
+            {
+                results.Add(new SuggestionResultDto(
+                    suggested.Value.Outcome,
+                    suggested.Value.Proposal is { } proposal ? ToDto(proposal) : null));
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return results;
+    }
+
+    /// <summary>
     /// Renames a proposal.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
