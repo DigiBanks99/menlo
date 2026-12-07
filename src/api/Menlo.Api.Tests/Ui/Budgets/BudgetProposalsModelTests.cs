@@ -2,6 +2,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 
 namespace Menlo.Api.Tests.Ui.Budgets;
 
@@ -114,8 +115,8 @@ public sealed class BudgetProposalsModelTests
     [Test]
     public void TheAgentHeaderPostsToTheRunsAddressAndNoticesAnOfflineModel()
     {
-        BudgetAgentModel online = BudgetProposalsModel.For(2026, [], Empty, agent: new AgentStatusDto(false, null, true, 0)).Agent!;
-        BudgetAgentModel offline = BudgetProposalsModel.For(2026, [], Empty, agent: new AgentStatusDto(false, null, false, 0)).Agent!;
+        BudgetAgentModel online = BudgetProposalsModel.For(2026, [], Empty, agent: new AgentStatusDto(false, null, true, 0, [])).Agent!;
+        BudgetAgentModel offline = BudgetProposalsModel.For(2026, [], Empty, agent: new AgentStatusDto(false, null, false, 0, [])).Agent!;
 
         online.ShouldSatisfyAllConditions(
             a => a.CheckUrl.ShouldBe("/budgets/2026/agent/runs"),
@@ -123,6 +124,21 @@ public sealed class BudgetProposalsModelTests
             a => a.LastRun.ShouldBeNull(),
             a => a.Running.ShouldBeFalse());
         offline.Offline.ShouldBe(BudgetAgentModel.OfflineNotice);
+    }
+
+    [Test]
+    public void TheAgentHeaderSaysHowManyProblemsAreQueuedWhetherTheModelIsOfflineOrDidNotFinish()
+    {
+        IReadOnlyList<QueuedProblemDto> one = [new("Household", 6, ModelPassFailure.Unavailable)];
+        IReadOnlyList<QueuedProblemDto> two = [.. one, new("Ann", 7, ModelPassFailure.Unavailable)];
+
+        BudgetAgentModel offlineOne = BudgetAgentModel.For(2026, new AgentStatusDto(false, null, false, 0, one));
+        BudgetAgentModel offlineTwo = BudgetAgentModel.For(2026, new AgentStatusDto(false, null, false, 0, two));
+        BudgetAgentModel timedOut = BudgetAgentModel.For(2026, new AgentStatusDto(false, null, true, 0, two));
+
+        offlineOne.Offline.ShouldBe($"{BudgetAgentModel.OfflineNotice} 1 problem is waiting for it and will be picked up by the next check.");
+        offlineTwo.Offline.ShouldBe($"{BudgetAgentModel.OfflineNotice} 2 problems are waiting for it and will be picked up by the next check.");
+        timedOut.Offline.ShouldBe("The agent's model didn't finish its last check. 2 problems are waiting for it and will be picked up by the next check.");
     }
 
     [Test]
@@ -137,7 +153,7 @@ public sealed class BudgetProposalsModelTests
         DateTimeOffset at = new(2026, 7, 15, 2, 0, 0, TimeSpan.Zero);
         AgentRunDto run = new(2026, at, outcome == AgentRunOutcome.Running ? null : at, outcome, created, replaced);
 
-        BudgetAgentModel model = BudgetAgentModel.For(2026, new AgentStatusDto(outcome == AgentRunOutcome.Running, run, true, 0));
+        BudgetAgentModel model = BudgetAgentModel.For(2026, new AgentStatusDto(outcome == AgentRunOutcome.Running, run, true, 0, []));
 
         model.LastRun.ShouldBe(expected);
         model.Running.ShouldBe(outcome == AgentRunOutcome.Running);

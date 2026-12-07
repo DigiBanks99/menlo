@@ -323,6 +323,74 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     }
 
     [Test]
+    public async Task WithTheModelDownTheProblemsAreQueuedAndTheNextRunThatGetsThroughTakesThemOff()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        ToggledModelProbe probe = new() { Available = false };
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                services.RemoveAll<IModelProbe>();
+                services.AddSingleton<IModelProbe>(probe);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        BudgetAgent agent = may.Services.GetRequiredService<BudgetAgent>();
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+
+        // The follow suggestion is made, and the net that goes negative waits for the model
+        AgentStatusDto waiting = await StatusAsync(client, year);
+        waiting.OpenSuggestions.ShouldBe(1);
+        waiting.ModelAvailable.ShouldBeFalse();
+        waiting.QueuedProblems.ShouldNotBeEmpty();
+        waiting.QueuedProblems.ShouldAllBe(p => p.Reason == ModelPassFailure.Unavailable);
+        waiting.QueuedProblems.ShouldContain(p => p.Net == YearNets.HouseholdName && p.Month == 5);
+
+        // Down again: the same problems wait, not twice as many
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+        (await StatusAsync(client, year)).QueuedProblems.Count.ShouldBe(waiting.QueuedProblems.Count);
+
+        // The model is back, so the next run picks them up
+        probe.Available = true;
+        await StartAsync(client, year);
+        await agent.WhenIdleAsync(year);
+        (await StatusAsync(client, year)).QueuedProblems.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task WhenAPassFailsTheProblemsAreQueuedWithWhyAndTheFollowSuggestionsStay()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero),
+            services =>
+            {
+                ModelIs(services, available: true);
+                UseChat(services, new AnalysisChat(answer: _ => "not json"));
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await may.Services.GetRequiredService<BudgetAgent>().WhenIdleAsync(year);
+
+        AgentStatusDto status = await StatusAsync(client, year);
+        status.ModelAvailable.ShouldBeTrue();
+        status.OpenSuggestions.ShouldBe(1);
+        status.QueuedProblems.ShouldNotBeEmpty();
+        status.QueuedProblems.ShouldAllBe(p => p.Reason == ModelPassFailure.Invalid);
+    }
+
+    [Test]
     public async Task AnUnexpectedErrorInTheModelPassesLeavesTheFollowSuggestionsAndTheRunCompleted()
     {
         int year = TestYears.Next();
@@ -458,6 +526,9 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     private static async Task<IReadOnlyList<ProposalDto>> ListAsync(HttpClient client, int year) =>
         (await client.GetFromJsonAsync<IReadOnlyList<ProposalDto>>($"/api/budgets/{year}/proposals", Json, Cancellation)).ShouldNotBeNull();
 
+    private static async Task<AgentStatusDto> StatusAsync(HttpClient client, int year) =>
+        (await client.GetFromJsonAsync<AgentStatusDto>($"/api/budgets/{year}/agent/status", Json, Cancellation)).ShouldNotBeNull();
+
     private static async Task<AgentRunDto> StartAsync(HttpClient client, int year)
     {
         HttpResponseMessage response = await client.PostAsync($"/api/budgets/{year}/agent/runs", null, Cancellation);
@@ -484,6 +555,13 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     {
         services.RemoveAll<IChatClient>();
         services.AddSingleton(chat);
+    }
+
+    private sealed class ToggledModelProbe : IModelProbe
+    {
+        public volatile bool Available;
+
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(Available);
     }
 
     private sealed class ThrowingModelProbe : IModelProbe

@@ -22,6 +22,7 @@ public static class BudgetAgentEndpoints
         builder.Services.AddSingleton<IModelProbe, ModelProbe>();
         builder.Services.AddSingleton<IAgentRunner, FollowAgentRunner>();
         builder.Services.AddSingleton<BudgetAgent>();
+        builder.Services.AddSingleton<BudgetAgentQueue>();
         builder.Services.AddScoped<YearAnalysisHandlers>();
         builder.Services.AddScoped<YearProposalHandlers>();
         builder.Services.AddScoped<BudgetAgentHandlers>();
