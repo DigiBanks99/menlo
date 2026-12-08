@@ -22,13 +22,7 @@ public sealed class BudgetLinePanelPageTests(PostgresApiFixture fixture) : TestF
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly WebApplicationFactoryClientOptions NoRedirects = new() { AllowAutoRedirect = false };
 
-    // The database is shared by the whole test session and holds one budget per year, so each test takes a year no
-    // other test uses (no other class takes years below 1000)
-    private static int _lastYear = Random.Shared.Next(100, 900);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     [Test]
     public async Task TheCategorysFormOffersToAddAndChangeLines()
@@ -407,7 +401,7 @@ public sealed class BudgetLinePanelPageTests(PostgresApiFixture fixture) : TestF
     // A budget with Home > Water (two lines) and Home > Garden (none), Insurance and Salary, on 15 July
     private async Task<Household> HouseholdAsync()
     {
-        int year = UnusedYear();
+        int year = TestYears.Next();
         PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 7, 15, 10, 0, 0, TimeSpan.Zero));
         HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();

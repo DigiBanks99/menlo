@@ -23,9 +23,6 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     private static readonly Dictionary<string, string?> BudgetOn = new() { ["Features:Budget"] = "true" };
     private static readonly WebApplicationFactoryClientOptions NoRedirects = new() { AllowAutoRedirect = false };
 
-    // Years no other test class takes: this class takes 1000 to 1999 downwards of the others' ranges
-    private static int _lastYear = Random.Shared.Next(1100, 1900);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
@@ -1724,7 +1721,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
     private async Task<Setup> SetupAsync(int currentYearOffset = 0, LineType lineType = LineType.Fixed)
     {
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = TestYears.Next();
         PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year + currentYearOffset, 7, 15, 10, 0, 0, TimeSpan.Zero));
         HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
