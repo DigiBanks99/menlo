@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -41,16 +42,6 @@ public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Pa
         builder.Property(payslip => payslip.NetPayLineId)
             .IsRequired();
 
-        builder.Property(payslip => payslip.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(payslip => payslip.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(payslip => payslip.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(payslip => payslip.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(payslip => payslip.AuditInfo);
     }
 }

@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
@@ -64,17 +65,7 @@ public sealed class PaymentEntityTypeConfiguration : IEntityTypeConfiguration<Pa
             .UsePropertyAccessMode(PropertyAccessMode.Field)
             .AutoInclude();
 
-        builder.Property(payment => payment.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(payment => payment.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(payment => payment.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(payment => payment.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(payment => payment.AuditInfo);
 
         // A budget's payments by date, for the months of a year
         builder.HasIndex(payment => new { payment.BudgetId, payment.Date })

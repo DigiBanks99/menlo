@@ -35,11 +35,7 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
         DateOnly date,
         Money amount,
         UserId memberId,
-        string? note,
-        UserId? createdBy,
-        DateTimeOffset? createdAt,
-        UserId? modifiedBy,
-        DateTimeOffset? modifiedAt)
+        string? note)
     {
         Id = id;
         BudgetId = budgetId;
@@ -48,10 +44,6 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
         Amount = amount;
         MemberId = memberId;
         Note = note;
-        CreatedBy = createdBy;
-        CreatedAt = createdAt;
-        ModifiedBy = modifiedBy;
-        ModifiedAt = modifiedAt;
     }
 
     /// <summary>
@@ -100,17 +92,24 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
     /// </summary>
     public IReadOnlyList<PaymentSplit> Splits => _splits.AsReadOnly();
 
-    /// <inheritdoc />
-    public UserId? CreatedBy { get; private set; }
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
 
     /// <inheritdoc />
-    public DateTimeOffset? CreatedAt { get; private set; }
+    public UserId? CreatedBy => _audit.CreatedBy;
 
     /// <inheritdoc />
-    public UserId? ModifiedBy { get; private set; }
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
 
     /// <inheritdoc />
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     /// <inheritdoc />
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
@@ -173,11 +172,7 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
             date: payment.Date,
             amount: payment.Amount,
             memberId: payment.Member,
-            note: string.IsNullOrEmpty(note) ? null : note,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null);
+            note: string.IsNullOrEmpty(note) ? null : note);
 
         recorded._splits.AddRange(payment.Splits.Select(split =>
             PaymentSplit.Create(recorded.Id, split.LineId, split.CategoryId, split.Amount)));
@@ -237,11 +232,7 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
             date: new DateOnly(budget.Year, month, 1),
             amount: nothing,
             memberId: member,
-            note: null,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null);
+            note: null);
 
         recorded._splits.Add(PaymentSplit.Create(recorded.Id, lineId, categoryId: null, nothing));
         recorded.AddDomainEvent(new PaymentRecordedEvent(budget.Id, recorded.Id, kind, recorded.Date, nothing));
@@ -262,18 +253,8 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
     }
 
     /// <inheritdoc />
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        AuditStamp stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 
     private static bool IsAboveZeroInRands(Money amount) =>
         amount.Amount > 0 && amount.IsWithinStoredRange && string.Equals(amount.Currency, Currency, StringComparison.Ordinal);

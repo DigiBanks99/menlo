@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget;
@@ -128,17 +129,7 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        builder.Property(change => change.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(change => change.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(change => change.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(change => change.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(change => change.AuditInfo);
 
         builder.Ignore(change => change.Beneficiary);
         builder.Ignore(change => change.NewLineId);

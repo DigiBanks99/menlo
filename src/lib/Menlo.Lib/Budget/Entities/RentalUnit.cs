@@ -26,18 +26,10 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
     /// </summary>
     private RentalUnit(
         RentalUnitId id,
-        string name,
-        UserId? createdBy,
-        DateTimeOffset? createdAt,
-        UserId? modifiedBy,
-        DateTimeOffset? modifiedAt)
+        string name)
     {
         Id = id;
         Name = name;
-        CreatedBy = createdBy;
-        CreatedAt = createdAt;
-        ModifiedBy = modifiedBy;
-        ModifiedAt = modifiedAt;
     }
 
     /// <summary>
@@ -50,17 +42,24 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
     /// </summary>
     public string Name { get; private set; }
 
-    /// <inheritdoc />
-    public UserId? CreatedBy { get; private set; }
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
 
     /// <inheritdoc />
-    public DateTimeOffset? CreatedAt { get; private set; }
+    public UserId? CreatedBy => _audit.CreatedBy;
 
     /// <inheritdoc />
-    public UserId? ModifiedBy { get; private set; }
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
 
     /// <inheritdoc />
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     /// <inheritdoc />
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
@@ -80,11 +79,7 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
 
         RentalUnit unit = new(
             id: RentalUnitId.NewId(),
-            name: validName.Value,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null);
+            name: validName.Value);
 
         unit.AddDomainEvent(new RentalUnitCreatedEvent(unit.Id, unit.Name));
 
@@ -129,18 +124,8 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
     }
 
     /// <inheritdoc />
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        AuditStamp stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 
     private static Result<string, BudgetError> ValidName(string? name)
     {

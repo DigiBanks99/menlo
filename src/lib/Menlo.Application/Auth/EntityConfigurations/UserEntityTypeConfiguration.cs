@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -31,17 +32,7 @@ public sealed class UserEntityTypeConfiguration : IEntityTypeConfiguration<User>
             .HasMaxLength(200)
             .IsRequired();
 
-        builder.Property(user => user.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(user => user.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(user => user.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(user => user.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(user => user.AuditInfo);
 
         // Soft-delete properties
         builder.Property(user => user.IsDeleted)

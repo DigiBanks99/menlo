@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -25,16 +26,6 @@ public sealed class BeneficiaryTagEntityTypeConfiguration : IEntityTypeConfigura
             .IsRequired()
             .HasMaxLength(BeneficiaryTag.MaxNameLength);
 
-        builder.Property(tag => tag.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(tag => tag.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(tag => tag.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(tag => tag.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(tag => tag.AuditInfo);
     }
 }

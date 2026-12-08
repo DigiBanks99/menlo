@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -25,17 +26,7 @@ public sealed class RentalUnitEntityTypeConfiguration : IEntityTypeConfiguration
             .HasMaxLength(RentalUnit.MaxNameLength)
             .IsRequired();
 
-        builder.Property(unit => unit.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(unit => unit.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(unit => unit.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(unit => unit.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(unit => unit.AuditInfo);
 
         builder.Ignore(unit => unit.DomainEvents);
     }

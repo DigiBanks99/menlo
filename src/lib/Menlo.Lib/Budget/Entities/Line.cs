@@ -44,11 +44,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryTagId? beneficiaryTagId,
         PayslipId? payslipId,
         PayslipKind? payslipKind,
-        LineId? copiedFromLineId,
-        UserId? createdBy,
-        DateTimeOffset? createdAt,
-        UserId? modifiedBy,
-        DateTimeOffset? modifiedAt)
+        LineId? copiedFromLineId)
     {
         Id = id;
         BudgetId = budgetId;
@@ -65,10 +61,6 @@ public sealed class Line : IEntity<LineId>, IAuditable
         PayslipId = payslipId;
         PayslipKind = payslipKind;
         CopiedFromLineId = copiedFromLineId;
-        CreatedBy = createdBy;
-        CreatedAt = createdAt;
-        ModifiedBy = modifiedBy;
-        ModifiedAt = modifiedAt;
     }
 
     /// <summary>
@@ -212,17 +204,24 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// </summary>
     public LineId? CopiedFromLineId { get; }
 
-    /// <inheritdoc />
-    public UserId? CreatedBy { get; private set; }
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
 
     /// <inheritdoc />
-    public DateTimeOffset? CreatedAt { get; private set; }
+    public UserId? CreatedBy => _audit.CreatedBy;
 
     /// <inheritdoc />
-    public UserId? ModifiedBy { get; private set; }
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
 
     /// <inheritdoc />
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     /// <summary>
     /// Gets who pays for the line in a month: the split of the latest change that starts at or before it, or the
@@ -279,11 +278,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryTagId: beneficiary.TagId,
             payslipId: payslipId,
             payslipKind: payslipKind,
-            copiedFromLineId: null,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null);
+            copiedFromLineId: null);
         line._payers.AddRange(payers);
         return line;
     }
@@ -317,11 +312,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryTagId: BeneficiaryTagId,
             payslipId: payslipId,
             payslipKind: PayslipKind,
-            copiedFromLineId: Id,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null);
+            copiedFromLineId: Id);
         copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear).Select(payer => payer with { }));
 
         // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
@@ -655,16 +646,6 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <inheritdoc />
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        AuditStamp stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 }

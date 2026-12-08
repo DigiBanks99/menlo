@@ -62,7 +62,7 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
             if (entry.State == EntityState.Unchanged && touched.Contains(entry.Entity.Id))
             {
                 // Writing a column writes the row, whatever it holds: the row's version moves
-                entry.Property(budget => budget.ModifiedAt).IsModified = true;
+                entry.ComplexProperty(budget => budget.AuditInfo).Property(audit => audit.ModifiedAt).IsModified = true;
             }
         }
     }

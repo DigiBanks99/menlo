@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -72,16 +73,6 @@ public sealed class ProposalEntityTypeConfiguration : IEntityTypeConfiguration<P
         builder.Navigation(proposal => proposal.Changes)
             .AutoInclude();
 
-        builder.Property(proposal => proposal.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(proposal => proposal.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(proposal => proposal.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(proposal => proposal.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(proposal => proposal.AuditInfo);
     }
 }

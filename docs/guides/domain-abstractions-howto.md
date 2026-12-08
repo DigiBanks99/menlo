@@ -26,33 +26,28 @@ public void Publish()
 
 ## How to Implement Auditing
 
-Implement the `IAuditable` interface on your entity.
+Implement the `IAuditable` interface on your entity and hold the audit fields as one `AuditInfo` value object. `AuditInfo.Apply` holds the rule: a create sets created and modified from the one stamp, an update sets only modified.
 
 ```csharp
 public class Product : IEntity<ProductId>, IAuditable
 {
+    private AuditInfo _audit;
+
     public ProductId Id { get; private set; }
-    
+
     // IAuditable implementation
-    public UserId? CreatedBy { get; private set; }
-    public DateTimeOffset? CreatedAt { get; private set; }
-    public UserId? ModifiedBy { get; private set; }
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public AuditInfo AuditInfo => _audit;
+    public UserId? CreatedBy => _audit.CreatedBy;
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        var stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 }
 ```
+
+In the entity's EF configuration, call `builder.HasAuditInfo(product => product.AuditInfo)`. It maps `AuditInfo` as a complex property onto the `created_by`, `created_at`, `modified_by` and `modified_at` columns.
 
 In Menlo's persistence layer, the `Audit` method is typically triggered by EF Core save interceptors using an `IAuditStampFactory` during persistence.
 
