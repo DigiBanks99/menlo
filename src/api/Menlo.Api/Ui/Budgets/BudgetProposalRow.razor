@@ -1,8 +1,8 @@
 @*
-    One proposal in the list: its name, how many changes it holds, and buttons to switch it on or off, work on it, rename it and drop it.
+    One proposal in the list: its name, how many changes it holds, and buttons to switch it on or off, work on it, rename it and dismiss it.
     A proposal the preview blocks says why.
     The one being worked on says so, and its work button stops working on it instead. The rename button swaps this
-    row for its form; the drop and commit buttons ask first. A proposal with changes lists them, each with a button
+    row for its form; the dismiss and commit buttons ask first. A proposal with changes lists them, each with a button
     that takes it out of the proposal. A proposal the agent wrote carries its marker, what it noticed and its reason.
 *@
 <li class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-agent="@Model.FromAgent" data-testid="budget-proposal">
@@ -71,9 +71,9 @@
                    hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
                    data-testid="budget-proposal-edit" />
         <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
-                   aria-label="@Model.DropLabel" title="@Model.DropLabel"
-                   hx-delete="@Model.DropUrl" hx-confirm="@Model.DropConfirm" hx-swap="none"
-                   data-testid="budget-proposal-drop" />
+                   aria-label="@Model.DismissLabel" title="@Model.DismissLabel"
+                   hx-delete="@Model.DismissUrl" hx-confirm="@Model.DismissConfirm" hx-swap="none"
+                   data-testid="budget-proposal-dismiss" />
     </span>
     @if (Model.HasChanges)
     {

@@ -19,7 +19,7 @@ public sealed partial class Budget
     /// candidate that changes who pays, its payers from the month it starts, staged without counting as a member's work
     /// on it. It is offered through <see cref="Suggest"/>, so a line has one open suggestion for each kind of candidate,
     /// the agent replaces its own (and everything staged in it) when the figures move, never one a member has worked on,
-    /// and never one a member dropped until the line is doing worse or the net's lowest planned figure is lower. The changes are then checked through the preview:
+    /// and never one a member dismissed until the line is doing worse or the net's lowest planned figure is lower. The changes are then checked through the preview:
     /// the suggestion alone must show its first change taking effect, or it isn't kept.
     /// </summary>
     /// <param name="candidate">The candidate the check accepted. Its reason becomes the suggestion's reason.</param>
@@ -65,7 +65,7 @@ public sealed partial class Budget
         return suggested;
     }
 
-    // The net the candidate is for: the one a dropped suggestion for this line and kind remembers, so the figures are
+    // The net the candidate is for: the one a dismissed suggestion for this line and kind remembers, so the figures are
     // compared like for like, or else the net with the lowest planned figure in the open months. Null when the year has
     // no open month
     private NetFigure? NetOf(CheckedCandidate candidate, LineId lineId, DateOnly currentMonth)
@@ -82,8 +82,8 @@ public sealed partial class Budget
                 n.MemberId,
                 Money.Create(n.Planned.Skip(firstOpenMonth - 1).DefaultIfEmpty(0m).Min(), PlanCalculator.Currency).Value))
         ];
-        DroppedSuggestion? dropped = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == TriggerOf(candidate.Kind));
-        if (dropped?.Net is { } remembered)
+        DismissedSuggestion? dismissed = _dismissedSuggestions.Find(d => d.LineId == lineId && d.Trigger == TriggerOf(candidate.Kind));
+        if (dismissed?.Net is { } remembered)
         {
             // A net the check no longer lists leaves the memory on its band alone
             int index = figures.FindIndex(f => f.IsSameNetAs(remembered));

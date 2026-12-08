@@ -44,9 +44,9 @@ public static class BudgetProposalEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        proposals.MapDelete("/{proposalId:guid}", Drop)
-            .WithName("DropBudgetProposal")
-            .WithSummary("Drops a proposal: it is deleted with its changes and the plan stays as it was.")
+        proposals.MapDelete("/{proposalId:guid}", Dismiss)
+            .WithName("DismissBudgetProposal")
+            .WithSummary("Dismisses a proposal: it is deleted with its changes and the plan stays as it was.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -123,20 +123,20 @@ public static class BudgetProposalEndpoints
         };
     }
 
-    private static async Task<IResult> Drop(
+    private static async Task<IResult> Dismiss(
         int year,
         Guid proposalId,
         BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
-        UnitResult<BudgetError> dropped = await handlers.DropAsync(year, proposalId, cancellationToken);
+        UnitResult<BudgetError> dismissed = await handlers.DismissAsync(year, proposalId, cancellationToken);
 
-        return dropped.IsSuccess
+        return dismissed.IsSuccess
             ? Results.NoContent()
-            : dropped.Error switch
+            : dismissed.Error switch
             {
-                BudgetNotFoundError => BudgetEndpoints.Problem(dropped.Error, "The year has no budget", StatusCodes.Status404NotFound),
-                _ => BudgetEndpoints.Problem(dropped.Error, "The budget has no such proposal", StatusCodes.Status404NotFound)
+                BudgetNotFoundError => BudgetEndpoints.Problem(dismissed.Error, "The year has no budget", StatusCodes.Status404NotFound),
+                _ => BudgetEndpoints.Problem(dismissed.Error, "The budget has no such proposal", StatusCodes.Status404NotFound)
             };
     }
 

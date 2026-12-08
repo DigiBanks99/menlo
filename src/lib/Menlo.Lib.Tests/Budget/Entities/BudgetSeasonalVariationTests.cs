@@ -305,7 +305,7 @@ public sealed class BudgetSeasonalVariationTests
 
         ItShouldBeRemoved();
         ItShouldKeepTheFrozenMonthAsItWas();
-        ItShouldDropTheRiseFromTheCurrentMonth();
+        ItShouldLeaveOutTheRiseFromTheCurrentMonth();
         ItShouldAnnounceIt();
 
         void ItShouldBeRemoved()
@@ -316,7 +316,7 @@ public sealed class BudgetSeasonalVariationTests
 
         void ItShouldKeepTheFrozenMonthAsItWas() => Planned(power)[2].ShouldBe(1100m);
 
-        void ItShouldDropTheRiseFromTheCurrentMonth() => Planned(power).Skip(6).ShouldAllBe(amount => amount == 1000m);
+        void ItShouldLeaveOutTheRiseFromTheCurrentMonth() => Planned(power).Skip(6).ShouldAllBe(amount => amount == 1000m);
 
         void ItShouldAnnounceIt() => budget.DomainEvents.OfType<LineSeasonalVariationRemovedEvent>().ShouldHaveSingleItem()
             .SeasonalVariationId.ShouldBe(variation.Id);

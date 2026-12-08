@@ -28,7 +28,7 @@ public sealed partial class Budget
     /// in a month before it has passed. When omitted, no month has passed.</param>
     /// <param name="eventLineChoices">Which event lines to keep, from the checklist; <see langword="null"/> for none.
     /// An event line the choices leave out is kept. A kept event line carries its amounts, in the same months.</param>
-    /// <param name="dropZeroLines">Whether to drop the lines planned at R0 in every month of this year. An event line
+    /// <param name="dismissZeroLines">Whether to dismiss the lines planned at R0 in every month of this year. An event line
     /// isn't one of them: its own choice decides it. A payslip's net pay line isn't either, since the payslip stands on
     /// it.</param>
     /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year, a choice names a trigger
@@ -37,7 +37,7 @@ public sealed partial class Budget
         IReadOnlyCollection<TriggerChoice>? triggerChoices = null,
         DateOnly? currentMonth = null,
         IReadOnlyCollection<EventLineChoice>? eventLineChoices = null,
-        bool dropZeroLines = false)
+        bool dismissZeroLines = false)
     {
         foreach (TriggerChoice choice in triggerChoices ?? [])
         {
@@ -61,11 +61,11 @@ public sealed partial class Budget
             }
         }
 
-        // Event lines are kept unless the checklist says to drop them
-        HashSet<LineId> dropped = [.. (eventLineChoices ?? []).Where(c => !c.Keep).Select(c => c.LineId)];
-        if (dropZeroLines)
+        // Event lines are kept unless the checklist says to dismiss them
+        HashSet<LineId> dismissed = [.. (eventLineChoices ?? []).Where(c => !c.Keep).Select(c => c.LineId)];
+        if (dismissZeroLines)
         {
-            dropped.UnionWith(ZeroLines().Select(l => l.Id));
+            dismissed.UnionWith(ZeroLines().Select(l => l.Id));
         }
 
         Result<Budget, BudgetError> created = Create(Year + 1);
@@ -111,7 +111,7 @@ public sealed partial class Budget
         // payslips, then the lines that are on them
         Dictionary<LineId, Line> lines = [];
         HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
-        foreach (Line line in _lines.Where(l => netPays.Contains(l.Id) && !dropped.Contains(l.Id)))
+        foreach (Line line in _lines.Where(l => netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
             lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId: null, triggers);
         }
@@ -124,7 +124,7 @@ public sealed partial class Budget
             payslips[payslip.Id] = copy.Id;
         }
 
-        foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dropped.Contains(l.Id)))
+        foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
             lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers);
@@ -140,7 +140,7 @@ public sealed partial class Budget
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
             CarryProposalChanges(proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), categories);
 
-            // A proposal that only touched lines dropped at copy has nothing left to propose
+            // A proposal that only touched lines dismissed at copy has nothing left to propose
             if (proposal.Changes.Count > 0 && proposalCopy.Changes.Count == 0)
             {
                 continue;
@@ -164,13 +164,13 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Gets the lines year copy offers to drop because this year plans them at R0 in every month. An event line isn't
-    /// one: it is kept or dropped on its own.
+    /// Gets the lines year copy offers to dismiss because this year plans them at R0 in every month. An event line isn't
+    /// one: it is kept or dismissed on its own.
     /// </summary>
     public IReadOnlyList<Line> LinesPlannedAtZeroAllYear() => [.. ZeroLines()];
 
     // A change is carried with next year's copy of what it names. One whose line has gone, or whose trigger has
-    // happened and folded into the baseline, has nothing left to change and is dropped
+    // happened and folded into the baseline, has nothing left to change and is dismissed
     private static void CarryProposalChanges(
         Proposal proposal,
         Proposal copy,

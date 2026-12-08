@@ -18,7 +18,7 @@ public sealed partial class Budget
     /// completed, recorded months for a variable line or a provision, and the latest completed, recorded month for a
     /// fixed line. The suggestion is offered through <see cref="Suggest"/>, so a line has one open suggestion for each
     /// trigger, the agent replaces its own when the level moved, never one a member has worked on, and never one a
-    /// member dropped until the line is doing worse. The change is then checked through the preview: the suggestion
+    /// member dismissed until the line is doing worse. The change is then checked through the preview: the suggestion
     /// alone must plan the level in the current month, or it isn't kept.
     /// </summary>
     /// <param name="finding">What the rules pass found.</param>

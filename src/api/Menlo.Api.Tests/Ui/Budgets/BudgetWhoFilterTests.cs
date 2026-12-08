@@ -34,7 +34,7 @@ public sealed class BudgetWhoFilterTests
     [Arguments("member:")]
     [Arguments("member:nobody")]
     [Arguments("tag:1")]
-    public void AFilterThatNamesNoOneIsDropped(string? who)
+    public void AFilterThatNamesNoOneIsIgnored(string? who)
     {
         BudgetWhoFilter.Normalise(who).ShouldBeNull();
     }

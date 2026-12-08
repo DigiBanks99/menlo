@@ -20,7 +20,7 @@ public sealed partial class Budget
     /// <summary>
     /// Creates a proposal. Names don't have to be unique.
     /// </summary>
-    /// <param name="name">The proposal's name. Spaces around it are dropped.</param>
+    /// <param name="name">The proposal's name. Spaces around it are trimmed.</param>
     /// <returns>The new proposal, or why it can't be created: its name is blank or too long.</returns>
     public Result<Proposal, BudgetError> CreateProposal(string? name)
     {
@@ -41,7 +41,7 @@ public sealed partial class Budget
     /// Renames a proposal. Its ID and everything in it stay.
     /// </summary>
     /// <param name="proposalId">The proposal to rename.</param>
-    /// <param name="name">The new name. Spaces around it are dropped.</param>
+    /// <param name="name">The new name. Spaces around it are trimmed.</param>
     /// <returns>The renamed proposal, or why it can't be renamed: the budget has no such proposal, or the name is blank
     /// or too long.</returns>
     public Result<Proposal, BudgetError> RenameProposal(ProposalId proposalId, string? name)
@@ -68,11 +68,11 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Drops a proposal: it is deleted, with everything in it, and the plan is untouched.
+    /// Dismisses a proposal: it is deleted, with everything in it, and the plan is untouched.
     /// </summary>
-    /// <param name="proposalId">The proposal to drop.</param>
-    /// <returns>Nothing on success, or why it can't be dropped: the budget has no such proposal.</returns>
-    public UnitResult<BudgetError> DropProposal(ProposalId proposalId)
+    /// <param name="proposalId">The proposal to dismiss.</param>
+    /// <returns>Nothing on success, or why it can't be dismissed: the budget has no such proposal.</returns>
+    public UnitResult<BudgetError> DismissProposal(ProposalId proposalId)
     {
         Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
         if (proposal is null)
@@ -80,14 +80,14 @@ public sealed partial class Budget
             return new ProposalNotFoundError(proposalId);
         }
 
-        // A member's drop is remembered, so the agent doesn't make the suggestion again until the line is doing worse
+        // A member's dismiss is remembered, so the agent doesn't make the suggestion again until the line is doing worse
         if (proposal.IsSuggestion)
         {
-            RememberDropped(proposal);
+            RememberDismissed(proposal);
         }
 
         _proposals.Remove(proposal);
-        AddDomainEvent(new ProposalDroppedEvent(Id, proposalId));
+        AddDomainEvent(new ProposalDismissedEvent(Id, proposalId));
 
         return UnitResult.Success<BudgetError>();
     }

@@ -7,21 +7,21 @@ namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
 /// The agent's suggestions: proposals it wrote, with the reason, and what the budget remembers of the ones a member
-/// dropped.
+/// dismissed.
 /// </summary>
 public sealed partial class Budget
 {
-    private readonly List<DroppedSuggestion> _droppedSuggestions = [];
+    private readonly List<DismissedSuggestion> _dismissedSuggestions = [];
 
     /// <summary>
-    /// Gets what the budget remembers of dropped suggestions.
+    /// Gets what the budget remembers of dismissed suggestions.
     /// </summary>
-    public IReadOnlyCollection<DroppedSuggestion> DroppedSuggestions => _droppedSuggestions.AsReadOnly();
+    public IReadOnlyCollection<DismissedSuggestion> DismissedSuggestions => _dismissedSuggestions.AsReadOnly();
 
     /// <summary>
     /// Offers a suggestion for a line, as the agent. A line has one open suggestion for each trigger: the agent
     /// replaces its own when the figures moved, but never one a member has worked on, and it doesn't make a suggestion
-    /// again that a member dropped until the line is doing worse than it was then or, for a suggestion a net triggered,
+    /// again that a member dismissed until the line is doing worse than it was then or, for a suggestion a net triggered,
     /// that net's lowest planned figure is lower than it was then. Only an expense line can be
     /// suggested for. It is never an income line, a payslip line or a line that takes a rental share, which the agent
     /// never changes.
@@ -67,8 +67,8 @@ public sealed partial class Budget
             return new InvalidSuggestionReasonError(reason);
         }
 
-        DroppedSuggestion? dropped = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
-        if (dropped is not null && !dropped.AllowsSuggestingAt(band, net))
+        DismissedSuggestion? dismissed = _dismissedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
+        if (dismissed is not null && !dismissed.AllowsSuggestingAt(band, net))
         {
             return new SuggestionResult(SuggestionOutcome.Remembered, null);
         }
@@ -97,17 +97,17 @@ public sealed partial class Budget
         return new SuggestionResult(SuggestionOutcome.Created, suggestion);
     }
 
-    // A dropped suggestion is remembered by line and trigger, with how the line was doing when it was dropped and, for a net's suggestion, the net's lowest planned figure
-    private void RememberDropped(Proposal suggestion)
+    // A dismissed suggestion is remembered by line and trigger, with how the line was doing when it was dismissed and, for a net's suggestion, the net's lowest planned figure
+    private void RememberDismissed(Proposal suggestion)
     {
         LineId lineId = suggestion.SuggestedLineId!.Value;
         SuggestionTrigger trigger = suggestion.Trigger!.Value;
         VarianceBand band = suggestion.Band ?? VarianceBand.NotKnown;
 
-        DroppedSuggestion? remembered = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
+        DismissedSuggestion? remembered = _dismissedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
         if (remembered is null)
         {
-            _droppedSuggestions.Add(DroppedSuggestion.Remember(Id, lineId, trigger, band, suggestion.Net));
+            _dismissedSuggestions.Add(DismissedSuggestion.Remember(Id, lineId, trigger, band, suggestion.Net));
         }
         else
         {
@@ -119,6 +119,6 @@ public sealed partial class Budget
     private void ForgetSuggestionsAbout(LineId lineId)
     {
         _proposals.RemoveAll(p => p.SuggestedLineId == lineId);
-        _droppedSuggestions.RemoveAll(d => d.LineId == lineId);
+        _dismissedSuggestions.RemoveAll(d => d.LineId == lineId);
     }
 }

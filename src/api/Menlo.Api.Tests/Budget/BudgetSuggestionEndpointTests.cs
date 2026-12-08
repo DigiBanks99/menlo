@@ -18,7 +18,7 @@ namespace Menlo.Api.Tests.Budget;
 
 /// <summary>
 /// The agent's suggestions as the proposal endpoints show them, against a real PostgreSQL database: the marker, trigger
-/// and reason on a proposal, and the drop memory a drop leaves. A run offers suggestions through
+/// and reason on a proposal, and the dismissal memory a dismiss leaves. A run offers suggestions through
 /// <c>BudgetProposalHandlers.SuggestAsync</c>, which has no endpoint, so these tests call it.
 /// </summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
@@ -93,7 +93,7 @@ public sealed class BudgetSuggestionEndpointTests(PostgresApiFixture fixture) : 
     }
 
     [Test]
-    public async Task DroppingASuggestionRemembersItAndTheAgentDoesNotMakeItAgain()
+    public async Task DismissingASuggestionRemembersItAndTheAgentDoesNotMakeItAgain()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
@@ -101,23 +101,23 @@ public sealed class BudgetSuggestionEndpointTests(PostgresApiFixture fixture) : 
         LineDto water = await SetUpAsync(factory, client, year);
         SuggestionResultDto made = await SuggestAsync(factory, year, water.Id, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse);
 
-        HttpResponseMessage dropped = await client.DeleteAsync($"/api/budgets/{year}/proposals/{made.Proposal!.Id}", Cancellation);
+        HttpResponseMessage dismissed = await client.DeleteAsync($"/api/budgets/{year}/proposals/{made.Proposal!.Id}", Cancellation);
         SuggestionResultDto again = await SuggestAsync(factory, year, water.Id, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse);
         BudgetAggregate stored = await StoredAsync(factory, year);
 
-        dropped.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        dismissed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         again.ShouldSatisfyAllConditions(
             a => a.Outcome.ShouldBe(SuggestionOutcome.Remembered),
             a => a.Proposal.ShouldBeNull());
         stored.Proposals.ShouldBeEmpty();
-        stored.DroppedSuggestions.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+        stored.DismissedSuggestions.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
             d => d.LineId.Value.ShouldBe(water.Id),
             d => d.Trigger.ShouldBe(SuggestionTrigger.VariableOverTrend),
             d => d.Band.ShouldBe(VarianceBand.Worse));
     }
 
     [Test]
-    public async Task ADroppedSuggestionComesBackWhenTheLineIsDoingWorse()
+    public async Task ADismissedSuggestionComesBackWhenTheLineIsDoingWorse()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));

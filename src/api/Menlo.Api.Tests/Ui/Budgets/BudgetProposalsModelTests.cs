@@ -52,10 +52,10 @@ public sealed class BudgetProposalsModelTests
             i => i.Id.ShouldBe(proposal.Id),
             i => i.Name.ShouldBe("New school"),
             i => i.EditUrl.ShouldBe($"/budgets/2026/proposals/{proposal.Id}/edit"),
-            i => i.DropUrl.ShouldBe($"/budgets/2026/proposals/{proposal.Id}"),
+            i => i.DismissUrl.ShouldBe($"/budgets/2026/proposals/{proposal.Id}"),
             i => i.EditLabel.ShouldBe("Rename New school"),
-            i => i.DropLabel.ShouldBe("Drop New school"),
-            i => i.DropConfirm.ShouldContain("New school"));
+            i => i.DismissLabel.ShouldBe("Dismiss New school"),
+            i => i.DismissConfirm.ShouldContain("New school"));
     }
 
     [Test]

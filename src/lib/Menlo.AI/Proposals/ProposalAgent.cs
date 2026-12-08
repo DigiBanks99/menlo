@@ -60,7 +60,7 @@ public sealed class ProposalAgent(
         "   - change_payers and move_money: change who pays a line. Call line_payers for the line first and name only members it showed.\n" +
         "4. A suggestion can change more than one line or payer by being several tool calls. Each one has its own reason, in a " +
         "sentence, that names why.\n" +
-        "5. When a tool refuses, read why and correct yourself: use another month, another line or a smaller change, or drop it. " +
+        "5. When a tool refuses, read why and correct yourself: use another month, another line or a smaller change, or dismiss it. " +
         "Do not repeat a refused call.\n" +
         "6. At most 3 suggestions are kept. Stop when every net is at zero or above, or when a tool says you have them.\n" +
         "Answer with JSON only: {\"summary\": \"one or two sentences on what you suggested, or why nothing\"}.";

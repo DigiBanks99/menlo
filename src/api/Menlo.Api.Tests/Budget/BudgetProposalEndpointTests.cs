@@ -92,25 +92,25 @@ public sealed class BudgetProposalEndpointTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task ADroppedProposalIsDeletedAndTheOthersAndThePlanStay()
+    public async Task ADismissedProposalIsDeletedAndTheOthersAndThePlanStay()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         await CreateBudgetAsync(client, year);
         ProposalDto keep = await CreatedAsync(client, year, new CreateProposalRequest("Keep"));
-        ProposalDto drop = await CreatedAsync(client, year, new CreateProposalRequest("Drop"));
+        ProposalDto dismiss = await CreatedAsync(client, year, new CreateProposalRequest("Dismiss"));
 
-        HttpResponseMessage dropped = await client.DeleteAsync($"/api/budgets/{year}/proposals/{drop.Id}", Cancellation);
-        HttpResponseMessage again = await client.DeleteAsync($"/api/budgets/{year}/proposals/{drop.Id}", Cancellation);
-        HttpResponseMessage renameDropped = await client.PatchAsJsonAsync(
-            $"/api/budgets/{year}/proposals/{drop.Id}", new RenameProposalRequest("Back"), Cancellation);
+        HttpResponseMessage dismissed = await client.DeleteAsync($"/api/budgets/{year}/proposals/{dismiss.Id}", Cancellation);
+        HttpResponseMessage again = await client.DeleteAsync($"/api/budgets/{year}/proposals/{dismiss.Id}", Cancellation);
+        HttpResponseMessage renameDismissed = await client.PatchAsJsonAsync(
+            $"/api/budgets/{year}/proposals/{dismiss.Id}", new RenameProposalRequest("Back"), Cancellation);
         IReadOnlyList<Proposal> stored = await StoredAsync(factory, year);
         HttpResponseMessage budget = await client.GetAsync($"/api/budgets/{year}", Cancellation);
 
-        dropped.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        dismissed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         again.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        renameDropped.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        renameDismissed.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         stored.ShouldHaveSingleItem().Id.Value.ShouldBe(keep.Id);
         budget.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -196,10 +196,10 @@ public sealed class BudgetProposalEndpointTests(PostgresApiFixture fixture) : Te
 
         HttpResponseMessage rename = await client.PatchAsJsonAsync(
             $"/api/budgets/{year}/proposals/{theirs.Id}", new RenameProposalRequest("Mine"), Cancellation);
-        HttpResponseMessage drop = await client.DeleteAsync($"/api/budgets/{year}/proposals/{theirs.Id}", Cancellation);
+        HttpResponseMessage dismiss = await client.DeleteAsync($"/api/budgets/{year}/proposals/{theirs.Id}", Cancellation);
         IReadOnlyList<Proposal> stored = await StoredAsync(factory, otherYear);
 
-        new[] { rename, drop }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
+        new[] { rename, dismiss }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
         stored.ShouldHaveSingleItem().Name.ShouldBe("Theirs");
     }
 
@@ -213,9 +213,9 @@ public sealed class BudgetProposalEndpointTests(PostgresApiFixture fixture) : Te
 
         HttpResponseMessage rename = await client.PatchAsJsonAsync(
             $"/api/budgets/{year}/proposals/not-a-guid", new RenameProposalRequest("Name"), Cancellation);
-        HttpResponseMessage drop = await client.DeleteAsync($"/api/budgets/{year}/proposals/not-a-guid", Cancellation);
+        HttpResponseMessage dismiss = await client.DeleteAsync($"/api/budgets/{year}/proposals/not-a-guid", Cancellation);
 
-        new[] { rename, drop }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
+        new[] { rename, dismiss }.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
     }
 
     [Test]

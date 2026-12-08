@@ -67,7 +67,7 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
     /// <summary>
     /// Adds a rental unit to the household.
     /// </summary>
-    /// <param name="name">Its name. Leading and trailing spaces are dropped.</param>
+    /// <param name="name">Its name. Leading and trailing spaces are trimmed.</param>
     /// <returns>The new rental unit, or why it can't be added.</returns>
     public static Result<RentalUnit, BudgetError> Create(string? name)
     {
@@ -93,7 +93,7 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
     /// <summary>
     /// Renames the rental unit. Renaming it to the name it already has changes nothing.
     /// </summary>
-    /// <param name="name">Its new name. Leading and trailing spaces are dropped.</param>
+    /// <param name="name">Its new name. Leading and trailing spaces are trimmed.</param>
     /// <returns>Success, or why it can't have that name.</returns>
     public UnitResult<BudgetError> Rename(string? name)
     {

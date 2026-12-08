@@ -59,8 +59,8 @@ public sealed record SuggestRequest(Guid LineId, SuggestionTrigger Trigger, Vari
 /// <summary>
 /// What came of offering a suggestion.
 /// </summary>
-/// <param name="Outcome">Whether it was made, replaced, already there, left alone or remembered as dropped.</param>
-/// <param name="Proposal">The suggestion, or <see langword="null"/> when it was remembered as dropped.</param>
+/// <param name="Outcome">Whether it was made, replaced, already there, left alone or remembered as dismissed.</param>
+/// <param name="Proposal">The suggestion, or <see langword="null"/> when it was remembered as dismissed.</param>
 public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto? Proposal);
 
 /// <summary>

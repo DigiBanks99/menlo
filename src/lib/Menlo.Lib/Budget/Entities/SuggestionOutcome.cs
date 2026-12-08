@@ -17,7 +17,7 @@ public enum SuggestionOutcome
     /// <summary>A member has worked on the line's open suggestion for that trigger, so it was left alone.</summary>
     LeftAlone = 4,
 
-    /// <summary>A member dropped this suggestion and the line isn't doing worse, so it wasn't made again.</summary>
+    /// <summary>A member dismissed this suggestion and the line isn't doing worse, so it wasn't made again.</summary>
     Remembered = 5,
 
     /// <summary>The finding isn't one a follow can answer, the plan already plans the recent level, or the preview
@@ -30,5 +30,5 @@ public enum SuggestionOutcome
 /// </summary>
 /// <param name="Outcome">What came of it.</param>
 /// <param name="Proposal">The suggestion made, replaced or left as it is; <see langword="null"/> when it was
-/// remembered as dropped.</param>
+/// remembered as dismissed.</param>
 public sealed record SuggestionResult(SuggestionOutcome Outcome, Proposal? Proposal);

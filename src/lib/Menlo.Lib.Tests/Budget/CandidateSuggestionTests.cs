@@ -129,28 +129,28 @@ public sealed class CandidateSuggestionTests
     }
 
     [Test]
-    public void ADroppedSuggestionIsNotMadeAgainWhileTheLineIsNotDoingWorse()
+    public void ADismissedSuggestionIsNotMadeAgainWhileTheLineIsNotDoingWorse()
     {
         Home home = SetUp();
         Proposal first = home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5000), "Food has room.").Value, June).Value.Proposal!;
-        home.Budget.DropProposal(first.Id);
+        home.Budget.DismissProposal(first.Id);
 
         SuggestionResult again = home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5000), "Food has room.").Value, June).Value;
 
         again.Outcome.ShouldBe(SuggestionOutcome.Remembered);
-        home.Budget.DroppedSuggestions.ShouldHaveSingleItem().Trigger.ShouldBe(SuggestionTrigger.NetCut);
+        home.Budget.DismissedSuggestions.ShouldHaveSingleItem().Trigger.ShouldBe(SuggestionTrigger.NetCut);
         home.Budget.Proposals.ShouldBeEmpty();
     }
 
     [Test]
-    public void ADroppedCandidateRemembersItsNetAndComesBackOnlyWhenThatNetIsLower()
+    public void ADismissedCandidateRemembersItsNetAndComesBackOnlyWhenThatNetIsLower()
     {
         Home home = SetUp();
-        home.Budget.DropProposal(home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5500), "Food has room.").Value, June).Value.Proposal!.Id);
+        home.Budget.DismissProposal(home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5500), "Food has room.").Value, June).Value.Proposal!.Id);
 
-        DroppedSuggestion dropped = home.Budget.DroppedSuggestions.ShouldHaveSingleItem();
-        dropped.NetMemberId.ShouldBe(Wilma);
-        dropped.NetLowestPlanned!.Value.Amount.ShouldBe(-500m);
+        DismissedSuggestion dismissed = home.Budget.DismissedSuggestions.ShouldHaveSingleItem();
+        dismissed.NetMemberId.ShouldBe(Wilma);
+        dismissed.NetLowestPlanned!.Value.Amount.ShouldBe(-500m);
 
         // Subscriptions plan R500 less, so Wilma's net is better after the same cut
         home.Budget.Commit(1, [new LineAmount(home.Subscriptions.Id, Rand(1000))], January);

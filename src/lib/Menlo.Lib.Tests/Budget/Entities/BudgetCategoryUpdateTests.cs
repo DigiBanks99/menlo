@@ -20,13 +20,13 @@ public sealed class BudgetCategoryUpdateTests
         Result<Category, BudgetError> result = budget.UpdateCategory(home.Id, "  House ", move: false, parentId: null);
 
         ItShouldKeepTheCategory();
-        ItShouldDropTheSpaces();
+        ItShouldTrimTheSpaces();
         ItShouldKeepItsPlace();
         ItShouldAnnounceIt();
 
         void ItShouldKeepTheCategory() => result.Value.ShouldBeSameAs(home);
 
-        void ItShouldDropTheSpaces() => home.Name.ShouldBe("House");
+        void ItShouldTrimTheSpaces() => home.Name.ShouldBe("House");
 
         void ItShouldKeepItsPlace() => home.ParentId.ShouldBeNull();
 

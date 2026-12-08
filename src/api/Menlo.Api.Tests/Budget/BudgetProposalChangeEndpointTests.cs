@@ -214,10 +214,10 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup s = await SetUpAsync(factory, client, year);
         ProposalChangeDto keep = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
-        ProposalChangeDto drop = await StagedAsync(client, year, s.Proposal.Id, EventAmount(s.Service.Id, 9, 2400m));
+        ProposalChangeDto dismiss = await StagedAsync(client, year, s.Proposal.Id, EventAmount(s.Service.Id, 9, 2400m));
         PlanDto planBefore = await GetPlanAsync(client, year);
 
-        HttpResponseMessage response = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, drop.Id), Cancellation);
+        HttpResponseMessage response = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, dismiss.Id), Cancellation);
         ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
         PlanDto planAfter = await GetPlanAsync(client, year);
 
@@ -246,7 +246,7 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     }
 
     [Test]
-    public async Task ADroppedProposalTakesItsStoredChangesWithIt()
+    public async Task ADismissedProposalTakesItsStoredChangesWithIt()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
@@ -255,10 +255,10 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "Gym"));
         await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
 
-        HttpResponseMessage dropped = await client.DeleteAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}", Cancellation);
+        HttpResponseMessage dismissed = await client.DeleteAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}", Cancellation);
         int stored = await StoredChangeCountAsync(factory, year);
 
-        dropped.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        dismissed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         stored.ShouldBe(0);
     }
 

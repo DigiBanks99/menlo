@@ -425,7 +425,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     }
 
     [Test]
-    public async Task RemovingAnOverrideRestoresTheCalculatedAmountAndTheGridDropsTheMarker()
+    public async Task RemovingAnOverrideRestoresTheCalculatedAmountAndTheGridRemovesTheMarker()
     {
         await using Setup setup = await SetupAsync();
         await setup.CommitAsync(7, 2200m);
@@ -715,7 +715,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     }
 
     [Test]
-    public async Task RemovingAYearlyChangeRestoresTheBaselineAndTheGridDropsTheLetter()
+    public async Task RemovingAYearlyChangeRestoresTheBaselineAndTheGridRemovesTheLetter()
     {
         await using Setup setup = await SetupAsync();
         await setup.CommitAsync(7, 2000m);
@@ -1088,7 +1088,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     }
 
     [Test]
-    public async Task RemovingASeasonalVariationRestoresTheBaselineAndTheGridDropsTheLetter()
+    public async Task RemovingASeasonalVariationRestoresTheBaselineAndTheGridRemovesTheLetter()
     {
         await using Setup setup = await SetupAsync();
         await setup.CommitAsync(7, 2000m);

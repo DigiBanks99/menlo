@@ -205,9 +205,9 @@ public sealed class BudgetCategoryTests
 
         Result<Category, BudgetError> result = budget.AddCategory("  School fees ", parentId: null);
 
-        ItShouldDropTheSpaces();
+        ItShouldTrimTheSpaces();
 
-        void ItShouldDropTheSpaces() => result.Value.Name.ShouldBe("School fees");
+        void ItShouldTrimTheSpaces() => result.Value.Name.ShouldBe("School fees");
     }
 
     [Test]

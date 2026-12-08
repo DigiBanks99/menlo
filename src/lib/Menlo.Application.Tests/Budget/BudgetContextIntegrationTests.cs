@@ -112,7 +112,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
-    public async Task ASuggestionAndWhatWasDroppedKeepTheirBandsAsTheirNames()
+    public async Task ASuggestionAndWhatWasDismissedKeepTheirBandsAsTheirNames()
     {
         User wilma = await SaveUserAsync();
         BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
@@ -129,8 +129,8 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         }
 
         budget.Proposals.Where(p => p.Band == VarianceBand.Better).ShouldHaveSingleItem();
-        budget.DropProposal(budget.Proposals.Single(p => p.Band == VarianceBand.WellWorse).Id).IsSuccess.ShouldBeTrue();
-        budget.DropProposal(budget.Proposals.Single(p => p.Band == VarianceBand.NotKnown).Id).IsSuccess.ShouldBeTrue();
+        budget.DismissProposal(budget.Proposals.Single(p => p.Band == VarianceBand.WellWorse).Id).IsSuccess.ShouldBeTrue();
+        budget.DismissProposal(budget.Proposals.Single(p => p.Band == VarianceBand.NotKnown).Id).IsSuccess.ShouldBeTrue();
         Proposal memberProposal = budget.CreateProposal("Holiday").Value;
 
         await SaveAsync(budget);
@@ -138,7 +138,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
 
         ItShouldReadEverySuggestionsBandBack();
         ItShouldLeaveAMembersProposalWithoutABand();
-        ItShouldReadWhatWasDroppedBack();
+        ItShouldReadWhatWasDismissedBack();
         await ItShouldStoreTheSameNamesAsBefore();
 
         void ItShouldReadEverySuggestionsBandBack() => stored!.Proposals.Where(p => p.IsSuggestion)
@@ -148,7 +148,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         void ItShouldLeaveAMembersProposalWithoutABand() =>
             stored!.Proposals.Single(p => p.Id == memberProposal.Id).Band.ShouldBeNull();
 
-        void ItShouldReadWhatWasDroppedBack() => stored!.DroppedSuggestions
+        void ItShouldReadWhatWasDismissedBack() => stored!.DismissedSuggestions
             .Select(d => (d.Trigger, d.Band))
             .ShouldBe(made.Where(m => m.Band == VarianceBand.WellWorse || m.Band == VarianceBand.NotKnown), ignoreOrder: true);
 
@@ -160,17 +160,17 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
             List<string> proposals = await context.Database
                 .SqlQuery<string>($"SELECT band AS \"Value\" FROM budget.proposals WHERE budget_id = {id} AND band IS NOT NULL")
                 .ToListAsync(Cancellation);
-            List<string> dropped = await context.Database
-                .SqlQuery<string>($"SELECT band AS \"Value\" FROM budget.dropped_suggestions WHERE budget_id = {id}")
+            List<string> dismissed = await context.Database
+                .SqlQuery<string>($"SELECT band AS \"Value\" FROM budget.dismissed_suggestions WHERE budget_id = {id}")
                 .ToListAsync(Cancellation);
 
             proposals.ShouldBe(["OnPlan", "Better", "Worse"], ignoreOrder: true);
-            dropped.ShouldBe(["NotKnown", "WellWorse"], ignoreOrder: true);
+            dismissed.ShouldBe(["NotKnown", "WellWorse"], ignoreOrder: true);
         }
     }
 
     [Test]
-    public async Task ASuggestionAndWhatWasDroppedKeepTheNetTheyWereFor()
+    public async Task ASuggestionAndWhatWasDismissedKeepTheNetTheyWereFor()
     {
         User wilma = await SaveUserAsync();
         BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
@@ -184,15 +184,15 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         budget.Suggest(line.Id, SuggestionTrigger.NetCut, VarianceBand.OnPlan, "Cut", "Reason", member).IsSuccess.ShouldBeTrue();
         budget.Suggest(line.Id, SuggestionTrigger.NetPause, VarianceBand.OnPlan, "Pause", "Reason", household).IsSuccess.ShouldBeTrue();
         budget.Suggest(line.Id, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, "Plan", "Reason").IsSuccess.ShouldBeTrue();
-        budget.DropProposal(budget.Proposals.Single(p => p.Trigger == SuggestionTrigger.NetPause).Id).IsSuccess.ShouldBeTrue();
-        budget.DropProposal(budget.Proposals.Single(p => p.Trigger == SuggestionTrigger.VariableOverTrend).Id).IsSuccess.ShouldBeTrue();
+        budget.DismissProposal(budget.Proposals.Single(p => p.Trigger == SuggestionTrigger.NetPause).Id).IsSuccess.ShouldBeTrue();
+        budget.DismissProposal(budget.Proposals.Single(p => p.Trigger == SuggestionTrigger.VariableOverTrend).Id).IsSuccess.ShouldBeTrue();
 
         await SaveAsync(budget);
         BudgetAggregate? stored = await LoadAsync(budget.Year);
 
         stored!.Proposals.ShouldHaveSingleItem().Net.ShouldBe(member);
-        stored.DroppedSuggestions.Single(d => d.Trigger == SuggestionTrigger.NetPause).Net.ShouldBe(household);
-        stored.DroppedSuggestions.Single(d => d.Trigger == SuggestionTrigger.VariableOverTrend).Net.ShouldBeNull();
+        stored.DismissedSuggestions.Single(d => d.Trigger == SuggestionTrigger.NetPause).Net.ShouldBe(household);
+        stored.DismissedSuggestions.Single(d => d.Trigger == SuggestionTrigger.VariableOverTrend).Net.ShouldBeNull();
     }
 
     [Test]

@@ -9,7 +9,7 @@ using IResult = Microsoft.AspNetCore.Http.IResult;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The side rail's Proposals section: create a proposal, rename it, drop it, and work on it. Every action calls the
+/// The side rail's Proposals section: create a proposal, rename it, dismiss it, and work on it. Every action calls the
 /// handler behind the JSON endpoint, or sets which proposals the member works on (see <see cref="BudgetWork"/>) or has
 /// switched on (see <see cref="BudgetSwitchedOn"/>), and
 /// raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads its list, its banner and its grid.
@@ -23,7 +23,7 @@ internal static class BudgetProposalsEndpoints
         budgets.MapGet("{year:int}/proposals/{proposalId:guid}", Row);
         budgets.MapGet("{year:int}/proposals/{proposalId:guid}/edit", EditForm);
         budgets.MapPut("{year:int}/proposals/{proposalId:guid}", Rename);
-        budgets.MapDelete("{year:int}/proposals/{proposalId:guid}", Drop);
+        budgets.MapDelete("{year:int}/proposals/{proposalId:guid}", Dismiss);
         budgets.MapPost("{year:int}/proposals/{proposalId:guid}/commit", Commit);
         budgets.MapDelete("{year:int}/proposals/{proposalId:guid}/changes/{changeId:guid}", TakeOut);
         budgets.MapPost("{year:int}/proposals/{proposalId:guid}/work", Work);
@@ -145,7 +145,7 @@ internal static class BudgetProposalsEndpoints
             : Render.Invalid<BudgetProposalEditForm>(BudgetProposalEditFormModel.For(year, proposal, name, ErrorsFor(renamed.Error)));
     }
 
-    private static async Task<IResult> Drop(
+    private static async Task<IResult> Dismiss(
         int year,
         Guid proposalId,
         HttpContext context,
@@ -159,13 +159,13 @@ internal static class BudgetProposalsEndpoints
         }
 
         ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
-        UnitResult<BudgetError> dropped = await handlers.DropAsync(year, proposalId, cancellationToken);
-        if (dropped.IsFailure)
+        UnitResult<BudgetError> dismissed = await handlers.DismissAsync(year, proposalId, cancellationToken);
+        if (dismissed.IsFailure)
         {
-            return Gone(context, dropped.Error);
+            return Gone(context, dismissed.Error);
         }
 
-        // Dropping the proposal being worked on sends saves back to the plan, and a dropped one is no longer previewed
+        // Dismissing the proposal being worked on sends saves back to the plan, and a dismissed one is no longer previewed
         if (working?.Id == proposalId)
         {
             BudgetWork.Stop(context, year);
@@ -174,7 +174,7 @@ internal static class BudgetProposalsEndpoints
         await BudgetSwitchedOn.SwitchOffAsync(context, year, proposalId, cancellationToken);
 
         return new HxResponse()
-            .Toast($"Dropped {proposal.Name}.")
+            .Toast($"Dismissed {proposal.Name}.")
             .Raise(UiEvents.BudgetChanged)
             .NoContent(context);
     }

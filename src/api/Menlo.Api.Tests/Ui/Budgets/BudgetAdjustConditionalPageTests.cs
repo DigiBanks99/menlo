@@ -199,7 +199,7 @@ public sealed class BudgetAdjustConditionalPageTests(PostgresApiFixture fixture)
     }
 
     [Test]
-    public async Task RemovingAChangeRestoresTheBaselineAndTheGridDropsTheLetterButTheTriggerStays()
+    public async Task RemovingAChangeRestoresTheBaselineAndTheGridRemovesTheLetterButTheTriggerStays()
     {
         await using Setup setup = await SetupAsync();
         await setup.CommitAsync(7, 2000m);

@@ -153,13 +153,13 @@ public sealed class BudgetSeasonalVariationEndpointTests(PostgresApiFixture fixt
         Line stored = await StoredLineAsync(factory, year, power.Id);
 
         ItShouldAnswerNoContent();
-        ItShouldDropTheRise();
+        ItShouldLeaveOutTheRise();
         ItShouldNoLongerNameTheLayer();
         ItShouldForgetTheVariation();
 
         void ItShouldAnswerNoContent() => response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        void ItShouldDropTheRise() => plan.Categories.Single().Lines.Single().Months
+        void ItShouldLeaveOutTheRise() => plan.Categories.Single().Lines.Single().Months
             .ShouldBe([0m, 0m, 0m, 0m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m]);
 
         void ItShouldNoLongerNameTheLayer() => plan.Categories.Single().Lines.Single().MonthLayers!

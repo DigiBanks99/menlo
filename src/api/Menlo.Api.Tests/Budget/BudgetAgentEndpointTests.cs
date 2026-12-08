@@ -190,7 +190,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     }
 
     [Test]
-    public async Task ARunPublishesTheCheckedCandidatesAsSuggestionsReplacesThemWhenTheFiguresMoveAndRemembersDrops()
+    public async Task ARunPublishesTheCheckedCandidatesAsSuggestionsReplacesThemWhenTheFiguresMoveAndRemembersDismisses()
     {
         int year = TestYears.Next();
         (LineDto food, User member) = await SetUpAsync(year);
@@ -244,7 +244,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         replaced.Id.ShouldBe(suggestion.Id);
         replaced.Name.ShouldBe("Follow Food at R3 300");
 
-        // A dropped suggestion is remembered, so the next run doesn't make it again
+        // A dismissed suggestion is remembered, so the next run doesn't make it again
         (await client.DeleteAsync($"/api/budgets/{year}/proposals/{suggestion.Id}", Cancellation)).EnsureSuccessStatusCode();
         await StartAsync(client, year);
         await agent.WhenIdleAsync(year);

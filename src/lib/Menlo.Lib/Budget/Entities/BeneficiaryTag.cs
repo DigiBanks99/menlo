@@ -61,7 +61,7 @@ public sealed class BeneficiaryTag : IAggregateRoot<BeneficiaryTagId>, IAuditabl
     /// <summary>
     /// Makes a beneficiary tag.
     /// </summary>
-    /// <param name="name">The tag's name. Spaces around it are dropped.</param>
+    /// <param name="name">The tag's name. Spaces around it are trimmed.</param>
     /// <returns>The new tag, or why it can't be made: its name is blank or too long.</returns>
     public static Result<BeneficiaryTag, BudgetError> Create(string? name)
     {
@@ -83,7 +83,7 @@ public sealed class BeneficiaryTag : IAggregateRoot<BeneficiaryTagId>, IAuditabl
     /// <summary>
     /// Renames the tag. Its identity stays, so every line that uses it follows.
     /// </summary>
-    /// <param name="name">The new name. Spaces around it are dropped.</param>
+    /// <param name="name">The new name. Spaces around it are trimmed.</param>
     /// <returns>Success, or why it can't be renamed: the name is blank or too long.</returns>
     public UnitResult<BudgetError> Rename(string? name)
     {

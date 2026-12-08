@@ -20,7 +20,7 @@ public sealed partial class Budget
     /// <summary>
     /// Adds a trigger that is still expected, in a month that is the current month or later.
     /// </summary>
-    /// <param name="name">The trigger's name. Spaces around it are dropped.</param>
+    /// <param name="name">The trigger's name. Spaces around it are trimmed.</param>
     /// <param name="expectedMonth">The month, from 1 to 12, it is expected in. It can't be before the current month.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>The new trigger, or why it can't be added: its name is blank or too long, or the month isn't a month of

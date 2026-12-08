@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Menlo.Application.Budget.EntityConfigurations;
 
-public sealed class DroppedSuggestionEntityTypeConfiguration : IEntityTypeConfiguration<DroppedSuggestion>
+public sealed class DismissedSuggestionEntityTypeConfiguration : IEntityTypeConfiguration<DismissedSuggestion>
 {
     private const int EnumColumnLength = 20;
 
@@ -18,29 +18,29 @@ public sealed class DroppedSuggestionEntityTypeConfiguration : IEntityTypeConfig
         money => money.Amount,
         amount => Money.Create(amount, PlanCalculator.Currency).Value);
 
-    public void Configure(EntityTypeBuilder<DroppedSuggestion> builder)
+    public void Configure(EntityTypeBuilder<DismissedSuggestion> builder)
     {
-        builder.ToTable("dropped_suggestions", "budget");
+        builder.ToTable("dismissed_suggestions", "budget");
 
-        // One memory for each line and trigger of a budget; dropping it again updates how the line was doing
-        builder.HasKey(dropped => new { dropped.BudgetId, dropped.LineId, dropped.Trigger });
+        // One memory for each line and trigger of a budget; dismissing it again updates how the line was doing
+        builder.HasKey(dismissed => new { dismissed.BudgetId, dismissed.LineId, dismissed.Trigger });
 
         // The line has no foreign key: the budget forgets a line's suggestions when it removes the line
-        builder.Property(dropped => dropped.Trigger)
+        builder.Property(dismissed => dismissed.Trigger)
             .HasConversion<string>()
             .HasMaxLength(EnumColumnLength);
 
-        builder.Property(dropped => dropped.NetMemberId)
+        builder.Property(dismissed => dismissed.NetMemberId)
             .IsRequired(false);
 
-        builder.Property(dropped => dropped.NetLowestPlanned)
+        builder.Property(dismissed => dismissed.NetLowestPlanned)
             .HasConversion(MoneyConverter)
             .HasPrecision(18, 2)
             .IsRequired(false);
 
-        builder.Ignore(dropped => dropped.Net);
+        builder.Ignore(dismissed => dismissed.Net);
 
-        builder.Property(dropped => dropped.Band)
+        builder.Property(dismissed => dismissed.Band)
             .HasConversion<VarianceBandValueConverter>()
             .HasMaxLength(EnumColumnLength)
             .IsRequired();

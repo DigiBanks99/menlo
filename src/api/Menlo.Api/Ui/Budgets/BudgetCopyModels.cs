@@ -38,7 +38,7 @@ public sealed record BudgetCopyTriggerItem(Guid Id, string Name, string MonthNam
 public sealed record BudgetCopyLineItem(Guid Id, string Name, string CategoryName);
 
 /// <summary>
-/// The year copy checklist page: which triggers happened, which event lines to keep, and whether to drop the lines
+/// The year copy checklist page: which triggers happened, which event lines to keep, and whether to dismiss the lines
 /// planned at R0 all year.
 /// </summary>
 /// <param name="Year">The year being copied.</param>
@@ -47,7 +47,7 @@ public sealed record BudgetCopyLineItem(Guid Id, string Name, string CategoryNam
 /// <param name="Action">Where the confirmation posts.</param>
 /// <param name="BackUrl">The address of the year's budget.</param>
 /// <param name="Triggers">The year's triggers, earliest month first.</param>
-/// <param name="EventLines">The year's event lines, to keep or drop.</param>
+/// <param name="EventLines">The year's event lines, to keep or dismiss.</param>
 /// <param name="ZeroLines">The lines planned at R0 all year.</param>
 /// <param name="Carries">What next year gets, in plain sentences.</param>
 /// <param name="Taken">Why the copy can't be made, or null when next year has no budget yet.</param>

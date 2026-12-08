@@ -1,5 +1,7 @@
+using CSharpFunctionalExtensions;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Errors;
 using Microsoft.Extensions.Options;
 
 namespace Menlo.Api.Budget;
@@ -72,7 +74,7 @@ public sealed class BudgetAgentWorker(
             int year = BudgetCalendar.CurrentMonth(now).Year;
             await using AsyncServiceScope scope = scopes.CreateAsyncScope();
             BudgetAgentHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetAgentHandlers>();
-            var started = await handlers.StartRunAsync(year, stoppingToken);
+            Result<AgentRunDto, BudgetError> started = await handlers.StartRunAsync(year, stoppingToken);
             if (started.IsFailure)
             {
                 logger.LogInformation("The agent has nothing to run: {Error}", started.Error);
