@@ -18,8 +18,6 @@ public static class BudgetAgentEndpoints
             .Validate(o => o.RunTimeout > TimeSpan.Zero, $"{BudgetAgentOptions.SectionName}:RunTimeout must be positive.")
             .Validate(o => o.MissedAfter >= TimeSpan.Zero, $"{BudgetAgentOptions.SectionName}:MissedAfter can't be negative.")
             .ValidateOnStart();
-        builder.Services.AddHttpClient(nameof(ModelProbe));
-        builder.Services.AddSingleton<IModelProbe, ModelProbe>();
         builder.Services.AddSingleton<IAgentRunner, FollowAgentRunner>();
         builder.Services.AddSingleton<BudgetAgent>();
         builder.Services.AddSingleton<BudgetAgentQueue>();
