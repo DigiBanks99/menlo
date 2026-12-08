@@ -158,6 +158,43 @@ public sealed class BudgetFollowEndpointTests(PostgresApiFixture fixture) : Test
     }
 
     [Test]
+    public async Task ARunDismissesASuggestionWhenTheLineHasRecoveredAndTheCountGoesDown()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+        await FollowAsync(may, year);
+        (await OpenSuggestionsAsync(may, year)).ShouldBe(1);
+        await ClearPaymentsAsync(may, year);
+
+        await FollowAsync(may, year);
+        BudgetAggregate stored = await StoredAsync(may, year);
+
+        stored.Proposals.ShouldBeEmpty();
+        stored.DismissedSuggestions.ShouldHaveSingleItem().Trigger.ShouldBe(SuggestionTrigger.VariableOverTrend);
+        (await OpenSuggestionsAsync(may, year)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task ARunKeepsASuggestionAMemberRenamedEvenWhenTheLineHasRecovered()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+        SuggestionResultDto made = (await FollowAsync(may, year)).Value.Single();
+        (await client.PatchAsJsonAsync(
+            $"/api/budgets/{year}/proposals/{made.Proposal!.Id}", new RenameProposalRequest("Mine"), Cancellation)).EnsureSuccessStatusCode();
+        await ClearPaymentsAsync(may, year);
+
+        await FollowAsync(may, year);
+
+        (await StoredAsync(may, year)).Proposals.ShouldHaveSingleItem().Name.ShouldBe("Mine");
+    }
+
+    [Test]
     public async Task AYearWithNoBudgetIsRefused()
     {
         int year = TestYears.Next();
@@ -171,6 +208,22 @@ public sealed class BudgetFollowEndpointTests(PostgresApiFixture fixture) : Test
     {
         using IServiceScope scope = factory.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>().FollowAsync(year, Cancellation);
+    }
+
+    // The payments that made the line run over, taken away: the line has recovered
+    private static async Task ClearPaymentsAsync(PostgresTestWebApplicationFactory factory, int year)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        BudgetAggregate budget = await context.Budgets.SingleAsync(b => b.Year == year, Cancellation);
+        context.Payments.RemoveRange(await context.Payments.Where(p => p.BudgetId == budget.Id).ToListAsync(Cancellation));
+        await context.SaveChangesAsync(Cancellation);
+    }
+
+    private static async Task<int> OpenSuggestionsAsync(PostgresTestWebApplicationFactory factory, int year)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<BudgetAgentHandlers>().OpenSuggestionsAsync(year, Cancellation);
     }
 
     private static async Task<BudgetAggregate> StoredAsync(PostgresTestWebApplicationFactory factory, int year)

@@ -251,6 +251,70 @@ public sealed class FollowSuggestionTests
         home.Budget.Proposals.ShouldBeEmpty();
     }
 
+    [Test]
+    public void ASuggestionTheRunNoLongerProducesIsDismissed()
+    {
+        Home home = SetUp();
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);
+
+        int dismissed = home.Budget.DismissSuggestionsNoLongerProduced(BudgetAggregate.RulesTriggers, []);
+
+        dismissed.ShouldBe(1);
+        home.Budget.Proposals.ShouldBeEmpty();
+        home.Budget.DismissedSuggestions.ShouldHaveSingleItem().Trigger.ShouldBe(SuggestionTrigger.VariableOverTrend);
+    }
+
+    [Test]
+    public void ASuggestionTheRunStillProducesIsKept()
+    {
+        Home home = SetUp();
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);
+
+        int dismissed = home.Budget.DismissSuggestionsNoLongerProduced(
+            BudgetAggregate.RulesTriggers,
+            [(home.Food.Id, SuggestionTrigger.VariableOverTrend)]);
+
+        dismissed.ShouldBe(0);
+        home.Budget.Proposals.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public void ASuggestionAMemberHasWorkedOnIsNeverDismissedByTheAgent()
+    {
+        Home home = SetUp();
+        Proposal first = Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend).Proposal!;
+        home.Budget.RenameProposal(first.Id, "Food, my way");
+
+        int dismissed = home.Budget.DismissSuggestionsNoLongerProduced(BudgetAggregate.RulesTriggers, []);
+
+        dismissed.ShouldBe(0);
+        home.Budget.Proposals.ShouldHaveSingleItem().Name.ShouldBe("Food, my way");
+        home.Budget.DismissedSuggestions.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void APassOnlyDismissesTheTriggersItAnswers()
+    {
+        Home home = SetUp();
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);
+
+        home.Budget.DismissSuggestionsNoLongerProduced(BudgetAggregate.NetTriggers, []).ShouldBe(0);
+
+        home.Budget.Proposals.ShouldHaveSingleItem();
+    }
+
+    [Test]
+    public void ASuggestionTheAgentDismissedStaysAwayUntilTheLineIsDoingWorse()
+    {
+        Home home = SetUp();
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);
+        home.Budget.DismissSuggestionsNoLongerProduced(BudgetAggregate.RulesTriggers, []);
+
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.Remembered);
+        Finding wellWorse = Finding(home.Food, SuggestionTrigger.VariableOverTrend) with { Band = VarianceBand.WellWorse };
+        home.Budget.Follow(wellWorse, FoodActuals(home), June).Value.Outcome.ShouldBe(SuggestionOutcome.Created);
+    }
+
     private static SuggestionResult Follow(Home home, Actuals actuals, SuggestionTrigger trigger, Line? line = null) =>
         home.Budget.Follow(Finding(line ?? LineFor(home, trigger), trigger), actuals, June).Value;
 
