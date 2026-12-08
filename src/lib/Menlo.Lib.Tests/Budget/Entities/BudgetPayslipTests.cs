@@ -376,7 +376,11 @@ public sealed class BudgetPayslipTests
         Result<Payslip, BudgetError> unknown = budget.RenamePayslip(PayslipId.NewId(), "Day job");
 
         ItShouldKeepTheNewName();
+        ItShouldAnnounceTheNewName();
         ItShouldRefuseABlankNameAndAnUnknownPayslip();
+
+        void ItShouldAnnounceTheNewName() => budget.DomainEvents.ShouldContain(
+            new PayslipRenamedEvent(budget.Id, payslip.Id, "Day job"));
 
         void ItShouldKeepTheNewName() => renamed.ShouldSatisfyAllConditions(
             r => r.IsSuccess.ShouldBeTrue(),
@@ -398,14 +402,49 @@ public sealed class BudgetPayslipTests
         BudgetAggregate budget = NewBudget();
         Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
 
-        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id);
+        LineId netPay = payslip.NetPayLineId;
+        string netPayName = budget.Lines.Single().Name;
+        CategoryId category = budget.Lines.Single().CategoryId;
+        budget.ClearDomainEvents();
+
+        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id, false, false);
 
         ItShouldRemoveThePayslipAndItsNetPay();
+        ItShouldAnnounceBoth();
 
         void ItShouldRemoveThePayslipAndItsNetPay() => removed.ShouldSatisfyAllConditions(
             r => r.IsSuccess.ShouldBeTrue(),
             r => budget.Payslips.ShouldBeEmpty(),
             r => budget.Lines.ShouldBeEmpty());
+
+        void ItShouldAnnounceBoth() => budget.DomainEvents.ShouldBe(
+        [
+            new LineRemovedEvent(budget.Id, netPay, category, netPayName),
+            new PayslipRemovedEvent(budget.Id, payslip.Id, Wilma, "Main job")
+        ]);
+    }
+
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public void APayslipWhoseNetPayIsInUseIsNotRemoved(bool hasPayments, bool hasFrozenPlannedAmount)
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        budget.ClearDomainEvents();
+
+        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id, hasPayments, hasFrozenPlannedAmount);
+
+        ItShouldRefuseBecauseTheNetPayIsInUse();
+        ItShouldChangeNothing();
+
+        void ItShouldRefuseBecauseTheNetPayIsInUse() => removed.Error.ShouldBeOfType<LineInUseError>()
+            .LineId.ShouldBe(payslip.NetPayLineId);
+
+        void ItShouldChangeNothing() => budget.ShouldSatisfyAllConditions(
+            b => b.Payslips.ShouldHaveSingleItem(),
+            b => b.Lines.ShouldHaveSingleItem(),
+            b => b.DomainEvents.ShouldBeEmpty());
     }
 
     [Test]
@@ -415,8 +454,8 @@ public sealed class BudgetPayslipTests
         Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
         budget.AddLine(PayslipLine(budget, payslip, PayslipKind.Earning), Members(Wilma), NoTags);
 
-        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id);
-        UnitResult<BudgetError> unknown = budget.RemovePayslip(PayslipId.NewId());
+        UnitResult<BudgetError> removed = budget.RemovePayslip(payslip.Id, false, false);
+        UnitResult<BudgetError> unknown = budget.RemovePayslip(PayslipId.NewId(), false, false);
 
         ItShouldRefuse();
         ItShouldKeepEverything();
