@@ -6,6 +6,12 @@ namespace Menlo.Application.Budget.EntityConfigurations;
 
 public sealed class BeneficiaryTagEntityTypeConfiguration : IEntityTypeConfiguration<BeneficiaryTag>
 {
+    /// <summary>
+    /// The name of the unique index that keeps a tag's name its own, ignoring case. It is an expression index on
+    /// <c>lower(name)</c>, which the migration makes in SQL.
+    /// </summary>
+    public const string NameIndexName = "ix_beneficiary_tags_name";
+
     public void Configure(EntityTypeBuilder<BeneficiaryTag> builder)
     {
         builder.ToTable("beneficiary_tags", "budget");

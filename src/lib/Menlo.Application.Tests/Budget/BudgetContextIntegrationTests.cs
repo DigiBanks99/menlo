@@ -200,7 +200,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     {
         User wilma = await SaveUserAsync();
         User pieter = await SaveUserAsync();
-        BeneficiaryTag tag = await SaveTagAsync("Child A");
+        BeneficiaryTag tag = await SaveTagAsync($"Child A {Guid.NewGuid():N}");
         BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
         Category water = budget.AddCategory("Water", parentId: null).Value;
         Line line = budget.AddLine(
@@ -289,7 +289,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ATagIsSavedAndRenamed()
     {
-        BeneficiaryTag tag = await SaveTagAsync("Child A");
+        BeneficiaryTag tag = await SaveTagAsync($"Child A {Guid.NewGuid():N}");
 
         using (IServiceScope scope = fixture.Services.CreateScope())
         {
