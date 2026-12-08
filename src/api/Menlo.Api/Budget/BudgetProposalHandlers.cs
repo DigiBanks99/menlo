@@ -109,6 +109,7 @@ public sealed class BudgetProposalHandlers(
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
         List<SuggestionResultDto> results = [];
+        List<(LineId, SuggestionTrigger)> produced = [];
         foreach (Finding finding in RulesPass.Run(year, currentMonth, budget.Lines, actuals))
         {
             Line line = budget.Lines.Single(l => l.Id == finding.LineId);
@@ -125,12 +126,15 @@ public sealed class BudgetProposalHandlers(
 
             if (followed.Value.Outcome != SuggestionOutcome.NothingToFollow)
             {
+                produced.Add((finding.LineId, finding.Trigger));
                 results.Add(new SuggestionResultDto(
                     followed.Value.Outcome,
                     followed.Value.Proposal is { } proposal ? ToDto(proposal) : null));
             }
         }
 
+        // The pass finished, so what it no longer finds is dismissed, as a member would
+        budget.DismissSuggestionsNoLongerProduced(BudgetAggregate.RulesTriggers, produced);
         await context.SaveChangesAsync(cancellationToken);
 
         return results;
@@ -158,6 +162,13 @@ public sealed class BudgetProposalHandlers(
 
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         List<SuggestionResultDto> results = [];
+
+        // What the check still accepts is still produced, including a candidate beyond the cap that isn't published
+        // this time; only a candidate that came to nothing is not
+        HashSet<(LineId, SuggestionTrigger)> produced =
+        [
+            .. candidates.Select(c => (c.Line.LineId, BudgetAggregate.TriggerOf(c.Kind)))
+        ];
         foreach (CheckedCandidate candidate in candidates.OrderBy(c => c.Number).Take(ProposalCheck.MaxCandidates))
         {
             Result<SuggestionResult, BudgetError> suggested = budget.SuggestCandidate(candidate, currentMonth);
@@ -167,7 +178,11 @@ public sealed class BudgetProposalHandlers(
                 continue;
             }
 
-            if (suggested.Value.Outcome != SuggestionOutcome.NothingToFollow)
+            if (suggested.Value.Outcome == SuggestionOutcome.NothingToFollow)
+            {
+                produced.Remove((candidate.Line.LineId, BudgetAggregate.TriggerOf(candidate.Kind)));
+            }
+            else
             {
                 results.Add(new SuggestionResultDto(
                     suggested.Value.Outcome,
@@ -175,6 +190,8 @@ public sealed class BudgetProposalHandlers(
             }
         }
 
+        // The passes finished, so what they no longer produce is dismissed, as a member would
+        budget.DismissSuggestionsNoLongerProduced(BudgetAggregate.NetTriggers, produced);
         await context.SaveChangesAsync(cancellationToken);
 
         return results;

@@ -122,7 +122,12 @@ public sealed partial class Budget
         return month is { IsProposed: true } && month.Amount.Amount == first.Amount.Amount;
     }
 
-    private static SuggestionTrigger TriggerOf(CandidateKind kind) => kind switch
+    /// <summary>
+    /// The trigger a candidate of a kind is suggested under.
+    /// </summary>
+    /// <param name="kind">The candidate's kind.</param>
+    /// <returns>The trigger.</returns>
+    public static SuggestionTrigger TriggerOf(CandidateKind kind) => kind switch
     {
         CandidateKind.Follow => SuggestionTrigger.NetFollow,
         CandidateKind.Cut => SuggestionTrigger.NetCut,

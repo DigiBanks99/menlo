@@ -97,6 +97,62 @@ public sealed partial class Budget
         return new SuggestionResult(SuggestionOutcome.Created, suggestion);
     }
 
+    /// <summary>
+    /// The triggers a rules pass answers: what the agent notices about a line without a model.
+    /// </summary>
+    public static IReadOnlyCollection<SuggestionTrigger> RulesTriggers { get; } =
+    [
+        SuggestionTrigger.VariableOverTrend,
+        SuggestionTrigger.VariableUnderTrend,
+        SuggestionTrigger.ProvisionOver,
+        SuggestionTrigger.FixedAmountChanged,
+        SuggestionTrigger.EventMissed
+    ];
+
+    /// <summary>
+    /// The triggers a model pass answers: a net going below zero, and what answers it.
+    /// </summary>
+    public static IReadOnlyCollection<SuggestionTrigger> NetTriggers { get; } =
+    [
+        SuggestionTrigger.NetFollow,
+        SuggestionTrigger.NetCut,
+        SuggestionTrigger.NetPause,
+        SuggestionTrigger.NetWhoPays,
+        SuggestionTrigger.NetMoveMoney
+    ];
+
+    /// <summary>
+    /// Dismisses the agent's own open suggestions that a completed pass no longer produces, as a member would: through
+    /// <see cref="DismissProposal"/>, so each is remembered and comes back only when things get worse than they were. A
+    /// suggestion a member has worked on is never dismissed. Call it only for a pass that finished: a failed or queued
+    /// pass dismisses nothing.
+    /// </summary>
+    /// <param name="passTriggers">The triggers the pass answers; a suggestion with another trigger is left alone.</param>
+    /// <param name="produced">The line and trigger of every suggestion the pass still produces.</param>
+    /// <returns>How many suggestions were dismissed.</returns>
+    public int DismissSuggestionsNoLongerProduced(
+        IReadOnlyCollection<SuggestionTrigger> passTriggers,
+        IEnumerable<(LineId LineId, SuggestionTrigger Trigger)> produced)
+    {
+        ArgumentNullException.ThrowIfNull(passTriggers);
+        ArgumentNullException.ThrowIfNull(produced);
+
+        HashSet<(LineId, SuggestionTrigger)> still = [.. produced];
+        List<Proposal> stale =
+        [
+            .. _proposals.Where(p => p.IsSuggestion
+                && !p.WorkedOn
+                && passTriggers.Contains(p.Trigger!.Value)
+                && !still.Contains((p.SuggestedLineId!.Value, p.Trigger!.Value)))
+        ];
+        foreach (Proposal suggestion in stale)
+        {
+            DismissProposal(suggestion.Id);
+        }
+
+        return stale.Count;
+    }
+
     // A dismissed suggestion is remembered by line and trigger, with how the line was doing when it was dismissed and, for a net's suggestion, the net's lowest planned figure
     private void RememberDismissed(Proposal suggestion)
     {
