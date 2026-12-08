@@ -33,6 +33,22 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
     }
 
     /// <summary>
+    /// Gets a beneficiary tag.
+    /// </summary>
+    /// <param name="id">The tag's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The tag, or <see langword="null"/> when there is none with that ID.</returns>
+    public async Task<BeneficiaryTagDto?> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        BeneficiaryTagId tagId = new(id);
+        BeneficiaryTag? tag = await context.BeneficiaryTags
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == tagId, cancellationToken);
+
+        return tag is null ? null : ToDto(tag);
+    }
+
+    /// <summary>
     /// Creates a beneficiary tag.
     /// </summary>
     /// <param name="name">The tag's name.</param>

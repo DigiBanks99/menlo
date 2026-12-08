@@ -521,6 +521,19 @@ public sealed class InvalidPayslipNameError(string? name)
 }
 
 /// <summary>
+/// Error indicating a payslip name that another payslip of the same owner in the budget already has, ignoring case.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class PayslipNameTakenError(string name)
+    : BudgetError("Budget.PayslipNameTaken", $"The owner already has a payslip called \"{name}\".")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string Name { get; } = name;
+}
+
+/// <summary>
 /// Error indicating the budget has no payslip with the ID given.
 /// </summary>
 /// <param name="payslipId">The ID given.</param>

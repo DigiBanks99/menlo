@@ -158,6 +158,40 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     }
 
     /// <summary>
+    /// Gets a category of a year's budget, with its subcategories.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="categoryId">The category.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The category, or why it can't be read: the year has no budget or the budget has no such category.</returns>
+    public async Task<Result<CategoryDto, BudgetError>> GetCategoryAsync(
+        int year,
+        Guid categoryId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.Budgets
+            .AsNoTracking()
+            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        CategoryId id = new(categoryId);
+        Category? category = budget.Categories.FirstOrDefault(c => c.Id == id);
+        if (category is null)
+        {
+            return new CategoryNotFoundError(id);
+        }
+
+        List<CategoryDto> children = CategoryTree.ByName(budget.Categories.Where(c => c.ParentId == id))
+            .Select(c => ToDto(c, []))
+            .ToList();
+
+        return ToDto(category, children);
+    }
+
+    /// <summary>
     /// Lists the years that have a budget, earliest first.
     /// </summary>
     /// <param name="cancellationToken">A token to cancel the request.</param>

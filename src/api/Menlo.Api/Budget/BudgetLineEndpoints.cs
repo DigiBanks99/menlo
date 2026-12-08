@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -35,6 +36,12 @@ public static class BudgetLineEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        lines.MapGet("/{lineId:guid}", GetLine)
+            .WithName("GetBudgetLine")
+            .WithSummary("Gets a line of a year's budget, with its payers and beneficiary.")
+            .Produces<LineDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         lines.MapPatch("/{lineId:guid}", EditLine)
             .WithName("EditBudgetLine")
@@ -76,6 +83,12 @@ public static class BudgetLineEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        tags.MapGet("/{id:guid}", GetTag)
+            .WithName("GetBeneficiaryTag")
+            .WithSummary("Gets a beneficiary tag.")
+            .Produces<BeneficiaryTagDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         tags.MapPatch("/{id:guid}", RenameTag)
             .WithName("RenameBeneficiaryTag")
             .WithSummary("Renames a beneficiary tag. It keeps its identity, so every line that uses it follows.")
@@ -109,6 +122,18 @@ public static class BudgetLineEndpoints
             _ => BudgetEndpoints.Problem(added.Error, "The line can't be added", StatusCodes.Status400BadRequest)
         };
     }
+
+    private static async Task<IResult> GetLine(
+        int year,
+        Guid lineId,
+        BudgetLineHandlers handlers,
+        CancellationToken cancellationToken) =>
+        await handlers.GetLineAsync(year, lineId, cancellationToken) is { } line
+            ? Results.Ok(line)
+            : BudgetEndpoints.Problem(
+                new LineNotFoundError(new LineId(lineId)),
+                "The budget has no such line",
+                StatusCodes.Status404NotFound);
 
     private static async Task<IResult> EditLine(
         int year,
@@ -160,6 +185,14 @@ public static class BudgetLineEndpoints
 
     private static async Task<IResult> ListTags(BeneficiaryTagHandlers handlers, CancellationToken cancellationToken) =>
         Results.Ok(await handlers.ListAsync(cancellationToken));
+
+    private static async Task<IResult> GetTag(
+        Guid id,
+        BeneficiaryTagHandlers handlers,
+        CancellationToken cancellationToken) =>
+        await handlers.GetAsync(id, cancellationToken) is { } tag
+            ? Results.Ok(tag)
+            : TagProblem(new BeneficiaryTagNotFoundError(new BeneficiaryTagId(id)));
 
     private static async Task<IResult> CreateTag(
         BeneficiaryTagRequest request,

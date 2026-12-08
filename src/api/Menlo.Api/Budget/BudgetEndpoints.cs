@@ -44,7 +44,14 @@ public static class BudgetEndpoints
             .WithName("GetBudget")
             .WithSummary("Gets the budget for a calendar year, with its category tree.")
             .Produces<BudgetDto>()
-            .Produces(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        budgets
+            .MapGet("/{year:int}/categories/{categoryId:guid}", GetCategory)
+            .WithName("GetBudgetCategory")
+            .WithSummary("Gets a category of a year's budget, with its subcategories.")
+            .Produces<CategoryDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         budgets
             .MapPost("/{year:int}/copy", CopyToNextYear)
@@ -120,7 +127,26 @@ public static class BudgetEndpoints
     private static async Task<IResult> Get(int year, BudgetHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(year, cancellationToken) is { } budget
             ? Results.Ok(budget)
-            : Results.NotFound();
+            : Problem(new BudgetNotFoundError(year), "The year has no budget", StatusCodes.Status404NotFound);
+
+    private static async Task<IResult> GetCategory(
+        int year,
+        Guid categoryId,
+        BudgetHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<CategoryDto, BudgetError> category = await handlers.GetCategoryAsync(year, categoryId, cancellationToken);
+        if (category.IsSuccess)
+        {
+            return Results.Ok(category.Value);
+        }
+
+        return category.Error switch
+        {
+            BudgetNotFoundError => Problem(category.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            _ => Problem(category.Error, "The year has no such category", StatusCodes.Status404NotFound)
+        };
+    }
 
     private static async Task<IResult> GetCopyChecklist(int year, BudgetHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetCopyChecklistAsync(year, cancellationToken) is { } checklist

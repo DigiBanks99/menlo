@@ -20,7 +20,8 @@ Every signed-in member may use them. While `Features:Budget` is off they answer 
 | Endpoint                  | Answers                                                                                              |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `POST /api/budgets`       | Body `{ "year": 2027 }`. 201 with `{ id, year, categories }` and a `Location` of `/api/budgets/{year}`; 409 `Budget.YearTaken` if the year has a budget; 400 `Budget.InvalidYear` for a year outside 1 to 9999 |
-| `GET /api/budgets/{year}` | 200 with `{ id, year, categories }`, or 404 if the year has no budget                                 |
+| `GET /api/budgets/{year}` | 200 with `{ id, year, categories }`, or 404 `Budget.NotFound` if the year has no budget                |
+| `GET /api/budgets/{year}/categories/{categoryId}` | 200 with `{ id, name, parentId, children }`, the body the add answers with; 404 `Budget.NotFound` if the year has no budget, or `Budget.CategoryNotFound` if the budget has no such category |
 | `POST /api/budgets/{year}/categories` | Body `{ "name": "Electricity", "parentId": "<top-level category id>" }`, `parentId` optional. 201 with `{ id, name, parentId, children }` and a `Location` of `/api/budgets/{year}/categories/{id}`; 400 `Budget.InvalidCategoryName`; 404 `Budget.NotFound` if the year has no budget; 409 `Budget.CategoryNameTaken` if a sibling has the name; 422 `Budget.CategoryTooDeep` for a third level, `Budget.CategoryHasLines` for a parent that has lines, or `Budget.CategoryNotFound` for a parent the budget doesn't have |
 | `PATCH /api/budgets/{year}/categories/{categoryId}` | Body `{ "name": "House", "parentId": "<top-level category id>" }`, each property optional. 200 with `{ id, name, parentId, children }`; 400 `Budget.InvalidCategoryName`; 404 `Budget.NotFound` if the year has no budget, or `Budget.CategoryNotFound` if the budget has no such category; 409 `Budget.CategoryNameTaken` if a sibling at the new place has the name; 422 `Budget.CategoryTooDeep` for a parent that is a subcategory, `Budget.CategoryHasChildren` for a category with subcategories moved under a parent, `Budget.CategoryOwnParent` for a move under itself, `Budget.CategoryHasLines` for a move under a parent that has lines, or `Budget.CategoryNotFound` for a parent the budget doesn't have |
 
@@ -48,9 +49,11 @@ The same rules as the budget endpoints: every signed-in member may use them, the
 | Endpoint | Answers |
 | -------- | ------- |
 | `POST /api/budgets/{year}/lines` | Body `{ categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary: { memberId \| tagId \| household }, canBeCut }`, with `direction` and `lineType` as text and `canBeCut` optional. 201 with the line, in the same shape, and a `Location` of `/api/budgets/{year}/lines/{id}`. 400 `Budget.InvalidLineName`, `Budget.InvalidLineDirection`, `Budget.InvalidLineType`, `Budget.InvalidPayers` (none, repeated, a share outside 1 to 100, or shares that don't add to 100) or `Budget.InvalidBeneficiary` (none or more than one given); 404 `Budget.NotFound` if the year has no budget; 422 `Budget.CategoryNotFound`, `Budget.CategoryNotLowestLevel`, `Budget.PayerNotAMember`, `Budget.BeneficiaryNotAMember` or `Budget.BeneficiaryTagNotFound` |
+| `GET /api/budgets/{year}/lines/{id}` | 200 with the line, in the shape the add answers with; 404 `Budget.LineNotFound` if the year has no such line (`BudgetLineHandlers.GetLineAsync`) |
 | `GET /api/members` | 200 with the members who have signed in, by name, as `[{ id, displayName }]`, for the payer picker. It shows no email addresses |
 | `GET /api/beneficiary-tags` | 200 with `[{ id, name }]`, by name |
 | `POST /api/beneficiary-tags` | Body `{ "name": "..." }`. 201 with `{ id, name }` and a `Location` of `/api/beneficiary-tags/{id}`; 400 `Budget.InvalidBeneficiaryTagName`; 409 `Budget.BeneficiaryTagNameTaken` |
+| `GET /api/beneficiary-tags/{id}` | 200 with `{ id, name }`; 404 `Budget.BeneficiaryTagNotFound` |
 | `PATCH /api/beneficiary-tags/{id}` | Body `{ "name": "..." }`. 200 with `{ id, name }`; 400 `Budget.InvalidBeneficiaryTagName`; 404 `Budget.BeneficiaryTagNotFound`; 409 `Budget.BeneficiaryTagNameTaken` when another tag has the name. A tag may change the case of its own name |
 
 `BudgetLineHandlers`, `MemberHandlers` and `BeneficiaryTagHandlers` in `src/api/Menlo.Api/Budget` do the work behind them, so the budget page can call the same handlers.
@@ -364,7 +367,7 @@ The checklist page, `GET /budgets/{year}/copy` (`BudgetCopyPage`), is reached fr
 From [Spec: Rental units and the rental view](https://github.com/DigiBanks99/menlo/issues/742):
 
 - A **rental unit** (`Menlo.Lib.Budget.Entities.RentalUnit`) is a part of the property that the household lets to a tenant. It has an ID and a name. It belongs to the household, not to a budget, so it carries across years. It is audited, and not soft-deleted.
-- Its **name** is a label of 1 to 100 characters, with leading and trailing spaces trimmed. Renaming it is an edit, not a dated change, and never changes its identity. Names don't have to be unique.
+- Its **name** is a label of 1 to 100 characters, with leading and trailing spaces trimmed. Renaming it is an edit, not a dated change, and never changes its identity. A name is unique in the household, ignoring case: a second unit can't be called "garden flat" when one is. A unique index on `lower(name)` keeps that true when two members save the same name at once, and a unit may change the case of its own name.
 
 ### Rental unit endpoints
 
@@ -372,10 +375,10 @@ Like the budget endpoints, every signed-in member may use them, they answer 404 
 
 | Endpoint                        | Answers                                                                                              |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `POST /api/rental-units`        | Body `{ "name": "Garden flat" }`. 201 with `{ id, name }` and a `Location` of `/api/rental-units/{id}`; 400 `RentalUnit.InvalidName` for a blank name or one over 100 characters |
-| `GET /api/rental-units`         | 200 with every rental unit, `[{ id, name }]`, by name                                                |
-| `GET /api/rental-units/{id}`    | 200 with `{ id, name }`, or 404                                                                       |
-| `PATCH /api/rental-units/{id}`  | Body `{ "name": "Cottage" }`. 200 with `{ id, name }`; a name left out keeps the one it has; 400 `RentalUnit.InvalidName`; 404 for an unknown ID |
+| `POST /api/rental-units`        | Body `{ "name": "Garden flat" }`. 201 with `{ id, name }` and a `Location` of `/api/rental-units/{id}`; 400 `RentalUnit.InvalidName` for a blank name or one over 100 characters; 409 `RentalUnit.NameTaken` when another unit has the name |
+| `GET /api/rental-units`         | 200 with every rental unit, `[{ id, name }]`, by name, ignoring case                                    |
+| `GET /api/rental-units/{id}`    | 200 with `{ id, name }`, or 404 `RentalUnit.NotFound`                                                  |
+| `PATCH /api/rental-units/{id}`  | Body `{ "name": "Cottage" }`. 200 with `{ id, name }`; a name left out keeps the one it has; 400 `RentalUnit.InvalidName`; 404 `RentalUnit.NotFound` for an unknown ID; 409 `RentalUnit.NameTaken` when another unit has the name |
 
 `RentalUnitHandlers` in `src/api/Menlo.Api/Budget` does the work behind them.
 
@@ -410,9 +413,10 @@ A line's `payerChanges` (`[{ fromMonth, payers }]`, earliest month first) come b
 ### Net pay and taxable income
 
 - A line can be put in a payslip (`PATCH /api/budgets/{year}/lines/{id}` with a `payslipId` and `payslipKind`, `Budget.EditLine`) only if it has no payments and isn't tied to a rental unit: a line takes payments or is a payslip line, never both, and a payslip line is pay, not utility recovery. Otherwise it is refused with 422 `Budget.PayslipLineHasPayments` or `Budget.PayslipLineHasRentalUnit` and nothing changes. Payments are stored outside the budget, so `BudgetLineHandlers.EditLineAsync` asks `ILineUsage` and tells `EditLine`.
+- A payslip's **name** is trimmed, from 1 to 100 characters, and unique among its owner's payslips in the budget, ignoring case: a member can't have two payslips called "Main job" in a year, but another member can use the name, and so can the same member in another year's budget. `Budget.AddPayslip` and `Budget.RenamePayslip` refuse a repeat with `Budget.PayslipNameTaken` (409 from the JSON API), and a unique index on `budget.payslips (budget_id, owner_id, lower(name))` refuses one that slips past when two members save at once. A payslip may change the case of its own name.
 - A payslip's **net pay** is a line made with it. Its plan is worked out from the payslip's lines, not committed: earnings, less deductions before tax, tax and deductions after tax (`PayslipCalculator.NetPay`). Company contributions don't change it. Whenever a payslip line is recalculated (a commit, an override, a proposal commit), `Budget.Replan` recalculates the net pay from the current month to December in the same save, and stores it like any plan. A frozen month keeps what it had, and an override on the net pay stays on top of what the lines work out.
 - A payslip's **taxable income** is earnings plus company contributions, less deductions before tax (`PayslipCalculator.TaxableIncome`). `Budget.TaxableIncome` reads it for each month from what the lines plan. It is worked out on each read and not stored.
-- `GET /api/budgets/{year}/payslips/{id}` answers with the payslip, its net pay line, `netPayPlan` (what the net pay plans in each planned month) and `taxableIncome` (months 1 to 12), in rand. The add and rename endpoints answer with the same body.
+- `GET /api/budgets/{year}/payslips/{id}` answers with the payslip, its net pay line, `netPayPlan` (what the net pay plans in each planned month) and `taxableIncome` (months 1 to 12), in rand. The add and rename endpoints answer with the same body; both answer 409 `Budget.PayslipNameTaken` when the owner has another payslip of that name.
 - `DELETE /api/budgets/{year}/payslips/{id}` removes a payslip with its net pay (`Budget.RemovePayslip`). A payslip with other lines stays (`Budget.PayslipHasLines`), and the net pay is removed as any line is: with payments, or an amount planned in a frozen month, it stays (`Budget.LineInUse`, 409) and nothing changes. `PayslipHandlers.RemoveAsync` asks `ILineUsage` for that. Removing raises `LineRemovedEvent` for the net pay and `PayslipRemovedEvent`; renaming raises `PayslipRenamedEvent`.
 
 ### Personal and household views

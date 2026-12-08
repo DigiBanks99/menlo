@@ -99,10 +99,13 @@ public sealed class BudgetEndpointTests(PostgresApiFixture fixture) : TestFixtur
         using HttpClient client = factory.CreateClient();
 
         HttpResponseMessage response = await client.GetAsync($"/api/budgets/{TestYears.Next()}", Cancellation);
+        using JsonDocument problem = await ReadProblemAsync(response);
 
         ItShouldFindNoBudget();
 
-        void ItShouldFindNoBudget() => response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        void ItShouldFindNoBudget() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.NotFound),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.NotFound"));
     }
 
     [Test]

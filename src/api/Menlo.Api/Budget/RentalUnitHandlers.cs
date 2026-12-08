@@ -1,9 +1,11 @@
 using CSharpFunctionalExtensions;
 using Menlo.Application.Budget;
+using Menlo.Application.Budget.EntityConfigurations;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Menlo.Api.Budget;
 
@@ -17,7 +19,8 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     /// </summary>
     /// <param name="name">Its name.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The new rental unit, or why it can't be added.</returns>
+    /// <returns>The new rental unit, or why it can't be added: the name is blank, too long or another unit's, ignoring
+    /// case.</returns>
     public async Task<Result<RentalUnitDto, BudgetError>> CreateAsync(string? name, CancellationToken cancellationToken)
     {
         Result<RentalUnit, BudgetError> created = RentalUnit.Create(name);
@@ -26,8 +29,22 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
             return created.Error;
         }
 
+        if (await IsTakenAsync(created.Value.Name, except: default, cancellationToken))
+        {
+            return new RentalUnitNameTakenError(created.Value.Name);
+        }
+
         context.RentalUnits.Add(created.Value);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsTheNameTaken(exception))
+        {
+            // Someone else saved the same name between the check and the save
+            context.RentalUnits.Entry(created.Value).State = EntityState.Detached;
+            return new RentalUnitNameTakenError(created.Value.Name);
+        }
 
         return ToDto(created.Value);
     }
@@ -39,13 +56,13 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     /// <returns>Every rental unit.</returns>
     public async Task<IReadOnlyList<RentalUnitDto>> ListAsync(CancellationToken cancellationToken)
     {
-        List<RentalUnit> units = await context.RentalUnits
-            .AsNoTracking()
-            .OrderBy(unit => unit.Name)
-            .ThenBy(unit => unit.CreatedAt)
-            .ToListAsync(cancellationToken);
+        List<RentalUnit> units = await context.RentalUnits.AsNoTracking().ToListAsync(cancellationToken);
 
-        return units.ConvertAll(ToDto);
+        return units
+            .OrderBy(unit => unit.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(unit => unit.Id.Value)
+            .Select(ToDto)
+            .ToList();
     }
 
     /// <summary>
@@ -71,9 +88,10 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     /// <param name="name">Its new name, or <see langword="null"/> to keep the name it has.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>
-    /// The changed rental unit; <see langword="null"/> when there is none with that ID; or why it can't be changed.
+    /// The changed rental unit, or why it can't be changed: there is no such rental unit, or the name is blank, too long
+    /// or another unit's, ignoring case.
     /// </returns>
-    public async Task<Result<RentalUnitDto?, BudgetError>> UpdateAsync(
+    public async Task<Result<RentalUnitDto, BudgetError>> UpdateAsync(
         Guid id,
         string? name,
         CancellationToken cancellationToken)
@@ -82,7 +100,7 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
         RentalUnit? unit = await context.RentalUnits.SingleOrDefaultAsync(u => u.Id == unitId, cancellationToken);
         if (unit is null)
         {
-            return Result.Success<RentalUnitDto?, BudgetError>(null);
+            return new RentalUnitNotFoundError(unitId);
         }
 
         if (name is not null)
@@ -92,12 +110,44 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
             {
                 return renamed.Error;
             }
+
+            // Another unit's name is taken; the unit's own name in another case is not
+            if (await IsTakenAsync(unit.Name, except: unitId, cancellationToken))
+            {
+                context.RentalUnits.Entry(unit).State = EntityState.Detached;
+                return new RentalUnitNameTakenError(unit.Name);
+            }
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsTheNameTaken(exception))
+        {
+            // Someone else saved the same name between the check and the save
+            context.RentalUnits.Entry(unit).State = EntityState.Detached;
+            return new RentalUnitNameTakenError(unit.Name);
+        }
 
         return ToDto(unit);
     }
+
+    private async Task<bool> IsTakenAsync(string name, RentalUnitId except, CancellationToken cancellationToken)
+    {
+        string lowered = name.ToLowerInvariant();
+
+        return await context.RentalUnits
+            .AsNoTracking()
+            .AnyAsync(unit => unit.Name.ToLower() == lowered && unit.Id != except, cancellationToken);
+    }
+
+    private static bool IsTheNameTaken(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: RentalUnitEntityTypeConfiguration.NameIndexName
+        };
 
     private static RentalUnitDto ToDto(RentalUnit unit) => new(unit.Id.Value, unit.Name);
 }

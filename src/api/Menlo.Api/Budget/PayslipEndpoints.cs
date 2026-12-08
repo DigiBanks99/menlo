@@ -27,10 +27,11 @@ public static class PayslipEndpoints
         payslips
             .MapPost("/", Add)
             .WithName("AddBudgetPayslip")
-            .WithSummary("Adds a payslip for a member to a year's budget, with its net pay line.")
+            .WithSummary("Adds a payslip for a member to a year's budget, with its net pay line. A member's payslip names are their own in the budget, ignoring case.")
             .Produces<PayslipDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         payslips
@@ -46,7 +47,8 @@ public static class PayslipEndpoints
             .WithSummary("Renames a payslip. Its owner and its net pay stay.")
             .Produces<PayslipDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         payslips
             .MapDelete("/{payslipId:guid}", Remove)
@@ -74,6 +76,7 @@ public static class PayslipEndpoints
         return added.Error switch
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            PayslipNameTakenError => BudgetEndpoints.Problem(added.Error, "The name is taken", StatusCodes.Status409Conflict),
             PayslipOwnerNotAMemberError or CategoryNotFoundError or CategoryNotLowestLevelError =>
                 BudgetEndpoints.Problem(added.Error, "The payslip can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The payslip can't be added", StatusCodes.Status400BadRequest)
@@ -116,6 +119,7 @@ public static class PayslipEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(updated.Error, "The year has no budget", StatusCodes.Status404NotFound),
             PayslipNotFoundError => BudgetEndpoints.Problem(updated.Error, "There is no such payslip", StatusCodes.Status404NotFound),
+            PayslipNameTakenError => BudgetEndpoints.Problem(updated.Error, "The name is taken", StatusCodes.Status409Conflict),
             _ => BudgetEndpoints.Problem(updated.Error, "The payslip can't be changed", StatusCodes.Status400BadRequest)
         };
     }
