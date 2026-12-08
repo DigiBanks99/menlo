@@ -1,5 +1,8 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -94,6 +97,29 @@ public sealed class BudgetCategoryEndpointTests(PostgresApiFixture fixture) : Te
 
         async Task ItShouldLeaveTheTreeTwoDeep() => (await GetBudgetAsync(client, year)).Categories
             .ShouldHaveSingleItem().Children.ShouldHaveSingleItem().Children.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task AMemberAddsACategoryUnderOneThatHasLines()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        int year = await CreateBudgetAsync(client);
+        CategoryDto home = await AddCategoryAsync(client, year, new AddCategoryRequest("Home"));
+        await AddLineAsync(factory, client, year, home.Id);
+
+        HttpResponseMessage response = await AddAsync(client, year, new AddCategoryRequest("Electricity", home.Id));
+        using JsonDocument problem = await ReadProblemAsync(response);
+
+        ItShouldBeRefused();
+        await ItShouldLeaveTheCategoryWithoutSubcategories();
+
+        void ItShouldBeRefused() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.CategoryHasLines"));
+
+        async Task ItShouldLeaveTheCategoryWithoutSubcategories() => (await GetBudgetAsync(client, year)).Categories
+            .ShouldHaveSingleItem().Children.ShouldBeEmpty();
     }
 
     [Test]
@@ -248,6 +274,22 @@ public sealed class BudgetCategoryEndpointTests(PostgresApiFixture fixture) : Te
         ItShouldTurnThemAway();
 
         void ItShouldTurnThemAway() => response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private static async Task AddLineAsync(PostgresTestWebApplicationFactory factory, HttpClient client, int year, Guid categoryId)
+    {
+        User wilma = await UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Test Member");
+        (await client.PostAsJsonAsync($"/api/budgets/{year}/lines", new AddLineRequest(
+            categoryId,
+            "Municipal water",
+            LineDirection.Expense,
+            LineType.Variable,
+            [new PayerDto(wilma.Id.Value, 100)],
+            new BeneficiaryDto(Household: true)), Cancellation)).EnsureSuccessStatusCode();
     }
 
     private static async Task<int> CreateBudgetAsync(HttpClient client)

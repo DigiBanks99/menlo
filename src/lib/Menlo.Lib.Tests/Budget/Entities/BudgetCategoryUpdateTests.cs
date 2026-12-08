@@ -3,6 +3,7 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Shouldly;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -268,6 +269,31 @@ public sealed class BudgetCategoryUpdateTests
     }
 
     [Test]
+    public void ACategoryIsMovedUnderOneThatHasLines()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", parentId: null).Value;
+        Category school = budget.AddCategory("School", parentId: null).Value;
+        Category fees = budget.AddCategory("Fees", school.Id).Value;
+        AddLineTo(budget, home);
+        budget.ClearDomainEvents();
+
+        Result<Category, BudgetError> result = budget.UpdateCategory(fees.Id, name: "Tuition", move: true, parentId: home.Id);
+
+        ItShouldBeRefused();
+        ItShouldChangeNothing();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<CategoryHasLinesError>().ShouldSatisfyAllConditions(
+            e => e.CategoryId.ShouldBe(home.Id),
+            e => e.Code.ShouldBe("Budget.CategoryHasLines"));
+
+        void ItShouldChangeNothing() => budget.ShouldSatisfyAllConditions(
+            _ => fees.ParentId.ShouldBe(school.Id),
+            _ => fees.Name.ShouldBe("Fees"),
+            b => b.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Test]
     public void ACategoryIsMovedUnderASubcategory()
     {
         BudgetAggregate budget = NewBudget();
@@ -363,6 +389,15 @@ public sealed class BudgetCategoryUpdateTests
         ItShouldBeRefused();
 
         void ItShouldBeRefused() => result.Error.ShouldBeOfType<CategoryNotFoundError>().CategoryId.ShouldBe(unknown);
+    }
+
+    private static void AddLineTo(BudgetAggregate budget, Category category)
+    {
+        UserId wilma = UserId.NewId();
+        budget.AddLine(
+            new NewLine(category.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma, 100)], Beneficiary.Household),
+            new HashSet<UserId> { wilma },
+            new HashSet<BeneficiaryTagId>());
     }
 
     private static BudgetAggregate NewBudget()

@@ -559,7 +559,8 @@ internal static class BudgetsEndpoints
     private static FormErrors ErrorsFor(BudgetError error) => error switch
     {
         InvalidCategoryNameError or CategoryNameTakenError => FormErrors.None.Add("name", error.Message),
-        CategoryTooDeepError or CategoryNotFoundError or CategoryHasChildrenError or CategoryOwnParentError =>
+        CategoryTooDeepError or CategoryNotFoundError or CategoryHasChildrenError or CategoryOwnParentError
+            or CategoryHasLinesError =>
             FormErrors.None.Add("parentId", error.Message),
         _ => FormErrors.None.AddForm(error.Message)
     };

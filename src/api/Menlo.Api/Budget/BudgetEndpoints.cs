@@ -169,7 +169,7 @@ public static class BudgetEndpoints
         {
             BudgetNotFoundError => Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
             CategoryNameTakenError => Problem(added.Error, "The name is taken", StatusCodes.Status409Conflict),
-            CategoryTooDeepError or CategoryNotFoundError =>
+            CategoryTooDeepError or CategoryNotFoundError or CategoryHasLinesError =>
                 Problem(added.Error, "The category can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => Problem(added.Error, "The category can't be added", StatusCodes.Status400BadRequest)
         };
@@ -195,7 +195,8 @@ public static class BudgetEndpoints
             CategoryNotFoundError { CategoryId.Value: var missing } when missing == categoryId =>
                 Problem(updated.Error, "The budget has no such category", StatusCodes.Status404NotFound),
             CategoryNameTakenError => Problem(updated.Error, "The name is taken", StatusCodes.Status409Conflict),
-            CategoryTooDeepError or CategoryNotFoundError or CategoryOwnParentError or CategoryHasChildrenError =>
+            CategoryTooDeepError or CategoryNotFoundError or CategoryOwnParentError or CategoryHasChildrenError
+                or CategoryHasLinesError =>
                 Problem(updated.Error, "The category can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => Problem(updated.Error, "The category can't be changed", StatusCodes.Status400BadRequest)
         };

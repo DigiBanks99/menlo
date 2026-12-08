@@ -1,5 +1,8 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -120,6 +123,31 @@ public sealed class BudgetCategoryUpdateEndpointTests(PostgresApiFixture fixture
 
         async Task ItShouldLeaveTheTreeAsItWas() => (await GetBudgetAsync(client, year)).Categories
             .Select(c => (c.Name, c.Children.Count)).ShouldBe([("Home", 1), ("School", 0)]);
+    }
+
+    [Test]
+    public async Task AMemberMovesACategoryUnderOneThatHasLines()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        int year = await CreateBudgetAsync(client);
+        CategoryDto home = await AddCategoryAsync(client, year, "Home");
+        CategoryDto school = await AddCategoryAsync(client, year, "School");
+        CategoryDto fees = await AddCategoryAsync(client, year, "Fees", school.Id);
+        await AddLineAsync(factory, client, year, home.Id);
+
+        HttpResponseMessage response = await PatchAsync(client, year, fees.Id, $$"""{ "parentId": "{{home.Id}}" }""");
+        using JsonDocument problem = await ReadProblemAsync(response);
+
+        ItShouldBeRefused();
+        await ItShouldLeaveTheTreeAsItWas();
+
+        void ItShouldBeRefused() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.CategoryHasLines"));
+
+        async Task ItShouldLeaveTheTreeAsItWas() => (await GetBudgetAsync(client, year)).Categories
+            .Select(c => (c.Name, c.Children.Count)).ShouldBe([("Home", 0), ("School", 1)]);
     }
 
     [Test]
@@ -321,6 +349,22 @@ public sealed class BudgetCategoryUpdateEndpointTests(PostgresApiFixture fixture
         ItShouldTurnThemAway();
 
         void ItShouldTurnThemAway() => response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private static async Task AddLineAsync(PostgresTestWebApplicationFactory factory, HttpClient client, int year, Guid categoryId)
+    {
+        User wilma = await UserApiTestData.ProvisionUserAsync(
+            factory.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Test Member");
+        (await client.PostAsJsonAsync($"/api/budgets/{year}/lines", new AddLineRequest(
+            categoryId,
+            "Municipal water",
+            LineDirection.Expense,
+            LineType.Variable,
+            [new PayerDto(wilma.Id.Value, 100)],
+            new BeneficiaryDto(Household: true)), Cancellation)).EnsureSuccessStatusCode();
     }
 
     private static async Task<int> CreateBudgetAsync(HttpClient client)

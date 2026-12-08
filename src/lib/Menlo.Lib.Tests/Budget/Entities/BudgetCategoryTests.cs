@@ -81,6 +81,28 @@ public sealed class BudgetCategoryTests
     }
 
     [Test]
+    public void ACategoryIsAddedUnderOneThatHasLines()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", parentId: null).Value;
+        AddLineTo(budget, home);
+        budget.ClearDomainEvents();
+
+        Result<Category, BudgetError> result = budget.AddCategory("Electricity", home.Id);
+
+        ItShouldBeRefused();
+        ItShouldChangeNothing();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<CategoryHasLinesError>().ShouldSatisfyAllConditions(
+            e => e.CategoryId.ShouldBe(home.Id),
+            e => e.Code.ShouldBe("Budget.CategoryHasLines"));
+
+        void ItShouldChangeNothing() => budget.ShouldSatisfyAllConditions(
+            b => b.Categories.ShouldBe([home]),
+            b => b.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Test]
     public void ACategoryIsAddedUnderOneTheBudgetDoesNotHave()
     {
         BudgetAggregate budget = NewBudget();
@@ -243,6 +265,15 @@ public sealed class BudgetCategoryTests
         void ItShouldRecordTheChange() => category.ShouldSatisfyAllConditions(
             c => c.ModifiedBy.ShouldBe(changed.ActorId),
             c => c.ModifiedAt.ShouldBe(changed.Timestamp));
+    }
+
+    private static void AddLineTo(BudgetAggregate budget, Category category)
+    {
+        UserId wilma = UserId.NewId();
+        budget.AddLine(
+            new NewLine(category.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma, 100)], Beneficiary.Household),
+            new HashSet<UserId> { wilma },
+            new HashSet<BeneficiaryTagId>());
     }
 
     private static BudgetAggregate NewBudget()

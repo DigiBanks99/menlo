@@ -108,6 +108,20 @@ public sealed class CategoryHasChildrenError(CategoryId categoryId)
 }
 
 /// <summary>
+/// Error indicating a category was to go under a parent that has lines. Lines sit in the lowest level, so a category
+/// with lines can't gain subcategories.
+/// </summary>
+/// <param name="categoryId">The parent that has lines.</param>
+public sealed class CategoryHasLinesError(CategoryId categoryId)
+    : BudgetError("Budget.CategoryHasLines", "A category with lines can't have subcategories.")
+{
+    /// <summary>
+    /// Gets the parent that has lines.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
 /// Error indicating the budget has no category with the ID given.
 /// </summary>
 /// <param name="categoryId">The ID given.</param>
