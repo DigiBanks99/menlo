@@ -330,7 +330,7 @@ public sealed class ServiceCollectionExtensionsTests
     private static async Task<string> DecideAsync(IHost host, ChatOptions? options = null)
     {
         IChatClient client = host.Services.GetRequiredKeyedService<IChatClient>(AiClientKeys.Decision);
-        ChatResponse response = await client.GetResponseAsync("Rank these", options);
+        ChatResponse response = await client.GetResponseAsync("Add or dismiss this", options);
         return response.Text;
     }
 

@@ -8,8 +8,8 @@ namespace Menlo.Api.Budget;
 
 /// <summary>
 /// Passes 2 and 3 of the agent for a year: the analysis agent works out where the budget stands, and the proposal agent
-/// builds candidates from that analysis through the check. What comes out are the checked candidates, the outcomes the
-/// ranking pass is given.
+/// builds candidates from that analysis through the check. What comes out are the checked candidates, the outcomes
+/// that are left to be decided on.
 /// </summary>
 public sealed class YearProposalHandlers(YearAnalysisHandlers analysis, AnalysisAgent analyst, ProposalAgent proposer)
 {

@@ -33,7 +33,7 @@ public sealed record ProposalAgentInput(YearAnalysisInput Year, YearAnalysis Ana
 /// <remarks>
 /// The proposal tools are refused until the agent has read the analysis with <c>read_analysis</c>, and a change of who
 /// pays until it has read the line's payers with <c>line_payers</c>. The candidates are the ones the check accepted, never
-/// what the model says it did, so the result is exactly the checked outcomes for the ranking pass. The run holds the model
+/// what the model says it did, so the result is exactly the checked outcomes. The run holds the model
 /// gate from start to finish, and the timeout starts once it is through. Function invocation is capped at
 /// <see cref="AiSettings.ProposalMaxIterations"/>. Nothing is logged of the budget: it is private.
 /// </remarks>

@@ -18,7 +18,7 @@ public sealed class AiSettings
     public string ChatModel { get; init; } = "qwen3.5-4b";
 
     /// <summary>
-    /// Model name the server serves for decisions, such as ranking the budget agent's suggestions. Optional: when blank,
+    /// Model name the server serves for decisions, such as whether a suggestion is added or dismissed. Optional: when blank,
     /// decisions use <see cref="ChatModel"/>. A separate key so decisions can move to a stronger model.
     /// </summary>
     public string? DecisionModel { get; init; }
