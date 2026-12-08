@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget.Entities;
@@ -43,8 +44,7 @@ public sealed partial class Budget
         IReadOnlySet<UserId> members,
         CategoryId? categoryId = null)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Payslip.MaxNameLength)
+        if (!TextRule.TryTrim(name, Payslip.MaxNameLength, out string? trimmed))
         {
             return new InvalidPayslipNameError(name);
         }
@@ -126,8 +126,7 @@ public sealed partial class Budget
             return new PayslipNotFoundError(payslipId);
         }
 
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Payslip.MaxNameLength)
+        if (!TextRule.TryTrim(name, Payslip.MaxNameLength, out string? trimmed))
         {
             return new InvalidPayslipNameError(name);
         }

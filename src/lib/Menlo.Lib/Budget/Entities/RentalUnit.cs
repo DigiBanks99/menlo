@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.Enums;
 using Menlo.Lib.Common.ValueObjects;
@@ -143,8 +144,7 @@ public sealed class RentalUnit : IAggregateRoot<RentalUnitId>, IHasDomainEvents,
 
     private static Result<string, BudgetError> ValidName(string? name)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxNameLength)
+        if (!TextRule.TryTrim(name, MaxNameLength, out string? trimmed))
         {
             return new InvalidRentalUnitNameError(name);
         }

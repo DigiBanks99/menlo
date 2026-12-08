@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget.Entities;
@@ -63,8 +64,7 @@ public sealed partial class Budget
         IReadOnlySet<BeneficiaryTagId> beneficiaryTags,
         IReadOnlySet<RentalUnitId>? rentalUnits)
     {
-        string? name = line.Name?.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > Line.MaxNameLength)
+        if (!TextRule.TryTrim(line.Name, Line.MaxNameLength, out string? name))
         {
             return new InvalidLineNameError(line.Name);
         }
@@ -157,8 +157,8 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        string? name = changes.Name?.Trim();
-        if (changes.Name is not null && (string.IsNullOrEmpty(name) || name.Length > Line.MaxNameLength))
+        string? name = null;
+        if (changes.Name is not null && !TextRule.TryTrim(changes.Name, Line.MaxNameLength, out name))
         {
             return new InvalidLineNameError(changes.Name);
         }

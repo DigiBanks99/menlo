@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 
 namespace Menlo.Lib.Budget.Entities;
 
@@ -55,14 +56,12 @@ public sealed partial class Budget
             return new SuggestionNotAllowedError(lineId);
         }
 
-        string? trimmedName = name?.Trim();
-        if (string.IsNullOrEmpty(trimmedName) || trimmedName.Length > Proposal.MaxNameLength)
+        if (!TextRule.TryTrim(name, Proposal.MaxNameLength, out string? trimmedName))
         {
             return new InvalidProposalNameError(name);
         }
 
-        string? trimmedReason = reason?.Trim();
-        if (string.IsNullOrEmpty(trimmedReason) || trimmedReason.Length > Proposal.MaxReasonLength)
+        if (!TextRule.TryTrim(reason, Proposal.MaxReasonLength, out string? trimmedReason))
         {
             return new InvalidSuggestionReasonError(reason);
         }

@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.Enums;
 using Menlo.Lib.Common.ValueObjects;
@@ -65,8 +66,7 @@ public sealed class BeneficiaryTag : IAggregateRoot<BeneficiaryTagId>, IAuditabl
     /// <returns>The new tag, or why it can't be made: its name is blank or too long.</returns>
     public static Result<BeneficiaryTag, BudgetError> Create(string? name)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxNameLength)
+        if (!TextRule.TryTrim(name, MaxNameLength, out string? trimmed))
         {
             return new InvalidBeneficiaryTagNameError(name);
         }
@@ -87,8 +87,7 @@ public sealed class BeneficiaryTag : IAggregateRoot<BeneficiaryTagId>, IAuditabl
     /// <returns>Success, or why it can't be renamed: the name is blank or too long.</returns>
     public UnitResult<BudgetError> Rename(string? name)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxNameLength)
+        if (!TextRule.TryTrim(name, MaxNameLength, out string? trimmed))
         {
             return UnitResult.Failure<BudgetError>(new InvalidBeneficiaryTagNameError(name));
         }
