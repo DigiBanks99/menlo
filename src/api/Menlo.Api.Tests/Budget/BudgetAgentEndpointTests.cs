@@ -1,5 +1,5 @@
-using Menlo.AI.Interfaces;
 using CSharpFunctionalExtensions;
+using Menlo.AI.Interfaces;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
@@ -389,6 +389,39 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     }
 
     [Test]
+    public async Task ARunTimeoutDuringTheModelPassesQueuesTheProblemsAsTimedOutAndTheFollowSuggestionsStay()
+    {
+        int year = TestYears.Next();
+        (LineDto food, User member) = await SetUpAsync(year);
+        FakeTimeProvider clock = new(new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        HangingChat chat = new();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn,
+            configureServices: services =>
+            {
+                ModelIs(services, available: true);
+                UseChat(services, chat);
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(clock);
+            });
+        using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        BudgetAgent agent = may.Services.GetRequiredService<BudgetAgent>();
+        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+
+        await StartAsync(client, year);
+        await chat.Called.Task.WaitAsync(WaitLimit, Cancellation);
+        clock.Advance(TimeSpan.FromMinutes(30));
+        await agent.WhenIdleAsync(year).WaitAsync(WaitLimit, Cancellation);
+
+        agent.LastRun(year)!.Outcome.ShouldBe(AgentRunOutcome.TimedOut);
+        AgentStatusDto status = await StatusAsync(client, year);
+        status.OpenSuggestions.ShouldBe(1);
+        status.QueuedProblems.ShouldNotBeEmpty();
+        status.QueuedProblems.ShouldAllBe(p => p.Reason == ModelPassFailure.TimedOut);
+        status.QueuedProblems.ShouldContain(p => p.Net == YearNets.HouseholdName && p.Month == 5);
+    }
+
+    [Test]
     public async Task AnUnexpectedErrorInTheModelPassesLeavesTheFollowSuggestionsAndTheRunCompleted()
     {
         int year = TestYears.Next();
@@ -553,6 +586,30 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     {
         services.RemoveAll<IChatClient>();
         services.AddSingleton(chat);
+    }
+
+    private sealed class HangingChat : IChatClient
+    {
+        public TaskCompletionSource Called { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Called.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            throw new InvalidOperationException("Unreachable.");
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class ToggledModelProbe : IModelProbe
