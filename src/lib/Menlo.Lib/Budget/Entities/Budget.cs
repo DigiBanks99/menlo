@@ -108,7 +108,7 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// <param name="name">The category's name. Spaces around it are trimmed.</param>
     /// <param name="parentId">The top-level category it sits under, or <see langword="null"/> for a top-level one.</param>
     /// <returns>The new category, or why it can't be added: its name is blank, too long or taken among its siblings,
-    /// or its parent isn't in the budget or is itself a subcategory.</returns>
+    /// or its parent isn't in the budget, is itself a subcategory or has lines.</returns>
     public Result<Category, BudgetError> AddCategory(string? name, CategoryId? parentId)
     {
         if (!TextRule.TryTrim(name, Category.MaxNameLength, out string? trimmed))
@@ -127,6 +127,11 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
             if (!parent.IsTopLevel)
             {
                 return new CategoryTooDeepError(id);
+            }
+
+            if (_lines.Exists(line => line.CategoryId == id))
+            {
+                return new CategoryHasLinesError(id);
             }
         }
 
@@ -155,7 +160,7 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// <param name="parentId">The top-level category to move it under, or <see langword="null"/> to make it top-level.</param>
     /// <returns>The changed category, or why it can't change: it isn't in the budget, the name is blank, too long or
     /// taken among the siblings it will have, the new parent isn't in the budget, is a subcategory or is the category
-    /// itself, or the category has subcategories and the new parent isn't the top level.</returns>
+    /// itself or has lines, or the category has subcategories and the new parent isn't the top level.</returns>
     public Result<Category, BudgetError> UpdateCategory(CategoryId categoryId, string? name, bool move, CategoryId? parentId)
     {
         Category? category = _categories.Find(c => c.Id == categoryId);
@@ -192,6 +197,11 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
             if (_categories.Exists(c => c.ParentId == categoryId))
             {
                 return new CategoryHasChildrenError(categoryId);
+            }
+
+            if (_lines.Exists(line => line.CategoryId == id))
+            {
+                return new CategoryHasLinesError(id);
             }
         }
 
