@@ -5,6 +5,7 @@ using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
@@ -38,11 +39,17 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        List<LineAmount> amounts =
-        [
-            .. (request.Changes ?? []).Select(change =>
-                new LineAmount(new LineId(change.LineId), Money.Create(change.Amount, PlanCalculator.Currency).Value))
-        ];
+        List<LineAmount> amounts = [];
+        foreach (LineAmountDto change in request.Changes ?? [])
+        {
+            Result<Money, Error> amount = Money.CreateStorable(change.Amount, PlanCalculator.Currency);
+            if (amount.IsFailure)
+            {
+                return new InvalidCommitError(amount.Error.Message);
+            }
+
+            amounts.Add(new LineAmount(new LineId(change.LineId), amount.Value));
+        }
 
         Result<IReadOnlyList<CommittedLine>, BudgetError> committed = budget.Commit(
             request.FromMonth,

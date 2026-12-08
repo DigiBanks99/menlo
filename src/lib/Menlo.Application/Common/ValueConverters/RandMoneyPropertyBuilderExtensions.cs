@@ -5,8 +5,8 @@ namespace Menlo.Application.Common.ValueConverters;
 
 internal static class RandMoneyPropertyBuilderExtensions
 {
-    private const int AmountPrecision = 18;
-    private const int AmountScale = 2;
+    private const int AmountPrecision = Money.StoredPrecision;
+    private const int AmountScale = Money.StoredScale;
 
     /// <summary>
     /// Maps a <see cref="Money"/> property as a rand amount in a <c>numeric(18,2)</c> column.

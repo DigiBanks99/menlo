@@ -9,6 +9,7 @@ using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using Microsoft.Extensions.Primitives;
@@ -407,6 +408,10 @@ internal static class BudgetsEndpoints
             else if (amount < 0)
             {
                 errors = errors.Add(BudgetPlanFormModel.AmountKey(lineId), "An amount can't be below zero.");
+            }
+            else if (!Money.IsStorable(amount))
+            {
+                errors = errors.Add(BudgetPlanFormModel.AmountKey(lineId), "Enter an amount in rand and cents, such as 2 200.00, of no more than R9 999 999 999 999 999.99.");
             }
             else
             {
