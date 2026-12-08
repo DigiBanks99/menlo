@@ -8,6 +8,7 @@ using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using System.Globalization;
+using static Menlo.Api.Ui.Budgets.BudgetResponses;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -1105,13 +1106,5 @@ internal static class BudgetAdjustEndpoints
     private static IResult Refused(HttpContext context, string message) =>
         new HxResponse()
             .Toast(message, MnlTone.Error)
-            .NoContent(context);
-
-    // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
-    private static IResult Gone(HttpContext context, BudgetError error) =>
-        new HxResponse()
-            .Toast(error.Message, MnlTone.Error)
-            .ClosePanel()
-            .Raise(UiEvents.BudgetChanged)
             .NoContent(context);
 }
