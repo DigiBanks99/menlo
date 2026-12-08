@@ -57,13 +57,13 @@ public sealed partial class Budget
         Category category;
         if (categoryId is { } given)
         {
-            Category? chosen = _categories.Find(c => c.Id == given);
+            Category? chosen = FindCategory(given);
             if (chosen is null)
             {
                 return new CategoryNotFoundError(given);
             }
 
-            if (_categories.Exists(c => c.ParentId == chosen.Id))
+            if (!IsLowestLevel(chosen.Id))
             {
                 return new CategoryNotLowestLevelError(chosen.Id);
             }

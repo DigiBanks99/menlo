@@ -309,12 +309,12 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
         }
 
         CategoryId categoryId = split.CategoryId!.Value;
-        if (budget.Categories.All(c => c.Id != categoryId))
+        if (budget.FindCategory(categoryId) is null)
         {
             return new PaymentCategoryNotFoundError(categoryId);
         }
 
-        if (budget.Categories.Any(c => c.ParentId == categoryId))
+        if (!budget.IsLowestLevel(categoryId))
         {
             return new UnsortedCategoryNotLowestLevelError(categoryId);
         }
