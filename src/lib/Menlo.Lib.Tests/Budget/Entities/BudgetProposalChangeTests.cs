@@ -570,18 +570,18 @@ public sealed class BudgetProposalChangeTests
     {
         Fixture f = NewFixture();
         ProposalChange keep = f.Budget.StageDatedChange(f.Proposal.Id, f.Water.Id, 6, Rand(900)).Value;
-        ProposalChange drop = f.Budget.StageDatedChange(f.Proposal.Id, f.Rates.Id, 6, Rand(400)).Value;
+        ProposalChange dismiss = f.Budget.StageDatedChange(f.Proposal.Id, f.Rates.Id, 6, Rand(400)).Value;
         decimal[] before = Planned(f.Water);
         f.Budget.ClearDomainEvents();
 
-        UnitResult<BudgetError> result = f.Budget.TakeOutProposalChange(f.Proposal.Id, drop.Id);
+        UnitResult<BudgetError> result = f.Budget.TakeOutProposalChange(f.Proposal.Id, dismiss.Id);
 
         result.IsSuccess.ShouldBeTrue();
         f.Proposal.Changes.ShouldHaveSingleItem().Id.ShouldBe(keep.Id);
         f.Budget.Proposals.ShouldHaveSingleItem();
         Planned(f.Water).ShouldBe(before);
         f.Budget.DomainEvents.OfType<ProposalChangeTakenOutEvent>().ShouldHaveSingleItem()
-            .ProposalChangeId.ShouldBe(drop.Id);
+            .ProposalChangeId.ShouldBe(dismiss.Id);
     }
 
     [Test]
@@ -620,12 +620,12 @@ public sealed class BudgetProposalChangeTests
     }
 
     [Test]
-    public void ADroppedProposalTakesItsChangesWithIt()
+    public void ADismissedProposalTakesItsChangesWithIt()
     {
         Fixture f = NewFixture();
         f.Budget.StageDatedChange(f.Proposal.Id, f.Water.Id, 6, Rand(900));
 
-        f.Budget.DropProposal(f.Proposal.Id).IsSuccess.ShouldBeTrue();
+        f.Budget.DismissProposal(f.Proposal.Id).IsSuccess.ShouldBeTrue();
 
         f.Budget.Proposals.ShouldBeEmpty();
         f.Water.Changes.ShouldHaveSingleItem();
@@ -730,7 +730,7 @@ public sealed class BudgetProposalChangeTests
     }
 
     [Test]
-    public void YearCopyDropsAChangeToATriggerThatHasHappened()
+    public void YearCopyDismissesAChangeToATriggerThatHasHappened()
     {
         Fixture f = NewFixture();
         f.Budget.StageDatedChange(f.Proposal.Id, f.Water.Id, 6, Rand(900));

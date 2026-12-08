@@ -29,7 +29,7 @@ public sealed partial class Budget
     /// "Payslips", which is made when the budget has none. Whether the owner has signed in is stored elsewhere than
     /// the budget, so the caller says which members have.
     /// </summary>
-    /// <param name="name">The payslip's name. Spaces around it are dropped.</param>
+    /// <param name="name">The payslip's name. Spaces around it are trimmed.</param>
     /// <param name="ownerId">The member the payslip belongs to.</param>
     /// <param name="members">The members, among those the payslip names, who have signed in.</param>
     /// <param name="categoryId">The lowest-level category the net pay sits in, or <see langword="null"/> for the
@@ -116,7 +116,7 @@ public sealed partial class Budget
     /// Renames a payslip. Its owner stays, and its net pay line is renamed with it.
     /// </summary>
     /// <param name="payslipId">The payslip to rename.</param>
-    /// <param name="name">The new name. Spaces around it are dropped.</param>
+    /// <param name="name">The new name. Spaces around it are trimmed.</param>
     /// <returns>The payslip, or why it can't be renamed: it isn't in the budget, or the name is blank or too long.</returns>
     public Result<Payslip, BudgetError> RenamePayslip(PayslipId payslipId, string? name)
     {

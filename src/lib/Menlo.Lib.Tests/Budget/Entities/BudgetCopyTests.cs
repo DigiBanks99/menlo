@@ -448,7 +448,7 @@ public sealed class BudgetCopyTests
     }
 
     [Test]
-    public void ADroppedEventLineIsLeftBehindWithoutTheLinesAround()
+    public void ADismissedEventLineIsLeftBehindWithoutTheLinesAround()
     {
         BudgetAggregate budget = NewBudget();
         Category home = budget.AddCategory("Home", null).Value;
@@ -462,7 +462,7 @@ public sealed class BudgetCopyTests
     }
 
     [Test]
-    public void ALinePlannedAtR0AllYearIsDroppedWhenChosen()
+    public void ALinePlannedAtR0AllYearIsLeftOutWhenChosen()
     {
         BudgetAggregate budget = NewBudget();
         Category home = budget.AddCategory("Home", null).Value;
@@ -470,32 +470,32 @@ public sealed class BudgetCopyTests
         Line water = AddLine(budget, home, "Water");
         budget.Commit(1, [Amount(ended, 0), Amount(water, 100)], January2027);
 
-        BudgetAggregate dropped = budget.CopyToNextYear(dropZeroLines: true).Value;
-        BudgetAggregate carried = budget.CopyToNextYear(dropZeroLines: false).Value;
+        BudgetAggregate dismissed = budget.CopyToNextYear(dismissZeroLines: true).Value;
+        BudgetAggregate carried = budget.CopyToNextYear(dismissZeroLines: false).Value;
 
-        ItShouldDropItWhenChosen();
+        ItShouldDismissItWhenChosen();
         ItShouldCarryItWhenNot();
 
-        void ItShouldDropItWhenChosen() => dropped.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(water.Id);
+        void ItShouldDismissItWhenChosen() => dismissed.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(water.Id);
 
         void ItShouldCarryItWhenNot() => carried.Lines.Count.ShouldBe(2);
     }
 
     [Test]
-    public void ALineThatIsPlannedInAnyMonthIsNotDropped()
+    public void ALineThatIsPlannedInAnyMonthIsNotDismissed()
     {
         BudgetAggregate budget = NewBudget();
         Line water = AddLine(budget, budget.AddCategory("Home", null).Value, "Water");
         budget.Commit(1, [Amount(water, 0)], January2027);
         budget.Commit(11, [Amount(water, 50)], January2027);
 
-        BudgetAggregate next = budget.CopyToNextYear(dropZeroLines: true).Value;
+        BudgetAggregate next = budget.CopyToNextYear(dismissZeroLines: true).Value;
 
         next.Lines.ShouldHaveSingleItem().CopiedFromLineId.ShouldBe(water.Id);
     }
 
     [Test]
-    public void AProposalThatOnlyTouchedDroppedLinesIsDropped()
+    public void AProposalThatOnlyTouchedDismissedLinesIsDismissed()
     {
         BudgetAggregate budget = NewBudget();
         Category home = budget.AddCategory("Home", null).Value;
@@ -508,7 +508,7 @@ public sealed class BudgetCopyTests
         budget.StageDatedChange(both.Id, ended.Id, 6, Money.Create(80, "ZAR").Value);
         budget.StageDatedChange(both.Id, water.Id, 6, Money.Create(120, "ZAR").Value);
 
-        BudgetAggregate next = budget.CopyToNextYear(dropZeroLines: true).Value;
+        BudgetAggregate next = budget.CopyToNextYear(dismissZeroLines: true).Value;
 
         next.Proposals.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
             p => p.Name.ShouldBe("Both"),

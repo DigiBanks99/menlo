@@ -38,9 +38,9 @@ public sealed class RentalUnitTests
     {
         Result<RentalUnit, BudgetError> result = RentalUnit.Create("  Garden flat ");
 
-        ItShouldDropTheSpaces();
+        ItShouldTrimTheSpaces();
 
-        void ItShouldDropTheSpaces() => result.Value.Name.ShouldBe("Garden flat");
+        void ItShouldTrimTheSpaces() => result.Value.Name.ShouldBe("Garden flat");
     }
 
     [Test]

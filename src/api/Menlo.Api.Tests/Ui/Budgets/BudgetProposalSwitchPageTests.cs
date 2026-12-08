@@ -289,7 +289,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
     }
 
     [Test]
-    public async Task ADroppedProposalIsNoLongerPreviewedAndDoesNotBreakThePage()
+    public async Task ADismissedProposalIsNoLongerPreviewedAndDoesNotBreakThePage()
     {
         await using Setup setup = await SetupAsync();
         await setup.SwitchOnAsync(setup.Raise);
@@ -306,7 +306,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
     }
 
     [Test]
-    public async Task AProposalDroppedElsewhereIsForgottenWithoutAnErrorOnTheNextVisit()
+    public async Task AProposalDismissedElsewhereIsForgottenWithoutAnErrorOnTheNextVisit()
     {
         await using Setup setup = await SetupAsync();
         await setup.SwitchOnAsync(setup.Raise);

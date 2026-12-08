@@ -80,10 +80,10 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
 /// <param name="Name">Its name.</param>
 /// <param name="ChangeSummary">How many changes it holds, such as "2 changes".</param>
 /// <param name="EditUrl">The address of its rename form.</param>
-/// <param name="DropUrl">The address that drops it.</param>
+/// <param name="DismissUrl">The address that dismisses it.</param>
 /// <param name="EditLabel">The rename button's accessible name.</param>
-/// <param name="DropLabel">The drop button's accessible name.</param>
-/// <param name="DropConfirm">What the drop button asks before it drops the proposal.</param>
+/// <param name="DismissLabel">The dismiss button's accessible name.</param>
+/// <param name="DismissConfirm">What the dismiss button asks before it dismisses the proposal.</param>
 /// <param name="IsWorking">Whether the member is working on it, so their saves are staged into it.</param>
 /// <param name="WorkUrl">The address that starts working on it, or stops while it is being worked on.</param>
 /// <param name="WorkLabel">The work button's accessible name.</param>
@@ -101,10 +101,10 @@ public sealed record BudgetProposalItem(
     string Name,
     string ChangeSummary,
     string EditUrl,
-    string DropUrl,
+    string DismissUrl,
     string EditLabel,
-    string DropLabel,
-    string DropConfirm,
+    string DismissLabel,
+    string DismissConfirm,
     bool IsWorking = false,
     string WorkUrl = "",
     string WorkLabel = "",
@@ -154,8 +154,8 @@ public sealed record BudgetProposalItem(
             $"{url}/edit",
             url,
             $"Rename {proposal.Name}",
-            $"Drop {proposal.Name}",
-            $"Drop {proposal.Name} and the changes in it? The plan stays as it is.",
+            $"Dismiss {proposal.Name}",
+            $"Dismiss {proposal.Name} and the changes in it? The plan stays as it is.",
             isWorking,
             isWorking ? BudgetProposalsModel.StopWorkUrl(year) : BudgetProposalsModel.WorkUrl(year, proposal.Id),
             isWorking ? $"Stop working on {proposal.Name}" : $"Work on {proposal.Name}",

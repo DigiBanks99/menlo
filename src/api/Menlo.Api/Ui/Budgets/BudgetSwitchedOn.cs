@@ -16,7 +16,7 @@ internal static class BudgetSwitchedOn
 
     /// <summary>
     /// The proposals the signed-in member has switched on in a year, in the order they were switched on. A proposal
-    /// that has since been dropped or committed, by anyone, is forgotten.
+    /// that has since been dismissed or committed, by anyone, is forgotten.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> IdsAsync(
         HttpContext context,

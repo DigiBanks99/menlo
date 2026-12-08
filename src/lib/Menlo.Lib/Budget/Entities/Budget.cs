@@ -104,7 +104,7 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// Adds a category to the budget: a top-level one, or a subcategory under a top-level one. Categories nest at most
     /// two deep, and a category's name is unique among its siblings, ignoring case.
     /// </summary>
-    /// <param name="name">The category's name. Spaces around it are dropped.</param>
+    /// <param name="name">The category's name. Spaces around it are trimmed.</param>
     /// <param name="parentId">The top-level category it sits under, or <see langword="null"/> for a top-level one.</param>
     /// <returns>The new category, or why it can't be added: its name is blank, too long or taken among its siblings,
     /// or its parent isn't in the budget or is itself a subcategory.</returns>

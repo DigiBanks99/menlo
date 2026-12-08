@@ -1,5 +1,5 @@
 @*
-    The year copy checklist: which triggers happened, which event lines to keep, whether to drop the lines planned at
+    The year copy checklist: which triggers happened, which event lines to keep, whether to dismiss the lines planned at
     R0 all year, and a summary of what carries. Confirming makes next year's budget and opens it.
 *@
 <AppPage Page="Page" Title="@Model.Title">
@@ -70,7 +70,7 @@
                                     <li data-testid="budget-copy-zero-line">@line.Name <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@line.CategoryName</MnlText></li>
                                 }
                             </ul>
-                            <MnlCheckbox Name="dropZero" Label="Drop these lines" data-testid="budget-copy-drop-zero" />
+                            <MnlCheckbox Name="dismissZero" Label="Dismiss these lines" data-testid="budget-copy-dismiss-zero" />
                         }
                     </MnlStack>
 

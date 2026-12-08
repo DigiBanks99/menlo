@@ -69,12 +69,12 @@ public sealed record CategoryDto(Guid Id, string Name, Guid? ParentId, IReadOnly
 /// <param name="Triggers">Which triggers have happened. One that has is folded into next year's baseline; one that
 /// hasn't carries into next year, in January when its month has passed.</param>
 /// <param name="EventLines">Which event lines to keep. One left out is kept.</param>
-/// <param name="DropZeroLines">Whether to drop the lines planned at R0 in every month of this year. Left out, they
+/// <param name="DismissZeroLines">Whether to dismiss the lines planned at R0 in every month of this year. Left out, they
 /// carry.</param>
 public sealed record CopyBudgetRequest(
     IReadOnlyList<CopyTriggerChoiceDto>? Triggers,
     IReadOnlyList<CopyEventLineChoiceDto>? EventLines = null,
-    bool DropZeroLines = false);
+    bool DismissZeroLines = false);
 
 /// <summary>
 /// One event line's answer on the checklist.
@@ -102,8 +102,8 @@ public sealed record CopyTriggerChoiceDto(Guid Id, bool Realized);
 /// What a year copy asks about, from <c>GET /api/budgets/{year}/copy-checklist</c>.
 /// </summary>
 /// <param name="Triggers">The year's triggers, earliest month first, each with whether it has happened.</param>
-/// <param name="EventLines">The year's event lines, to keep or drop, by name.</param>
-/// <param name="ZeroLines">The lines planned at R0 in every month of the year, to drop or keep, by name. An event line
+/// <param name="EventLines">The year's event lines, to keep or dismiss, by name.</param>
+/// <param name="ZeroLines">The lines planned at R0 in every month of the year, to dismiss or keep, by name. An event line
 /// isn't one.</param>
 public sealed record CopyChecklistDto(
     IReadOnlyList<TriggerDto> Triggers,

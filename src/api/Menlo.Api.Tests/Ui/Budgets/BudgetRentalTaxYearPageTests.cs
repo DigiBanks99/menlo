@@ -113,7 +113,7 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
     }
 
     [Test]
-    public async Task ChoosingAnotherViewDropsTheTaxYear()
+    public async Task ChoosingAnotherViewRemovesTheTaxYear()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);

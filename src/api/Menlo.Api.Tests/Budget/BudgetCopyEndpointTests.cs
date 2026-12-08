@@ -168,7 +168,7 @@ public sealed class BudgetCopyEndpointTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
-    public async Task AKeptEventLineCarriesItsAmountsAndADroppedOneAndAllYearR0LinesAreLeftBehind()
+    public async Task AKeptEventLineCarriesItsAmountsAndADismissedOneAndAllYearR0LinesAreLeftBehind()
     {
         int year = TestYears.NextWithTheYearAfter();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, JanuaryOf(year));
@@ -186,7 +186,7 @@ public sealed class BudgetCopyEndpointTests(PostgresApiFixture fixture) : TestFi
 
         HttpResponseMessage response = await client.PostAsJsonAsync(
             $"/api/budgets/{year}/copy",
-            new CopyBudgetRequest(null, [new CopyEventLineChoiceDto(service.Id, true), new CopyEventLineChoiceDto(holiday.Id, false)], DropZeroLines: true),
+            new CopyBudgetRequest(null, [new CopyEventLineChoiceDto(service.Id, true), new CopyEventLineChoiceDto(holiday.Id, false)], DismissZeroLines: true),
             Cancellation);
         Menlo.Lib.Budget.Entities.Budget stored = await StoredBudgetAsync(factory, year + 1);
         Line keptService = stored.Lines.Single(l => l.Name == "Car service");

@@ -152,7 +152,7 @@ The owner's decision to make something part of the budget. The plan only changes
 _Avoid_: Accept, approve, realize
 
 **Proposal**:
-A named, uncommitted set of changes to the budget (event lines, dated changes, conditional changes or who pays) that can be kept, switched on to see its effect, and later committed or dropped. Dropping a proposal deletes it. Two proposals that change the same thing can't be switched on together.
+A named, uncommitted set of changes to the budget (event lines, dated changes, conditional changes or who pays) that can be kept, switched on to see its effect, and later committed or dismissed. Dismissing a proposal deletes it. Two proposals that change the same thing can't be switched on together.
 _Avoid_: Scenario, draft, plan
 
 **Suggestion**:
@@ -163,9 +163,9 @@ _Avoid_: Recommendation, reallocation, option set
 A fact the agent's rules pass found about a line, with the figures behind it, before it becomes a suggestion: a variable line over or under trend, a provision going over, a fixed line paid at a new amount, an event line missed.
 _Avoid_: Alert, warning
 
-**Drop memory**:
-What the budget remembers of a suggestion a member dropped: the line, what the agent noticed and how the line was doing. The agent doesn't make that suggestion again until the line is doing worse, and a new year starts without it.
-_Avoid_: Blocklist, mute
+**Dismissal memory**:
+What the budget remembers of a suggestion a member dismissed: the line, what the agent noticed and how the line was doing. The agent doesn't make that suggestion again until the line is doing worse, and a new year starts without it.
+_Avoid_: Drop memory, blocklist, mute
 
 **Follow**:
 A suggested change that moves a budget line's plan to what is actually being paid. Only expense lines are followed.

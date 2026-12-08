@@ -294,7 +294,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
-    public async Task AMemberCreatesRenamesAndDropsAProposalInTheRail()
+    public async Task AMemberCreatesRenamesAndDismissesAProposalInTheRail()
     {
         int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
@@ -333,8 +333,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await page.GetByTestId("budget-proposal-edit-save").ClickAsync();
         await ItShouldShowTheProposalRenamed();
 
-        await rows.Nth(1).GetByTestId("budget-proposal-drop").ClickAsync();
-        await ItShouldAskBeforeDroppingAndDropOnlyThatProposal();
+        await rows.Nth(1).GetByTestId("budget-proposal-dismiss").ClickAsync();
+        await ItShouldAskBeforeDismissingAndDismissOnlyThatProposal();
 
         await page.ReloadAsync();
         await ItShouldKeepTheRemainingProposalAfterAReload();
@@ -386,9 +386,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-proposal-editing")).ToHaveCountAsync(0);
         }
 
-        async Task ItShouldAskBeforeDroppingAndDropOnlyThatProposal()
+        async Task ItShouldAskBeforeDismissingAndDismissOnlyThatProposal()
         {
-            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Dropped Holiday.");
+            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Dismissed Holiday.");
             await Expect(rows).ToHaveCountAsync(1);
             await Expect(rows.First.GetByTestId("budget-proposal-name")).ToHaveTextAsync("Big school");
             confirmation.ShouldNotBeNull().ShouldContain("Holiday");
@@ -1195,7 +1195,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("adjust-action-one-month").ClickAsync();
         await ItShouldListTheOverrideWithItsCalculatedAmount();
         await panel.GetByTestId("adjust-override-remove").ClickAsync();
-        await ItShouldRestoreTheCalculatedAmountAndDropTheMarker();
+        await ItShouldRestoreTheCalculatedAmountAndRemoveTheMarker();
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
         ItShouldHaveLoggedNoBrowserError();
 
@@ -1234,7 +1234,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(panel.GetByTestId("adjust-override-calculated")).ToContainTextAsync("2\u00a0000.00");
         }
 
-        async Task ItShouldRestoreTheCalculatedAmountAndDropTheMarker()
+        async Task ItShouldRestoreTheCalculatedAmountAndRemoveTheMarker()
         {
             await Expect(page.GetByText($"Removed the override on Rates for May {year}.")).ToBeVisibleAsync();
             await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("2\u00a0000.00"));
@@ -1381,7 +1381,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("adjust-action-yearly").ClickAsync();
         await Expect(panel.GetByTestId("adjust-yearly-change-rate")).ToHaveTextAsync("+10%");
         await panel.GetByTestId("adjust-yearly-change-remove").ClickAsync();
-        await ItShouldRestoreTheBaselineAndDropTheLetter();
+        await ItShouldRestoreTheBaselineAndRemoveTheLetter();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
 
         async Task OpenRatesAdjust()
@@ -1415,7 +1415,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates.Nth(11)).ToContainTextAsync("1\u00a0980.00");
         }
 
-        async Task ItShouldRestoreTheBaselineAndDropTheLetter()
+        async Task ItShouldRestoreTheBaselineAndRemoveTheLetter()
         {
             await Expect(page.GetByText("Removed the yearly change on Rates.")).ToBeVisibleAsync();
             await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("1\u00a0800.00"));
@@ -1482,7 +1482,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(panel.GetByTestId("adjust-seasonal-variation-rate")).ToHaveTextAsync("+25%");
         await Expect(panel.GetByTestId("adjust-seasonal-variation-months")).ToHaveTextAsync("in June, July and August");
         await panel.GetByRole(AriaRole.Button, new() { Name = "Remove the seasonal variation in June, July and August" }).ClickAsync();
-        await ItShouldRestoreTheBaselineAndDropTheLetter();
+        await ItShouldRestoreTheBaselineAndRemoveTheLetter();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
 
         async Task OpenRatesAdjust()
@@ -1517,7 +1517,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates.Nth(8).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
 
-        async Task ItShouldRestoreTheBaselineAndDropTheLetter()
+        async Task ItShouldRestoreTheBaselineAndRemoveTheLetter()
         {
             await Expect(page.GetByText("Removed the seasonal variation on Rates.")).ToBeVisibleAsync();
             await Expect(rates.Nth(5)).ToHaveTextAsync(Planned("1\u00a0800.00"));
@@ -1813,7 +1813,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(panel.GetByTestId("adjust-conditional-change-trigger")).ToHaveTextAsync($"once New job happens, expected August {year}");
         await Expect(panel.GetByTestId("adjust-conditional-trigger").Locator("option")).ToHaveTextAsync([$"New job, August {year}", "A new trigger"]);
         await panel.GetByRole(AriaRole.Button, new() { Name = "Remove the change that follows New job" }).ClickAsync();
-        await ItShouldRestoreTheBaselineAndDropTheLetter();
+        await ItShouldRestoreTheBaselineAndRemoveTheLetter();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
 
         async Task OpenRatesAdjust()
@@ -1854,7 +1854,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
         }
 
-        async Task ItShouldRestoreTheBaselineAndDropTheLetter()
+        async Task ItShouldRestoreTheBaselineAndRemoveTheLetter()
         {
             await Expect(page.GetByText("Removed the change on Rates that follows a trigger.")).ToBeVisibleAsync();
             await Expect(rates.Nth(7)).ToHaveTextAsync(Planned("1\u00a0800.00"));

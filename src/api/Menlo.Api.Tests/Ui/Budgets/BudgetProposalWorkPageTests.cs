@@ -156,7 +156,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task DroppingTheProposalBeingWorkedOnStopsWorkingOnIt()
+    public async Task DismissingTheProposalBeingWorkedOnStopsWorkingOnIt()
     {
         await using Setup setup = await SetupAsync();
         await setup.WorkAsync(setup.Proposal);
@@ -171,7 +171,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task DroppingAnotherProposalKeepsWorkingOnThisOne()
+    public async Task DismissingAnotherProposalKeepsWorkingOnThisOne()
     {
         await using Setup setup = await SetupAsync();
         ProposalDto other = await setup.AddProposalAsync("Zoo trip");
@@ -184,7 +184,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task ASaveAfterTheProposalWasDroppedElsewhereIsRefusedOnceThenGoesToThePlan()
+    public async Task ASaveAfterTheProposalWasDismissedElsewhereIsRefusedOnceThenGoesToThePlan()
     {
         await using Setup setup = await SetupAsync();
         await setup.WorkAsync(setup.Proposal);
@@ -196,7 +196,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
 
         refused.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         ToastTone(refused).ShouldBe("error");
-        Toast(refused).ShouldNotBeNull().ShouldContain("dropped or committed, so nothing was saved");
+        Toast(refused).ShouldNotBeNull().ShouldContain("dismissed or committed, so nothing was saved");
         Raised(refused, "mnl:close-panel").ShouldBeTrue();
         Raised(refused, "budget-changed").ShouldBeTrue();
         afterRefusal.ShouldBe(1000m);
@@ -205,7 +205,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task AProposalDroppedElsewhereTakesTheBannerAway()
+    public async Task AProposalDismissedElsewhereTakesTheBannerAway()
     {
         await using Setup setup = await SetupAsync();
         await setup.WorkAsync(setup.Proposal);
@@ -667,7 +667,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     [Arguments("add-line")]
     [Arguments("change-line")]
     [Arguments("remove-line")]
-    public async Task EverySaveAfterTheProposalWasDroppedElsewhereIsRefusedOnce(string save)
+    public async Task EverySaveAfterTheProposalWasDismissedElsewhereIsRefusedOnce(string save)
     {
         await using Setup setup = await SetupAsync();
         await setup.WorkAsync(setup.Proposal);
@@ -702,7 +702,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
 
         refused.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         ToastTone(refused).ShouldBe("error");
-        Toast(refused).ShouldNotBeNull().ShouldContain("dropped or committed, so nothing was saved");
+        Toast(refused).ShouldNotBeNull().ShouldContain("dismissed or committed, so nothing was saved");
         Raised(refused, "mnl:close-panel").ShouldBeTrue();
         Raised(refused, "budget-changed").ShouldBeTrue();
         JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
@@ -710,7 +710,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task TheCategorysFormAfterTheProposalWasDroppedElsewhereIsRefusedOnce()
+    public async Task TheCategorysFormAfterTheProposalWasDismissedElsewhereIsRefusedOnce()
     {
         await using Setup setup = await SetupAsync();
         await setup.WorkAsync(setup.Proposal);
@@ -727,7 +727,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             [new("fromMonth", "8"), new("lineId", setup.Rates.ToString()), new("amount", "1 200.00")]);
 
         ToastTone(refused).ShouldBe("error");
-        Toast(refused).ShouldNotBeNull().ShouldContain("dropped or committed, so nothing was saved");
+        Toast(refused).ShouldNotBeNull().ShouldContain("dismissed or committed, so nothing was saved");
         refused.Headers.Contains("HX-Location").ShouldBeTrue();
         afterRefusal.ShouldBe(1000m);
         Toast(saved).ShouldBe($"Saved Home from August {setup.Year}.");

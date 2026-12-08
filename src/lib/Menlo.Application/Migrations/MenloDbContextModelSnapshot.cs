@@ -214,7 +214,7 @@ namespace Menlo.Application.Migrations
                     b.ToTable("categories", "budget");
                 });
 
-            modelBuilder.Entity("Menlo.Lib.Budget.Entities.DroppedSuggestion", b =>
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.DismissedSuggestion", b =>
                 {
                     b.Property<Guid>("BudgetId")
                         .HasColumnType("uuid")
@@ -245,9 +245,9 @@ namespace Menlo.Application.Migrations
                         .HasColumnName("net_member_id");
 
                     b.HasKey("BudgetId", "LineId", "Trigger")
-                        .HasName("pk_dropped_suggestions");
+                        .HasName("pk_dismissed_suggestions");
 
-                    b.ToTable("dropped_suggestions", "budget");
+                    b.ToTable("dismissed_suggestions", "budget");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
@@ -907,14 +907,14 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_categories_categories_parent_id");
                 });
 
-            modelBuilder.Entity("Menlo.Lib.Budget.Entities.DroppedSuggestion", b =>
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.DismissedSuggestion", b =>
                 {
                     b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
-                        .WithMany("DroppedSuggestions")
+                        .WithMany("DismissedSuggestions")
                         .HasForeignKey("BudgetId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_dropped_suggestions_budgets_budget_id");
+                        .HasConstraintName("fk_dismissed_suggestions_budgets_budget_id");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
@@ -1503,7 +1503,7 @@ namespace Menlo.Application.Migrations
                 {
                     b.Navigation("Categories");
 
-                    b.Navigation("DroppedSuggestions");
+                    b.Navigation("DismissedSuggestions");
 
                     b.Navigation("Lines");
 

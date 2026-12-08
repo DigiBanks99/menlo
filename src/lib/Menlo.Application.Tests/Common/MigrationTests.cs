@@ -766,6 +766,35 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenARememberedSuggestion_WhenUpgradingToDismissedSuggestions_ThenTheRowIsKeptUnderTheNewName()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+        Guid budgetId = Guid.NewGuid();
+        Guid lineId = Guid.NewGuid();
+
+        await migrator.MigrateAsync(AddSuggestionNetsMigration, ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2032)", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.dropped_suggestions (budget_id, line_id, trigger, band)
+            VALUES ({budgetId}, {lineId}, 'VariableOverTrend', 'Worse')", ct);
+        await ctx.Database.MigrateAsync(ct);
+        string? band = await ctx.Database
+            .SqlQuery<string>($@"SELECT band AS ""Value"" FROM budget.dismissed_suggestions WHERE budget_id = {budgetId} AND line_id = {lineId}")
+            .SingleOrDefaultAsync(ct);
+        long oldTables = await ctx.Database
+            .SqlQuery<long>($@"SELECT count(*) AS ""Value"" FROM information_schema.tables WHERE table_name = 'dropped_suggestions'")
+            .SingleAsync(ct);
+
+        ItShouldHaveKeptTheRow();
+        ItShouldHaveNoTableUnderTheOldName();
+
+        void ItShouldHaveKeptTheRow() => band.ShouldBe("Worse");
+        void ItShouldHaveNoTableUnderTheOldName() => oldTables.ShouldBe(0);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgets_ThenTheBudgetSchemaIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -826,6 +855,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddLineConditionalChangesMigration = "20261201051657_AddLineConditionalChanges";
     private const string AddLineYearlyChangesMigration = "20261201035136_AddLineYearlyChanges";
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
+    private const string AddSuggestionNetsMigration = "20261208054625_AddSuggestionNets";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind

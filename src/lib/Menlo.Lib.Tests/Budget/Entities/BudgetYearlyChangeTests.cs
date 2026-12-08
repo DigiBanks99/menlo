@@ -210,7 +210,7 @@ public sealed class BudgetYearlyChangeTests
 
         ItShouldBeRemoved();
         ItShouldKeepTheFrozenMonthsAsTheyWere();
-        ItShouldDropTheRiseFromTheCurrentMonth();
+        ItShouldLeaveOutTheRiseFromTheCurrentMonth();
         ItShouldAnnounceIt();
 
         void ItShouldBeRemoved()
@@ -222,7 +222,7 @@ public sealed class BudgetYearlyChangeTests
         void ItShouldKeepTheFrozenMonthsAsTheyWere() => Planned(water).Take(4)
             .ShouldBe([1000m, 1000m, 1100m, 1100m]);
 
-        void ItShouldDropTheRiseFromTheCurrentMonth() => Planned(water).Skip(4).ShouldAllBe(amount => amount == 1000m);
+        void ItShouldLeaveOutTheRiseFromTheCurrentMonth() => Planned(water).Skip(4).ShouldAllBe(amount => amount == 1000m);
 
         void ItShouldAnnounceIt() => budget.DomainEvents.OfType<LineYearlyChangeRemovedEvent>().ShouldHaveSingleItem()
             .YearlyChangeId.ShouldBe(yearly.Id);

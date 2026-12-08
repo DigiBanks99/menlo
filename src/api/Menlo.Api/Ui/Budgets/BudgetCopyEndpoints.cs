@@ -55,13 +55,13 @@ internal static class BudgetCopyEndpoints
         HashSet<string> happened = [.. form["realized"].Select(v => v ?? string.Empty)];
         HashSet<string> kept = [.. form["keep"].Select(v => v ?? string.Empty)];
 
-        // Each unchecked box is an answer too: a trigger that hasn't happened, an event line to drop
+        // Each unchecked box is an answer too: a trigger that hasn't happened, an event line to dismiss
         CopyBudgetRequest request = new(
             [.. checklist.Triggers
                 .Where(t => t.State == TriggerState.Expected)
                 .Select(t => new CopyTriggerChoiceDto(t.Id, happened.Contains(t.Id.ToString())))],
             [.. checklist.EventLines.Select(l => new CopyEventLineChoiceDto(l.Id, kept.Contains(l.Id.ToString())))],
-            form["dropZero"].ToString() == "true");
+            form["dismissZero"].ToString() == "true");
 
         Result<BudgetDto, BudgetError> copied = await handlers.CopyToNextYearAsync(year, request, cancellationToken);
         if (copied.IsSuccess)

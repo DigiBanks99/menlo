@@ -107,12 +107,12 @@ public sealed class BudgetYearlyChangeEndpointTests(PostgresApiFixture fixture) 
         Line stored = await StoredLineAsync(factory, year, water.Id);
 
         ItShouldAnswerNoContent();
-        ItShouldDropTheRise();
+        ItShouldLeaveOutTheRise();
         ItShouldForgetTheChange();
 
         void ItShouldAnswerNoContent() => response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        void ItShouldDropTheRise() => plan.Categories.Single().Lines.Single().Months
+        void ItShouldLeaveOutTheRise() => plan.Categories.Single().Lines.Single().Months
             .ShouldBe([0m, 0m, 0m, 0m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m]);
 
         void ItShouldForgetTheChange() => stored.YearlyChanges.ShouldBeEmpty();

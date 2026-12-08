@@ -9,7 +9,7 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Lib.Tests.Budget.Entities;
 
 /// <summary>
-/// A budget's proposals: creating, renaming and dropping them, and year copy.
+/// A budget's proposals: creating, renaming and dismissing them, and year copy.
 /// </summary>
 public sealed class BudgetProposalTests
 {
@@ -141,28 +141,28 @@ public sealed class BudgetProposalTests
     }
 
     [Test]
-    public void DroppingAProposalDeletesOnlyThatProposal()
+    public void DismissingAProposalDeletesOnlyThatProposal()
     {
         BudgetAggregate budget = NewBudget();
         Proposal keep = budget.CreateProposal("Keep").Value;
-        Proposal drop = budget.CreateProposal("Drop").Value;
+        Proposal dismiss = budget.CreateProposal("Dismiss").Value;
 
-        UnitResult<BudgetError> result = budget.DropProposal(drop.Id);
+        UnitResult<BudgetError> result = budget.DismissProposal(dismiss.Id);
 
         result.IsSuccess.ShouldBeTrue();
         budget.Proposals.ShouldHaveSingleItem().Id.ShouldBe(keep.Id);
-        budget.DomainEvents.OfType<ProposalDroppedEvent>().ShouldHaveSingleItem().ProposalId.ShouldBe(drop.Id);
+        budget.DomainEvents.OfType<ProposalDismissedEvent>().ShouldHaveSingleItem().ProposalId.ShouldBe(dismiss.Id);
     }
 
     [Test]
-    public void ADroppedProposalCantBeRenamedOrDroppedAgain()
+    public void ADismissedProposalCantBeRenamedOrDismissedAgain()
     {
         BudgetAggregate budget = NewBudget();
         Proposal proposal = budget.CreateProposal("Holiday").Value;
-        budget.DropProposal(proposal.Id);
+        budget.DismissProposal(proposal.Id);
 
         budget.RenameProposal(proposal.Id, "Back").Error.ShouldBeOfType<ProposalNotFoundError>();
-        budget.DropProposal(proposal.Id).Error.ShouldBeOfType<ProposalNotFoundError>();
+        budget.DismissProposal(proposal.Id).Error.ShouldBeOfType<ProposalNotFoundError>();
         budget.Proposals.ShouldBeEmpty();
     }
 
@@ -174,7 +174,7 @@ public sealed class BudgetProposalTests
         ProposalId missing = ProposalId.NewId();
 
         budget.RenameProposal(missing, "Name").Error.ShouldBeOfType<ProposalNotFoundError>().ProposalId.ShouldBe(missing);
-        budget.DropProposal(missing).Error.ShouldBeOfType<ProposalNotFoundError>();
+        budget.DismissProposal(missing).Error.ShouldBeOfType<ProposalNotFoundError>();
         budget.Proposals.ShouldHaveSingleItem().Name.ShouldBe("Holiday");
     }
 
@@ -186,7 +186,7 @@ public sealed class BudgetProposalTests
         Proposal foreign = other.CreateProposal("Theirs").Value;
 
         budget.RenameProposal(foreign.Id, "Mine").Error.ShouldBeOfType<ProposalNotFoundError>();
-        budget.DropProposal(foreign.Id).Error.ShouldBeOfType<ProposalNotFoundError>();
+        budget.DismissProposal(foreign.Id).Error.ShouldBeOfType<ProposalNotFoundError>();
         other.Proposals.ShouldHaveSingleItem().Name.ShouldBe("Theirs");
     }
 
@@ -214,13 +214,13 @@ public sealed class BudgetProposalTests
     }
 
     [Test]
-    public void DroppingAProposalAfterYearCopyLeavesNextYearsCopy()
+    public void DismissingAProposalAfterYearCopyLeavesNextYearsCopy()
     {
         BudgetAggregate budget = NewBudget();
         Proposal holiday = budget.CreateProposal("Holiday").Value;
         BudgetAggregate next = budget.CopyToNextYear().Value;
 
-        budget.DropProposal(holiday.Id);
+        budget.DismissProposal(holiday.Id);
 
         budget.Proposals.ShouldBeEmpty();
         next.Proposals.ShouldHaveSingleItem().Name.ShouldBe("Holiday");

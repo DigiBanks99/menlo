@@ -72,7 +72,7 @@ public sealed class BudgetCopyPageTests(PostgresApiFixture fixture) : TestFixtur
         HttpResponseMessage response = await setup.Client.HtmxAsync(
             HttpMethod.Post,
             $"/budgets/{setup.Year}/copy",
-            [new("realized", trigger), new("dropZero", "true")]);
+            [new("realized", trigger), new("dismissZero", "true")]);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         response.Headers.GetValues("HX-Location").Single().ShouldContain($"/budgets?year={setup.Year + 1}");
@@ -84,12 +84,12 @@ public sealed class BudgetCopyPageTests(PostgresApiFixture fixture) : TestFixtur
     }
 
     [Test]
-    public async Task ADroppedEventLineIsLeftOutOfNextYear()
+    public async Task ADismissedEventLineIsLeftOutOfNextYear()
     {
         await using Setup setup = await SetupAsync();
         await setup.AddEventLineAsync("Car service");
 
-        // Nothing under "keep": the event line is dropped
+        // Nothing under "keep": the event line is dismissed
         HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/copy", []);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);

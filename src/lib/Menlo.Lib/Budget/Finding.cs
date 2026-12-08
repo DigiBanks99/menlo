@@ -12,7 +12,7 @@ namespace Menlo.Lib.Budget;
 /// <param name="LineName">The line's name, as it was when the finding was made.</param>
 /// <param name="Direction">Whether the line is income or an expense.</param>
 /// <param name="Trigger">What the rules noticed.</param>
-/// <param name="Band">How the line is doing, which a dropped suggestion is remembered by.</param>
+/// <param name="Band">How the line is doing, which a dismissed suggestion is remembered by.</param>
 /// <param name="Reason">What was noticed and the figures behind it, short enough to be a suggestion's reason.</param>
 public sealed record Finding(
     LineId LineId,

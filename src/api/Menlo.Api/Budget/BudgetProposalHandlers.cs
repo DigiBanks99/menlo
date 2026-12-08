@@ -11,7 +11,7 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// What can be done with a budget's proposals: create one, rename it, drop it, commit it, list them, and stage changes
+/// What can be done with a budget's proposals: create one, rename it, dismiss it, commit it, list them, and stage changes
 /// into one and take them out. The JSON endpoints call these, and so will the budget page.
 /// </summary>
 public sealed class BudgetProposalHandlers(
@@ -139,7 +139,7 @@ public sealed class BudgetProposalHandlers(
     /// <summary>
     /// Writes the candidates the check accepted as suggestions: up to <see cref="ProposalCheck.MaxCandidates"/>, each a
     /// proposal marked as from the agent, with its reason and everything it changes. It replaces the agent's own open
-    /// suggestion when the figures moved, leaves one a member worked on or dropped, and needs no model.
+    /// suggestion when the figures moved, leaves one a member worked on or dismissed, and needs no model.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="candidates">The checked candidates, in the order the check accepted them.</param>
@@ -213,13 +213,13 @@ public sealed class BudgetProposalHandlers(
     }
 
     /// <summary>
-    /// Drops a proposal: it is deleted, and the plan stays as it was.
+    /// Dismisses a proposal: it is deleted, and the plan stays as it was.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="proposalId">The proposal's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>Nothing on success, or why it is refused: the year has no budget or no such proposal.</returns>
-    public async Task<UnitResult<BudgetError>> DropAsync(int year, Guid proposalId, CancellationToken cancellationToken)
+    public async Task<UnitResult<BudgetError>> DismissAsync(int year, Guid proposalId, CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -227,10 +227,10 @@ public sealed class BudgetProposalHandlers(
             return new BudgetNotFoundError(year);
         }
 
-        UnitResult<BudgetError> dropped = budget.DropProposal(new ProposalId(proposalId));
-        if (dropped.IsFailure)
+        UnitResult<BudgetError> dismissed = budget.DismissProposal(new ProposalId(proposalId));
+        if (dismissed.IsFailure)
         {
-            return dropped.Error;
+            return dismissed.Error;
         }
 
         await context.SaveChangesAsync(cancellationToken);
@@ -331,7 +331,7 @@ public sealed class BudgetProposalHandlers(
         {
             Result<ProposalChange, BudgetError> change = await StageOneAsync(budget, id, request, cancellationToken);
 
-            // Nothing is saved, so the changes staged before this one are dropped with the request
+            // Nothing is saved, so the changes staged before this one are dismissed with the request
             if (change.IsFailure)
             {
                 return change.Error;

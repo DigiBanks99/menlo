@@ -19,7 +19,7 @@ internal static class BudgetWork
 {
     /// <summary>
     /// The proposal the signed-in member is working on in a year, or null when they work on the plan. A proposal that
-    /// has since been dropped or committed, by anyone, is forgotten.
+    /// has since been dismissed or committed, by anyone, is forgotten.
     /// </summary>
     public static async Task<ProposalDto?> CurrentAsync(
         HttpContext context,
@@ -154,7 +154,7 @@ internal static class BudgetWork
 
     /// <summary>What <see cref="Lost"/> says.</summary>
     public const string LostMessage =
-        "The proposal you were working on was dropped or committed, so nothing was saved. Saves go to the plan again.";
+        "The proposal you were working on was dismissed or committed, so nothing was saved. Saves go to the plan again.";
 
     /// <summary>Why a save can't go into the proposal being worked on, such as an override, which a proposal can't hold.</summary>
     /// <param name="what">What was being saved, such as "A one-month override".</param>
@@ -175,7 +175,7 @@ internal static class BudgetWork
 /// What a member is working on in a year.
 /// </summary>
 /// <param name="Proposal">The proposal their saves are staged into, or null while they go to the plan.</param>
-/// <param name="Lost">Whether they were working on a proposal that has since been dropped or committed.</param>
+/// <param name="Lost">Whether they were working on a proposal that has since been dismissed or committed.</param>
 internal sealed record BudgetWorkState(ProposalDto? Proposal, bool Lost)
 {
     /// <summary>Working on the plan.</summary>

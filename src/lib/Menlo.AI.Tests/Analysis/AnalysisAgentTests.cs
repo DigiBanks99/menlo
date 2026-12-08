@@ -48,7 +48,7 @@ public sealed class AnalysisAgentTests
                  "roomToCut":[{"line":"L3","reason":"Food is the only line that can be cut."}]}
                 """));
 
-        var result = await Agent(chat).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat).AnalyseAsync(input, Cancellation);
 
         result.IsSuccess.ShouldBeTrue();
         YearNets expected = YearNets.Read(input.Budget, June, MemberActuals.None, input.Members);
@@ -119,7 +119,7 @@ public sealed class AnalysisAgentTests
             Call("whole_year", []),
             Say(Empty));
 
-        var result = await Agent(chat).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat).AnalyseAsync(input, Cancellation);
 
         string[] answers = [.. chat.ToolAnswers("whole_year")];
         result.IsSuccess.ShouldBeTrue();
@@ -139,7 +139,7 @@ public sealed class AnalysisAgentTests
             Call("previous_years", new() { ["line"] = Food }),
             Say(Empty));
 
-        var result = await Agent(chat).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat).AnalyseAsync(input, Cancellation);
 
         result.Error.Failure.ShouldBe(ModelPassFailure.Invalid);
     }
@@ -150,7 +150,7 @@ public sealed class AnalysisAgentTests
         (YearAnalysisInput input, _) = SetUp();
         FakeChat chat = new(Call("whole_year", []), Say(Empty));
 
-        var result = await Agent(chat).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat).AnalyseAsync(input, Cancellation);
 
         chat.ToolAnswers("whole_year").Single().ShouldContain("refused");
         result.Error.Failure.ShouldBe(ModelPassFailure.Invalid);
@@ -173,7 +173,7 @@ public sealed class AnalysisAgentTests
             Call("whole_year", []),
             Say(reply));
 
-        var result = await Agent(chat).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat).AnalyseAsync(input, Cancellation);
 
         result.Error.Failure.ShouldBe(ModelPassFailure.Invalid);
     }
@@ -184,7 +184,7 @@ public sealed class AnalysisAgentTests
         (YearAnalysisInput input, _) = SetUp();
         FakeChat chat = new(Throw(new HttpRequestException("refused")));
 
-        var result = await Agent(chat).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat).AnalyseAsync(input, Cancellation);
 
         result.Error.Failure.ShouldBe(ModelPassFailure.Unavailable);
     }
@@ -199,7 +199,7 @@ public sealed class AnalysisAgentTests
             return new ChatResponse();
         });
 
-        var result = await Agent(chat, new AiSettings { AnalysisTimeout = TimeSpan.FromMilliseconds(100) }).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat, new AiSettings { AnalysisTimeout = TimeSpan.FromMilliseconds(100) }).AnalyseAsync(input, Cancellation);
 
         result.Error.Failure.ShouldBe(ModelPassFailure.TimedOut);
     }
@@ -221,7 +221,7 @@ public sealed class AnalysisAgentTests
         await Task.Delay(TimeSpan.FromMilliseconds(600), Cancellation);
         bool askedWhileWaiting = chat.Requests.Count > 0;
         other.Dispose();
-        var result = await run.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await run.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
 
         ItShouldNotAskTheModelWhileAnotherCallHoldsTheGate();
         ItShouldNotCountTheWaitAgainstTheTimeout();
@@ -238,7 +238,7 @@ public sealed class AnalysisAgentTests
         (YearAnalysisInput input, _) = SetUp();
         FakeChat chat = new(_ => Call("line_over_period", new() { ["line"] = Food, ["fromMonth"] = 1, ["toMonth"] = 12 }));
 
-        var result = await Agent(chat, new AiSettings { AnalysisMaxIterations = 3 }).AnalyseAsync(input, Cancellation);
+        CSharpFunctionalExtensions.Result<YearAnalysis, ModelPassError> result = await Agent(chat, new AiSettings { AnalysisMaxIterations = 3 }).AnalyseAsync(input, Cancellation);
 
         chat.Requests.Count.ShouldBeLessThanOrEqualTo(4);
         result.IsFailure.ShouldBeTrue();

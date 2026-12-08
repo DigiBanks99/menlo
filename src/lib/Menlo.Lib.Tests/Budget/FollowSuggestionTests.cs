@@ -145,11 +145,11 @@ public sealed class FollowSuggestionTests
     }
 
     [Test]
-    public void AMemberDroppingTheFollowIsRememberedUntilTheLineIsDoingWorse()
+    public void AMemberDismissingTheFollowIsRememberedUntilTheLineIsDoingWorse()
     {
         Home home = SetUp();
         Proposal first = Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend).Proposal!;
-        home.Budget.DropProposal(first.Id);
+        home.Budget.DismissProposal(first.Id);
 
         Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.Remembered);
         home.Budget.Proposals.ShouldBeEmpty();
@@ -240,7 +240,7 @@ public sealed class FollowSuggestionTests
     }
 
     [Test]
-    public void AReplacementThePreviewDoesNotShowTakingEffectIsDroppedToo()
+    public void AReplacementThePreviewDoesNotShowTakingEffectIsDismissedToo()
     {
         Home home = SetUp();
         Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend);

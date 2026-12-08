@@ -57,7 +57,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// <param name="year">The calendar year to copy.</param>
     /// <param name="request">The checklist's answers, or <see langword="null"/> to take what the budget records: a
     /// trigger that has happened folds into the baseline, one still expected carries, every event line is kept and no
-    /// line is dropped.</param>
+    /// line is dismissed.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>Next year's budget, or why it can't be made: the year has no budget, next year isn't a budget year, a
     /// choice names a trigger or event line the budget doesn't have, or next year already has a budget. There is no merging into
@@ -79,7 +79,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
             [.. (request?.Triggers ?? []).Select(t => new TriggerChoice(new TriggerId(t.Id), t.Realized))],
             BudgetCalendar.CurrentMonth(time.GetUtcNow()),
             [.. (request?.EventLines ?? []).Select(l => new EventLineChoice(new LineId(l.Id), l.Keep))],
-            request?.DropZeroLines ?? false);
+            request?.DismissZeroLines ?? false);
         if (copied.IsFailure)
         {
             return copied.Error;

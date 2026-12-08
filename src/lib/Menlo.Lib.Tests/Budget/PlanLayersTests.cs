@@ -37,7 +37,7 @@ public sealed class PlanLayersTests
     }
 
     [Test]
-    public void AnOverrideIsReportedOnItsMonthOnlyAndRemovingItDropsTheLayer()
+    public void AnOverrideIsReportedOnItsMonthOnlyAndRemovingItRemovesTheLayer()
     {
         (BudgetAggregate budget, Line water) = BudgetWithLine(LineType.Fixed);
         budget.Commit(5, [new LineAmount(water.Id, Rand(1000))], May2027);
@@ -98,7 +98,7 @@ public sealed class PlanLayersTests
     }
 
     [Test]
-    public void ASeasonalVariationIsReportedInItsMonthsOnlyAndRemovingItDropsTheLayer()
+    public void ASeasonalVariationIsReportedInItsMonthsOnlyAndRemovingItRemovesTheLayer()
     {
         (BudgetAggregate budget, Line power) = BudgetWithLine(LineType.Fixed);
         budget.Commit(5, [new LineAmount(power.Id, Rand(1000))], May2027);

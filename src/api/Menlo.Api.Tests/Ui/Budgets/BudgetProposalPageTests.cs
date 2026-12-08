@@ -16,7 +16,7 @@ using System.Text.Json;
 namespace Menlo.Api.Tests.Ui.Budgets;
 
 /// <summary>
-/// The side rail's Proposals section: listing a year's proposals, creating one, renaming it and dropping it, against a
+/// The side rail's Proposals section: listing a year's proposals, creating one, renaming it and dismissing it, against a
 /// real PostgreSQL database.
 /// </summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
@@ -67,7 +67,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
-    public async Task EachRowHasRenameAndDropButtons()
+    public async Task EachRowHasRenameAndDismissButtons()
     {
         await using Setup setup = await SetupAsync();
         ProposalDto proposal = await setup.AddAsync("New school");
@@ -75,14 +75,14 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
         IElement row = page.ByTestId("budget-proposal");
         IElement edit = row.ByTestId("budget-proposal-edit");
-        IElement drop = row.ByTestId("budget-proposal-drop");
+        IElement dismiss = row.ByTestId("budget-proposal-dismiss");
 
         edit.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/proposals/{proposal.Id}/edit");
         edit.GetAttribute("aria-label").ShouldBe("Rename New school");
         edit.GetAttribute("hx-target").ShouldBe("closest li");
-        drop.GetAttribute("hx-delete").ShouldBe($"/budgets/{setup.Year}/proposals/{proposal.Id}");
-        drop.GetAttribute("aria-label").ShouldBe("Drop New school");
-        drop.GetAttribute("hx-confirm")!.ShouldContain("New school");
+        dismiss.GetAttribute("hx-delete").ShouldBe($"/budgets/{setup.Year}/proposals/{proposal.Id}");
+        dismiss.GetAttribute("aria-label").ShouldBe("Dismiss New school");
+        dismiss.GetAttribute("hx-confirm")!.ShouldContain("New school");
     }
 
     [Test]
@@ -326,7 +326,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
-    public async Task AMemberDropsAProposalAndTheOthersStay()
+    public async Task AMemberDismissesAProposalAndTheOthersStay()
     {
         await using Setup setup = await SetupAsync();
         ProposalDto school = await setup.AddAsync("New school");
@@ -336,13 +336,13 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Dropped New school.");
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Dismissed New school.");
         triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
         (await setup.ListAsync()).Select(p => p.Name).ShouldBe(["Zoo trip"]);
     }
 
     [Test]
-    public async Task AProposalThatHasGoneCannotBeShownRenamedOrDropped()
+    public async Task AProposalThatHasGoneCannotBeShownRenamedOrDismissed()
     {
         await using Setup setup = await SetupAsync();
         string url = $"/budgets/{setup.Year}/proposals/{Guid.NewGuid()}";
@@ -350,9 +350,9 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         HttpResponseMessage edit = await setup.Client.HtmxAsync(HttpMethod.Get, $"{url}/edit");
         HttpResponseMessage row = await setup.Client.HtmxAsync(HttpMethod.Get, url);
         HttpResponseMessage rename = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "Gone")]);
-        HttpResponseMessage drop = await setup.Client.HtmxAsync(HttpMethod.Delete, url);
+        HttpResponseMessage dismiss = await setup.Client.HtmxAsync(HttpMethod.Delete, url);
 
-        foreach (HttpResponseMessage response in new[] { edit, row, rename, drop })
+        foreach (HttpResponseMessage response in new[] { edit, row, rename, dismiss })
         {
             using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent);

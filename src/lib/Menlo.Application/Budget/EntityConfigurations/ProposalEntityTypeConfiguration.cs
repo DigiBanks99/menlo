@@ -53,7 +53,7 @@ public sealed class ProposalEntityTypeConfiguration : IEntityTypeConfiguration<P
             .HasMaxLength(Proposal.MaxReasonLength)
             .IsRequired(false);
 
-        // The net that triggered a suggestion and its lowest planned figure, which drop memory keeps
+        // The net that triggered a suggestion and its lowest planned figure, which dismissal memory keeps
         builder.Property(proposal => proposal.NetMemberId)
             .IsRequired(false);
 

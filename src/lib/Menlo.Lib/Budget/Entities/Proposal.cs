@@ -7,7 +7,7 @@ namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
 /// A named set of uncommitted changes to the plan: it can be kept, switched on to preview its effect, committed or
-/// dropped. A proposal is part of its budget and is only changed through it. Which proposal a member is working on is
+/// dismissed. A proposal is part of its budget and is only changed through it. Which proposal a member is working on is
 /// session state, not part of the proposal.
 /// </summary>
 public sealed class Proposal : IEntity<ProposalId>, IAuditable
@@ -68,7 +68,7 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     public LineId? SuggestedLineId { get; private set; }
 
     /// <summary>
-    /// Gets how the suggested line was doing when the agent made the suggestion, which drop memory compares with.
+    /// Gets how the suggested line was doing when the agent made the suggestion, which dismissal memory compares with.
     /// </summary>
     public VarianceBand? Band { get; private set; }
 
@@ -84,7 +84,7 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     public Money? NetLowestPlanned { get; private set; }
 
     /// <summary>
-    /// Gets the net that triggered the suggestion with its lowest planned figure, which drop memory keeps.
+    /// Gets the net that triggered the suggestion with its lowest planned figure, which dismissal memory keeps.
     /// </summary>
     public NetFigure? Net => NetLowestPlanned is { } lowest ? new NetFigure(NetMemberId, lowest) : null;
 
