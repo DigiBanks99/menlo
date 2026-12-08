@@ -575,6 +575,34 @@ public sealed class InvalidPayslipLineError()
     : BudgetError("Budget.InvalidPayslipLine", "A line is in a payslip with a payslip kind, or in neither.");
 
 /// <summary>
+/// Error indicating a line with payments was to be put in a payslip. A line takes payments or is a payslip line, never
+/// both.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class PayslipLineHasPaymentsError(LineId lineId)
+    : BudgetError("Budget.PayslipLineHasPayments", "A line with payments can't be put in a payslip.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a line tied to a rental unit was to be put in a payslip. A payslip line is pay, not utility
+/// recovery.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class PayslipLineHasRentalUnitError(LineId lineId)
+    : BudgetError("Budget.PayslipLineHasRentalUnit", "A line tied to a rental unit can't be put in a payslip.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
 /// Error indicating a payslip can't be removed because it still has lines other than its net pay.
 /// </summary>
 /// <param name="payslipId">The payslip given.</param>

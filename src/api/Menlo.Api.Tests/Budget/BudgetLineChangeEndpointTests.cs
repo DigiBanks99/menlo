@@ -292,6 +292,72 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
     }
 
     [Test]
+    public async Task AMemberPutsALineWithAPaymentInAPayslip()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto water) = await CreateBudgetWithCategoryAsync(client);
+        User wilma = await NewMemberAsync(factory);
+        LineDto line = await AddLineAsync(client, year, water.Id, wilma);
+        PayslipDto payslip = await AddPayslipAsync(client, year, wilma);
+        await RecordPaymentAsync(factory, year, line.Id, wilma);
+
+        HttpResponseMessage response = await PatchAsync(
+            client, year, line.Id, new EditLineRequest(PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning));
+        using JsonDocument problem = await ReadProblemAsync(response);
+        Line stored = (await StoredLinesAsync(factory, year)).Single(l => l.Id == new LineId(line.Id));
+
+        ItShouldRefuseBecauseTheLineHasPayments();
+        ItShouldLeaveTheLineAsItWas();
+
+        void ItShouldRefuseBecauseTheLineHasPayments() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.PayslipLineHasPayments"));
+
+        void ItShouldLeaveTheLineAsItWas() => stored.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBeNull(),
+            l => l.TakesPayments.ShouldBeTrue());
+    }
+
+    [Test]
+    public async Task AMemberPutsALineForARentalUnitInAPayslip()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto recovery) = await CreateBudgetWithCategoryAsync(client);
+        User wilma = await NewMemberAsync(factory);
+        HttpResponseMessage unitResponse = await client.PostAsJsonAsync(
+            "/api/rental-units", new CreateRentalUnitRequest($"Unit {Guid.NewGuid():N}"), Cancellation);
+        unitResponse.EnsureSuccessStatusCode();
+        RentalUnitDto unit = (await unitResponse.Content.ReadFromJsonAsync<RentalUnitDto>(Json, Cancellation)).ShouldNotBeNull();
+        HttpResponseMessage added = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines",
+            new AddLineRequest(
+                recovery.Id, "Utility recovery", LineDirection.Income, LineType.Variable,
+                [new PayerDto(wilma.Id.Value, 100)], new BeneficiaryDto(Household: true), RentalUnitId: unit.Id),
+            Cancellation);
+        added.EnsureSuccessStatusCode();
+        LineDto line = (await added.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
+        PayslipDto payslip = await AddPayslipAsync(client, year, wilma);
+
+        HttpResponseMessage response = await PatchAsync(
+            client, year, line.Id, new EditLineRequest(PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning));
+        using JsonDocument problem = await ReadProblemAsync(response);
+        Line stored = (await StoredLinesAsync(factory, year)).Single(l => l.Id == new LineId(line.Id));
+
+        ItShouldRefuseBecauseTheLineIsForARentalUnit();
+        ItShouldLeaveTheLineAsItWas();
+
+        void ItShouldRefuseBecauseTheLineIsForARentalUnit() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.PayslipLineHasRentalUnit"));
+
+        void ItShouldLeaveTheLineAsItWas() => stored.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBeNull(),
+            l => l.RentalUnitId.ShouldBe(new RentalUnitId(unit.Id)));
+    }
+
+    [Test]
     public async Task AMemberRemovesALine()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
@@ -503,6 +569,14 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
             Cancellation);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private static async Task<PayslipDto> AddPayslipAsync(HttpClient client, int year, User owner)
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/payslips", new CreatePayslipRequest(owner.Id.Value, "Main job"), Cancellation);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<PayslipDto>(Json, Cancellation)).ShouldNotBeNull();
     }
 
     private static Task<HttpResponseMessage> PatchAsync(HttpClient client, int year, Guid lineId, EditLineRequest request) =>

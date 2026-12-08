@@ -215,6 +215,74 @@ public sealed class BudgetLineEditTests
         }
     }
 
+    [Test]
+    public void ALineWithPaymentsIsPutInAPayslip()
+    {
+        (BudgetAggregate budget, Line line, _) = BudgetWithLine();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        budget.ClearDomainEvents();
+
+        Result<Line, BudgetError> result = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning), Members(Wilma), NoTags, hasPayments: true);
+
+        ItShouldBeRefused();
+        ItShouldLeaveTheLineAsItWas();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<PayslipLineHasPaymentsError>().ShouldSatisfyAllConditions(
+            e => e.Code.ShouldBe("Budget.PayslipLineHasPayments"),
+            e => e.LineId.ShouldBe(line.Id));
+
+        void ItShouldLeaveTheLineAsItWas() => line.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBeNull(),
+            l => l.PayslipKind.ShouldBeNull(),
+            l => l.TakesPayments.ShouldBeTrue(),
+            _ => budget.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Test]
+    public void ALineWithPaymentsIsEditedWithoutAPayslip()
+    {
+        (BudgetAggregate budget, Line line, _) = BudgetWithLine();
+
+        Result<Line, BudgetError> result = budget.EditLine(
+            line.Id, new LineChanges(Name: "Water"), Members(Wilma), NoTags, hasPayments: true);
+
+        result.IsSuccess.ShouldBeTrue();
+    }
+
+    [Test]
+    public void ALineForARentalUnitIsPutInAPayslip()
+    {
+        BudgetAggregate budget = BudgetAggregate.Create(2027).Value;
+        Category recovery = budget.AddCategory("Recovery", parentId: null).Value;
+        RentalUnitId cottage = RentalUnitId.NewId();
+        Line line = budget.AddLine(
+            new NewLine(
+                recovery.Id, "Utility recovery", LineDirection.Income, LineType.Variable, [new Payer(Wilma, 100)], Beneficiary.Household,
+                RentalUnitId: cottage, TakesPayments: false),
+            Members(Wilma),
+            NoTags,
+            new HashSet<RentalUnitId> { cottage }).Value;
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        budget.ClearDomainEvents();
+
+        Result<Line, BudgetError> result = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: payslip.Id, PayslipKind: PayslipKind.Earning), Members(Wilma), NoTags);
+
+        ItShouldBeRefused();
+        ItShouldLeaveTheLineAsItWas();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<PayslipLineHasRentalUnitError>().ShouldSatisfyAllConditions(
+            e => e.Code.ShouldBe("Budget.PayslipLineHasRentalUnit"),
+            e => e.LineId.ShouldBe(line.Id));
+
+        void ItShouldLeaveTheLineAsItWas() => line.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBeNull(),
+            l => l.PayslipKind.ShouldBeNull(),
+            l => l.RentalUnitId.ShouldBe(cottage),
+            _ => budget.DomainEvents.ShouldBeEmpty());
+    }
+
     private static IReadOnlySet<BeneficiaryTagId> NoTags { get; } = new HashSet<BeneficiaryTagId>();
 
     private static IReadOnlySet<UserId> Members(params UserId[] members) => members.ToHashSet();
