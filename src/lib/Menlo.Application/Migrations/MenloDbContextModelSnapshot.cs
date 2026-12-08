@@ -150,6 +150,12 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("year");
 
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id")
                         .HasName("pk_budgets");
 

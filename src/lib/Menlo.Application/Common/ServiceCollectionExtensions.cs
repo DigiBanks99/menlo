@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
             .AddScoped<CurrentUser>()
             .AddScoped<IAuditStampFactory>(sp => new AuditStampFactory(sp.ResolveCurrentUser(), sp.GetRequiredService<TimeProvider>()))
             .AddScoped<ISoftDeleteStampFactory>(sp => new SoftDeleteStampFactory(sp.ResolveCurrentUser(), sp.GetRequiredService<TimeProvider>()))
+            .AddScoped<BudgetVersionInterceptor>()
             .AddScoped<AuditingInterceptor>()
             .AddScoped<SoftDeleteInterceptor>()
             .AddDbContext<MenloDbContext>((sp, options) =>
@@ -49,6 +50,7 @@ public static class ServiceCollectionExtensions
                     .UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
                     .UseSnakeCaseNamingConvention()
                     .AddInterceptors(
+                        sp.GetRequiredService<BudgetVersionInterceptor>(),
                         sp.GetRequiredService<AuditingInterceptor>(),
                         sp.GetRequiredService<SoftDeleteInterceptor>())
                     .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));

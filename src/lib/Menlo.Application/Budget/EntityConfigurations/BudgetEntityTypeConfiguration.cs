@@ -9,6 +9,13 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
     /// <summary>The name of the unique index that keeps one budget per year.</summary>
     public const string YearIndexName = "ix_budgets_year";
 
+    /// <summary>
+    /// The budget's version: PostgreSQL's <c>xmin</c> system column, which moves whenever the row is written. It is the
+    /// only concurrency token in the budget. <c>BudgetVersionInterceptor</c> writes the row whenever anything in the
+    /// budget changes, so a save made against a budget someone else has since changed is refused.
+    /// </summary>
+    public const string VersionProperty = "xmin";
+
     public void Configure(EntityTypeBuilder<BudgetAggregate> builder)
     {
         builder.ToTable("budgets", "budget");
@@ -20,6 +27,12 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
 
         builder.Property(budget => budget.Year)
             .IsRequired();
+
+        // A shadow property: the domain doesn't know the version, and no table of its own carries one
+        builder.Property<uint>(VersionProperty)
+            .HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate()
+            .IsConcurrencyToken();
 
         builder.Property(budget => budget.CreatedBy)
             .IsRequired(false);

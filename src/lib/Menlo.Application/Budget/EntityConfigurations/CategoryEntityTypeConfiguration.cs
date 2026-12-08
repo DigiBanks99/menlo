@@ -6,6 +6,13 @@ namespace Menlo.Application.Budget.EntityConfigurations;
 
 public sealed class CategoryEntityTypeConfiguration : IEntityTypeConfiguration<Category>
 {
+    /// <summary>
+    /// The name of the unique index that keeps a category's name its own among its siblings, ignoring case. It is an
+    /// expression index on <c>(budget_id, coalesce(parent_id, empty uuid), lower(name))</c>, which the migration makes
+    /// in SQL.
+    /// </summary>
+    public const string NameIndexName = "ix_categories_budget_parent_name";
+
     public void Configure(EntityTypeBuilder<Category> builder)
     {
         builder.ToTable("categories", "budget");
