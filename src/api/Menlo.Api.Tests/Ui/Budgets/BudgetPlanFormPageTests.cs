@@ -185,6 +185,29 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task AnAmountWithThreeDecimalsOrAboveTheStoredMaximumShowsAFieldError()
+    {
+        await using Household household = await HouseholdAsync();
+        HttpClient client = household.Client;
+        int year = household.Year;
+
+        HttpResponseMessage response = await client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{year}/categories/{household.Water}/commits",
+            [
+                new("fromMonth", "8"),
+                new("lineId", household.Municipal.ToString()), new("amount", "100.005"),
+                new("lineId", household.Sewerage.ToString()), new("amount", "100000000000000000000")
+            ]);
+        IHtmlDocument form = await response.DocumentAsync();
+        IElement[] lines = [.. form.QuerySelectorAll("[data-testid='plan-line']")];
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        lines.ShouldAllBe(l => l.TextContent.Contains("Enter an amount in rand and cents"));
+        lines[0].ByTestId("plan-line-amount").GetAttribute("value").ShouldBe("100.005");
+    }
+
+    [Test]
     public async Task AMemberSavesACategoryWithMistakes()
     {
         await using Household household = await HouseholdAsync();

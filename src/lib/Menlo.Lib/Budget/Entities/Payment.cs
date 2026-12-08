@@ -276,7 +276,7 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
     }
 
     private static bool IsAboveZeroInRands(Money amount) =>
-        amount.Amount > 0 && string.Equals(amount.Currency, Currency, StringComparison.Ordinal);
+        amount.Amount > 0 && amount.IsWithinStoredRange && string.Equals(amount.Currency, Currency, StringComparison.Ordinal);
 
     private static PaymentError? SplitProblem(Budget budget, PaymentKind kind, NewPaymentSplit split)
     {

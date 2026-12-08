@@ -10,6 +10,15 @@ namespace Menlo.Lib.Common.ValueObjects;
 /// </summary>
 public readonly record struct Money : IComparable<Money>
 {
+    /// <summary>The total digits a stored amount can have: PostgreSQL's <c>numeric(18,2)</c>.</summary>
+    public const int StoredPrecision = 18;
+
+    /// <summary>The decimals a stored amount can have: rand and cents.</summary>
+    public const int StoredScale = 2;
+
+    /// <summary>The largest amount, and the most below zero, that can be stored: 9 999 999 999 999 999.99.</summary>
+    public const decimal MaxStoredAmount = 9_999_999_999_999_999.99m;
+
     /// <summary>
     /// Gets the monetary amount with 2 decimal places precision.
     /// </summary>
@@ -43,6 +52,30 @@ public readonly record struct Money : IComparable<Money>
     {
         return string.IsNullOrWhiteSpace(currency) ? (Result<Money, Error>)new EmptyCurrencyError() : (Result<Money, Error>)new Money(amount, currency);
     }
+
+    /// <summary>
+    /// Gets whether an amount can be stored as it is: in rand and cents, with no more than <see cref="MaxStoredAmount"/>
+    /// either side of zero.
+    /// </summary>
+    /// <param name="amount">The amount to check.</param>
+    /// <returns><see langword="true"/> when storing the amount changes nothing about it.</returns>
+    public static bool IsStorable(decimal amount) =>
+        amount >= -MaxStoredAmount && amount <= MaxStoredAmount && decimal.Round(amount, StoredScale) == amount;
+
+    /// <summary>
+    /// Gets whether this amount is within <see cref="MaxStoredAmount"/> either side of zero.
+    /// </summary>
+    public bool IsWithinStoredRange => Amount >= -MaxStoredAmount && Amount <= MaxStoredAmount;
+
+    /// <summary>
+    /// Creates a Money instance from an amount that is refused rather than rounded: one with more than two decimals,
+    /// or beyond <see cref="MaxStoredAmount"/>, can't be stored as it was given.
+    /// </summary>
+    /// <param name="amount">The monetary amount.</param>
+    /// <param name="currency">The currency code.</param>
+    /// <returns>Success with Money; Failure with InvalidMoneyAmountError or EmptyCurrencyError.</returns>
+    public static Result<Money, Error> CreateStorable(decimal amount, string currency) =>
+        IsStorable(amount) ? Create(amount, currency) : new InvalidMoneyAmountError();
 
     /// <summary>
     /// Creates a Money instance with zero amount in the specified currency.

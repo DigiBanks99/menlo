@@ -163,6 +163,27 @@ public sealed class BudgetPlanEndpointTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task AnAmountWithMoreThanTwoDecimalsOrAboveTheStoredMaximumIsRefusedWith400AndChangesNothing()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (CategoryDto home, LineDto water, _) = await SetUpHomeAsync(factory, client, year);
+
+        HttpResponseMessage threeDecimals = await CommitAsync(client, year, 5, (water.Id, 100.005m));
+        HttpResponseMessage tooLarge = await CommitAsync(client, year, 5, (water.Id, 1e20m));
+        PlanDto plan = await GetPlanAsync(client, year);
+
+        ItShouldRefuseBothWith400();
+        ItShouldChangeNothing();
+
+        void ItShouldRefuseBothWith400() => new[] { threeDecimals.StatusCode, tooLarge.StatusCode }
+            .ShouldAllBe(s => s == HttpStatusCode.BadRequest);
+
+        void ItShouldChangeNothing() => Months(plan, home, water).ShouldAllBe(a => a == 0m);
+    }
+
+    [Test]
     public async Task ThePlanReportsEachMonthsLayersAndAnOverridesCalculatedAmount()
     {
         int year = TestYears.Next();

@@ -201,6 +201,20 @@ public sealed class PaymentTests
     }
 
     [Test]
+    public void APaymentOrSplitAboveTheStoredMaximumIsRefused()
+    {
+        Fixture f = new();
+        decimal tooMuch = 1e20m;
+
+        Result<Payment, PaymentError> payment = Payment.Record(f.Budget, f.Expense(tooMuch, f.Split(f.Water, 10m)));
+        Result<Payment, PaymentError> split = Payment.Record(f.Budget, f.Expense(10m, f.Split(f.Water, tooMuch)));
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => new[] { payment, split }.ShouldAllBe(r => r.Error is InvalidPaymentAmountError);
+    }
+
+    [Test]
     public void APaymentNotInRandsIsRefused()
     {
         Fixture f = new();

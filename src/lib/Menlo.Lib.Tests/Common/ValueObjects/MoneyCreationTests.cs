@@ -243,6 +243,36 @@ public sealed class MoneyCreationTests
         money1.ShouldNotBe(money2);
         (money1 != money2).ShouldBeTrue();
     }
+
+    [Test]
+    [Arguments(100.005, false)]
+    [Arguments(0.001, false)]
+    [Arguments(100.00, true)]
+    [Arguments(100.5, true)]
+    [Arguments(-100.25, true)]
+    [Arguments(1e20, false)]
+    [Arguments(-1e20, false)]
+    public void AnAmountIsStorableOnlyInRandAndCentsWithinTheMaximum(double amount, bool expected)
+    {
+        Money.IsStorable((decimal)amount).ShouldBe(expected);
+    }
+
+    [Test]
+    public void TheMaximumItselfIsStorableAndACentMoreIsNot()
+    {
+        Money.IsStorable(Money.MaxStoredAmount).ShouldBeTrue();
+        Money.IsStorable(Money.MaxStoredAmount + 0.01m).ShouldBeFalse();
+    }
+
+    [Test]
+    public void CreatingAStorableMoneyRefusesWhatRoundingWouldChange()
+    {
+        Result<Money, Error> threeDecimals = Money.CreateStorable(100.005m, "ZAR");
+        Result<Money, Error> tooLarge = Money.CreateStorable(1e20m, "ZAR");
+        Result<Money, Error> fine = Money.CreateStorable(100.5m, "ZAR");
+
+        threeDecimals.Error.ShouldBeOfType<InvalidMoneyAmountError>();
+        tooLarge.Error.ShouldBeOfType<InvalidMoneyAmountError>();
+        fine.Value.Amount.ShouldBe(100.5m);
+    }
 }
-
-

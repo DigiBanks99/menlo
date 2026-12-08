@@ -257,6 +257,24 @@ public sealed class BudgetPlanTests
     }
 
     [Test]
+    public void AnAmountAboveTheStoredMaximumIsRefusedAndNothingChanges()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+
+        Result<IReadOnlyList<CommittedLine>, BudgetError> result =
+            budget.Commit(5, [Amount(water, 1e20m)], May2027);
+        Result<IReadOnlyList<CommittedLine>, BudgetError> atTheMaximum =
+            budget.Commit(5, [Amount(water, Money.MaxStoredAmount)], May2027);
+
+        ItShouldRefuseTheAmountAboveTheMaximum();
+        ItShouldAcceptTheMaximumItself();
+
+        void ItShouldRefuseTheAmountAboveTheMaximum() => result.Error.ShouldBeOfType<InvalidCommitError>();
+
+        void ItShouldAcceptTheMaximumItself() => atTheMaximum.IsSuccess.ShouldBeTrue();
+    }
+
+    [Test]
     public void ABudgetOfAnEarlierYearCanNotBeCommittedTo()
     {
         (BudgetAggregate budget, Line water) = BudgetWithLine();

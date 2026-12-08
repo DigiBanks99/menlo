@@ -21,7 +21,7 @@ public sealed partial class Budget
     /// <param name="amounts">The amount for each line, none twice.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What was written for each line, or why it was refused: the month isn't a month of the year or is
-    /// frozen, an amount is below zero, a line is in it twice, or the budget has no such line.</returns>
+    /// frozen, an amount is below zero or above the stored maximum, a line is in it twice, or the budget has no such line.</returns>
     public Result<IReadOnlyList<CommittedLine>, BudgetError> Commit(
         int fromMonth,
         IReadOnlyList<LineAmount> amounts,
@@ -45,6 +45,11 @@ public sealed partial class Budget
         if (amounts.Any(a => a.Amount.Amount < 0))
         {
             return new InvalidCommitError("An amount can't be below zero.");
+        }
+
+        if (amounts.Any(a => !a.Amount.IsWithinStoredRange))
+        {
+            return new InvalidCommitError("An amount can be no more than R9 999 999 999 999 999.99.");
         }
 
         List<(Line Line, Money Amount)> lines = [];
