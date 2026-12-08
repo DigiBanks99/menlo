@@ -1,3 +1,4 @@
+using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -35,7 +36,7 @@ public sealed class ProposalEntityTypeConfiguration : IEntityTypeConfiguration<P
             .IsRequired(false);
 
         builder.Property(proposal => proposal.Band)
-            .HasConversion<string>()
+            .HasConversion<VarianceBandValueConverter>()
             .HasMaxLength(EnumColumnLength)
             .IsRequired(false);
 

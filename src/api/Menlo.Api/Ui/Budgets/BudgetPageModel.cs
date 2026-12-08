@@ -834,20 +834,20 @@ public sealed record BudgetActualCell(string Text, string Band, string BandLabel
     /// <summary>The cell for an amount in a band.</summary>
     public static BudgetActualCell Of(decimal amount, VarianceBand band, bool isStandIn) => new(
         MoneyFormat.Number(amount),
-        band switch
+        band.Name switch
         {
-            VarianceBand.OnPlan => "on-plan",
-            VarianceBand.Better => "better",
-            VarianceBand.Worse => "worse",
-            VarianceBand.WellWorse => "well-worse",
+            nameof(VarianceBand.OnPlan) => "on-plan",
+            nameof(VarianceBand.Better) => "better",
+            nameof(VarianceBand.Worse) => "worse",
+            nameof(VarianceBand.WellWorse) => "well-worse",
             _ => "not-known"
         },
-        band switch
+        band.Name switch
         {
-            VarianceBand.OnPlan => "On plan",
-            VarianceBand.Better => "Better than planned",
-            VarianceBand.Worse => "Worse than planned",
-            VarianceBand.WellWorse => "Well worse than planned",
+            nameof(VarianceBand.OnPlan) => "On plan",
+            nameof(VarianceBand.Better) => "Better than planned",
+            nameof(VarianceBand.Worse) => "Worse than planned",
+            nameof(VarianceBand.WellWorse) => "Well worse than planned",
             _ => "Not known yet"
         },
         isStandIn);

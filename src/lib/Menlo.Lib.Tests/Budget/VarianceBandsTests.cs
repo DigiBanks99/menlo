@@ -10,30 +10,30 @@ namespace Menlo.Lib.Tests.Budget;
 public sealed class VarianceBandsTests
 {
     [Test]
-    [Arguments(1000, 1050, VarianceBand.OnPlan)]
-    [Arguments(1000, 950, VarianceBand.OnPlan)]
-    [Arguments(1000, 1051, VarianceBand.Worse)]
-    [Arguments(1000, 949, VarianceBand.Better)]
-    [Arguments(2000, 2100, VarianceBand.OnPlan)]
-    [Arguments(2000, 2101, VarianceBand.Worse)]
-    [Arguments(100, 150, VarianceBand.OnPlan)]
-    [Arguments(100, 151, VarianceBand.Worse)]
-    [Arguments(0, 50, VarianceBand.OnPlan)]
-    public void AnExpenseIsOnPlanWithin5PercentOrR50WhicheverIsLarger(decimal planned, decimal actual, VarianceBand expected) =>
-        VarianceBands.Judge(LineDirection.Expense, planned, actual).ShouldBe(expected);
+    [Arguments(1000, 1050, nameof(VarianceBand.OnPlan))]
+    [Arguments(1000, 950, nameof(VarianceBand.OnPlan))]
+    [Arguments(1000, 1051, nameof(VarianceBand.Worse))]
+    [Arguments(1000, 949, nameof(VarianceBand.Better))]
+    [Arguments(2000, 2100, nameof(VarianceBand.OnPlan))]
+    [Arguments(2000, 2101, nameof(VarianceBand.Worse))]
+    [Arguments(100, 150, nameof(VarianceBand.OnPlan))]
+    [Arguments(100, 151, nameof(VarianceBand.Worse))]
+    [Arguments(0, 50, nameof(VarianceBand.OnPlan))]
+    public void AnExpenseIsOnPlanWithin5PercentOrR50WhicheverIsLarger(decimal planned, decimal actual, string expected) =>
+        VarianceBands.Judge(LineDirection.Expense, planned, actual).Name.ShouldBe(expected);
 
     [Test]
-    [Arguments(1000, 1201, VarianceBand.Worse)]
-    [Arguments(5000, 6000, VarianceBand.Worse)]
-    [Arguments(5000, 6001, VarianceBand.WellWorse)]
-    [Arguments(5000, 5499, VarianceBand.Worse)]
-    [Arguments(1000, 1500, VarianceBand.WellWorse)]
-    [Arguments(1000, 1499, VarianceBand.Worse)]
-    [Arguments(1000, 1700, VarianceBand.WellWorse)]
-    [Arguments(0, 500, VarianceBand.WellWorse)]
-    [Arguments(0, 200, VarianceBand.Worse)]
-    public void AnExpenseIsWellWorseOnlyWhenMoreThan20PercentAndAtLeastR500Over(decimal planned, decimal actual, VarianceBand expected) =>
-        VarianceBands.Judge(LineDirection.Expense, planned, actual).ShouldBe(expected);
+    [Arguments(1000, 1201, nameof(VarianceBand.Worse))]
+    [Arguments(5000, 6000, nameof(VarianceBand.Worse))]
+    [Arguments(5000, 6001, nameof(VarianceBand.WellWorse))]
+    [Arguments(5000, 5499, nameof(VarianceBand.Worse))]
+    [Arguments(1000, 1500, nameof(VarianceBand.WellWorse))]
+    [Arguments(1000, 1499, nameof(VarianceBand.Worse))]
+    [Arguments(1000, 1700, nameof(VarianceBand.WellWorse))]
+    [Arguments(0, 500, nameof(VarianceBand.WellWorse))]
+    [Arguments(0, 200, nameof(VarianceBand.Worse))]
+    public void AnExpenseIsWellWorseOnlyWhenMoreThan20PercentAndAtLeastR500Over(decimal planned, decimal actual, string expected) =>
+        VarianceBands.Judge(LineDirection.Expense, planned, actual).Name.ShouldBe(expected);
 
     [Test]
     public void IncomeFlipsTheDirection()

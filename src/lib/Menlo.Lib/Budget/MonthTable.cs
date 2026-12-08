@@ -322,14 +322,14 @@ public sealed record MonthTable(
             }
 
             VarianceBand thisMonth = VarianceBands.JudgeCurrentMonth(direction, planned, actual);
-            if (thisMonth is not (VarianceBand.Worse or VarianceBand.WellWorse))
+            if (thisMonth.IsFine)
             {
                 return judgement;
             }
 
             string over = $"{FixedAndEventJudge.FormatRand(actual - planned)} over this month";
             return new LineJudgement(
-                (VarianceBand)Math.Max((int)judgement.Band, (int)thisMonth),
+                thisMonth.IsWorseThan(judgement.Band) ? thisMonth : judgement.Band,
                 judgement.Text is null ? over : $"{judgement.Text}; {over}");
         }
     }

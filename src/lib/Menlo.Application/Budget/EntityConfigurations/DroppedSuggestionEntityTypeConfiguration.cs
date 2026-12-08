@@ -1,3 +1,4 @@
+using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,7 @@ public sealed class DroppedSuggestionEntityTypeConfiguration : IEntityTypeConfig
             .HasMaxLength(EnumColumnLength);
 
         builder.Property(dropped => dropped.Band)
-            .HasConversion<string>()
+            .HasConversion<VarianceBandValueConverter>()
             .HasMaxLength(EnumColumnLength)
             .IsRequired();
     }

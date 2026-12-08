@@ -88,7 +88,7 @@ public static class RulesPass
     private static Finding? VariableFinding(Line line, decimal[] planned, decimal?[] recorded, int completedMonths)
     {
         LineJudgement judgement = VariableAndProvisionJudge.JudgeVariable(line.Direction, planned, recorded, completedMonths);
-        if (judgement.Band is VarianceBand.NotKnown or VarianceBand.OnPlan)
+        if (judgement.Band == VarianceBand.NotKnown || judgement.Band == VarianceBand.OnPlan)
         {
             return null;
         }
@@ -119,7 +119,7 @@ public static class RulesPass
     private static Finding? ProvisionFinding(Line line, decimal[] planned, decimal?[] recorded, int completedMonths)
     {
         LineJudgement judgement = VariableAndProvisionJudge.JudgeProvision(line.Direction, planned, recorded, completedMonths);
-        if (judgement.Band is not (VarianceBand.Worse or VarianceBand.WellWorse))
+        if (judgement.Band.IsFine)
         {
             return null;
         }
