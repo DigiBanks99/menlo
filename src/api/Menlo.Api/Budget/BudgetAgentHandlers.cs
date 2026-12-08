@@ -38,7 +38,7 @@ public sealed class BudgetAgentHandlers(IBudgetContext context, BudgetAgent agen
     /// <returns>How many are open; none when the year has no budget.</returns>
     public async Task<int> OpenSuggestionsAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
 
         return budget?.Proposals.Count(p => p.IsSuggestion) ?? 0;
     }
@@ -51,7 +51,7 @@ public sealed class BudgetAgentHandlers(IBudgetContext context, BudgetAgent agen
     /// <returns>The status, or why it is refused: the year has no budget.</returns>
     public async Task<Result<AgentStatusDto, BudgetError>> StatusAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);

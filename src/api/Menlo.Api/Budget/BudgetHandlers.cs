@@ -67,9 +67,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         CopyBudgetRequest? request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets
-            .AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -114,9 +112,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// <returns>The checklist, or <see langword="null"/> when the year has no budget.</returns>
     public async Task<CopyChecklistDto?> GetCopyChecklistAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets
-            .AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
 
         return budget is null
             ? null
@@ -150,11 +146,19 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// <returns>The year's budget with its category tree, or <see langword="null"/> when the year has none.</returns>
     public async Task<BudgetDto?> GetAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets
-            .AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        // The tree needs only the categories: reuse the budget this request has loaded, else read just them
+        if (context.LoadedBudget(year) is { } loaded)
+        {
+            return ToDto(loaded.Id.Value, loaded.Year, loaded.Categories);
+        }
 
-        return budget is null ? null : ToDto(budget);
+        var found = await context.Budgets
+            .AsNoTracking()
+            .Where(b => b.Year == year)
+            .Select(b => new { b.Id, b.Year, b.Categories })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return found is null ? null : ToDto(found.Id.Value, found.Year, found.Categories);
     }
 
     /// <summary>
@@ -218,7 +222,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         Guid? parentId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -258,7 +262,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         Guid? parentId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -295,7 +299,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         Guid categoryId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -312,13 +316,15 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         return removed;
     }
 
-    private static BudgetDto ToDto(BudgetAggregate budget)
+    private static BudgetDto ToDto(BudgetAggregate budget) => ToDto(budget.Id.Value, budget.Year, budget.Categories);
+
+    private static BudgetDto ToDto(Guid id, int year, IEnumerable<Category> categories)
     {
-        ILookup<CategoryId?, Category> byParent = budget.Categories.ToLookup(category => category.ParentId);
+        ILookup<CategoryId?, Category> byParent = categories.ToLookup(category => category.ParentId);
 
         return new BudgetDto(
-            budget.Id.Value,
-            budget.Year,
+            id,
+            year,
             CategoryTree.ByName(byParent[null])
                 .Select(category => ToDto(category, CategoryTree.ByName(byParent[category.Id]).Select(child => ToDto(child, [])).ToList()))
                 .ToList());

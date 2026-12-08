@@ -38,7 +38,8 @@ public readonly record struct Money : IComparable<Money>
     /// <param name="currency">The currency code.</param>
     private Money(decimal amount, string currency)
     {
-        Amount = Math.Round(amount, 2, MidpointRounding.ToEven);
+        // Adding 0.00 gives the amount the two decimals it has once stored, so 0 reads back as 0.00
+        Amount = Math.Round(amount, 2, MidpointRounding.ToEven) + 0.00m;
         Currency = currency.ToUpperInvariant();
     }
 

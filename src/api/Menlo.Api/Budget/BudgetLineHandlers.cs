@@ -29,7 +29,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         AddLineRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -94,9 +94,14 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// <returns>The line, or <see langword="null"/> when the year has no budget or the budget has no such line.</returns>
     public async Task<LineDto?> GetLineAsync(int year, Guid lineId, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
         LineId id = new(lineId);
-        Line? line = budget?.Lines.FirstOrDefault(l => l.Id == id);
+        Line? line = context.LoadedBudget(year)?.Lines.FirstOrDefault(l => l.Id == id)
+            ?? await context.Budgets
+                .AsNoTracking()
+                .Where(b => b.Year == year)
+                .SelectMany(b => b.Lines)
+                .Where(l => l.Id == id)
+                .SingleOrDefaultAsync(cancellationToken);
 
         return line is null ? null : ToDto(line);
     }
@@ -109,11 +114,14 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// <returns>Each line's ID with its beneficiary; empty when the year has no budget.</returns>
     public async Task<IReadOnlyDictionary<Guid, BeneficiaryDto>> BeneficiariesAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        IEnumerable<Line> lines = context.LoadedBudget(year)?.Lines
+            ?? await context.Budgets
+                .AsNoTracking()
+                .Where(b => b.Year == year)
+                .SelectMany(b => b.Lines)
+                .ToListAsync(cancellationToken);
 
-        return budget is null
-            ? new Dictionary<Guid, BeneficiaryDto>()
-            : budget.Lines.ToDictionary(line => line.Id.Value, line => ToDto(line).Beneficiary);
+        return lines.ToDictionary(line => line.Id.Value, line => ToDto(line).Beneficiary);
     }
 
     /// <summary>
@@ -133,7 +141,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         EditLineRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -193,7 +201,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// line, or the line is in use.</returns>
     public async Task<UnitResult<BudgetError>> RemoveLineAsync(int year, Guid lineId, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);

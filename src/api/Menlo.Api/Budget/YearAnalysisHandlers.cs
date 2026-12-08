@@ -50,7 +50,7 @@ public sealed class YearAnalysisHandlers(
     /// <returns>The input, or why there is none: the year has no budget.</returns>
     public async Task<Result<YearAnalysisInput, BudgetError>> ReadInputAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);

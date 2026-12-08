@@ -28,7 +28,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         CreatePayslipRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -68,7 +68,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         UpdatePayslipRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -108,7 +108,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         Guid payslipId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return UnitResult.Failure<BudgetError>(new BudgetNotFoundError(year));
@@ -140,7 +140,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         Guid payslipId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);

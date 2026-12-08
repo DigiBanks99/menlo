@@ -25,7 +25,7 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
     /// <returns>The view, or why it can't be read: the year has no budget, or there is no such rental unit.</returns>
     public async Task<Result<RentalViewDto, BudgetError>> GetAsync(int year, Guid rentalUnitId, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);

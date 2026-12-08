@@ -402,9 +402,7 @@ public sealed class BudgetProposalHandlers(
     /// <returns>The proposals by name, or <see langword="null"/> when the year has no budget.</returns>
     public async Task<IReadOnlyList<ProposalDto>?> ListAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets
-            .AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
 
         return budget?.Proposals
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
@@ -429,7 +427,7 @@ public sealed class BudgetProposalHandlers(
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
-        context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        context.LoadBudgetAsync(year, cancellationToken);
 
     private Result<ProposalChange, BudgetError> StageDatedChange(
         BudgetAggregate budget,

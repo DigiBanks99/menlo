@@ -1,0 +1,37 @@
+using Microsoft.EntityFrameworkCore;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Application.Budget;
+
+/// <summary>
+/// The one way to load a year's <see cref="BudgetAggregate"/>, with everything that can change with it.
+/// </summary>
+public static class BudgetLoader
+{
+    /// <summary>
+    /// Loads a year's budget with its categories, lines, payers, dated changes, planned amounts, payslips, triggers and
+    /// proposals, tracked. The request's <c>DbContext</c> keeps the copy, so asking again in the same request returns
+    /// the copy already loaded, with whatever has since been changed or saved in it, and queries nothing. A new request
+    /// has a new <c>DbContext</c> and starts from the database: nothing is kept across requests.
+    /// </summary>
+    /// <param name="context">The budget slice of the database.</param>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="cancellationToken">A token to cancel the read.</param>
+    /// <returns>The year's budget, or <see langword="null"/> when the year has none.</returns>
+    public static async Task<BudgetAggregate?> LoadBudgetAsync(
+        this IBudgetContext context,
+        int year,
+        CancellationToken cancellationToken)
+    {
+        return context.LoadedBudget(year) ?? await context.Budgets.SingleOrDefaultAsync(budget => budget.Year == year, cancellationToken);
+    }
+
+    /// <summary>
+    /// Finds the copy of a year's budget this request has already loaded, without querying.
+    /// </summary>
+    /// <param name="context">The budget slice of the database.</param>
+    /// <param name="year">The calendar year.</param>
+    /// <returns>The tracked budget, or <see langword="null"/> when this request hasn't loaded the year's budget.</returns>
+    public static BudgetAggregate? LoadedBudget(this IBudgetContext context, int year) =>
+        context.Budgets.Local.FirstOrDefault(budget => budget.Year == year);
+}
