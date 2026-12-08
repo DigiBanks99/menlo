@@ -56,16 +56,16 @@ internal static class BudgetRentalUnitsEndpoints
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
         string name = form["name"].ToString();
 
-        Result<RentalUnitDto?, BudgetError> updated = await handlers.UpdateAsync(rentalUnitId, name, cancellationToken);
-        if (updated.IsSuccess && updated.Value is { } unit)
+        Result<RentalUnitDto, BudgetError> updated = await handlers.UpdateAsync(rentalUnitId, name, cancellationToken);
+        if (updated.IsSuccess)
         {
             return new HxResponse()
-                .Toast($"Saved {unit.Name}.")
+                .Toast($"Saved {updated.Value.Name}.")
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context);
         }
 
-        if (updated.IsSuccess)
+        if (updated.Error is RentalUnitNotFoundError)
         {
             return Gone(context, rentalUnitId);
         }
@@ -87,7 +87,7 @@ internal static class BudgetRentalUnitsEndpoints
 
     private static FormErrors ErrorsFor(BudgetError error) => error switch
     {
-        InvalidRentalUnitNameError => FormErrors.None.Add("name", error.Message),
+        InvalidRentalUnitNameError or RentalUnitNameTakenError => FormErrors.None.Add("name", error.Message),
         _ => FormErrors.None.AddForm(error.Message)
     };
 }

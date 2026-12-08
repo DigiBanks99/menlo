@@ -198,10 +198,14 @@ public sealed class RentalUnitEndpointTests(PostgresApiFixture fixture) : TestFi
         HttpResponseMessage get = await client.GetAsync($"/api/rental-units/{missing}", Cancellation);
         HttpResponseMessage patch = await client.PatchAsJsonAsync($"/api/rental-units/{missing}", new UpdateRentalUnitRequest("Cottage"), Cancellation);
 
+        using JsonDocument getProblem = await ReadProblemAsync(get);
+        using JsonDocument patchProblem = await ReadProblemAsync(patch);
+
         ItShouldFindNoUnit();
 
-        void ItShouldFindNoUnit() => new[] { get.StatusCode, patch.StatusCode }
-            .ShouldAllBe(status => status == HttpStatusCode.NotFound);
+        void ItShouldFindNoUnit() => new[] { (get, getProblem), (patch, patchProblem) }.ShouldAllBe(answer =>
+            answer.Item1.StatusCode == HttpStatusCode.NotFound
+            && answer.Item2.RootElement.GetProperty("code").GetString() == "RentalUnit.NotFound");
     }
 
     [Test]

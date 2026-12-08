@@ -7,6 +7,12 @@ namespace Menlo.Application.Budget.EntityConfigurations;
 
 public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Payslip>
 {
+    /// <summary>
+    /// The name of the unique index that keeps a payslip's name its owner's own within a budget, ignoring case. It is
+    /// an expression index on <c>(budget_id, owner_id, lower(name))</c>, which the migration makes in SQL.
+    /// </summary>
+    public const string NameIndexName = "ix_payslips_budget_owner_name";
+
     public void Configure(EntityTypeBuilder<Payslip> builder)
     {
         builder.ToTable("payslips", "budget");

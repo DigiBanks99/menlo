@@ -16,7 +16,8 @@ public sealed class RentalUnitContextIntegrationTests(PersistenceFixture fixture
     [Test]
     public async Task ARentalUnitIsSaved()
     {
-        RentalUnit unit = RentalUnit.Create("Garden flat").Value;
+        string name = $"Garden flat {Guid.NewGuid():N}";
+        RentalUnit unit = RentalUnit.Create(name).Value;
 
         await AddAsync(unit);
         RentalUnit? stored = await LoadAsync(unit.Id);
@@ -26,7 +27,7 @@ public sealed class RentalUnitContextIntegrationTests(PersistenceFixture fixture
 
         void ItShouldBeStoredWithItsName() => stored.ShouldNotBeNull().ShouldSatisfyAllConditions(
             u => u.Id.ShouldBe(unit.Id),
-            u => u.Name.ShouldBe("Garden flat"));
+            u => u.Name.ShouldBe(name));
 
         void ItShouldBeStampedByWhoeverSavedIt() => stored!.ShouldSatisfyAllConditions(
             u => u.CreatedBy.ShouldBe(TestAuditStampFactory.TestUserId),
@@ -38,18 +39,19 @@ public sealed class RentalUnitContextIntegrationTests(PersistenceFixture fixture
     [Test]
     public async Task ASavedRentalUnitIsRenamed()
     {
-        RentalUnit unit = RentalUnit.Create("Garden flat").Value;
+        RentalUnit unit = RentalUnit.Create($"Garden flat {Guid.NewGuid():N}").Value;
         await AddAsync(unit);
         RentalUnit? added = await LoadAsync(unit.Id);
 
-        await RenameAsync(unit.Id, "Cottage");
+        string cottage = $"Cottage {Guid.NewGuid():N}";
+        await RenameAsync(unit.Id, cottage);
         RentalUnit? renamed = await LoadAsync(unit.Id);
 
         ItShouldStoreTheNewName();
         ItShouldKeepWhenItWasAdded();
         ItShouldRecordTheChange();
 
-        void ItShouldStoreTheNewName() => renamed.ShouldNotBeNull().Name.ShouldBe("Cottage");
+        void ItShouldStoreTheNewName() => renamed.ShouldNotBeNull().Name.ShouldBe(cottage);
 
         void ItShouldKeepWhenItWasAdded() => renamed!.CreatedAt.ShouldBe(added!.CreatedAt);
 

@@ -203,6 +203,31 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenRentalUnitAndPayslipNamesAreUniqueIgnoringCase()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> indexes = await ctx.Database
+            .SqlQuery<string>($@"SELECT indexdef AS ""Value"" FROM pg_indexes
+                WHERE schemaname = 'budget' AND indexname IN ('ix_rental_units_name', 'ix_payslips_budget_owner_name')
+                ORDER BY indexname")
+            .ToListAsync(ct);
+
+        ItShouldHaveTwoUniqueIndexesOnTheLoweredNames();
+
+        void ItShouldHaveTwoUniqueIndexesOnTheLoweredNames()
+        {
+            indexes.Count.ShouldBe(2);
+            indexes[0].ShouldContain("UNIQUE INDEX ix_payslips_budget_owner_name");
+            indexes[0].ShouldContain("(budget_id, owner_id, lower((name)::text))");
+            indexes[1].ShouldContain("UNIQUE INDEX ix_rental_units_name");
+            indexes[1].ShouldContain("(lower((name)::text))");
+        }
+    }
+
+    [Test]
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheLinesHangOffTheirBudgetCategoryAndPayers()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;

@@ -36,7 +36,7 @@ public sealed partial class Budget
     /// <param name="categoryId">The lowest-level category the net pay sits in, or <see langword="null"/> for the
     /// "Payslips" category. When that has subcategories, the net pay sits in its own "Payslips" subcategory, which is
     /// made when there is none.</param>
-    /// <returns>The new payslip, or why it can't be added: its name is blank or too long, its owner hasn't signed in,
+    /// <returns>The new payslip, or why it can't be added: its name is blank, too long or already one of its owner's payslips, its owner hasn't signed in,
     /// or the category given isn't in the budget or has subcategories.</returns>
     public Result<Payslip, BudgetError> AddPayslip(
         string? name,
@@ -52,6 +52,11 @@ public sealed partial class Budget
         if (!members.Contains(ownerId))
         {
             return new PayslipOwnerNotAMemberError(ownerId);
+        }
+
+        if (IsPayslipNameTaken(ownerId, trimmed, except: null))
+        {
+            return new PayslipNameTakenError(trimmed);
         }
 
         Category category;
@@ -97,6 +102,12 @@ public sealed partial class Budget
         return payslip;
     }
 
+    // A payslip's name is its owner's own within the budget, ignoring case; another owner may use it
+    private bool IsPayslipNameTaken(UserId ownerId, string name, PayslipId? except) =>
+        _payslips.Exists(p => p.OwnerId == ownerId
+            && p.Id != except
+            && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
     // The top-level "Payslips" category, made when there is none. When it has subcategories it is no lowest-level
     // category, so its own "Payslips" subcategory holds the net pay instead, made when there is none
     private Category DefaultPayslipCategory()
@@ -117,7 +128,7 @@ public sealed partial class Budget
     /// </summary>
     /// <param name="payslipId">The payslip to rename.</param>
     /// <param name="name">The new name. Spaces around it are trimmed.</param>
-    /// <returns>The payslip, or why it can't be renamed: it isn't in the budget, or the name is blank or too long.</returns>
+    /// <returns>The payslip, or why it can't be renamed: it isn't in the budget, or the name is blank, too long or already one of its owner's other payslips.</returns>
     public Result<Payslip, BudgetError> RenamePayslip(PayslipId payslipId, string? name)
     {
         Payslip? payslip = _payslips.Find(p => p.Id == payslipId);
@@ -129,6 +140,11 @@ public sealed partial class Budget
         if (!TextRule.TryTrim(name, Payslip.MaxNameLength, out string? trimmed))
         {
             return new InvalidPayslipNameError(name);
+        }
+
+        if (IsPayslipNameTaken(payslip.OwnerId, trimmed, except: payslip.Id))
+        {
+            return new PayslipNameTakenError(trimmed);
         }
 
         payslip.Rename(trimmed);

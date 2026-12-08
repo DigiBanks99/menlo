@@ -366,6 +366,39 @@ public sealed class BudgetPayslipTests
     }
 
     [Test]
+    public void AMembersPayslipNamesAreTheirOwnIgnoringCase()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip main = budget.AddPayslip("Main job", Wilma, Members(Wilma, Pieter)).Value;
+        Payslip side = budget.AddPayslip("Side job", Wilma, Members(Wilma, Pieter)).Value;
+
+        Result<Payslip, BudgetError> repeated = budget.AddPayslip("  MAIN JOB ", Wilma, Members(Wilma, Pieter));
+        Result<Payslip, BudgetError> otherOwner = budget.AddPayslip("Main job", Pieter, Members(Wilma, Pieter));
+        Result<Payslip, BudgetError> renamedToAnother = budget.RenamePayslip(side.Id, "main JOB");
+        Result<Payslip, BudgetError> renamedToItsOwnInAnotherCase = budget.RenamePayslip(main.Id, "MAIN job");
+
+        ItShouldRefuseTheSameOwnersRepeatedName();
+        ItShouldAllowAnotherOwnerTheName();
+        ItShouldRefuseARenameToAnotherPayslipsName();
+        ItShouldAllowARenameToItsOwnNameInAnotherCase();
+
+        void ItShouldRefuseTheSameOwnersRepeatedName() => repeated.ShouldSatisfyAllConditions(
+            r => r.Error.ShouldBeOfType<PayslipNameTakenError>().Code.ShouldBe("Budget.PayslipNameTaken"),
+            r => budget.Payslips.Count(p => p.OwnerId == Wilma).ShouldBe(2),
+            r => budget.Lines.Count.ShouldBe(3));
+
+        void ItShouldAllowAnotherOwnerTheName() => otherOwner.IsSuccess.ShouldBeTrue();
+
+        void ItShouldRefuseARenameToAnotherPayslipsName() => renamedToAnother.ShouldSatisfyAllConditions(
+            r => r.Error.ShouldBeOfType<PayslipNameTakenError>(),
+            r => side.Name.ShouldBe("Side job"));
+
+        void ItShouldAllowARenameToItsOwnNameInAnotherCase() => renamedToItsOwnInAnotherCase.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            r => main.Name.ShouldBe("MAIN job"));
+    }
+
+    [Test]
     public void APayslipIsRenamed()
     {
         BudgetAggregate budget = NewBudget();

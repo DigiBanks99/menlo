@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -29,9 +30,10 @@ public static class RentalUnitEndpoints
         units
             .MapPost("/", Create)
             .WithName("CreateRentalUnit")
-            .WithSummary("Adds a rental unit to the household.")
+            .WithSummary("Adds a rental unit to the household. Its name is its own, ignoring case.")
             .Produces<RentalUnitDto>(StatusCodes.Status201Created)
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         units
             .MapGet("/", List)
@@ -44,15 +46,16 @@ public static class RentalUnitEndpoints
             .WithName("GetRentalUnit")
             .WithSummary("Gets a rental unit.")
             .Produces<RentalUnitDto>()
-            .Produces(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         units
             .MapPatch("/{id:guid}", Update)
             .WithName("UpdateRentalUnit")
-            .WithSummary("Renames a rental unit. Its identity never changes.")
+            .WithSummary("Renames a rental unit. Its identity never changes, and its name is its own, ignoring case.")
             .Produces<RentalUnitDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
-            .Produces(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         units
             .MapGet("/{id:guid}/tax-years/{startYear:int}", GetTaxYear)
@@ -100,7 +103,7 @@ public static class RentalUnitEndpoints
     private static async Task<IResult> Get(Guid id, RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(id, cancellationToken) is { } unit
             ? Results.Ok(unit)
-            : Results.NotFound();
+            : Problem(new RentalUnitNotFoundError(new RentalUnitId(id)), "There is no such rental unit");
 
     private static async Task<IResult> Update(
         Guid id,
@@ -108,19 +111,15 @@ public static class RentalUnitEndpoints
         RentalUnitHandlers handlers,
         CancellationToken cancellationToken)
     {
-        Result<RentalUnitDto?, BudgetError> updated = await handlers.UpdateAsync(id, request.Name, cancellationToken);
-        if (updated.IsFailure)
-        {
-            return Problem(updated.Error, "The rental unit can't be changed");
-        }
+        Result<RentalUnitDto, BudgetError> updated = await handlers.UpdateAsync(id, request.Name, cancellationToken);
 
-        return updated.Value is { } unit ? Results.Ok(unit) : Results.NotFound();
+        return updated.IsSuccess ? Results.Ok(updated.Value) : Problem(updated.Error, "The rental unit can't be changed");
     }
 
-    private static IResult Problem(BudgetError error, string title) =>
-        Results.Problem(
-            title: title,
-            detail: error.Message,
-            statusCode: StatusCodes.Status400BadRequest,
-            extensions: new Dictionary<string, object?> { ["code"] = error.Code });
+    private static IResult Problem(BudgetError error, string title) => error switch
+    {
+        RentalUnitNotFoundError => BudgetEndpoints.Problem(error, "There is no such rental unit", StatusCodes.Status404NotFound),
+        RentalUnitNameTakenError => BudgetEndpoints.Problem(error, "The name is taken", StatusCodes.Status409Conflict),
+        _ => BudgetEndpoints.Problem(error, title, StatusCodes.Status400BadRequest)
+    };
 }

@@ -20,6 +20,19 @@ public sealed class InvalidRentalUnitNameError(string? name)
 }
 
 /// <summary>
+/// Error indicating a rental unit name that another rental unit of the household already has, ignoring case.
+/// </summary>
+/// <param name="name">The name given.</param>
+public sealed class RentalUnitNameTakenError(string name)
+    : BudgetError("RentalUnit.NameTaken", $"There is already a rental unit called \"{name}\".")
+{
+    /// <summary>
+    /// Gets the name given.
+    /// </summary>
+    public string Name { get; } = name;
+}
+
+/// <summary>
 /// Error indicating there is no rental unit with the ID given.
 /// </summary>
 /// <param name="rentalUnitId">The ID given.</param>
