@@ -73,6 +73,22 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     public VarianceBand? Band { get; private set; }
 
     /// <summary>
+    /// Gets the member whose net triggered the suggestion, or <see langword="null"/> for the household's or for no net.
+    /// </summary>
+    public UserId? NetMemberId { get; private set; }
+
+    /// <summary>
+    /// Gets the net's lowest planned figure when the suggestion was made, or <see langword="null"/> when no net
+    /// triggered it.
+    /// </summary>
+    public Money? NetLowestPlanned { get; private set; }
+
+    /// <summary>
+    /// Gets the net that triggered the suggestion with its lowest planned figure, which drop memory keeps.
+    /// </summary>
+    public NetFigure? Net => NetLowestPlanned is { } lowest ? new NetFigure(NetMemberId, lowest) : null;
+
+    /// <summary>
     /// Gets why the agent made the suggestion: what it noticed and the figures behind it.
     /// </summary>
     public string? Reason { get; private set; }
@@ -126,31 +142,40 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
         LineId lineId,
         SuggestionTrigger trigger,
         VarianceBand band,
-        string reason)
+        string reason,
+        NetFigure? net = null)
     {
         Proposal proposal = Create(budgetId, name);
         proposal.Trigger = trigger;
         proposal.SuggestedLineId = lineId;
         proposal.Band = band;
         proposal.Reason = reason;
+        proposal.SetNet(net);
         return proposal;
     }
 
     /// <summary>
     /// Whether this suggestion already says what the agent would now say. Only the budget calls this.
     /// </summary>
-    internal bool Says(string name, VarianceBand band, string reason) =>
-        Name == name && Band == band && Reason == reason;
+    internal bool Says(string name, VarianceBand band, string reason, NetFigure? net) =>
+        Name == name && Band == band && Reason == reason && Net == net;
+
+    private void SetNet(NetFigure? net)
+    {
+        NetMemberId = net?.MemberId;
+        NetLowestPlanned = net?.LowestPlanned;
+    }
 
     /// <summary>
     /// Replaces what the agent said, because the figures moved. The changes the agent staged go with it. Only the
     /// budget calls this.
     /// </summary>
-    internal void Restate(string name, VarianceBand band, string reason)
+    internal void Restate(string name, VarianceBand band, string reason, NetFigure? net)
     {
         Name = name;
         Band = band;
         Reason = reason;
+        SetNet(net);
         _changes.Clear();
     }
 

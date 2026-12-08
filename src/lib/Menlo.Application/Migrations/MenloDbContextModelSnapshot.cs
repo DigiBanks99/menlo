@@ -235,6 +235,15 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("band");
 
+                    b.Property<decimal?>("NetLowestPlanned")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net_lowest_planned");
+
+                    b.Property<Guid?>("NetMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("net_member_id");
+
                     b.HasKey("BudgetId", "LineId", "Trigger")
                         .HasName("pk_dropped_suggestions");
 
@@ -549,6 +558,15 @@ namespace Menlo.Application.Migrations
                         .HasMaxLength(90)
                         .HasColumnType("character varying(90)")
                         .HasColumnName("name");
+
+                    b.Property<decimal?>("NetLowestPlanned")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net_lowest_planned");
+
+                    b.Property<Guid?>("NetMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("net_member_id");
 
                     b.Property<string>("Reason")
                         .HasMaxLength(500)

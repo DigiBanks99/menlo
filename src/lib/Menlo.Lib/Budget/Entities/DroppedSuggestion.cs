@@ -1,10 +1,12 @@
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
 /// What the budget remembers of a suggestion a member dropped: the line, what the agent noticed and how the line was
-/// doing then. The agent doesn't make the same suggestion again until the line is doing worse. It belongs to one year's
+/// doing then. A suggestion a net triggered also remembers that net and its lowest planned figure. The agent doesn't make
+/// the same suggestion again until the line is doing worse or, for a net, the net's lowest planned figure is lower. It belongs to one year's
 /// budget, so a new year starts without it. It is only changed through the budget.
 /// </summary>
 public sealed class DroppedSuggestion
@@ -29,18 +31,32 @@ public sealed class DroppedSuggestion
     /// <summary>Gets how the line was doing when the suggestion was dropped.</summary>
     public VarianceBand Band { get; private set; }
 
+    /// <summary>Gets the member whose net triggered the suggestion, or <see langword="null"/> for the household's or for no net.</summary>
+    public UserId? NetMemberId { get; private set; }
+
+    /// <summary>Gets the net's lowest planned figure when the suggestion was dropped, or <see langword="null"/> when no net triggered it.</summary>
+    public Money? NetLowestPlanned { get; private set; }
+
+    /// <summary>Gets the net that triggered the suggestion with its lowest planned figure, or <see langword="null"/> when none did.</summary>
+    public NetFigure? Net => NetLowestPlanned is { } lowest ? new NetFigure(NetMemberId, lowest) : null;
+
     /// <summary>
-    /// Whether the agent may suggest this again: only when the line is doing worse than when it was dropped.
+    /// Whether the agent may suggest this again: when the line is more severe than when it was dropped or, for a
+    /// suggestion a net triggered, when that net's lowest planned figure is now lower. A memory with no net goes by the
+    /// band alone.
     /// </summary>
     /// <param name="band">How the line is doing now.</param>
-    public bool AllowsSuggestingAt(VarianceBand band) =>
-        // Keeps the order the bands were declared in, which counts Better as above OnPlan; #935 changes this to severity
-        DeclaredOrder.IndexOf(band) > DeclaredOrder.IndexOf(Band);
+    /// <param name="net">The net now, with its lowest planned figure, when a net triggers the suggestion.</param>
+    public bool AllowsSuggestingAt(VarianceBand band, NetFigure? net = null) =>
+        band.IsWorseThan(Band) || (net is { } now && Net is { } remembered && now.IsLowerThan(remembered));
 
-    private static readonly List<VarianceBand> DeclaredOrder = [.. VarianceBand.All];
+    internal static DroppedSuggestion Remember(BudgetId budgetId, LineId lineId, SuggestionTrigger trigger, VarianceBand band, NetFigure? net) =>
+        new(budgetId, lineId, trigger, band) { NetMemberId = net?.MemberId, NetLowestPlanned = net?.LowestPlanned };
 
-    internal static DroppedSuggestion Remember(BudgetId budgetId, LineId lineId, SuggestionTrigger trigger, VarianceBand band) =>
-        new(budgetId, lineId, trigger, band);
-
-    internal void Update(VarianceBand band) => Band = band;
+    internal void Update(VarianceBand band, NetFigure? net)
+    {
+        Band = band;
+        NetMemberId = net?.MemberId;
+        NetLowestPlanned = net?.LowestPlanned;
+    }
 }
