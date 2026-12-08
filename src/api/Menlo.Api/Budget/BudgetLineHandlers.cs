@@ -155,6 +155,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         IReadOnlySet<UserId> members = await SignedInAsync(payers ?? [], beneficiary, cancellationToken);
         IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary, cancellationToken);
 
+        // Payments are stored outside the budget, so ask only when the line is being put in a payslip
+        bool hasPayments = request.PayslipId is not null
+            && (await lineUsage.OfAsync(new LineId(lineId), cancellationToken)).HasPayments;
+
         Result<Line, BudgetError> edited = budget.EditLine(
             new LineId(lineId),
             new LineChanges(
@@ -167,7 +171,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.PayslipId is { } payslip ? new PayslipId(payslip) : null,
                 request.PayslipKind),
             members,
-            tags);
+            tags,
+            hasPayments);
         if (edited.IsFailure)
         {
             return edited.Error;

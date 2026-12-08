@@ -128,7 +128,8 @@ public static class BudgetLineEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(edited.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(edited.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
-                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or PayslipNotFoundError =>
+                or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or PayslipNotFoundError
+                or PayslipLineHasPaymentsError or PayslipLineHasRentalUnitError =>
                 BudgetEndpoints.Problem(edited.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(edited.Error, "The line can't be changed", StatusCodes.Status400BadRequest)
         };

@@ -144,12 +144,16 @@ public sealed partial class Budget
     /// <param name="changes">What to change.</param>
     /// <param name="members">The members, among those the changes name, who have signed in.</param>
     /// <param name="beneficiaryTags">The beneficiary tags, among those the changes name, that exist.</param>
-    /// <returns>The changed line, or why it can't be changed. Nothing changes when it can't.</returns>
+    /// <param name="hasPayments">Whether any payment was recorded against the line. Payments live outside the budget,
+    /// so the caller says; it matters when the changes put the line in a payslip.</param>
+    /// <returns>The changed line, or why it can't be changed. A line with payments, or one tied to a rental unit, can't
+    /// be put in a payslip. Nothing changes when it can't.</returns>
     public Result<Line, BudgetError> EditLine(
         LineId lineId,
         LineChanges changes,
         IReadOnlySet<UserId> members,
-        IReadOnlySet<BeneficiaryTagId> beneficiaryTags)
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags,
+        bool hasPayments = false)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
         if (line is null)
@@ -183,6 +187,20 @@ public sealed partial class Budget
         if (payslip.Value is not null && _payslips.Exists(p => p.NetPayLineId == lineId))
         {
             return new InvalidPayslipLineError();
+        }
+
+        // A line takes payments or is a payslip line, never both, and a payslip line is pay, not utility recovery
+        if (payslip.Value is not null)
+        {
+            if (hasPayments)
+            {
+                return new PayslipLineHasPaymentsError(lineId);
+            }
+
+            if (line.RentalUnitId is not null)
+            {
+                return new PayslipLineHasRentalUnitError(lineId);
+            }
         }
 
         if (changes.CategoryId is { } categoryId)
