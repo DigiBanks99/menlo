@@ -39,6 +39,19 @@ public sealed class BudgetYearTakenError(int year)
 }
 
 /// <summary>
+/// Error indicating the budget was changed by someone else while this change was being made, so this change was not
+/// saved. Reloading shows what they changed.
+/// </summary>
+public sealed class BudgetChangedError()
+    : BudgetError("Budget.Changed", Text)
+{
+    /// <summary>
+    /// The words that tell the person what happened.
+    /// </summary>
+    public const string Text = "Someone else changed the budget. Reload to see their change.";
+}
+
+/// <summary>
 /// Error indicating a name that can't be a category's: it is blank, or longer than
 /// <see cref="Category.MaxNameLength"/> characters.
 /// </summary>

@@ -81,6 +81,24 @@ public sealed class BeneficiaryTagEndpointTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
+    public async Task TwoMembersCreateATagWithTheSameNameAtOnce()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient first = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        using HttpClient second = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        string name = Unique("Child A");
+
+        HttpResponseMessage[] responses = await Task.WhenAll(CreateAsync(first, name), CreateAsync(second, name.ToUpperInvariant()));
+
+        ItShouldCreateOneTag();
+        ItShouldRefuseTheOtherWithAConflict();
+
+        void ItShouldCreateOneTag() => responses.Count(r => r.StatusCode == HttpStatusCode.Created).ShouldBe(1);
+
+        void ItShouldRefuseTheOtherWithAConflict() => responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(1);
+    }
+
+    [Test]
     [Arguments(null)]
     [Arguments("")]
     [Arguments("   ")]

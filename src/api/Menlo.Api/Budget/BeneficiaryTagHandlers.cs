@@ -1,9 +1,11 @@
 using CSharpFunctionalExtensions;
 using Menlo.Application.Budget;
+using Menlo.Application.Budget.EntityConfigurations;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Menlo.Api.Budget;
 
@@ -50,7 +52,16 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
         }
 
         context.BeneficiaryTags.Add(created.Value);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsTheNameTaken(exception))
+        {
+            // Someone else saved the same name between the check and the save
+            context.BeneficiaryTags.Entry(created.Value).State = EntityState.Detached;
+            return new BeneficiaryTagNameTakenError(created.Value.Name);
+        }
 
         return ToDto(created.Value);
     }
@@ -88,7 +99,16 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
             return new BeneficiaryTagNameTakenError(tag.Name);
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsTheNameTaken(exception))
+        {
+            // Someone else saved the same name between the check and the save
+            context.BeneficiaryTags.Entry(tag).State = EntityState.Detached;
+            return new BeneficiaryTagNameTakenError(tag.Name);
+        }
 
         return ToDto(tag);
     }
@@ -101,6 +121,13 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
             .AsNoTracking()
             .AnyAsync(tag => tag.Name.ToLower() == lowered && tag.Id != except, cancellationToken);
     }
+
+    private static bool IsTheNameTaken(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: BeneficiaryTagEntityTypeConfiguration.NameIndexName
+        };
 
     private static BeneficiaryTagDto ToDto(BeneficiaryTag tag) => new(tag.Id.Value, tag.Name);
 }
