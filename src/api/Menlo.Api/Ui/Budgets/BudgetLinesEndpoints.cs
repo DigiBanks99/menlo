@@ -241,7 +241,7 @@ internal static class BudgetLinesEndpoints
     }
 
     private static string NameOf(BudgetDto budget, Guid categoryId) =>
-        budget.Categories.SelectMany(top => top.Children.Prepend(top)).First(category => category.Id == categoryId).Name;
+        budget.Categories.Flatten().First(category => category.Id == categoryId).Name;
 
     // The line is saved: say so, close the panel, and reload the frame, whose address keeps the category's form open
     private static IResult Saved(HttpContext context, string message) =>

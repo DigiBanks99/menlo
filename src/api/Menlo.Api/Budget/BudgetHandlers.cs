@@ -242,7 +242,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
 
         await context.SaveChangesAsync(cancellationToken);
 
-        List<CategoryDto> children = ByName(budget.Categories.Where(c => c.ParentId == updated.Value.Id))
+        List<CategoryDto> children = CategoryTree.ByName(budget.Categories.Where(c => c.ParentId == updated.Value.Id))
             .Select(c => ToDto(c, []))
             .ToList();
         return ToDto(updated.Value, children);
@@ -285,16 +285,13 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         return new BudgetDto(
             budget.Id.Value,
             budget.Year,
-            ByName(byParent[null])
-                .Select(category => ToDto(category, ByName(byParent[category.Id]).Select(child => ToDto(child, [])).ToList()))
+            CategoryTree.ByName(byParent[null])
+                .Select(category => ToDto(category, CategoryTree.ByName(byParent[category.Id]).Select(child => ToDto(child, [])).ToList()))
                 .ToList());
     }
 
     private static CategoryDto ToDto(Category category, IReadOnlyList<CategoryDto> children) =>
         new(category.Id.Value, category.Name, category.ParentId?.Value, children);
-
-    private static IEnumerable<Category> ByName(IEnumerable<Category> categories) =>
-        categories.OrderBy(category => category.Name, StringComparer.OrdinalIgnoreCase);
 
     private static bool IsTheYearTaken(DbUpdateException exception) =>
         exception.InnerException is PostgresException
