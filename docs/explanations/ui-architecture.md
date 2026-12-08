@@ -50,7 +50,7 @@ A page and a fragment differ only in how they are sent. A page is rendered insid
 Each lives in one place.
 
 - **State** is a **view model**: an immutable record with everything a page needs, already formatted. A home page `HomeStat` carries `Value` ("R 12 000"), `Trend` ("+4.8% vs last month") and `Tone` (`Success`), not the raw amounts.
-- **Behaviour** is an **endpoint** and the code it calls. It reads the request, calls the same handlers as the JSON API, applies the rules, builds the view model and chooses the response.
+- **Behaviour** is an **endpoint** and the code it calls. It reads the request, calls the same handlers as the JSON API, applies the rules, builds the view model and chooses the response. The handlers load a year's budget once per request (`LoadBudgetAsync`), so an endpoint that calls several of them, or changes the budget and then shows it, shares one tracked copy and reads nothing twice.
 - **Presentation** is a **`.razor` file** and its `.razor.css`. It turns a view model into markup and nothing else.
 
 The test for a `.razor` file: it has no `@inject`, no `if` that encodes a rule ("95% and above is an error"), and no formatting of numbers or dates. If it needs any of those, the view model is missing a property.

@@ -25,7 +25,7 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
     /// <returns>The view, or why it can't be read: the year has no budget.</returns>
     public async Task<Result<BudgetViewDto, BudgetError>> GetHouseholdAsync(int year, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -55,7 +55,7 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
     /// <returns>The view, or why it can't be read: the year has no budget, or the member hasn't signed in.</returns>
     public async Task<Result<BudgetViewDto, BudgetError>> GetMemberAsync(int year, Guid userId, CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.AsNoTracking().SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);

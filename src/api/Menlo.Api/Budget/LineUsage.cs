@@ -2,7 +2,6 @@ using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
-using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
 namespace Menlo.Api.Budget;
 
@@ -40,14 +39,29 @@ public sealed class StoredLineUsage(IBudgetContext context, TimeProvider time) :
         bool hasPayments = await context.Payments
             .AnyAsync(payment => payment.Splits.Any(split => split.LineId == lineId), cancellationToken);
 
-        BudgetAggregate? budget = await context.Budgets
+        // The line's budget may already be loaded and tracked, as when the line is being removed; if not, read only this
+        // line's planned amounts and its budget's year, not the whole budget
+        var planned = context.Budgets.Local
+            .Where(b => b.Lines.Any(line => line.Id == lineId))
+            .Select(b => new
+            {
+                b.Year,
+                Amounts = b.Lines.Single(line => line.Id == lineId).PlannedAmounts.ToList()
+            })
+            .FirstOrDefault()
+            ?? await context.Budgets
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.Lines.Any(line => line.Id == lineId), cancellationToken);
+            .Where(b => b.Lines.Any(line => line.Id == lineId))
+            .Select(b => new
+            {
+                b.Year,
+                Amounts = b.Lines.Where(line => line.Id == lineId).SelectMany(line => line.PlannedAmounts).ToList()
+            })
+            .FirstOrDefaultAsync(cancellationToken);
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        bool hasFrozenPlannedAmount = budget?.Lines
-            .FirstOrDefault(line => line.Id == lineId)?.PlannedAmounts
-            .Any(planned => planned.Amount.Amount != 0m
-                && BudgetCalendar.StateOf(budget.Year, planned.Month, currentMonth) == BudgetMonthState.Frozen) ?? false;
+        bool hasFrozenPlannedAmount = planned?.Amounts
+            .Any(amount => amount.Amount.Amount != 0m
+                && BudgetCalendar.StateOf(planned.Year, amount.Month, currentMonth) == BudgetMonthState.Frozen) ?? false;
 
         return new LineUsage(hasPayments, hasFrozenPlannedAmount);
     }

@@ -121,6 +121,15 @@ Every entity implements `IAuditable` from `Menlo.Lib.Common.Abstractions`. The `
 7. **Migration**: `dotnet ef migrations add Add<Entity> --project src/lib/Menlo.Application --startup-project src/api/Menlo.Api`
 8. **Integration test** in `Menlo.Application.Tests` (see Testing section below)
 
+## Loading the Budget
+
+The `Budget` aggregate loads everything that can change with it (categories, lines, payers, dated changes, planned amounts, payslips, triggers, proposals), once per request:
+
+- **Load it with `context.LoadBudgetAsync(year, ct)`** (`Menlo.Application/Budget/BudgetLoader.cs`), never with your own `context.Budgets.SingleOrDefaultAsync(...)`. It returns the tracked copy the request's `DbContext` already holds (`Budgets.Local`, by year) before it queries, so a request that calls several handlers loads the budget once. `LoadedBudget(year)` asks without querying.
+- **Commands change the budget through that one tracked aggregate, then save it.** Don't run LINQ queries beside it for data it already holds, and don't load it again to show the result: build the response from the aggregate just saved.
+- **Reads that don't need the whole aggregate use targeted `AsNoTracking` queries** that project only what they show (the category tree, one line, one line's planned amounts). Reports that compute over the whole budget (plan, month table, views, previews) take it from `LoadBudgetAsync` too, so they share the request's copy.
+- **Nothing is cached across requests.** The copy lives and dies with the request's scoped `DbContext`; each request starts from the database. `BudgetVersionInterceptor` and the `xmin` token still refuse a save made against a budget someone else has since changed.
+
 ## Migrations
 
 Always use these exact flags:

@@ -33,7 +33,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         CommitRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -88,7 +88,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         OverrideRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -126,7 +126,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         int month,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -162,7 +162,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         YearlyChangeRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -201,7 +201,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         PayersChangeRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -252,7 +252,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         RentalShareRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -296,7 +296,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Guid yearlyChangeId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -334,7 +334,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         EventAmountRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -371,7 +371,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         int month,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -407,7 +407,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         ConditionalChangeRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -456,7 +456,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Guid conditionalChangeId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -493,7 +493,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         SeasonalVariationRequest request,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -542,7 +542,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Guid seasonalVariationId,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -589,9 +589,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         IReadOnlyList<Guid> proposalIds,
         CancellationToken cancellationToken)
     {
-        BudgetAggregate? budget = await context.Budgets
-            .AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
@@ -644,9 +642,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new InvalidMonthError(month);
         }
 
-        BudgetAggregate? budget = await context.Budgets
-            .AsNoTracking()
-            .SingleOrDefaultAsync(b => b.Year == year, cancellationToken);
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
