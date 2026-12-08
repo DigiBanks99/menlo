@@ -85,7 +85,10 @@ public enum RefusalReason
     InvalidPayers = 16,
 
     /// <summary>The payers weren't read from a lookup of the line's payers in this run.</summary>
-    PayersNotLookedUp = 17
+    PayersNotLookedUp = 17,
+
+    /// <summary>A follow has no level to plan: nothing is recorded for the line in a completed month, or what is being paid is below zero.</summary>
+    NothingBeingPaid = 18
 }
 
 /// <summary>
@@ -215,15 +218,15 @@ public sealed class ProposalCheck
     public IReadOnlyList<CheckedCandidate> Accepted => _accepted.AsReadOnly();
 
     /// <summary>
-    /// Checks a follow: the line plans an amount from a month onwards, as the agent works out from what is being paid.
+    /// Checks a follow: the line plans what it is being paid from a month onwards. Code sets the amount from
+    /// <c>Budget.RecentLevel</c>, never the caller, so a follow never plans a line below what it is being paid.
     /// </summary>
     /// <param name="lineId">The line.</param>
     /// <param name="fromMonth">The month, from 1 to 12, the amount starts in.</param>
-    /// <param name="amount">What the line plans from then.</param>
     /// <param name="reason">Why, with the figures behind it.</param>
     /// <returns>The accepted candidate, or why it is refused.</returns>
-    public Result<CheckedCandidate, CandidateRefusal> Follow(LineId lineId, int fromMonth, Money amount, string? reason) =>
-        Check(CandidateKind.Follow, lineId, fromMonth, null, amount, reason);
+    public Result<CheckedCandidate, CandidateRefusal> Follow(LineId lineId, int fromMonth, string? reason) =>
+        Check(CandidateKind.Follow, lineId, fromMonth, null, null, reason);
 
     /// <summary>
     /// Checks a cut: the line plans a lower amount from a month onwards.
@@ -456,7 +459,7 @@ public sealed class ProposalCheck
         LineId lineId,
         int fromMonth,
         int? resumeMonth,
-        Money amount,
+        Money? requested,
         string? reason)
     {
         if (_accepted.Count >= MaxCandidates)
@@ -481,7 +484,7 @@ public sealed class ProposalCheck
             return monthRefusal;
         }
 
-        if (amount.Amount < 0)
+        if (requested is { Amount: < 0 })
         {
             return Refuse(RefusalReason.InvalidAmount, "An amount can't be below zero.");
         }
@@ -489,6 +492,23 @@ public sealed class ProposalCheck
         if (HardLimit(line, true) is { } limit)
         {
             return limit;
+        }
+
+        // A follow plans what the line is being paid, set by code and never by the caller
+        Money amount;
+        if (requested is { } given)
+        {
+            amount = given;
+        }
+        else
+        {
+            decimal? level = _budget.RecentLevel(line, SuggestionTrigger.VariableOverTrend, _actuals.Household, _currentMonth);
+            if (level is null or < 0)
+            {
+                return Refuse(RefusalReason.NothingBeingPaid, $"{line.Name} has no recorded payments in a completed month to follow.");
+            }
+
+            amount = Money.Create(level.Value, PlanCalculator.Currency).Value;
         }
 
         List<NetOutcome> before = Nets(_proposals);

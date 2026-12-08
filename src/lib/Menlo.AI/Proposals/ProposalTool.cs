@@ -43,20 +43,18 @@ public sealed class ProposalTool(ProposalCheck check, IReadOnlyDictionary<string
     ];
 
     /// <summary>
-    /// Proposes a line be planned at what it is paid, from a month.
+    /// Proposes a line be planned at what it is paid, from a month. Code works out the amount, never the model.
     /// </summary>
     /// <param name="line">The line key, such as L1.</param>
     /// <param name="fromMonth">The month, 1 to 12, the amount starts in.</param>
-    /// <param name="amount">What the line plans a month from then, in rand.</param>
     /// <param name="reason">Why, in a sentence.</param>
     /// <returns>JSON: accepted with the resulting bands and nets, or refused with why.</returns>
-    [Description("Propose planning a line at an amount from a month onwards, to follow what is being paid. Answers with the resulting bands and every net, or why it is refused.")]
+    [Description("Propose planning a line at what it is being paid from a month onwards. The amount is worked out for you. Answers with the resulting bands and every net, or why it is refused.")]
     public string FollowLine(
         [Description("The line key, such as L1")] string line,
-        [Description("The month, 1 to 12, the amount starts in")] int fromMonth,
-        [Description("What the line plans a month from then, in rand")] decimal amount,
+        [Description("The month, 1 to 12, it starts in")] int fromMonth,
         [Description("Why, in a sentence")] string reason) =>
-        Answer(line, id => check.Follow(id, fromMonth, Rand(amount), reason));
+        Answer(line, id => check.Follow(id, fromMonth, reason));
 
     /// <summary>
     /// Proposes a line marked can be cut be planned lower, from a month.

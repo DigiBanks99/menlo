@@ -71,12 +71,45 @@ public sealed class ProposalCheckTests
     public void AFollowNeedsNoShortfallAndDoesNotNeedTheLineMarkedCanBeCut()
     {
         Home home = SetUp();
+        ProposalCheck check = home.Check(Actuals(Spend(5, home.Insurance, 3200)));
 
-        CheckedCandidate candidate = home.Check().Follow(home.Insurance.Id, 6, Rand(3200), "Paid R3 200.").Value;
+        CheckedCandidate candidate = check.Follow(home.Insurance.Id, 6, "Paid R3 200.").Value;
 
         candidate.Kind.ShouldBe(CandidateKind.Follow);
         candidate.Line.PlannedAfter.ShouldBe(3200m);
         candidate.Nets.Single(n => n.MemberId == Wilma).Planned[5].ShouldBe(-700m);
+    }
+
+    [Test]
+    public void AFollowPlansWhatTheLineIsBeingPaidEvenWhenThatIsMoreAndTheLineCannotBeCut()
+    {
+        Home home = SetUp();
+        ProposalCheck check = home.Check(Actuals(Spend(5, home.Insurance, 4000)));
+
+        CheckedCandidate candidate = check.Follow(home.Insurance.Id, 6, "Paid R4 000.").Value;
+
+        candidate.Line.PlannedBefore.ShouldBe(3500m);
+        candidate.Line.PlannedAfter.ShouldBe(4000m);
+        candidate.Steps.ShouldHaveSingleItem().Amount.Amount.ShouldBe(4000m);
+    }
+
+    [Test]
+    public void AFollowNeverPlansALineBelowWhatItIsBeingPaid()
+    {
+        Home home = SetUp();
+        ProposalCheck check = home.Check(Actuals(Spend(3, home.Food, 7000), Spend(4, home.Food, 7000), Spend(5, home.Food, 7000)));
+
+        CheckedCandidate candidate = check.Follow(home.Food.Id, 6, "Paid R7 000.").Value;
+
+        candidate.Line.PlannedAfter.ShouldBeGreaterThanOrEqualTo(7000m);
+    }
+
+    [Test]
+    public void AFollowOnALineWithNothingPaidIsRefused()
+    {
+        Home home = SetUp();
+
+        Refusal(home.Check().Follow(home.Food.Id, 6, "Nothing recorded."), RefusalReason.NothingBeingPaid);
     }
 
     [Test]
@@ -99,7 +132,7 @@ public sealed class ProposalCheckTests
     {
         Home home = SetUp();
 
-        Refusal(home.Check().Follow(home.Gift.Id, 6, Rand(100), "Gifts."), RefusalReason.IncomeLine);
+        Refusal(home.Check().Follow(home.Gift.Id, 6, "Gifts."), RefusalReason.IncomeLine);
     }
 
     [Test]
@@ -108,8 +141,8 @@ public sealed class ProposalCheckTests
         Home home = SetUp();
         Line netPay = home.Budget.Lines.Single(l => l.Id == home.Payslip.NetPayLineId);
 
-        Refusal(home.Check().Follow(home.Tax.Id, 6, Rand(100), "Tax."), RefusalReason.PayslipLine);
-        Refusal(home.Check().Follow(netPay.Id, 6, Rand(100), "Net pay."), RefusalReason.PayslipLine);
+        Refusal(home.Check().Follow(home.Tax.Id, 6, "Tax."), RefusalReason.PayslipLine);
+        Refusal(home.Check().Follow(netPay.Id, 6, "Net pay."), RefusalReason.PayslipLine);
     }
 
     [Test]
@@ -125,7 +158,7 @@ public sealed class ProposalCheckTests
     {
         Home home = SetUp();
 
-        Refusal(home.Check().Follow(home.Recovery.Id, 6, Rand(100), "Recovery."), RefusalReason.UtilityRecoveryLine);
+        Refusal(home.Check().Follow(home.Recovery.Id, 6, "Recovery."), RefusalReason.UtilityRecoveryLine);
     }
 
     [Test]
@@ -143,7 +176,7 @@ public sealed class ProposalCheckTests
         Home home = SetUp();
         ProposalCheck check = new(home.Budget, new DateOnly(2028, 3, 1), MemberActuals.None, home.Names);
 
-        Refusal(check.Follow(home.Food.Id, 12, Rand(5000), "Late."), RefusalReason.FrozenMonth);
+        Refusal(check.Follow(home.Food.Id, 12, "Late."), RefusalReason.FrozenMonth);
     }
 
     [Test]
@@ -205,16 +238,16 @@ public sealed class ProposalCheckTests
     public void TheFourthCandidateIsRefusedAndEachNeedsAReason()
     {
         Home home = SetUp();
-        ProposalCheck check = home.Check();
+        ProposalCheck check = home.Check(Actuals(Spend(5, home.Insurance, 3400)));
         Refusal(check.Cut(home.Food.Id, 6, Rand(5900), " "), RefusalReason.ReasonRequired);
         Refusal(check.Cut(home.Food.Id, 6, Rand(5900), null), RefusalReason.ReasonRequired);
         Refusal(check.Cut(home.Food.Id, 6, Rand(5900), new string('x', Proposal.MaxReasonLength + 1)), RefusalReason.ReasonRequired);
 
         check.Cut(home.Food.Id, 6, Rand(5900), "One.").IsSuccess.ShouldBeTrue();
         check.Cut(home.Subscriptions.Id, 6, Rand(1400), "Two.").IsSuccess.ShouldBeTrue();
-        check.Follow(home.Insurance.Id, 6, Rand(3400), "Three.").IsSuccess.ShouldBeTrue();
+        check.Follow(home.Insurance.Id, 6, "Three.").IsSuccess.ShouldBeTrue();
 
-        Refusal(check.Follow(home.Insurance.Id, 9, Rand(3300), "Four."), RefusalReason.TooManyCandidates);
+        Refusal(check.Follow(home.Insurance.Id, 9, "Four."), RefusalReason.TooManyCandidates);
         check.Accepted.Count.ShouldBe(ProposalCheck.MaxCandidates);
     }
 
@@ -237,7 +270,7 @@ public sealed class ProposalCheckTests
 
         Refusal(home.Check().Cut(home.Food.Id, 6, Rand(6000), "Same."), RefusalReason.NothingToChange);
         Refusal(home.Check().Cut(home.Food.Id, 6, Rand(7000), "More."), RefusalReason.NothingToChange);
-        Refusal(home.Check().Follow(home.Food.Id, 6, Rand(6000), "Same."), RefusalReason.NothingToChange);
+        Refusal(home.Check(Actuals(Spend(5, home.Food, 6000))).Follow(home.Food.Id, 6, "Same."), RefusalReason.NothingToChange);
         Refusal(home.Check().Cut(home.Food.Id, 6, Rand(-1), "Negative."), RefusalReason.InvalidAmount);
     }
 
@@ -312,11 +345,11 @@ public sealed class ProposalCheckTests
     public void AChangeOfWhoPaysClashesWithOneAcceptedInTheSameMonthAndCountsTowardsTheLimit()
     {
         Home home = SetUp();
-        ProposalCheck check = home.Check();
+        ProposalCheck check = home.Check(Actuals(Spend(5, home.Food, 5000)));
 
         check.ChangePayers(home.Food.Id, 6, [new Payer(Wilma, 50), new Payer(Anna, 50)], "One.").IsSuccess.ShouldBeTrue();
         Refusal(check.ChangePayers(home.Food.Id, 6, [new Payer(Anna, 100)], "Clash."), RefusalReason.ClashesWithCandidate);
-        check.Follow(home.Food.Id, 6, Rand(5000), "A dated change of amounts doesn't clash with who pays.").IsSuccess.ShouldBeTrue();
+        check.Follow(home.Food.Id, 6, "A dated change of amounts doesn't clash with who pays.").IsSuccess.ShouldBeTrue();
         check.ChangePayers(home.Subscriptions.Id, 8, [new Payer(Anna, 100)], "Three.").IsSuccess.ShouldBeTrue();
         Refusal(check.ChangePayers(home.Insurance.Id, 10, [new Payer(Anna, 100)], "Four."), RefusalReason.TooManyCandidates);
     }

@@ -34,12 +34,24 @@ public sealed class ProposalToolTests
     }
 
     [Test]
+    public void AFollowPlansWhatTheLineIsBeingPaidAndTheModelHasNoAmountToGive()
+    {
+        ProposalTool tool = SetUp();
+
+        JsonElement answer = Parse(tool.FollowLine("L2", 6, "Insurance is paid."));
+
+        answer.GetProperty("status").GetString().ShouldBe("accepted");
+        answer.GetProperty("line").GetProperty("plannedAfter").GetDecimal().ShouldBe(3400m);
+        tool.Functions.Single(f => f.Name == "follow_line").JsonSchema.GetProperty("properties").TryGetProperty("amount", out _).ShouldBeFalse();
+    }
+
+    [Test]
     public void ARefusalTellsTheAgentWhyAndALineItWasNotOfferedIsRefused()
     {
         ProposalTool tool = SetUp();
 
         JsonElement notCuttable = Parse(tool.CutLine("L2", 6, 3000m, "Insurance."));
-        JsonElement unknown = Parse(tool.FollowLine("L9", 6, 3000m, "Nothing."));
+        JsonElement unknown = Parse(tool.FollowLine("L9", 6, "Nothing."));
 
         notCuttable.GetProperty("status").GetString().ShouldBe("refused");
         notCuttable.GetProperty("reason").GetString().ShouldBe("notMarkedCanBeCut");
@@ -54,11 +66,11 @@ public sealed class ProposalToolTests
 
         tool.Functions.Select(f => f.Name).ShouldBe(["follow_line", "cut_line", "pause_line", "change_payers", "move_money"]);
         Parse(tool.PauseLine("L1", 6, 7, "Pause one.")).GetProperty("status").GetString().ShouldBe("accepted");
-        Parse(tool.FollowLine("L2", 6, 3400m, "Two.")).GetProperty("status").GetString().ShouldBe("accepted");
-        Parse(tool.FollowLine("L2", 9, 3300m, "Three.")).GetProperty("status").GetString().ShouldBe("refused");
-        Parse(tool.FollowLine("L3", 6, 100m, "Three.")).GetProperty("status").GetString().ShouldBe("accepted");
+        Parse(tool.FollowLine("L2", 6, "Two.")).GetProperty("status").GetString().ShouldBe("accepted");
+        Parse(tool.FollowLine("L2", 9, "Three.")).GetProperty("status").GetString().ShouldBe("refused");
+        Parse(tool.FollowLine("L3", 6, "Three.")).GetProperty("status").GetString().ShouldBe("accepted");
 
-        Parse(tool.FollowLine("L3", 9, 200m, "Four.")).GetProperty("reason").GetString().ShouldBe("tooManyCandidates");
+        Parse(tool.FollowLine("L3", 9, "Four.")).GetProperty("reason").GetString().ShouldBe("tooManyCandidates");
     }
 
     [Test]
@@ -175,7 +187,12 @@ public sealed class ProposalToolTests
             ],
             January);
 
-        ProposalCheck check = new(budget, June, MemberActuals.None, new Dictionary<UserId, string> { [Wilma] = "Wilma" });
+        MemberActuals actuals = MemberActuals.From(
+        [
+            new MemberSplit(Wilma, new ActualSplit(PaymentKind.ExpensePayment, 5, insurance.Id, null, 3400m)),
+            new MemberSplit(Wilma, new ActualSplit(PaymentKind.ExpensePayment, 5, pets.Id, null, 100m))
+        ]);
+        ProposalCheck check = new(budget, June, actuals, new Dictionary<UserId, string> { [Wilma] = "Wilma" });
         return new ProposalTool(check, new Dictionary<string, LineId> { ["L1"] = food.Id, ["L2"] = insurance.Id, ["L3"] = pets.Id });
     }
 }

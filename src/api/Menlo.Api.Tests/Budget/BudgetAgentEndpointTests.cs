@@ -193,14 +193,12 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
     {
         int year = TestYears.Next();
         (LineDto food, User member) = await SetUpAsync(year);
-        decimal level = 3200m;
         AnalysisChat chat = new(propose: calls => calls == 1
             ? new FunctionCallContent("2", "follow_line", new Dictionary<string, object?>
             {
                 ["line"] = "L1",
                 ["fromMonth"] = 6,
-                ["amount"] = level,
-                ["reason"] = "Food is paid at about R3 000."
+                ["reason"] = "Food is paid at about R3 200."
             })
             : null);
         await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
@@ -213,7 +211,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
             });
         using HttpClient client = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         BudgetAgent agent = may.Services.GetRequiredService<BudgetAgent>();
-        await PayAsync(may, year, food.Id, member, 2, 3000m, 3, 3000m, 4, 3000m);
+        await PayAsync(may, year, food.Id, member, 2, 3200m, 3, 3200m, 4, 3200m);
 
         await StartAsync(client, year);
         await agent.WhenIdleAsync(year);
@@ -223,7 +221,7 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
 
         first.Outcome.ShouldBe(AgentRunOutcome.Completed);
         first.Created.ShouldBe(2);
-        suggestion.Suggestion!.Reason.ShouldBe("Food is paid at about R3 000.");
+        suggestion.Suggestion!.Reason.ShouldBe("Food is paid at about R3 200.");
         suggestion.Suggestion.LineId.ShouldBe(food.Id);
         suggestion.Name.ShouldBe("Follow Food at R3 200");
         suggestion.Changes.ShouldHaveSingleItem().Amount.ShouldBe(3200m);
@@ -237,10 +235,10 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
         again.Replaced.ShouldBe(0);
 
         // The figures moved, so the open suggestion is replaced and keeps its ID
-        level = 3300m;
+        await PayAsync(may, year, food.Id, member, 4, 300m);
         await StartAsync(client, year);
         await agent.WhenIdleAsync(year);
-        agent.LastRun(year)!.Replaced.ShouldBe(1);
+        agent.LastRun(year)!.Replaced.ShouldBe(2);
         ProposalDto replaced = (await ListAsync(client, year)).Single(p => p.Suggestion?.Trigger == SuggestionTrigger.NetFollow);
         replaced.Id.ShouldBe(suggestion.Id);
         replaced.Name.ShouldBe("Follow Food at R3 300");
@@ -272,7 +270,6 @@ public sealed class BudgetAgentEndpointTests(PostgresApiFixture fixture) : TestF
             {
                 ["line"] = "L1",
                 ["fromMonth"] = 6,
-                ["amount"] = 3000m,
                 ["reason"] = "Food is paid at R3 000."
             }),
             _ => null
