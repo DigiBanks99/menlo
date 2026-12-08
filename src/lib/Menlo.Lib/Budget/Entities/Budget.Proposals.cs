@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 
 namespace Menlo.Lib.Budget.Entities;
 
@@ -24,8 +25,7 @@ public sealed partial class Budget
     /// <returns>The new proposal, or why it can't be created: its name is blank or too long.</returns>
     public Result<Proposal, BudgetError> CreateProposal(string? name)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Proposal.MaxNameLength)
+        if (!TextRule.TryTrim(name, Proposal.MaxNameLength, out string? trimmed))
         {
             return new InvalidProposalNameError(name);
         }
@@ -52,8 +52,7 @@ public sealed partial class Budget
             return new ProposalNotFoundError(proposalId);
         }
 
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Proposal.MaxNameLength)
+        if (!TextRule.TryTrim(name, Proposal.MaxNameLength, out string? trimmed))
         {
             return new InvalidProposalNameError(name);
         }

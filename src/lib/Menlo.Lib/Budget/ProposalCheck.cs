@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 using Menlo.Lib.Common.ValueObjects;
 using System.Globalization;
 
@@ -296,8 +297,7 @@ public sealed class ProposalCheck
             return Refuse(RefusalReason.TooManyCandidates, $"Only {MaxCandidates} suggestions are kept for a problem, and you have them. Stop here.");
         }
 
-        string? trimmedReason = reason?.Trim();
-        if (string.IsNullOrEmpty(trimmedReason) || trimmedReason.Length > Proposal.MaxReasonLength)
+        if (!TextRule.TryTrim(reason, Proposal.MaxReasonLength, out string? trimmedReason))
         {
             return Refuse(RefusalReason.ReasonRequired, $"Every suggestion needs a reason of at most {Proposal.MaxReasonLength} characters.");
         }
@@ -467,8 +467,7 @@ public sealed class ProposalCheck
             return Refuse(RefusalReason.TooManyCandidates, $"Only {MaxCandidates} suggestions are kept for a problem, and you have them. Stop here.");
         }
 
-        string? trimmedReason = reason?.Trim();
-        if (string.IsNullOrEmpty(trimmedReason) || trimmedReason.Length > Proposal.MaxReasonLength)
+        if (!TextRule.TryTrim(reason, Proposal.MaxReasonLength, out string? trimmedReason))
         {
             return Refuse(RefusalReason.ReasonRequired, $"Every suggestion needs a reason of at most {Proposal.MaxReasonLength} characters.");
         }

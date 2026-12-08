@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.Enums;
 using Menlo.Lib.Common.ValueObjects;
@@ -110,8 +111,7 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// or its parent isn't in the budget or is itself a subcategory.</returns>
     public Result<Category, BudgetError> AddCategory(string? name, CategoryId? parentId)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Category.MaxNameLength)
+        if (!TextRule.TryTrim(name, Category.MaxNameLength, out string? trimmed))
         {
             return new InvalidCategoryNameError(name);
         }
@@ -164,8 +164,8 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
             return new CategoryNotFoundError(categoryId);
         }
 
-        string? trimmed = name?.Trim();
-        if (name is not null && (string.IsNullOrEmpty(trimmed) || trimmed.Length > Category.MaxNameLength))
+        string? trimmed = null;
+        if (name is not null && !TextRule.TryTrim(name, Category.MaxNameLength, out trimmed))
         {
             return new InvalidCategoryNameError(name);
         }

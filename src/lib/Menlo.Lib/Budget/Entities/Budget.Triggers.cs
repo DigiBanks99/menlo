@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
 
 namespace Menlo.Lib.Budget.Entities;
 
@@ -27,8 +28,7 @@ public sealed partial class Budget
     /// the year or is frozen.</returns>
     public Result<Trigger, BudgetError> AddTrigger(string? name, int expectedMonth, DateOnly currentMonth)
     {
-        string? trimmed = name?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || trimmed.Length > Trigger.MaxNameLength)
+        if (!TextRule.TryTrim(name, Trigger.MaxNameLength, out string? trimmed))
         {
             return new InvalidTriggerNameError(name);
         }
@@ -70,8 +70,8 @@ public sealed partial class Budget
             return new TriggerNotFoundError(triggerId);
         }
 
-        string? trimmed = name?.Trim();
-        if (name is not null && (string.IsNullOrEmpty(trimmed) || trimmed.Length > Trigger.MaxNameLength))
+        string? trimmed = null;
+        if (name is not null && !TextRule.TryTrim(name, Trigger.MaxNameLength, out trimmed))
         {
             return new InvalidTriggerNameError(name);
         }
