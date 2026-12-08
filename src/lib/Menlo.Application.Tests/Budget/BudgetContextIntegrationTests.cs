@@ -170,6 +170,32 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
+    public async Task ASuggestionAndWhatWasDroppedKeepTheNetTheyWereFor()
+    {
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+        Line line = budget.AddLine(
+            new NewLine(water.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma.Id, 100)], Beneficiary.ForMember(wilma.Id), CanBeCut: true),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        NetFigure member = new(wilma.Id, Money.Create(-250.50m, "ZAR").Value);
+        NetFigure household = new(null, Money.Create(-1000m, "ZAR").Value);
+        budget.Suggest(line.Id, SuggestionTrigger.NetCut, VarianceBand.OnPlan, "Cut", "Reason", member).IsSuccess.ShouldBeTrue();
+        budget.Suggest(line.Id, SuggestionTrigger.NetPause, VarianceBand.OnPlan, "Pause", "Reason", household).IsSuccess.ShouldBeTrue();
+        budget.Suggest(line.Id, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, "Plan", "Reason").IsSuccess.ShouldBeTrue();
+        budget.DropProposal(budget.Proposals.Single(p => p.Trigger == SuggestionTrigger.NetPause).Id).IsSuccess.ShouldBeTrue();
+        budget.DropProposal(budget.Proposals.Single(p => p.Trigger == SuggestionTrigger.VariableOverTrend).Id).IsSuccess.ShouldBeTrue();
+
+        await SaveAsync(budget);
+        BudgetAggregate? stored = await LoadAsync(budget.Year);
+
+        stored!.Proposals.ShouldHaveSingleItem().Net.ShouldBe(member);
+        stored.DroppedSuggestions.Single(d => d.Trigger == SuggestionTrigger.NetPause).Net.ShouldBe(household);
+        stored.DroppedSuggestions.Single(d => d.Trigger == SuggestionTrigger.VariableOverTrend).Net.ShouldBeNull();
+    }
+
+    [Test]
     public async Task ALineIsSavedWithItsPayersAndBeneficiary()
     {
         User wilma = await SaveUserAsync();

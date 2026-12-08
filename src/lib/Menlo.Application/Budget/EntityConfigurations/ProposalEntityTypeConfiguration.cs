@@ -1,13 +1,22 @@
 using Menlo.Application.Common.ValueConverters;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Menlo.Application.Budget.EntityConfigurations;
 
 public sealed class ProposalEntityTypeConfiguration : IEntityTypeConfiguration<Proposal>
 {
     private const int EnumColumnLength = 20;
+
+    // Amounts are rand, so only the decimal is stored
+    private static readonly ValueConverter<Money, decimal> MoneyConverter = new(
+        money => money.Amount,
+        amount => Money.Create(amount, PlanCalculator.Currency).Value);
 
     public void Configure(EntityTypeBuilder<Proposal> builder)
     {
@@ -43,6 +52,17 @@ public sealed class ProposalEntityTypeConfiguration : IEntityTypeConfiguration<P
         builder.Property(proposal => proposal.Reason)
             .HasMaxLength(Proposal.MaxReasonLength)
             .IsRequired(false);
+
+        // The net that triggered a suggestion and its lowest planned figure, which drop memory keeps
+        builder.Property(proposal => proposal.NetMemberId)
+            .IsRequired(false);
+
+        builder.Property(proposal => proposal.NetLowestPlanned)
+            .HasConversion(MoneyConverter)
+            .HasPrecision(18, 2)
+            .IsRequired(false);
+
+        builder.Ignore(proposal => proposal.Net);
 
         builder.Property(proposal => proposal.WorkedOn)
             .IsRequired();

@@ -21,7 +21,8 @@ public sealed partial class Budget
     /// <summary>
     /// Offers a suggestion for a line, as the agent. A line has one open suggestion for each trigger: the agent
     /// replaces its own when the figures moved, but never one a member has worked on, and it doesn't make a suggestion
-    /// again that a member dropped until the line is doing worse than it was then. Only an expense line can be
+    /// again that a member dropped until the line is doing worse than it was then or, for a suggestion a net triggered,
+    /// that net's lowest planned figure is lower than it was then. Only an expense line can be
     /// suggested for. It is never an income line, a payslip line or a line that takes a rental share, which the agent
     /// never changes.
     /// </summary>
@@ -31,6 +32,8 @@ public sealed partial class Budget
     /// <param name="name">The suggestion's name, as a proposal's.</param>
     /// <param name="reason">What it noticed and the figures behind it, at most <see cref="Proposal.MaxReasonLength"/>
     /// characters.</param>
+    /// <param name="net">The net that triggered the suggestion and its lowest planned figure now, or
+    /// <see langword="null"/> when no net did.</param>
     /// <returns>What came of it, or why it is refused: the budget has no such line, the line is one the agent never
     /// changes, or the name or reason is blank or too long.</returns>
     public Result<SuggestionResult, BudgetError> Suggest(
@@ -38,7 +41,8 @@ public sealed partial class Budget
         SuggestionTrigger trigger,
         VarianceBand band,
         string? name,
-        string? reason)
+        string? reason,
+        NetFigure? net = null)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
         if (line is null)
@@ -64,7 +68,7 @@ public sealed partial class Budget
         }
 
         DroppedSuggestion? dropped = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
-        if (dropped is not null && !dropped.AllowsSuggestingAt(band))
+        if (dropped is not null && !dropped.AllowsSuggestingAt(band, net))
         {
             return new SuggestionResult(SuggestionOutcome.Remembered, null);
         }
@@ -77,23 +81,23 @@ public sealed partial class Budget
                 return new SuggestionResult(SuggestionOutcome.LeftAlone, open);
             }
 
-            if (open.Says(trimmedName, band, trimmedReason))
+            if (open.Says(trimmedName, band, trimmedReason, net))
             {
                 return new SuggestionResult(SuggestionOutcome.Unchanged, open);
             }
 
-            open.Restate(trimmedName, band, trimmedReason);
+            open.Restate(trimmedName, band, trimmedReason, net);
             return new SuggestionResult(SuggestionOutcome.Replaced, open);
         }
 
-        Proposal suggestion = Proposal.CreateSuggestion(Id, trimmedName, lineId, trigger, band, trimmedReason);
+        Proposal suggestion = Proposal.CreateSuggestion(Id, trimmedName, lineId, trigger, band, trimmedReason, net);
         _proposals.Add(suggestion);
         AddDomainEvent(new ProposalCreatedEvent(Id, suggestion.Id));
 
         return new SuggestionResult(SuggestionOutcome.Created, suggestion);
     }
 
-    // A dropped suggestion is remembered by line and trigger, with how the line was doing when it was dropped
+    // A dropped suggestion is remembered by line and trigger, with how the line was doing when it was dropped and, for a net's suggestion, the net's lowest planned figure
     private void RememberDropped(Proposal suggestion)
     {
         LineId lineId = suggestion.SuggestedLineId!.Value;
@@ -103,11 +107,11 @@ public sealed partial class Budget
         DroppedSuggestion? remembered = _droppedSuggestions.Find(d => d.LineId == lineId && d.Trigger == trigger);
         if (remembered is null)
         {
-            _droppedSuggestions.Add(DroppedSuggestion.Remember(Id, lineId, trigger, band));
+            _droppedSuggestions.Add(DroppedSuggestion.Remember(Id, lineId, trigger, band, suggestion.Net));
         }
         else
         {
-            remembered.Update(band);
+            remembered.Update(band, suggestion.Net);
         }
     }
 

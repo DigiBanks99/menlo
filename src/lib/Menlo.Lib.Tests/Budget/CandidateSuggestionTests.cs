@@ -143,6 +143,29 @@ public sealed class CandidateSuggestionTests
     }
 
     [Test]
+    public void ADroppedCandidateRemembersItsNetAndComesBackOnlyWhenThatNetIsLower()
+    {
+        Home home = SetUp();
+        home.Budget.DropProposal(home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5500), "Food has room.").Value, June).Value.Proposal!.Id);
+
+        DroppedSuggestion dropped = home.Budget.DroppedSuggestions.ShouldHaveSingleItem();
+        dropped.NetMemberId.ShouldBe(Wilma);
+        dropped.NetLowestPlanned!.Value.Amount.ShouldBe(-500m);
+
+        // Subscriptions plan R500 less, so Wilma's net is better after the same cut
+        home.Budget.Commit(1, [new LineAmount(home.Subscriptions.Id, Rand(1000))], January);
+        home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5500), "Food has room.").Value, June).Value
+            .Outcome.ShouldBe(SuggestionOutcome.Remembered);
+
+        // Subscriptions plan R1 000 more than at first, so Wilma's net is lower after the same cut
+        home.Budget.Commit(1, [new LineAmount(home.Subscriptions.Id, Rand(2500))], January);
+        SuggestionResult worse = home.Budget.SuggestCandidate(home.Check().Cut(home.Food.Id, 6, Rand(5500), "Food has room.").Value, June).Value;
+
+        worse.Outcome.ShouldBe(SuggestionOutcome.Created);
+        worse.Proposal!.NetLowestPlanned!.Value.Amount.ShouldBe(-1500m);
+    }
+
+    [Test]
     public void ALineHasOneOpenSuggestionForEachKindOfCandidate()
     {
         Home home = SetUp();

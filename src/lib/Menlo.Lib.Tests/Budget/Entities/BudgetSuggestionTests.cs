@@ -189,6 +189,104 @@ public sealed class BudgetSuggestionTests
     }
 
     [Test]
+    [Arguments("NotKnown", "Better")]
+    [Arguments("OnPlan", "Better")]
+    [Arguments("NotKnown", "OnPlan")]
+    [Arguments("OnPlan", "NotKnown")]
+    [Arguments("Better", "OnPlan")]
+    [Arguments("Worse", "Worse")]
+    [Arguments("WellWorse", "Worse")]
+    public void ADroppedSuggestionStaysAwayWhenTheLineIsNotMoreSevere(string droppedAt, string now)
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(Suggest(budget, water, SuggestionTrigger.VariableOverTrend, VarianceBand.Parse(droppedAt)).Proposal!.Id);
+
+        SuggestionResult result = Suggest(budget, water, SuggestionTrigger.VariableOverTrend, VarianceBand.Parse(now));
+
+        result.Outcome.ShouldBe(SuggestionOutcome.Remembered);
+    }
+
+    [Test]
+    [Arguments("NotKnown", "Worse")]
+    [Arguments("OnPlan", "WellWorse")]
+    [Arguments("Better", "Worse")]
+    [Arguments("Worse", "WellWorse")]
+    public void ADroppedSuggestionComesBackWhenTheLineIsMoreSevere(string droppedAt, string now)
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(Suggest(budget, water, SuggestionTrigger.VariableOverTrend, VarianceBand.Parse(droppedAt)).Proposal!.Id);
+
+        SuggestionResult result = Suggest(budget, water, SuggestionTrigger.VariableOverTrend, VarianceBand.Parse(now));
+
+        result.Outcome.ShouldBe(SuggestionOutcome.Created);
+    }
+
+    [Test]
+    public void ADroppedNetSuggestionRemembersTheNetAndItsLowestFigure()
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, -500m).Proposal!.Id);
+
+        DroppedSuggestion dropped = budget.DroppedSuggestions.ShouldHaveSingleItem();
+        dropped.NetMemberId.ShouldBe(Wilma);
+        dropped.NetLowestPlanned!.Value.Amount.ShouldBe(-500m);
+    }
+
+    [Test]
+    public void ADroppedNetSuggestionComesBackWhenTheNetIsLower()
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, -500m).Proposal!.Id);
+
+        SuggestionResult result = SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, -800m);
+
+        result.Outcome.ShouldBe(SuggestionOutcome.Created);
+        result.Proposal!.NetLowestPlanned!.Value.Amount.ShouldBe(-800m);
+    }
+
+    [Test]
+    [Arguments(-500)]
+    [Arguments(-200)]
+    [Arguments(100)]
+    public void ADroppedNetSuggestionStaysAwayWhenTheNetIsTheSameOrBetter(int lowest)
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, -500m).Proposal!.Id);
+
+        SuggestionResult result = SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, lowest);
+
+        result.Outcome.ShouldBe(SuggestionOutcome.Remembered);
+    }
+
+    [Test]
+    public void ADroppedNetSuggestionComesBackWhenTheLineIsMoreSevereEvenIfTheNetIsBetter()
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(SuggestForNet(budget, water, VarianceBand.OnPlan, null, -500m).Proposal!.Id);
+
+        SuggestForNet(budget, water, VarianceBand.Worse, null, -100m).Outcome.ShouldBe(SuggestionOutcome.Created);
+    }
+
+    [Test]
+    public void ADroppedNetSuggestionIgnoresAnotherNetsFigure()
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, -500m).Proposal!.Id);
+
+        SuggestForNet(budget, water, VarianceBand.OnPlan, null, -900m).Outcome.ShouldBe(SuggestionOutcome.Remembered);
+    }
+
+    [Test]
+    public void ADroppedSuggestionWithNoNetKeepsBandOnlyBehaviour()
+    {
+        (BudgetAggregate budget, Line water) = NewBudget();
+        budget.DropProposal(Suggest(budget, water, SuggestionTrigger.NetCut, VarianceBand.OnPlan).Proposal!.Id);
+
+        budget.DroppedSuggestions.ShouldHaveSingleItem().Net.ShouldBeNull();
+        SuggestForNet(budget, water, VarianceBand.OnPlan, Wilma, -900m).Outcome.ShouldBe(SuggestionOutcome.Remembered);
+    }
+
+    [Test]
     public void DropMemoryIsForOneLineAndTrigger()
     {
         (BudgetAggregate budget, Line water) = NewBudget();
@@ -332,6 +430,15 @@ public sealed class BudgetSuggestionTests
 
     private static SuggestionResult Suggest(BudgetAggregate budget, Line line, SuggestionTrigger trigger, VarianceBand band) =>
         budget.Suggest(line.Id, trigger, band, $"Plan for what {line.Name} costs", $"{line.Name} is {band}.").Value;
+
+    private static SuggestionResult SuggestForNet(BudgetAggregate budget, Line line, VarianceBand band, UserId? member, decimal lowest) =>
+        budget.Suggest(
+            line.Id,
+            SuggestionTrigger.NetCut,
+            band,
+            $"Cut {line.Name}",
+            "A net goes below zero.",
+            new NetFigure(member, Rand(lowest))).Value;
 
     private static (BudgetAggregate Budget, Line Water) NewBudget()
     {
