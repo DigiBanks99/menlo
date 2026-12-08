@@ -29,7 +29,7 @@ public sealed record BudgetCategoryPanelModel(
     public static BudgetCategoryPanelModel? For(int year, IReadOnlyList<CategoryDto> categories, Guid categoryId)
     {
         CategoryDto? category = categories
-            .SelectMany(top => top.Children.Prepend(top))
+            .Flatten()
             .FirstOrDefault(c => c.Id == categoryId);
         if (category is null)
         {

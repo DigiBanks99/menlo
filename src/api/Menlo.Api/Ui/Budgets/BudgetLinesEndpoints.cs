@@ -242,7 +242,7 @@ internal static class BudgetLinesEndpoints
     }
 
     private static string NameOf(BudgetDto budget, Guid categoryId) =>
-        budget.Categories.SelectMany(top => top.Children.Prepend(top)).First(category => category.Id == categoryId).Name;
+        budget.Categories.Flatten().First(category => category.Id == categoryId).Name;
 }
 
 /// <summary>

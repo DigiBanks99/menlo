@@ -610,13 +610,9 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Dictionary<LineId, PreviewedLine> previewedLines = preview?.Lines.Where(l => !l.IsNew).ToDictionary(l => l.Id) ?? [];
         List<PreviewedLine> newLines = [.. preview?.Lines.Where(l => l.IsNew) ?? []];
         List<PlanCategoryDto> categories = [];
-        foreach (Category top in budget.Categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (Category category in CategoryTree.InTreeOrder(budget.Categories))
         {
-            categories.Add(ToDto(top, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth));
-            categories.AddRange(budget.Categories
-                .Where(c => c.ParentId == top.Id)
-                .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(child => ToDto(child, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth)));
+            categories.Add(ToDto(category, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth));
         }
 
         return new PlanDto(
