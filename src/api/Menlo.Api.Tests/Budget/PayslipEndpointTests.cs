@@ -448,15 +448,17 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         (await early.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         User wilma = await NewMemberAsync(january);
         PayslipDto payslip = await CreatePayslipAsync(early, year, wilma);
-        (await early.PostAsJsonAsync(
-            $"/api/budgets/{year}/commits",
-            new CommitRequest(1, [new LineAmountDto(payslip.NetPay.Id, 20000m)]),
+        // A commit on the net pay would be recalculated from the payslip's lines (none here), so the amount is an override
+        (await early.PutAsJsonAsync(
+            $"/api/budgets/{year}/lines/{payslip.NetPay.Id}/overrides/1",
+            new OverrideRequest(20000m),
             Cancellation)).EnsureSuccessStatusCode();
         await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
             BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
         using HttpClient later = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
         HttpResponseMessage response = await later.DeleteAsync($"/api/budgets/{year}/payslips/{payslip.Id}", Cancellation);
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         using JsonDocument problem = await ReadProblemAsync(response);
         BudgetAggregate stored = await StoredBudgetAsync(may, year);
 
@@ -678,6 +680,11 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         return await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == year, Cancellation);
     }
 
-    private static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response) =>
-        JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+    private static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response)
+    {
+        string body = await response.Content.ReadAsStringAsync(Cancellation);
+        return string.IsNullOrWhiteSpace(body)
+            ? throw new InvalidOperationException($"Expected a problem body but got {(int)response.StatusCode} {response.StatusCode} with none.")
+            : JsonDocument.Parse(body);
+    }
 }
