@@ -133,16 +133,23 @@ public sealed partial class Budget
 
         payslip.Rename(trimmed);
         _lines.Find(line => line.Id == payslip.NetPayLineId)?.Rename(trimmed + NetPaySuffix);
+        AddDomainEvent(new PayslipRenamedEvent(Id, payslip.Id, payslip.Name));
 
         return payslip;
     }
 
     /// <summary>
-    /// Removes a payslip, with its net pay. A payslip with any other line stays until those lines are gone.
+    /// Removes a payslip, with its net pay. A payslip with any other line stays until those lines are gone. The net
+    /// pay is removed as any line is (see <see cref="RemoveLine"/>): with payments, or with an amount planned in a month
+    /// that is already frozen, it can't be, and nothing changes. Whether either is so lives outside the budget, so the
+    /// caller says.
     /// </summary>
     /// <param name="payslipId">The payslip to remove.</param>
-    /// <returns>Success, or why it can't be removed: it isn't in the budget, or it has lines other than its net pay.</returns>
-    public UnitResult<BudgetError> RemovePayslip(PayslipId payslipId)
+    /// <param name="hasPayments">Whether any payment was recorded against the net pay line.</param>
+    /// <param name="hasFrozenPlannedAmount">Whether the net pay line has a non-zero planned amount in a frozen month.</param>
+    /// <returns>Success, or why it can't be removed: it isn't in the budget, it has lines other than its net pay, or its
+    /// net pay is in use.</returns>
+    public UnitResult<BudgetError> RemovePayslip(PayslipId payslipId, bool hasPayments, bool hasFrozenPlannedAmount)
     {
         Payslip? payslip = _payslips.Find(p => p.Id == payslipId);
         if (payslip is null)
@@ -155,8 +162,14 @@ public sealed partial class Budget
             return UnitResult.Failure<BudgetError>(new PayslipHasLinesError(payslipId));
         }
 
-        _lines.RemoveAll(line => line.Id == payslip.NetPayLineId);
+        UnitResult<BudgetError> netPayRemoved = RemoveLine(payslip.NetPayLineId, hasPayments, hasFrozenPlannedAmount);
+        if (netPayRemoved.IsFailure)
+        {
+            return netPayRemoved;
+        }
+
         _payslips.Remove(payslip);
+        AddDomainEvent(new PayslipRemovedEvent(Id, payslip.Id, payslip.OwnerId, payslip.Name));
 
         return UnitResult.Success<BudgetError>();
     }

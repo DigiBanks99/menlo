@@ -5,6 +5,8 @@ using Menlo.Application.Budget;
 using Menlo.Application.Common;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -411,6 +413,66 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
     }
 
     [Test]
+    public async Task AMemberRemovesAPayslipWhoseNetPayHasAPayment()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        int year = await CreateBudgetAsync(client);
+        User wilma = await NewMemberAsync(factory);
+        PayslipDto payslip = await CreatePayslipAsync(client, year, wilma);
+        await RecordPaymentAsync(factory, year, payslip.NetPay.Id, wilma);
+
+        HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/payslips/{payslip.Id}", Cancellation);
+        using JsonDocument problem = await ReadProblemAsync(response);
+        BudgetAggregate stored = await StoredBudgetAsync(factory, year);
+
+        ItShouldRefuseBecauseTheNetPayIsInUse();
+        ItShouldKeepThePayslipAndItsNetPay();
+
+        void ItShouldRefuseBecauseTheNetPayIsInUse() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Conflict),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.LineInUse"));
+
+        void ItShouldKeepThePayslipAndItsNetPay() => stored.ShouldSatisfyAllConditions(
+            b => b.Payslips.ShouldHaveSingleItem(),
+            b => b.Lines.ShouldHaveSingleItem());
+    }
+
+    [Test]
+    public async Task AMemberRemovesAPayslipWhoseNetPayHasAnAmountPlannedInAFrozenMonth()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory january = fixture.CreateFactory(
+            BudgetOn, new DateTimeOffset(year, 1, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient early = await january.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (await early.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
+        User wilma = await NewMemberAsync(january);
+        PayslipDto payslip = await CreatePayslipAsync(early, year, wilma);
+        (await early.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits",
+            new CommitRequest(1, [new LineAmountDto(payslip.NetPay.Id, 20000m)]),
+            Cancellation)).EnsureSuccessStatusCode();
+        await using PostgresTestWebApplicationFactory may = fixture.CreateFactory(
+            BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient later = await may.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+
+        HttpResponseMessage response = await later.DeleteAsync($"/api/budgets/{year}/payslips/{payslip.Id}", Cancellation);
+        using JsonDocument problem = await ReadProblemAsync(response);
+        BudgetAggregate stored = await StoredBudgetAsync(may, year);
+
+        ItShouldRefuseBecauseTheNetPayIsInUse();
+        ItShouldKeepTheNetPayWithItsPlannedAmount();
+
+        void ItShouldRefuseBecauseTheNetPayIsInUse() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Conflict),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.LineInUse"));
+
+        void ItShouldKeepTheNetPayWithItsPlannedAmount() => stored.ShouldSatisfyAllConditions(
+            b => b.Payslips.ShouldHaveSingleItem(),
+            b => b.Lines.ShouldHaveSingleItem().PlannedAmounts.ShouldNotBeEmpty());
+    }
+
+    [Test]
     public async Task AMemberRemovesAPayslipThatStillHasLines()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
@@ -540,6 +602,23 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
         null,
         PayslipId: payslip.Id,
         PayslipKind: PayslipKind.Earning);
+
+    private static async Task RecordPaymentAsync(PostgresTestWebApplicationFactory factory, int year, Guid lineId, User member)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        BudgetAggregate budget = await context.Budgets.SingleAsync(b => b.Year == year, Cancellation);
+        Money amount = Money.Create(120m, "ZAR").Value;
+        Payment payment = Payment.Record(budget, new NewPayment(
+            PaymentKind.IncomePayment,
+            new DateOnly(year, 3, 14),
+            amount,
+            member.Id,
+            null,
+            [new NewPaymentSplit(new LineId(lineId), null, amount)])).Value;
+        context.Payments.Add(payment);
+        await context.SaveChangesAsync(Cancellation);
+    }
 
     private static async Task<int> CreateBudgetAsync(HttpClient client)
     {

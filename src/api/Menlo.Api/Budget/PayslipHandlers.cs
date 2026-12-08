@@ -13,7 +13,7 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with a budget's payslips. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class PayslipHandlers(IBudgetContext context, IUserContext users)
+public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, ILineUsage lineUsage)
 {
     /// <summary>
     /// Adds a payslip for a member to a year's budget, with its net pay.
@@ -101,8 +101,8 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users)
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="payslipId">The payslip's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>Success, or why it can't be removed: the year has no budget or the payslip isn't in it, or it has lines
-    /// other than its net pay.</returns>
+    /// <returns>Success, or why it can't be removed: the year has no budget or the payslip isn't in it, it has lines
+    /// other than its net pay, or its net pay has payments or an amount planned in a frozen month.</returns>
     public async Task<UnitResult<BudgetError>> RemoveAsync(
         int year,
         Guid payslipId,
@@ -114,7 +114,12 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users)
             return UnitResult.Failure<BudgetError>(new BudgetNotFoundError(year));
         }
 
-        UnitResult<BudgetError> removed = budget.RemovePayslip(new PayslipId(payslipId));
+        PayslipId id = new(payslipId);
+        Payslip? payslip = budget.Payslips.FirstOrDefault(p => p.Id == id);
+        LineUsage usage = payslip is null
+            ? new LineUsage(false, false)
+            : await lineUsage.OfAsync(payslip.NetPayLineId, cancellationToken);
+        UnitResult<BudgetError> removed = budget.RemovePayslip(id, usage.HasPayments, usage.HasFrozenPlannedAmount);
         if (removed.IsSuccess)
         {
             await context.SaveChangesAsync(cancellationToken);

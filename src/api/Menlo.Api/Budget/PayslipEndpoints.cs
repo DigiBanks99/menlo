@@ -51,7 +51,7 @@ public static class PayslipEndpoints
         payslips
             .MapDelete("/{payslipId:guid}", Remove)
             .WithName("RemoveBudgetPayslip")
-            .WithSummary("Removes a payslip, with its net pay line. Refused while the payslip has other lines.")
+            .WithSummary("Removes a payslip, with its net pay line. Refused while the payslip has other lines, or its net pay has payments or an amount planned in a frozen month.")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -136,6 +136,7 @@ public static class PayslipEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
             PayslipNotFoundError => BudgetEndpoints.Problem(removed.Error, "There is no such payslip", StatusCodes.Status404NotFound),
+            LineInUseError => BudgetEndpoints.Problem(removed.Error, "The payslip's net pay is in use", StatusCodes.Status409Conflict),
             _ => BudgetEndpoints.Problem(removed.Error, "The payslip still has lines", StatusCodes.Status409Conflict)
         };
     }
