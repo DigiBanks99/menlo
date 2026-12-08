@@ -1,3 +1,4 @@
+using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -12,15 +13,8 @@ namespace Menlo.Application.Budget.EntityConfigurations;
 public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfiguration<ProposalChange>
 {
     private const int EnumColumnLength = 20;
-    private const int AmountPrecision = 18;
-    private const int AmountScale = 2;
     private const int PercentPrecision = 9;
     private const int PercentScale = 4;
-
-    // Amounts are rand, so only the decimal is stored
-    private static readonly ValueConverter<Money, decimal> MoneyConverter = new(
-        money => money.Amount,
-        amount => Money.Create(amount, PlanCalculator.Currency).Value);
 
     public void Configure(EntityTypeBuilder<ProposalChange> builder)
     {
@@ -54,8 +48,7 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
             .IsRequired(false);
 
         builder.Property(change => change.Amount)
-            .HasConversion(MoneyConverter)
-            .HasPrecision(AmountPrecision, AmountScale)
+            .HasRandAmount()
             .IsRequired(false);
 
         builder.Property(change => change.TriggerId)

@@ -13,11 +13,6 @@ public sealed class DismissedSuggestionEntityTypeConfiguration : IEntityTypeConf
 {
     private const int EnumColumnLength = 20;
 
-    // Amounts are rand, so only the decimal is stored
-    private static readonly ValueConverter<Money, decimal> MoneyConverter = new(
-        money => money.Amount,
-        amount => Money.Create(amount, PlanCalculator.Currency).Value);
-
     public void Configure(EntityTypeBuilder<DismissedSuggestion> builder)
     {
         builder.ToTable("dismissed_suggestions", "budget");
@@ -34,8 +29,7 @@ public sealed class DismissedSuggestionEntityTypeConfiguration : IEntityTypeConf
             .IsRequired(false);
 
         builder.Property(dismissed => dismissed.NetLowestPlanned)
-            .HasConversion(MoneyConverter)
-            .HasPrecision(18, 2)
+            .HasRandAmount()
             .IsRequired(false);
 
         builder.Ignore(dismissed => dismissed.Net);
