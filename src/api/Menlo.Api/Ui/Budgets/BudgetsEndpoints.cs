@@ -13,6 +13,7 @@ using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using Microsoft.Extensions.Primitives;
 using System.Globalization;
+using static Menlo.Api.Ui.Budgets.BudgetResponses;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -534,14 +535,6 @@ internal static class BudgetsEndpoints
             }
         }
     }
-
-    // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
-    private static IResult Gone(HttpContext context, BudgetError error) =>
-        new HxResponse()
-            .Toast(error.Message, MnlTone.Error)
-            .ClosePanel()
-            .Raise(UiEvents.BudgetChanged)
-            .NoContent(context);
 
     private static (Guid? ParentId, FormErrors Errors) ParseParent(string parent)
     {

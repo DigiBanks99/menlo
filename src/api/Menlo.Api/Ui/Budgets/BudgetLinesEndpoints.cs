@@ -6,6 +6,7 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
+using static Menlo.Api.Ui.Budgets.BudgetResponses;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -242,22 +243,6 @@ internal static class BudgetLinesEndpoints
 
     private static string NameOf(BudgetDto budget, Guid categoryId) =>
         budget.Categories.Flatten().First(category => category.Id == categoryId).Name;
-
-    // The line is saved: say so, close the panel, and reload the frame, whose address keeps the category's form open
-    private static IResult Saved(HttpContext context, string message) =>
-        new HxResponse()
-            .Toast(message)
-            .ClosePanel()
-            .Raise(UiEvents.BudgetChanged)
-            .NoContent(context);
-
-    // Nothing to show in the panel: say why, close it, and reload the frame so the page catches up
-    private static IResult Gone(HttpContext context, BudgetError error) =>
-        new HxResponse()
-            .Toast(error.Message, MnlTone.Error)
-            .ClosePanel()
-            .Raise(UiEvents.BudgetChanged)
-            .NoContent(context);
 }
 
 /// <summary>
