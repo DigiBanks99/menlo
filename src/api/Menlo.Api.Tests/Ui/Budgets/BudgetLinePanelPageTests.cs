@@ -159,6 +159,37 @@ public sealed class BudgetLinePanelPageTests(PostgresApiFixture fixture) : TestF
     }
 
     [Test]
+    [Arguments("add")]
+    [Arguments("edit")]
+    public async Task ARefusedLineLeavesNoNewTag(string how)
+    {
+        await using Household household = await HouseholdAsync();
+        int year = household.Year;
+        string tag = $"Child {Guid.NewGuid():N}"[..14];
+        // A payer who isn't a member is refused
+        KeyValuePair<string, string>[] fields =
+        [
+            new("categoryId", household.Water.ToString()), new("name", "Garden tap"), new("direction", "expense"),
+            new("lineType", "fixed"), new("payerId", Guid.NewGuid().ToString()), new("payerPercent", "100"),
+            new("beneficiary", "new"), new("newTag", tag)
+        ];
+
+        HttpResponseMessage response = await household.Client.HtmxAsync(
+            how == "add" ? HttpMethod.Post : HttpMethod.Put,
+            how == "add" ? $"/budgets/{year}/lines" : $"/budgets/{year}/lines/{household.Municipal}",
+            fields);
+        List<BeneficiaryTagDto> after = (await household.Client.GetFromJsonAsync<List<BeneficiaryTagDto>>("/api/beneficiary-tags", Cancellation))!;
+
+        ItShouldRefuseTheLine();
+        ItShouldLeaveTheTagListAsItWas();
+
+        void ItShouldRefuseTheLine() => response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+
+        // The tag list is shared with the other tests, so look for this test's tag
+        void ItShouldLeaveTheTagListAsItWas() => after.ShouldNotContain(t => string.Equals(t.Name, tag, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Test]
     [Arguments("name", "", "Give the line a name.")]
     [Arguments("payerPercent", "60", "The shares add to 60%. They must add to 100%.")]
     [Arguments("payerId", "", "Choose who pays on every row.")]

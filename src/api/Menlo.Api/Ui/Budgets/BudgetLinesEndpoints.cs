@@ -291,7 +291,7 @@ internal sealed class LinePageServices(
 
     /// <summary>
     /// Saves a line with its beneficiary. A line for a new tag first makes the tag, or reuses the one already named
-    /// that, ignoring case, since a tag is typed once and reused.
+    /// that, ignoring case, since a tag is typed once and reused. The new tag is kept only if the line is saved.
     /// </summary>
     public async Task<Result<T, BudgetError>> WithBeneficiaryAsync<T>(
         BudgetLineValues values,
@@ -305,17 +305,12 @@ internal sealed class LinePageServices(
 
         BeneficiaryTagDto? existing = (await Tags.ListAsync(cancellationToken))
             .FirstOrDefault(tag => string.Equals(tag.Name, values.NewTag, StringComparison.OrdinalIgnoreCase));
-        if (existing is null)
+        if (existing is not null)
         {
-            Result<BeneficiaryTagDto, BudgetError> created = await Tags.CreateAsync(values.NewTag, cancellationToken);
-            if (created.IsFailure)
-            {
-                return created.Error;
-            }
-
-            existing = created.Value;
+            return await save(new BeneficiaryDto(TagId: existing.Id));
         }
 
-        return await save(new BeneficiaryDto(TagId: existing.Id));
+        // The tag and the line are saved together, so a refused line leaves no new tag behind
+        return await Tags.CreateThenAsync(values.NewTag, tag => save(new BeneficiaryDto(TagId: tag.Id)), cancellationToken);
     }
 }
