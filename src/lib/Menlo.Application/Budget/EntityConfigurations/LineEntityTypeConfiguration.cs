@@ -1,3 +1,4 @@
+using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -12,15 +13,8 @@ namespace Menlo.Application.Budget.EntityConfigurations;
 public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
 {
     private const int EnumColumnLength = 20;
-    private const int AmountPrecision = 18;
-    private const int AmountScale = 2;
     private const int PercentPrecision = 9;
     private const int PercentScale = 4;
-
-    // Amounts are rand, so only the decimal is stored
-    private static readonly ValueConverter<Money, decimal> MoneyConverter = new(
-        money => money.Amount,
-        amount => Money.Create(amount, PlanCalculator.Currency).Value);
 
     public void Configure(EntityTypeBuilder<Line> builder)
     {
@@ -157,7 +151,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             changes.WithOwner().HasForeignKey("LineId");
             changes.HasKey("LineId", nameof(DatedChange.Month));
             changes.Property(change => change.Month).ValueGeneratedNever();
-            changes.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+            changes.Property(change => change.Amount).HasRandAmount();
         });
 
         // A rental share is the part of an expense line that a rental unit carries from a month; a unit can't be removed while it shares a line
@@ -183,7 +177,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             yearly.Property(change => change.Id).ValueGeneratedNever();
             yearly.Property(change => change.FromMonth).IsRequired();
             yearly.Property(change => change.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
-            yearly.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
+            yearly.Property(change => change.Amount).HasRandAmount().IsRequired(false);
         });
 
         // A conditional change does the same from a trigger's month; its trigger can't be removed while it follows it
@@ -197,7 +191,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             conditional.Property(change => change.TriggerId).IsRequired();
             conditional.HasOne<Trigger>().WithMany().HasForeignKey(change => change.TriggerId).OnDelete(DeleteBehavior.NoAction);
             conditional.Property(change => change.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
-            conditional.Property(change => change.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
+            conditional.Property(change => change.Amount).HasRandAmount().IsRequired(false);
         });
 
         // A seasonal variation raises or lowers the amount in its chosen months only, by a percentage or an amount (never both)
@@ -214,7 +208,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             seasonal.Property(variation => variation.Months).HasField("_months").IsRequired();
             seasonal.Property(variation => variation.AppliesFromMonth).IsRequired();
             seasonal.Property(variation => variation.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
-            seasonal.Property(variation => variation.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale).IsRequired(false);
+            seasonal.Property(variation => variation.Amount).HasRandAmount().IsRequired(false);
         });
 
         builder.OwnsMany(line => line.PlannedAmounts, planned =>
@@ -223,8 +217,8 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             planned.WithOwner().HasForeignKey("LineId");
             planned.HasKey("LineId", nameof(PlannedAmount.Month));
             planned.Property(amount => amount.Month).ValueGeneratedNever();
-            planned.Property(amount => amount.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
-            planned.Property(amount => amount.CalculatedAmount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+            planned.Property(amount => amount.Amount).HasRandAmount();
+            planned.Property(amount => amount.CalculatedAmount).HasRandAmount();
         });
 
         // An override replaces one month's planned amount and is kept across recalculations
@@ -234,7 +228,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             overrides.WithOwner().HasForeignKey("LineId");
             overrides.HasKey("LineId", nameof(Override.Month));
             overrides.Property(o => o.Month).ValueGeneratedNever();
-            overrides.Property(o => o.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+            overrides.Property(o => o.Amount).HasRandAmount();
         });
 
         // An event line's amount in one chosen month; every other month plans R0
@@ -244,7 +238,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             eventAmounts.WithOwner().HasForeignKey("LineId");
             eventAmounts.HasKey("LineId", nameof(EventAmount.Month));
             eventAmounts.Property(e => e.Month).ValueGeneratedNever();
-            eventAmounts.Property(e => e.Amount).HasConversion(MoneyConverter).HasPrecision(AmountPrecision, AmountScale);
+            eventAmounts.Property(e => e.Amount).HasRandAmount();
         });
 
         builder.Property(line => line.CreatedBy)

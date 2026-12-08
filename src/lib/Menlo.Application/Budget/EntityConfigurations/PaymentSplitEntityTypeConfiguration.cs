@@ -39,8 +39,7 @@ public sealed class PaymentSplitEntityTypeConfiguration : IEntityTypeConfigurati
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.Property(split => split.Amount)
-            .HasConversion<RandMoneyValueConverter>()
-            .HasColumnType("numeric(18,2)")
+            .HasRandAmount()
             .IsRequired();
 
         // A line's or a category's actual for a month sums its splits

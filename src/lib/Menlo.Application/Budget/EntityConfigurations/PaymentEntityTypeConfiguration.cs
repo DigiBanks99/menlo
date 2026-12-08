@@ -37,8 +37,7 @@ public sealed class PaymentEntityTypeConfiguration : IEntityTypeConfiguration<Pa
             .IsRequired();
 
         builder.Property(payment => payment.Amount)
-            .HasConversion<RandMoneyValueConverter>()
-            .HasColumnType("numeric(18,2)")
+            .HasRandAmount()
             .IsRequired();
 
         builder.Property(payment => payment.MemberId)
