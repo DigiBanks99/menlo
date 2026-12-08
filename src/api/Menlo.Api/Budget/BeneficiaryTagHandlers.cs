@@ -5,6 +5,7 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Menlo.Api.Budget;
@@ -64,6 +65,41 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
         }
 
         return ToDto(created.Value);
+    }
+
+    /// <summary>
+    /// Creates a beneficiary tag and then does something with it, such as saving a line for it, in one transaction: if
+    /// the tag can't be created or <paramref name="then"/> fails, the tag isn't kept.
+    /// </summary>
+    /// <typeparam name="T">What <paramref name="then"/> gives.</typeparam>
+    /// <param name="name">The tag's name.</param>
+    /// <param name="then">What to do with the new tag.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>What <paramref name="then"/> gave, or why the tag can't be created.</returns>
+    public async Task<Result<T, BudgetError>> CreateThenAsync<T>(
+        string? name,
+        Func<BeneficiaryTagDto, Task<Result<T, BudgetError>>> then,
+        CancellationToken cancellationToken)
+    {
+        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        Result<BeneficiaryTagDto, BudgetError> created = await CreateAsync(name, cancellationToken);
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
+
+        Result<T, BudgetError> result = await then(created.Value);
+        if (result.IsFailure)
+        {
+            // The tag was saved inside the transaction, so refusing the line takes it back
+            await transaction.RollbackAsync(cancellationToken);
+            return result;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return result;
     }
 
     /// <summary>

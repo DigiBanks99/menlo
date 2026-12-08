@@ -1,5 +1,6 @@
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
 namespace Menlo.Application.Budget;
@@ -24,6 +25,11 @@ public interface IBudgetContext
     /// The beneficiary tags: named stand-ins for people who don't sign in, shared by the lines of every budget.
     /// </summary>
     DbSet<BeneficiaryTag> BeneficiaryTags { get; }
+
+    /// <summary>
+    /// The database, for changes that must be saved together or not at all.
+    /// </summary>
+    DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
