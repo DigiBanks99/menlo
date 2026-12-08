@@ -96,13 +96,13 @@ public sealed partial class Budget
             return new InvalidPayersError(problem);
         }
 
-        Category? category = _categories.Find(c => c.Id == line.CategoryId);
+        Category? category = FindCategory(line.CategoryId);
         if (category is null)
         {
             return new CategoryNotFoundError(line.CategoryId);
         }
 
-        if (_categories.Exists(c => c.ParentId == category.Id))
+        if (!IsLowestLevel(category.Id))
         {
             return new CategoryNotLowestLevelError(category.Id);
         }
@@ -187,13 +187,13 @@ public sealed partial class Budget
 
         if (changes.CategoryId is { } categoryId)
         {
-            Category? category = _categories.Find(c => c.Id == categoryId);
+            Category? category = FindCategory(categoryId);
             if (category is null)
             {
                 return new CategoryNotFoundError(categoryId);
             }
 
-            if (_categories.Exists(c => c.ParentId == category.Id))
+            if (!IsLowestLevel(category.Id))
             {
                 return new CategoryNotLowestLevelError(category.Id);
             }
