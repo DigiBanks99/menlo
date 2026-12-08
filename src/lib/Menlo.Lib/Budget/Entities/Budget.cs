@@ -30,18 +30,10 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// </summary>
     private Budget(
         BudgetId id,
-        int year,
-        UserId? createdBy,
-        DateTimeOffset? createdAt,
-        UserId? modifiedBy,
-        DateTimeOffset? modifiedAt)
+        int year)
     {
         Id = id;
         Year = year;
-        CreatedBy = createdBy;
-        CreatedAt = createdAt;
-        ModifiedBy = modifiedBy;
-        ModifiedAt = modifiedAt;
     }
 
     /// <summary>
@@ -60,17 +52,24 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// </summary>
     public IReadOnlyCollection<Category> Categories => _categories.AsReadOnly();
 
-    /// <inheritdoc />
-    public UserId? CreatedBy { get; private set; }
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
 
     /// <inheritdoc />
-    public DateTimeOffset? CreatedAt { get; private set; }
+    public UserId? CreatedBy => _audit.CreatedBy;
 
     /// <inheritdoc />
-    public UserId? ModifiedBy { get; private set; }
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
 
     /// <inheritdoc />
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     /// <inheritdoc />
     public IReadOnlyCollection<IDomainEvent> DomainEvents => _domainEvents.AsReadOnly();
@@ -90,11 +89,7 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
 
         Budget budget = new(
             id: BudgetId.NewId(),
-            year: year,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null);
+            year: year);
 
         budget.AddDomainEvent(new BudgetCreatedEvent(budget.Id, year));
 
@@ -283,16 +278,6 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     }
 
     /// <inheritdoc />
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        AuditStamp stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 }

@@ -110,6 +110,8 @@ Migration columns for any `ISoftDeletable` entity: `is_deleted boolean NOT NULL 
 
 Every entity implements `IAuditable` from `Menlo.Lib.Common.Abstractions`. The `AuditingInterceptor` automatically calls `.Audit(factory, AuditOperation.Create)` on `EntityState.Added` and `.Audit(factory, AuditOperation.Update)` on `EntityState.Modified` — callers never touch audit fields directly.
 
+Each entity holds its audit fields as one `AuditInfo` value object (`Menlo.Lib.Common.ValueObjects`) in a private `_audit` field. The `IAuditable` getters read from it, exposed through an `AuditInfo` property, and `Audit` is one line: `_audit = _audit.Apply(factory.CreateStamp(), operation);`. Don't write the create/update rule in an entity. In the entity's `IEntityTypeConfiguration`, call `builder.HasAuditInfo(entity => entity.AuditInfo)` (from `Menlo.Application.Common`) instead of mapping the four columns one by one; it maps a complex property onto `created_by`, `created_at`, `modified_by` and `modified_at`. Constructors EF binds take no audit parameters.
+
 ## Adding a New Entity — Step-by-Step Checklist
 
 1. **Domain model** (in `Menlo.Lib/<BoundedContext>/Entities/`): entity class implementing `IEntity<TId>`, `IAggregateRoot<TId>`, `IAuditable`, `ISoftDeletable`, `IHasDomainEvents`

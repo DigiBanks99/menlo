@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -31,16 +32,6 @@ public sealed class TriggerEntityTypeConfiguration : IEntityTypeConfiguration<Tr
             .HasMaxLength(20)
             .IsRequired();
 
-        builder.Property(trigger => trigger.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(trigger => trigger.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(trigger => trigger.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(trigger => trigger.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(trigger => trigger.AuditInfo);
     }
 }

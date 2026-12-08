@@ -26,10 +26,6 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
         string email,
         string displayName,
         DateTimeOffset? lastLoginAt,
-        UserId? createdBy,
-        DateTimeOffset? createdAt,
-        UserId? modifiedBy,
-        DateTimeOffset? modifiedAt,
         bool isDeleted,
         DateTimeOffset? deletedAt,
         UserId? deletedBy)
@@ -39,10 +35,6 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
         Email = email;
         DisplayName = displayName;
         LastLoginAt = lastLoginAt;
-        CreatedBy = createdBy;
-        CreatedAt = createdAt;
-        ModifiedBy = modifiedBy;
-        ModifiedAt = modifiedAt;
 
         IsDeleted = isDeleted;
         DeletedAt = deletedAt;
@@ -75,17 +67,24 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
     public DateTimeOffset? LastLoginAt { get; private set; }
 
     // IAuditable implementation
-    /// <inheritdoc />
-    public UserId? CreatedBy { get; private set; }
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
 
     /// <inheritdoc />
-    public DateTimeOffset? CreatedAt { get; private set; }
+    public UserId? CreatedBy => _audit.CreatedBy;
 
     /// <inheritdoc />
-    public UserId? ModifiedBy { get; private set; }
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
 
     /// <inheritdoc />
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     // ISoftDeletable implementation
     /// <inheritdoc />
@@ -125,18 +124,8 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
     }
 
     /// <inheritdoc />
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        AuditStamp stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 
     /// <summary>
     /// Factory method to create a new User.
@@ -169,10 +158,6 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
             email: email.Trim(),
             displayName: displayName.Trim(),
             lastLoginAt: now,
-            createdBy: null,
-            createdAt: null,
-            modifiedBy: null,
-            modifiedAt: null,
             isDeleted: false,
             deletedAt: null,
             deletedBy: null);

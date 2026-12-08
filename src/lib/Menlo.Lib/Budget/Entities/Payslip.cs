@@ -24,21 +24,13 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
         BudgetId budgetId,
         UserId ownerId,
         string name,
-        LineId netPayLineId,
-        UserId? createdBy,
-        DateTimeOffset? createdAt,
-        UserId? modifiedBy,
-        DateTimeOffset? modifiedAt)
+        LineId netPayLineId)
     {
         Id = id;
         BudgetId = budgetId;
         OwnerId = ownerId;
         Name = name;
         NetPayLineId = netPayLineId;
-        CreatedBy = createdBy;
-        CreatedAt = createdAt;
-        ModifiedBy = modifiedBy;
-        ModifiedAt = modifiedAt;
     }
 
     /// <summary>
@@ -66,17 +58,24 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     /// </summary>
     public LineId NetPayLineId { get; }
 
-    /// <inheritdoc />
-    public UserId? CreatedBy { get; private set; }
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
 
     /// <inheritdoc />
-    public DateTimeOffset? CreatedAt { get; private set; }
+    public UserId? CreatedBy => _audit.CreatedBy;
 
     /// <inheritdoc />
-    public UserId? ModifiedBy { get; private set; }
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
 
     /// <inheritdoc />
-    public DateTimeOffset? ModifiedAt { get; private set; }
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     /// <summary>
     /// Makes a payslip for a budget. Only the budget calls this, once it has checked its rules.
@@ -86,11 +85,7 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
         budgetId: budgetId,
         ownerId: ownerId,
         name: name,
-        netPayLineId: netPayLineId,
-        createdBy: null,
-        createdAt: null,
-        modifiedBy: null,
-        modifiedAt: null);
+        netPayLineId: netPayLineId);
 
     /// <summary>
     /// Renames the payslip. Only the budget calls this, once it has checked the name.
@@ -98,16 +93,6 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     internal void Rename(string name) => Name = name;
 
     /// <inheritdoc />
-    public void Audit(IAuditStampFactory factory, AuditOperation operation)
-    {
-        AuditStamp stamp = factory.CreateStamp();
-        if (operation == AuditOperation.Create)
-        {
-            CreatedBy = stamp.ActorId;
-            CreatedAt = stamp.Timestamp;
-        }
-
-        ModifiedBy = stamp.ActorId;
-        ModifiedAt = stamp.Timestamp;
-    }
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
 }

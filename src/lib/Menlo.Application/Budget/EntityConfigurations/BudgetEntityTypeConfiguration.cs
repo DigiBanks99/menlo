@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
@@ -34,17 +35,7 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
             .ValueGeneratedOnAddOrUpdate()
             .IsConcurrencyToken();
 
-        builder.Property(budget => budget.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(budget => budget.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(budget => budget.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(budget => budget.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(budget => budget.AuditInfo);
 
         builder.HasIndex(budget => budget.Year)
             .IsUnique()

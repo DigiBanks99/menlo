@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -42,17 +43,7 @@ public sealed class CategoryEntityTypeConfiguration : IEntityTypeConfiguration<C
             .IsRequired()
             .HasDefaultValue(false);
 
-        builder.Property(category => category.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(category => category.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(category => category.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(category => category.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(category => category.AuditInfo);
 
         builder.Ignore(category => category.IsTopLevel);
     }

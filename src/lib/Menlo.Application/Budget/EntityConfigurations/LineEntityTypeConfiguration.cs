@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget;
@@ -241,17 +242,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             eventAmounts.Property(e => e.Amount).HasRandAmount();
         });
 
-        builder.Property(line => line.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(line => line.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(line => line.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(line => line.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(line => line.AuditInfo);
 
         builder.Ignore(line => line.Beneficiary);
     }

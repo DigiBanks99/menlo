@@ -1,3 +1,4 @@
+using Menlo.Application.Common;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
@@ -59,17 +60,7 @@ public sealed class ReceiptEntityTypeConfiguration : IEntityTypeConfiguration<Re
             .HasField("_photos")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        builder.Property(r => r.CreatedBy)
-            .IsRequired(false);
-
-        builder.Property(r => r.CreatedAt)
-            .IsRequired(false);
-
-        builder.Property(r => r.ModifiedBy)
-            .IsRequired(false);
-
-        builder.Property(r => r.ModifiedAt)
-            .IsRequired(false);
+        builder.HasAuditInfo(r => r.AuditInfo);
 
         // The list for a year, and the reading worker taking the oldest waiting receipt
         builder.HasIndex(r => new { r.Year, r.TakenAt })
