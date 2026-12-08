@@ -311,7 +311,8 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
         [
             .. services
                 .Where(d => d.ServiceType == typeof(IChatService)
-                    || d.ServiceType == typeof(IVisionService))
+                    || d.ServiceType == typeof(IVisionService)
+                    || d.ServiceType == typeof(IModelProbe))
         ];
 
         foreach (ServiceDescriptor descriptor in descriptors)
@@ -331,7 +332,16 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
 
         services.AddSingleton(mockChatService);
         services.AddSingleton(mockVisionService);
+
+        // The real probe calls the placeholder endpoint whenever a page asks if the model is up, and a failed connect can
+        // take its whole 3 second patience, which is most of a browser test's 5 second wait
+        services.AddSingleton<IModelProbe, OfflineModelProbe>();
     }
+}
+
+internal sealed class OfflineModelProbe : IModelProbe
+{
+    public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(false);
 }
 
 internal sealed class NoOpAuditStampFactory(TimeProvider time) : IAuditStampFactory
