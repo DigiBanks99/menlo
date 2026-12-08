@@ -1,9 +1,9 @@
 using Menlo.AI.Configuration;
-using Menlo.Api.Budget;
+using Menlo.AI.Services;
 using Microsoft.Extensions.Options;
 using System.Net;
 
-namespace Menlo.Api.Tests.Budget;
+namespace Menlo.AI.Tests.Services;
 
 /// <summary>
 /// Whether the model server is there, with the HTTP call stubbed.

@@ -1,3 +1,4 @@
+using Menlo.AI.Interfaces;
 using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;

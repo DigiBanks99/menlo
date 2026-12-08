@@ -103,6 +103,8 @@ public static class ServiceCollectionExtensions
 
             // Every model call goes through one gate: llama-server answers one request at a time
             builder.Services.AddSingleton<IModelGate, ModelGate>();
+            builder.Services.AddHttpClient(nameof(ModelProbe));
+            builder.Services.AddSingleton<IModelProbe, ModelProbe>();
             builder.Services.AddScoped<IChatService, ChatService>();
             builder.Services.AddScoped<IVisionService, VisionService>();
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();

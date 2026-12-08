@@ -32,6 +32,7 @@ flowchart LR
 | `IChatService` → `ChatService`               | Scoped    | Text prompts                                                                                   |
 | `IVisionService` → `VisionService`           | Scoped    | Image prompts                                                                                  |
 | `IModelGate` → `ModelGate`                   | Singleton | The gate every model call goes through                                                         |
+| `IModelProbe` → `ModelProbe`                 | Singleton | Asks llama-server for `/models` with a 3 s patience, to tell whether the model is there        |
 | `IReceiptReader` → `ReceiptReader`           | Scoped    | Reads a slip's photos into a `ReceiptReading`                                                  |
 | `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 | `ProposalAgent`                              | Scoped    | The budget agent's candidates: an agent over the chat client with the proposal tools           |
@@ -131,7 +132,7 @@ Production starts no model server. The API container uses host networking and ca
 
 ## Tests
 
-- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate` and `ReceiptReader` over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
+- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe` and `ReceiptReader` over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
 - `TestWebApplicationFactory` replaces `IChatService` and `IVisionService` with substitutes unless `UseMockAiServices = false`.
 - `AiLiveTests` (`Menlo.Api.Tests`) and `VisionLiveTests` (`Menlo.AI.Tests`) call a real `llama-server`. They're skipped unless `MENLO_AI_LIVE_ENDPOINT` is set to its base URL including `/v1`, for example the Aspire `llama` resource's URL, so CI never needs a model. The vision test can take minutes on CPU.
 
