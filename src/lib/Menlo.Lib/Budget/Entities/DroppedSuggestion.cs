@@ -33,7 +33,11 @@ public sealed class DroppedSuggestion
     /// Whether the agent may suggest this again: only when the line is doing worse than when it was dropped.
     /// </summary>
     /// <param name="band">How the line is doing now.</param>
-    public bool AllowsSuggestingAt(VarianceBand band) => band > Band;
+    public bool AllowsSuggestingAt(VarianceBand band) =>
+        // Keeps the order the bands were declared in, which counts Better as above OnPlan; #935 changes this to severity
+        DeclaredOrder.IndexOf(band) > DeclaredOrder.IndexOf(Band);
+
+    private static readonly List<VarianceBand> DeclaredOrder = [.. VarianceBand.All];
 
     internal static DroppedSuggestion Remember(BudgetId budgetId, LineId lineId, SuggestionTrigger trigger, VarianceBand band) =>
         new(budgetId, lineId, trigger, band);

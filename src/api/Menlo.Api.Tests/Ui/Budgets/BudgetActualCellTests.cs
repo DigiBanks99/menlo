@@ -11,14 +11,14 @@ namespace Menlo.Api.Tests.Ui.Budgets;
 public sealed class BudgetActualCellTests
 {
     [Test]
-    [Arguments(VarianceBand.OnPlan, "on-plan", "On plan")]
-    [Arguments(VarianceBand.Better, "better", "Better than planned")]
-    [Arguments(VarianceBand.Worse, "worse", "Worse than planned")]
-    [Arguments(VarianceBand.WellWorse, "well-worse", "Well worse than planned")]
-    [Arguments(VarianceBand.NotKnown, "not-known", "Not known yet")]
-    public void EachBandHasItsOwnStyleAndWords(VarianceBand band, string style, string words)
+    [Arguments(nameof(VarianceBand.OnPlan), "on-plan", "On plan")]
+    [Arguments(nameof(VarianceBand.Better), "better", "Better than planned")]
+    [Arguments(nameof(VarianceBand.Worse), "worse", "Worse than planned")]
+    [Arguments(nameof(VarianceBand.WellWorse), "well-worse", "Well worse than planned")]
+    [Arguments(nameof(VarianceBand.NotKnown), "not-known", "Not known yet")]
+    public void EachBandHasItsOwnStyleAndWords(string band, string style, string words)
     {
-        BudgetActualCell cell = BudgetActualCell.Of(1850m, band, isStandIn: false);
+        BudgetActualCell cell = BudgetActualCell.Of(1850m, VarianceBand.Parse(band), isStandIn: false);
 
         cell.Band.ShouldBe(style);
         cell.BandLabel.ShouldBe(words);

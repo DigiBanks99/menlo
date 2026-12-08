@@ -112,6 +112,64 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
+    public async Task ASuggestionAndWhatWasDroppedKeepTheirBandsAsTheirNames()
+    {
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+        Line line = budget.AddLine(
+            new NewLine(water.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma.Id, 100)], Beneficiary.ForMember(wilma.Id), CanBeCut: true),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        SuggestionTrigger[] triggers = [SuggestionTrigger.VariableOverTrend, SuggestionTrigger.VariableUnderTrend, SuggestionTrigger.ProvisionOver, SuggestionTrigger.FixedAmountChanged, SuggestionTrigger.EventMissed];
+        List<(SuggestionTrigger Trigger, VarianceBand Band)> made = [.. triggers.Zip(VarianceBand.All)];
+        foreach ((SuggestionTrigger trigger, VarianceBand band) in made)
+        {
+            budget.Suggest(line.Id, trigger, band, $"Suggest {band}", $"Reason {band}").IsSuccess.ShouldBeTrue();
+        }
+
+        budget.Proposals.Where(p => p.Band == VarianceBand.Better).ShouldHaveSingleItem();
+        budget.DropProposal(budget.Proposals.Single(p => p.Band == VarianceBand.WellWorse).Id).IsSuccess.ShouldBeTrue();
+        budget.DropProposal(budget.Proposals.Single(p => p.Band == VarianceBand.NotKnown).Id).IsSuccess.ShouldBeTrue();
+        Proposal memberProposal = budget.CreateProposal("Holiday").Value;
+
+        await SaveAsync(budget);
+        BudgetAggregate? stored = await LoadAsync(budget.Year);
+
+        ItShouldReadEverySuggestionsBandBack();
+        ItShouldLeaveAMembersProposalWithoutABand();
+        ItShouldReadWhatWasDroppedBack();
+        await ItShouldStoreTheSameNamesAsBefore();
+
+        void ItShouldReadEverySuggestionsBandBack() => stored!.Proposals.Where(p => p.IsSuggestion)
+            .Select(p => (p.Trigger!.Value, p.Band))
+            .ShouldBe(made.Where(m => m.Band != VarianceBand.WellWorse && m.Band != VarianceBand.NotKnown).Select(m => (m.Trigger, (VarianceBand?)m.Band)), ignoreOrder: true);
+
+        void ItShouldLeaveAMembersProposalWithoutABand() =>
+            stored!.Proposals.Single(p => p.Id == memberProposal.Id).Band.ShouldBeNull();
+
+        void ItShouldReadWhatWasDroppedBack() => stored!.DroppedSuggestions
+            .Select(d => (d.Trigger, d.Band))
+            .ShouldBe(made.Where(m => m.Band == VarianceBand.WellWorse || m.Band == VarianceBand.NotKnown), ignoreOrder: true);
+
+        async Task ItShouldStoreTheSameNamesAsBefore()
+        {
+            using IServiceScope scope = fixture.Services.CreateScope();
+            DbContext context = (DbContext)scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            Guid id = budget.Id.Value;
+            List<string> proposals = await context.Database
+                .SqlQuery<string>($"SELECT band AS \"Value\" FROM budget.proposals WHERE budget_id = {id} AND band IS NOT NULL")
+                .ToListAsync(Cancellation);
+            List<string> dropped = await context.Database
+                .SqlQuery<string>($"SELECT band AS \"Value\" FROM budget.dropped_suggestions WHERE budget_id = {id}")
+                .ToListAsync(Cancellation);
+
+            proposals.ShouldBe(["OnPlan", "Better", "Worse"], ignoreOrder: true);
+            dropped.ShouldBe(["NotKnown", "WellWorse"], ignoreOrder: true);
+        }
+    }
+
+    [Test]
     public async Task ALineIsSavedWithItsPayersAndBeneficiary()
     {
         User wilma = await SaveUserAsync();
