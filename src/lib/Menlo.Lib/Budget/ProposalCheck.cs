@@ -133,16 +133,6 @@ public sealed record LineOutcome(
     VarianceBand BandAfter);
 
 /// <summary>
-/// A net as a candidate leaves it.
-/// </summary>
-/// <param name="MemberId">The member whose net it is, or <see langword="null"/> for the household's.</param>
-/// <param name="Name">The member's name, or Household.</param>
-/// <param name="Planned">The net planned in each month, January first.</param>
-/// <param name="FirstNegativeMonth">The first open month the net is below zero in, or <see langword="null"/> when it
-/// stays at zero or above.</param>
-public sealed record NetOutcome(UserId? MemberId, string Name, IReadOnlyList<decimal> Planned, int? FirstNegativeMonth);
-
-/// <summary>
 /// A candidate the check accepted, with what the plan looks like with it. Every figure comes from the preview.
 /// </summary>
 /// <param name="Number">Which candidate of the pass it is, from 1.</param>
@@ -161,7 +151,7 @@ public sealed record CheckedCandidate(
     IReadOnlyList<CandidateStep> Steps,
     string Reason,
     LineOutcome Line,
-    IReadOnlyList<NetOutcome> Nets,
+    IReadOnlyList<YearNet> Nets,
     IReadOnlyList<PayerOutcome>? PayersBefore = null,
     IReadOnlyList<PayerOutcome>? PayersAfter = null)
 {
@@ -180,8 +170,6 @@ public sealed class ProposalCheck
 {
     /// <summary>The most candidates a pass can have accepted.</summary>
     public const int MaxCandidates = 3;
-
-    private const string HouseholdName = "Household";
 
     private readonly Budget.Entities.Budget _budget;
     private readonly DateOnly _currentMonth;
@@ -511,7 +499,7 @@ public sealed class ProposalCheck
             amount = Money.Create(level.Value, PlanCalculator.Currency).Value;
         }
 
-        List<NetOutcome> before = Nets(_proposals);
+        IReadOnlyList<YearNet> before = Nets(_proposals);
         if (kind != CandidateKind.Follow)
         {
             if (!line.CanBeCut)
@@ -626,28 +614,10 @@ public sealed class ProposalCheck
         return level is { } paid ? VarianceBands.Judge(line.Direction, planned, paid) : VarianceBand.NotKnown;
     }
 
-    private List<NetOutcome> Nets(IReadOnlyList<Proposal> proposals, PlanPreview? known = null)
+    private IReadOnlyList<YearNet> Nets(IReadOnlyList<Proposal> proposals, PlanPreview? known = null)
     {
         PlanPreview? preview = known ?? (proposals.Count == 0 ? null : _budget.Preview(proposals, _currentMonth).Value);
-        List<BudgetView> views = [.. _members.Select(m => BudgetView.Personal(_budget, m.Key, _actuals, preview))];
-        List<NetOutcome> nets =
-        [
-            .. _members.Select((m, i) => Net(m.Key, m.Value, views[i]))
-        ];
-        nets.Add(Net(null, HouseholdName, BudgetView.Household(views)));
-
-        return nets;
-    }
-
-    private NetOutcome Net(UserId? member, string name, BudgetView view)
-    {
-        IReadOnlyList<decimal> planned = view.Totals.NetPlanned;
-        int? firstNegative = Enumerable.Range(_firstOpenMonth, Math.Max(0, PlanCalculator.MonthsInYear - _firstOpenMonth + 1))
-            .Where(m => planned[m - 1] < 0)
-            .Select(m => (int?)m)
-            .FirstOrDefault();
-
-        return new NetOutcome(member, name, planned, firstNegative);
+        return YearNets.Read(_budget, _currentMonth, _actuals, _members, preview).Nets;
     }
 
     private string FirstOpenName() => _firstOpenMonth > PlanCalculator.MonthsInYear ? "none this year" : MonthName(_firstOpenMonth);

@@ -39,19 +39,21 @@ public sealed record YearNets(int Year, int FirstOpenMonth, IReadOnlyList<YearNe
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <param name="actuals">What the year's payments add up to, by member.</param>
     /// <param name="members">The members, by name, whose nets are read.</param>
+    /// <param name="preview">A plan preview to read the plan from, or <see langword="null"/> for the budget as it stands.</param>
     /// <returns>The nets.</returns>
     public static YearNets Read(
         Budget.Entities.Budget budget,
         DateOnly currentMonth,
         MemberActuals actuals,
-        IReadOnlyDictionary<UserId, string> members)
+        IEnumerable<KeyValuePair<UserId, string>> members,
+        PlanPreview? preview = null)
     {
         ArgumentNullException.ThrowIfNull(budget);
         ArgumentNullException.ThrowIfNull(actuals);
         ArgumentNullException.ThrowIfNull(members);
         int firstOpen = BudgetCalendar.FirstOpenMonth(budget.Year, currentMonth);
         List<KeyValuePair<UserId, string>> ordered = [.. members.OrderBy(m => m.Value, StringComparer.OrdinalIgnoreCase)];
-        List<BudgetView> views = [.. ordered.Select(m => BudgetView.Personal(budget, m.Key, actuals))];
+        List<BudgetView> views = [.. ordered.Select(m => BudgetView.Personal(budget, m.Key, actuals, preview))];
 
         List<YearNet> nets = [.. ordered.Select((m, i) => Net(m.Key, m.Value, views[i], firstOpen))];
         nets.Add(Net(null, HouseholdName, BudgetView.Household(views), firstOpen));

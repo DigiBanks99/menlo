@@ -31,7 +31,7 @@ public sealed class ProposalCheckTests
         candidate.Line.PlannedBefore.ShouldBe(6000m);
         candidate.Line.PlannedAfter.ShouldBe(5000m);
         candidate.Steps.ShouldHaveSingleItem().Month.ShouldBe(6);
-        NetOutcome wilma = candidate.Nets.Single(n => n.MemberId == Wilma);
+        YearNet wilma = candidate.Nets.Single(n => n.MemberId == Wilma);
         wilma.Planned[4].ShouldBe(-1000m);
         wilma.Planned[5].ShouldBe(0m);
         wilma.FirstNegativeMonth.ShouldBeNull();
@@ -121,7 +121,7 @@ public sealed class ProposalCheckTests
 
         candidate.Kind.ShouldBe(CandidateKind.Pause);
         candidate.Steps.Select(s => (s.Month, s.Amount.Amount)).ShouldBe([(6, 0m), (9, 1500m)]);
-        NetOutcome household = candidate.Nets.Single(n => n.MemberId is null);
+        YearNet household = candidate.Nets.Single(n => n.MemberId is null);
         household.Planned.Skip(5).Take(3).ShouldAllBe(n => n == 500m);
         household.Planned[8].ShouldBe(-1000m);
         household.FirstNegativeMonth.ShouldBe(9);
