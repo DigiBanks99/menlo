@@ -37,7 +37,7 @@ flowchart LR
 | `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 | `ProposalAgent`                              | Scoped    | The budget agent's candidates: an agent over the chat client with the proposal tools           |
 
-The decision client (`AiClientKeys.Decision`) is for decisions such as ranking the budget agent's suggestions; set `DecisionModel` to move them to a stronger model without moving chat. Callers build their own agents and options over it, so the client itself asks the model not to think unless `EnableThinking` is on, on top of the caller's options. A caller's `RawRepresentationFactory` must return `ChatCompletionOptions` or null; any other type throws `InvalidOperationException`.
+The decision client (`AiClientKeys.Decision`) is for decisions such as whether a suggestion is added or dismissed; set `DecisionModel` to move them to a stronger model without moving chat. Callers build their own agents and options over it, so the client itself asks the model not to think unless `EnableThinking` is on, on top of the caller's options. A caller's `RawRepresentationFactory` must return `ChatCompletionOptions` or null; any other type throws `InvalidOperationException`.
 
 The OpenAI client uses its own HTTP transport, not `IHttpClientFactory`, so the service defaults' resilience handler doesn't apply to model calls. If a `System.ClientModel.Primitives.PipelineTransport` is registered, every client uses it; the tests register a stub server this way.
 
