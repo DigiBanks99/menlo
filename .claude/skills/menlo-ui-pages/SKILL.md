@@ -75,6 +75,7 @@ Endpoints that change data use `MenloPolicies.CanEditBudget`; read-only pages `C
 - **CSP**: `script-src 'self'; style-src 'self'` everywhere. No `style=""` - vary appearance with `data-*` attributes and classes in `.razor.css`.
 - **htmx inheritance is off.** An `hx-*` attribute only affects its own element. Don't expect a parent's `hx-target` to apply to children.
 - **422 swaps, other 4xx/5xx don't.** A failure that isn't a form error should be a 204 with an error toast (`HxResponse().Toast(msg, MnlTone.Error)`).
+- **A change that loses a race with someone else's change to the budget needs no handling in the endpoint.** `BudgetConflictFilter` (added by `RequireBudgetFeature`) catches it and answers 204 with an error toast and `budget-changed`, so the panel keeps what the person typed.
 - **Razor reserves `<text>`.** In SVG use `MnlSvgText`.
 - A `@foreach`/`@for` variable used inside a child component's content must be copied to a local first (BL0014).
 - Don't write JavaScript for a feature. If it needs data, it is an htmx request; if it is pure presentation and reusable, it belongs in `menlo.js` via a `data-mnl-*` attribute (see `menlo-ui-components`).
