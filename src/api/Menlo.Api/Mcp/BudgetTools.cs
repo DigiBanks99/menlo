@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using ModelContextProtocol;
@@ -67,13 +68,15 @@ public sealed class BudgetTools
             cancellationToken);
 
     [McpServerTool(Name = "commit_amounts", ReadOnly = false, Idempotent = false, Destructive = false)]
-    [Description("Call get_budget first to read the budget. Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month is refused, and so is a call that names an 'event' line (event lines have amounts in chosen months, which this tool can't set); a refusal names the lines and saves nothing. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Returns each line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
+    [Description("Call get_budget first to read the budget, and pass its version: if the budget has changed since (or version is missing), the call is refused with \"The budget changed since you read it. Call get_budget again.\" and nothing is saved. Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month is refused, and so is a call that names an 'event' line (event lines have amounts in chosen months, which this tool can't set); a refusal lists every refused line (and month) with its reason in one answer and saves nothing. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Returns each line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
     public static async Task<IReadOnlyList<CommittedLineItem>> CommitAmounts(
         BudgetPlanHandlers plan,
+        TimeProvider time,
         [Description("The calendar year, e.g. 2027.")] int year,
         [Description("The month the amounts start in, 1 to 12.")] int fromMonth,
         [Description("The amount for each line: { lineId, amount }. A line can be in the list once.")] IReadOnlyList<CommitChange> changes,
-        CancellationToken cancellationToken)
+        [Description("Required: the budget's version from get_budget. If it is missing, or the budget has changed since, the call is refused and nothing is saved.")] string? version = null,
+        CancellationToken cancellationToken = default)
     {
         if (changes is null || changes.Any(c => c is null))
         {
@@ -82,37 +85,87 @@ public sealed class BudgetTools
 
         List<LineAmountDto> amounts = [.. changes.Select(c => new LineAmountDto(c.LineId, AmountParser.Parse(c.Amount)))];
 
-        // The budget ignores a monthly amount on an event line without saying so, so refuse it here, by name
-        PlanDto current = await plan.GetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
-        HashSet<Guid> requested = [.. amounts.Select(a => a.LineId)];
-        List<string> eventLines =
-        [
-            .. current.Categories
-                .SelectMany(c => c.Lines)
-                .Where(l => l.LineType == LineType.Event && requested.Contains(l.Id))
-                .Select(l => $"{l.Name} ({l.Id})")
-        ];
-        if (eventLines.Count > 0)
+        // A budget that has changed since it was read is refused first: what was read can't be trusted
+        string current = await plan.GetVersionAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        if (string.IsNullOrWhiteSpace(version) || !string.Equals(current, version.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            throw new McpException(
-                $"Budget.CommitEventLines: Nothing was saved. These are 'event' lines: {string.Join(", ", eventLines)}. " +
-                "Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines, so an event line would stay at R0. " +
-                "Remove them from changes and retry the rest. To set an event line's amounts, set its amounts in Menlo, or add the line again as 'variable' with the amount in its month and \"0\" from the next month.");
+            throw BudgetImport.StaleVersionRefused();
+        }
+
+        List<RefusedItem> refused = await RefusalsAsync(plan, time, year, fromMonth, amounts, cancellationToken);
+        if (refused.Count > 0)
+        {
+            throw BudgetImport.RefusedBatch(refused);
         }
 
         Result<CommitDto, BudgetError> committed = await plan.CommitAsync(
             year,
             new CommitRequest(fromMonth, amounts),
             cancellationToken,
-            markSetUp: false);
+            markSetUp: false,
+            expectedVersion: current);
         if (committed.IsFailure)
         {
-            throw committed.Error is BudgetNotFoundError
-                ? BudgetImport.NoBudget(year)
-                : BudgetImport.Refused(committed.Error);
+            throw committed.Error switch
+            {
+                BudgetNotFoundError => BudgetImport.NoBudget(year),
+                BudgetChangedError => BudgetImport.StaleVersionRefused(),
+                _ => BudgetImport.Refused(committed.Error),
+            };
         }
 
         return [.. committed.Value.Lines.Select(l => new CommittedLineItem(l.LineId, [.. l.Months.Select(m => new PlannedMonthItem(m.Month, m.Amount))]))];
+    }
+
+    // Every refusal of the batch at once: an event line, a line the year doesn't have, and a month that is invalid or frozen
+    private static async Task<List<RefusedItem>> RefusalsAsync(
+        BudgetPlanHandlers plan,
+        TimeProvider time,
+        int year,
+        int fromMonth,
+        List<LineAmountDto> amounts,
+        CancellationToken cancellationToken)
+    {
+        PlanDto budget = await plan.GetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        Dictionary<Guid, PlanLineDto> known = budget.Categories.SelectMany(c => c.Lines).ToDictionary(l => l.Id);
+
+        string? monthReason = null;
+        if (fromMonth is < 1 or > 12)
+        {
+            monthReason = $"Month {fromMonth} is not valid; use 1 to 12.";
+        }
+        else if (BudgetCalendar.StateOf(year, fromMonth, BudgetCalendar.CurrentMonth(time.GetUtcNow())) == BudgetMonthState.Frozen)
+        {
+            monthReason = $"Month {fromMonth} is before the current month. Use the current month or later.";
+        }
+
+        List<RefusedItem> refused = [];
+        foreach (LineAmountDto amount in amounts)
+        {
+            if (!known.TryGetValue(amount.LineId, out PlanLineDto? line))
+            {
+                refused.Add(new RefusedItem(amount.LineId, null, "No such line in this year's budget. Use ids from get_budget or add_line for this year."));
+            }
+            else if (line.LineType == LineType.Event)
+            {
+                refused.Add(new RefusedItem(
+                    amount.LineId,
+                    null,
+                    $"{line.Name} is an 'event' line. Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines. Remove it from changes, set its amounts in Menlo, or add the line again as 'variable' with the amount in its month and \"0\" from the next month."));
+            }
+
+            if (monthReason is not null)
+            {
+                refused.Add(new RefusedItem(amount.LineId, fromMonth, monthReason));
+            }
+        }
+
+        if (monthReason is not null && amounts.Count == 0)
+        {
+            refused.Add(new RefusedItem(null, fromMonth, monthReason));
+        }
+
+        return refused;
     }
 
     [McpServerTool(Name = "get_budget", ReadOnly = true)]
