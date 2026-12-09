@@ -1,6 +1,7 @@
 using Menlo.Api.Auth;
 using Menlo.Application.Auth;
 using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Auth.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -122,6 +123,8 @@ public static class McpExtensions
         }
 
         context.Items[McpDefaults.CallerItemKey] = user;
+        // The stamp factories read this when the DbContext is built, so a change is recorded as the member, not the system user
+        context.RequestServices.GetRequiredService<CurrentUser>().Set(new UserContext(user.Id));
         await next(context);
     }
 
