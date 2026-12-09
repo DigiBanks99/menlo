@@ -761,7 +761,10 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             r => r.IsError.ShouldBeTrue(),
             r => r.Text.ShouldContain("Bonus"),
             r => r.Text.ShouldContain(bonus.ToString()),
-            r => r.Text.ShouldContain("Nothing was saved"));
+            r => r.Text.ShouldContain("Nothing was saved"),
+            r => r.Text.ShouldContain("Menlo app"),
+            r => r.Text.ShouldNotContain("add the line again"),
+            r => r.Text.ShouldContain("type can't be changed"));
 
         void ItShouldSaveNothingNotEvenTheOtherLine() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
     }
