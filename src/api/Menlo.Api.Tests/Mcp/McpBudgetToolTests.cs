@@ -241,15 +241,37 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         void ItShouldBeRefused() => result.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("two decimal places"));
     }
 
+    [Test]
+    public async Task GivenAnEventLineAmongTheChanges_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (Guid category, Guid rent, _) = await session.AddTwoLinesAsync();
+        Guid bonus = (await session.AddLineAsync(category, "Bonus", Payers(session.Member.Id.Value, 100), new { household = true }, lineType: "event")).Id;
+
+        ToolResult result = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" }, new { lineId = bonus, amount = "500" } } });
+        ToolResult plan = await session.CallAsync("get_plan", new { year = session.Year });
+
+        ItShouldBeRefusedNamingTheEventLine();
+        ItShouldSaveNothingNotEvenTheOtherLine();
+
+        void ItShouldBeRefusedNamingTheEventLine() => result.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeTrue(),
+            r => r.Text.ShouldContain("Bonus"),
+            r => r.Text.ShouldContain(bonus.ToString()),
+            r => r.Text.ShouldContain("Nothing was saved"));
+
+        void ItShouldSaveNothingNotEvenTheOtherLine() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
+    }
+
     private static object[] Payers(Guid userId, int percent) => [new { userId, percent }];
 
-    private static object LineArguments(int year, Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false) => new
+    private static object LineArguments(int year, Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false, string lineType = "fixed") => new
     {
         year,
         categoryId,
         name,
         direction = "expense",
-        lineType = "fixed",
+        lineType,
         payers,
         beneficiary,
         canBeCut
@@ -331,9 +353,9 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             return new AddResult(result.Json.GetProperty("id").GetGuid(), result.Json.GetProperty("created").GetBoolean());
         }
 
-        public async Task<AddResult> AddLineAsync(Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false)
+        public async Task<AddResult> AddLineAsync(Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false, string lineType = "fixed")
         {
-            ToolResult result = await CallAsync("add_line", LineArguments(Year, categoryId, name, payers, beneficiary, canBeCut));
+            ToolResult result = await CallAsync("add_line", LineArguments(Year, categoryId, name, payers, beneficiary, canBeCut, lineType));
             result.IsError.ShouldBeFalse(result.Text);
             return new AddResult(result.Json.GetProperty("id").GetGuid(), result.Json.GetProperty("created").GetBoolean());
         }
