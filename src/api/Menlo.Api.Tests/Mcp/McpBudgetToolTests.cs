@@ -608,6 +608,181 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
+    public async Task GivenASeasonalVariationAndTheYearIsUnderWay_WhenRemovingIt()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 2, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        (await session.CommitAsync(2, new[] { new { lineId = rent, amount = "1000" } })).IsError.ShouldBeFalse();
+        ToolResult added = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 2, 3, 6, 7 }, percent = (decimal?)50m, amount = (string?)null } });
+        Guid variation = added.Json[0].GetProperty("id").GetGuid();
+        session.Clock!.SetUtcNow(new DateTimeOffset(session.Year, 4, 10, 8, 0, 0, TimeSpan.Zero));
+
+        ToolResult removed = await session.RemoveAdjustmentsAsync(variation);
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+        Guid? modifiedBy = await session.ReadModifiedByAsync(rent);
+
+        ItShouldAnswerWithWhatTheLineNowPlansFromTheCurrentMonth();
+        ItShouldPutTheOpenMonthsBackToTheBaseline();
+        ItShouldKeepWhatThePastMonthsPlanned();
+        ItShouldRemoveTheVariation();
+        ItShouldRecordTheSignedInMember();
+
+        void ItShouldAnswerWithWhatTheLineNowPlansFromTheCurrentMonth() => removed.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetArrayLength().ShouldBe(1),
+            r => r.Json[0].GetProperty("id").GetGuid().ShouldBe(variation),
+            r => r.Json[0].GetProperty("lineId").GetGuid().ShouldBe(rent),
+            r => r.Json[0].GetProperty("kind").GetString().ShouldBe("seasonalVariation"),
+            r => r.Json[0].GetProperty("months").EnumerateArray().Select(m => m.GetProperty("month").GetInt32()).ShouldBe([4, 5, 6, 7, 8, 9, 10, 11, 12]),
+            r => r.Json[0].GetProperty("months").EnumerateArray().Select(m => m.GetProperty("planned").GetDecimal()).ShouldAllBe(p => p == 1000m));
+
+        void ItShouldPutTheOpenMonthsBackToTheBaseline() => session.Months(plan, rent).Skip(3).ShouldAllBe(m => m == 1000m);
+
+        void ItShouldKeepWhatThePastMonthsPlanned() => session.Months(plan, rent).Take(3).ShouldBe([0m, 1500m, 1500m]);
+
+        void ItShouldRemoveTheVariation() => session.Variations(plan, rent).ShouldBeEmpty();
+
+        void ItShouldRecordTheSignedInMember() => modifiedBy.ShouldBe(session.Member.Id.Value);
+    }
+
+    [Test]
+    public async Task GivenTheOnlyChangeOfATrigger_WhenRemovingIt()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, Guid water) = await session.AddTwoLinesAsync();
+        (await session.CommitAsync(1, new[] { new { lineId = rent, amount = "1000" }, new { lineId = water, amount = "300" } })).IsError.ShouldBeFalse();
+        ToolResult added = await session.AddTriggeredAsync(new { name = "New job", expectedMonth = 9 }, new[] { new { lineId = rent, percent = (decimal?)10m, amount = (string?)null } });
+        Guid change = added.Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+        Guid trigger = added.Json.GetProperty("triggerId").GetGuid();
+
+        ToolResult removed = await session.RemoveAdjustmentsAsync(change);
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldAnswerWithTheChangeAndItsLine();
+        ItShouldPutTheLineBackToTheBaseline();
+        ItShouldLeaveTheTriggerInTheBudget();
+        ItShouldLeaveOtherLinesAlone();
+
+        void ItShouldAnswerWithTheChangeAndItsLine() => removed.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json[0].GetProperty("id").GetGuid().ShouldBe(change),
+            r => r.Json[0].GetProperty("lineId").GetGuid().ShouldBe(rent),
+            r => r.Json[0].GetProperty("kind").GetString().ShouldBe("triggeredChange"),
+            r => r.Json[0].GetProperty("months").EnumerateArray().Select(m => m.GetProperty("planned").GetDecimal()).ShouldAllBe(p => p == 1000m));
+
+        void ItShouldPutTheLineBackToTheBaseline() => session.ShouldSatisfyAllConditions(
+            s => s.ConditionalChanges(plan, rent).ShouldBeEmpty(),
+            s => s.Months(plan, rent).ShouldAllBe(m => m == 1000m));
+
+        void ItShouldLeaveTheTriggerInTheBudget() => plan.Json.GetProperty("triggers").EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).ShouldBe([trigger]);
+
+        void ItShouldLeaveOtherLinesAlone() => session.Months(plan, water).ShouldAllBe(m => m == 300m);
+    }
+
+    [Test]
+    public async Task GivenASeasonalVariationAndATriggeredChangeOnOneLine_WhenRemovingBoth()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        (await session.CommitAsync(1, new[] { new { lineId = rent, amount = "1000" } })).IsError.ShouldBeFalse();
+        Guid variation = (await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null } })).Json[0].GetProperty("id").GetGuid();
+        Guid change = (await session.AddTriggeredAsync(new { name = "New job", expectedMonth = 9 }, new[] { new { lineId = rent, percent = (decimal?)10m, amount = (string?)null } })).Json.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        ToolResult removed = await session.RemoveAdjustmentsAsync(change, variation, change);
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldAnswerEachDistinctIdInOrder();
+        ItShouldRemoveBothAndRecalculateTheLine();
+
+        void ItShouldAnswerEachDistinctIdInOrder() => removed.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ShouldBe([change, variation]));
+
+        void ItShouldRemoveBothAndRecalculateTheLine() => session.ShouldSatisfyAllConditions(
+            s => s.Variations(plan, rent).ShouldBeEmpty(),
+            s => s.ConditionalChanges(plan, rent).ShouldBeEmpty(),
+            s => s.Months(plan, rent).ShouldAllBe(m => m == 1000m));
+    }
+
+    [Test]
+    public async Task GivenAnUnknownIdAndAnIdOfAnotherYearsBudget_WhenRemovingAdjustments()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        await using Session other = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        (_, Guid otherRent, _) = await other.AddTwoLinesAsync();
+        (await session.CommitAsync(1, new[] { new { lineId = rent, amount = "1000" } })).IsError.ShouldBeFalse();
+        (await other.CommitAsync(1, new[] { new { lineId = otherRent, amount = "1000" } })).IsError.ShouldBeFalse();
+        Guid mine = (await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null } })).Json[0].GetProperty("id").GetGuid();
+        Guid theirs = (await other.AddSeasonalAsync(new[] { new { lineId = otherRent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null } })).Json[0].GetProperty("id").GetGuid();
+        Guid unknown = Guid.NewGuid();
+
+        ToolResult result = await session.RemoveAdjustmentsAsync(mine, unknown, theirs);
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult otherPlan = await other.CallAsync("get_budget", new { year = other.Year });
+        IReadOnlyList<JsonElement> refused = [.. RefusedItems(result)];
+
+        ItShouldBeRefusedAndSaveNothing();
+        ItShouldListEveryBadIdAndNotTheGoodOne();
+        ItShouldLeaveTheOtherBudgetAlone();
+
+        void ItShouldBeRefusedAndSaveNothing() => session.ShouldSatisfyAllConditions(
+            _ => result.IsError.ShouldBeTrue(),
+            _ => result.Text.ShouldContain("Nothing was saved"),
+            s => s.Variations(plan, rent).Select(v => v.GetProperty("id").GetGuid()).ShouldBe([mine]),
+            s => s.Months(plan, rent)[5].ShouldBe(1100m));
+
+        void ItShouldListEveryBadIdAndNotTheGoodOne() => result.ShouldSatisfyAllConditions(
+            _ => refused.Count.ShouldBe(2),
+            r => r.Text.ShouldContain(unknown.ToString()),
+            r => r.Text.ShouldContain(theirs.ToString()),
+            r => r.Text.ShouldNotContain($"id {mine}"));
+
+        void ItShouldLeaveTheOtherBudgetAlone() => other.Variations(otherPlan, otherRent).Select(v => v.GetProperty("id").GetGuid()).ShouldBe([theirs]);
+    }
+
+    [Test]
+    public async Task GivenAStaleOrMissingVersion_WhenRemovingAdjustments()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        Guid variation = (await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null } })).Json[0].GetProperty("id").GetGuid();
+        string version = await session.ReadVersionAsync();
+        await session.ChangeInTheAppAsync();
+        Guid[] ids = [variation];
+
+        ToolResult stale = await session.CallAsync("remove_budget_adjustments", new { year = session.Year, version, ids });
+        ToolResult omitted = await session.CallAsync("remove_budget_adjustments", new { year = session.Year, ids });
+        ToolResult none = await session.CallAsync("remove_budget_adjustments", new { year = session.Year, version = await session.ReadVersionAsync(), ids = Array.Empty<Guid>() });
+        ToolResult noYear = await session.CallAsync("remove_budget_adjustments", new { year = session.Year + 500, version, ids });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeRefusedToReadAgain();
+        ItShouldRefuseNoIdsAndAYearWithNoBudget();
+        ItShouldSaveNothing();
+
+        void ItShouldBeRefusedToReadAgain() => new[] { stale, omitted }.ShouldAllBe(r => r.IsError && r.Text.Contains("The budget changed since you read it. Call get_budget again."));
+
+        void ItShouldRefuseNoIdsAndAYearWithNoBudget() => new[] { none, noYear }.ShouldAllBe(r => r.IsError);
+
+        void ItShouldSaveNothing() => session.Variations(plan, rent).Select(v => v.GetProperty("id").GetGuid()).ShouldBe([variation]);
+    }
+
+    [Test]
+    public async Task GivenTheBudgetChangedBetweenTheCheckAndTheSave_WhenRemovingAdjustments()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        Guid variation = (await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null } })).Json[0].GetProperty("id").GetGuid();
+
+        Result<IReadOnlyList<AdjustmentRemovalResult>, BudgetError> result = await session.RemoveAfterAChangeAsync(variation);
+
+        result.ShouldSatisfyAllConditions(
+            r => r.IsFailure.ShouldBeTrue(),
+            r => r.Error.ShouldBeOfType<BudgetChangedError>());
+    }
+
+    [Test]
     public async Task GivenLinesWithSeasonalVariationsAndTriggeredChanges_WhenReadingTheBudget()
     {
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
@@ -917,9 +1092,10 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         private readonly string _token;
         private int _id;
 
-        private Session(McpBudgetFactory factory, User member, int year)
+        private Session(McpBudgetFactory factory, User member, int year, FakeTimeProvider? clock)
         {
             _factory = factory;
+            Clock = clock;
             Member = member;
             Year = year;
             _client = factory.CreateClient();
@@ -930,11 +1106,15 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         public int Year { get; }
 
+        /// <summary>The clock the app reads, when the session was started with a time.</summary>
+        public FakeTimeProvider? Clock { get; }
+
         public static async Task<Session> StartAsync(PostgresApiFixture fixture, Func<int, DateTimeOffset>? now = null)
         {
             McpTestIssuer issuer = new();
             int year = TestYears.Next();
-            McpBudgetFactory factory = new(issuer, fixture.ConnectionString, now is null ? null : new FakeTimeProvider(now(year)));
+            FakeTimeProvider? clock = now is null ? null : new FakeTimeProvider(now(year));
+            McpBudgetFactory factory = new(issuer, fixture.ConnectionString, clock);
             string oid = Guid.NewGuid().ToString();
             User member = await factory.AddMemberAsync(oid, "Test Member", Cancellation);
             using (IServiceScope scope = factory.Services.CreateScope())
@@ -942,7 +1122,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
                 await scope.ServiceProvider.GetRequiredService<BudgetHandlers>().CreateAsync(year, Cancellation);
             }
 
-            return new Session(factory, member, year);
+            return new Session(factory, member, year, clock);
         }
 
         public async Task<ToolResult> CallAsync(string tool, object arguments)
@@ -1004,6 +1184,9 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             return await plan.AddSeasonalVariationsAsync(Year, [new SeasonalVariationBatchItem(lineId, new SeasonalVariationRequest([6], 10m, null))], version, Cancellation);
         }
 
+        public async Task<ToolResult> RemoveAdjustmentsAsync(params Guid[] ids) =>
+            await CallAsync("remove_budget_adjustments", new { year = Year, version = await ReadVersionAsync(), ids });
+
         public async Task<ToolResult> AddTriggeredAsync(object trigger, object items) =>
             await CallAsync("add_triggered_changes", new { year = Year, version = await ReadVersionAsync(), trigger, items });
 
@@ -1019,6 +1202,18 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             using IServiceScope scope = _factory.Services.CreateScope();
             BudgetTriggerHandlers triggers = scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>();
             return (await triggers.AddAsync(Year, new AddTriggerRequest(name, month), Cancellation)).Value.Id;
+        }
+
+        /// <summary>Loads the budget as a save does, has the app change it, then removes with the version loaded.</summary>
+        public async Task<Result<IReadOnlyList<AdjustmentRemovalResult>, BudgetError>> RemoveAfterAChangeAsync(Guid adjustmentId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            string version = context.VersionOf((await context.LoadBudgetAsync(Year, Cancellation))!);
+            await ChangeInTheAppAsync();
+
+            return await plan.RemoveAdjustmentsAsync(Year, [adjustmentId], version, Cancellation);
         }
 
         /// <summary>Loads the budget as a save does, has the app change it, then saves the batch with the version loaded.</summary>

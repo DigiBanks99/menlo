@@ -384,6 +384,44 @@ public sealed class BudgetTools
         _ => error.Message,
     };
 
+    [McpServerTool(Name = "remove_budget_adjustments", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description("Call get_budget first to read the budget, and pass its version: if the budget has changed since (or version is missing), the call is refused with \"The budget changed since you read it. Call get_budget again.\" and nothing is saved. Removes seasonal variations and triggered changes: ids is a list of the ids of a line's seasonalVariations and conditionalChanges exactly as get_budget lists them. Use it only for ids you read from get_budget; never guess or reuse an id from another year. A correction is a removal followed by an add: remove the wrong one here, then call add_seasonal_variations or add_triggered_changes with the right rate. Each line recalculates from the current month; months before it keep the amounts they had. It never removes a trigger, even one no line follows any more: triggers are removed in Menlo. An id that is not a seasonal variation or a triggered change of this year's budget (unknown, or from another budget) is refused, naming the id; a refusal lists every bad id in one answer and saves nothing, even for the ids that were fine. A repeated id is removed once. Answers each id, in order, with its lineId, its kind (seasonalVariation or triggeredChange) and each month the line now has from the current month (months).")]
+    public static async Task<IReadOnlyList<AdjustmentRemovalItem>> RemoveBudgetAdjustments(
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids to remove: the ids of seasonalVariations and conditionalChanges from get_budget.")] IReadOnlyList<Guid> ids,
+        [Description("Required: the budget's version from get_budget. If it is missing, or the budget has changed since, the call is refused and nothing is saved.")] string? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            throw new McpException("ids must list the id of each seasonal variation or triggered change to remove, at least one.");
+        }
+
+        Result<IReadOnlyList<AdjustmentRemovalResult>, BudgetError> removed = await plan.RemoveAdjustmentsAsync(
+            year,
+            ids,
+            version ?? string.Empty,
+            cancellationToken);
+        if (removed.IsFailure)
+        {
+            throw removed.Error switch
+            {
+                BudgetNotFoundError => BudgetImport.NoBudget(year),
+                BudgetChangedError => BudgetImport.StaleVersionRefused(),
+                AdjustmentRemovalRefusedError batchRefused => BudgetImport.RefusedBatch(
+                    [.. batchRefused.Refusals.Select(r => new RefusedItem(null, null, $"id {r.Id}: not a seasonal variation or triggered change of this year's budget. Use ids from get_budget for this year."))]),
+                _ => BudgetImport.Refused(removed.Error),
+            };
+        }
+
+        return [.. removed.Value.Select(r => new AdjustmentRemovalItem(
+            r.Id,
+            r.LineId,
+            r.Kind,
+            [.. r.Months.Select(m => new PlannedMonthItem(m.Month, m.Amount))]))];
+    }
+
     [McpServerTool(Name = "get_budget", ReadOnly = true)]
     [Description("Reads a year's whole budget: every category (with isSetUp, whether the member has saved its form) and its lines, each with its amount for the twelve months (months, January first), its total, its seasonal variations and its triggered changes (with ids, rates, months and the trigger's id), then the budget's triggers (id, name, expectedMonth, state; earliest month first) and its version, an opaque string that changes whenever the budget is changed. Call it before changing the budget, and after an import to compare totals with the workbook. Fails if the year has no budget.")]
     public static async Task<BudgetReadDto> GetBudget(
@@ -413,6 +451,9 @@ public sealed record TriggeredChangeItem(Guid Id, Guid LineId, bool Created, IRe
 
 /// <summary>What <c>add_triggered_changes</c> answered: the trigger, whether the call created it, and each item.</summary>
 public sealed record TriggeredChangesAnswer(Guid TriggerId, bool TriggerCreated, IReadOnlyList<TriggeredChangeItem> Items);
+
+/// <summary>An adjustment <c>remove_budget_adjustments</c> removed, and what its line now plans from the current month.</summary>
+public sealed record AdjustmentRemovalItem(Guid Id, Guid LineId, string Kind, IReadOnlyList<PlannedMonthItem> Months);
 
 /// <summary>A line's recalculated months after a commit.</summary>
 public sealed record CommittedLineItem(Guid LineId, IReadOnlyList<PlannedMonthItem> Months);
