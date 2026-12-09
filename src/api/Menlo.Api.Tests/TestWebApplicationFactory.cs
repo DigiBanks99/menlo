@@ -380,6 +380,7 @@ internal sealed class StubUserProvisioningService(TimeProvider time) : IUserProv
         string externalId,
         string email,
         string displayName,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        string? previousExternalId = null) =>
         Task.FromResult(User.Create(new ExternalUserId(externalId), email, displayName, time.GetUtcNow()));
 }

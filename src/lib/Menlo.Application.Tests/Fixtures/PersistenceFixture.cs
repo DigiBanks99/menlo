@@ -17,6 +17,9 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
         .Build();
 
+    /// <summary>The Entra tenant the app under test signs people in from.</summary>
+    public const string TenantId = "test-tenant-id";
+
     public IServiceProvider Services { get; private set; } = null!;
 
     /// <summary>The app's clock. It stands still unless a test moves it.</summary>
@@ -33,7 +36,8 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
 
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ConnectionStrings:menlo"] = $"{_container.GetConnectionString()};SSL Mode=Disable"
+            ["ConnectionStrings:menlo"] = $"{_container.GetConnectionString()};SSL Mode=Disable",
+            ["AzureAd:TenantId"] = TenantId
         });
 
         builder.AddMenloApplication();

@@ -80,7 +80,8 @@ public sealed class AuthConfigurationIntegrationTests : TestFixture
             {
                 ClaimsPrincipal principal = new(new ClaimsIdentity(
                 [
-                    new Claim(ClaimTypes.NameIdentifier, "test-user"),
+                    new Claim("oid", "test-user"),
+                    new Claim("tid", Fixtures.TestAuthHandler.TenantId),
                     new Claim(ClaimTypes.Name, "Test User"),
                     new Claim(ClaimTypes.Email, "test@example.com")
                 ],

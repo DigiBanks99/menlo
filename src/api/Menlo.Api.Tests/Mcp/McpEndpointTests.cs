@@ -72,6 +72,15 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
     }
 
     [Test]
+    public async Task GivenAKnownOidFromAnotherTenant_WhenCallingMcp()
+    {
+        HttpResponseMessage response = await Post(_issuer.Issue(tid: "another-tenant"), InitializeBody);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await _factory.Context!.DidNotReceiveWithAnyArgs().SaveChangesAsync(default);
+    }
+
+    [Test]
     public async Task GivenAKnownOidAndADifferentSub_WhenCallingWhoAmI()
     {
         HttpResponseMessage response = await Post(

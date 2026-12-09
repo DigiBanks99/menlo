@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
 using Menlo.Application.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.Errors;
@@ -41,18 +42,19 @@ internal static class UserSessionClaims
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
-        string? externalId = CurrentUserLookup.FindExternalId(principal);
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        EntraTenant tenant = scope.ServiceProvider.GetRequiredService<EntraTenant>();
+        string? externalId = CurrentUserLookup.FindExternalId(principal, tenant);
         string? email = principal.FindFirstValue(ClaimTypes.Email);
         if (string.IsNullOrWhiteSpace(externalId) || string.IsNullOrWhiteSpace(email))
         {
-            return new InvalidUserDataError("The sign-in claims have no external id or email.");
+            return new InvalidUserDataError("The sign-in claims have no Entra object ID from this tenant, or no email.");
         }
 
         string displayName = principal.FindFirstValue(ClaimTypes.Name) ?? email;
 
-        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         return await scope.ServiceProvider
             .GetRequiredService<IUserProvisioningService>()
-            .ProvisionAsync(externalId, email, displayName, cancellationToken);
+            .ProvisionAsync(externalId, email, displayName, cancellationToken, EntraIdentity.FindSubject(principal));
     }
 }

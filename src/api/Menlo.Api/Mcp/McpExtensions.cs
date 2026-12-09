@@ -103,7 +103,11 @@ public static class McpExtensions
     private static async Task FindCallerAsync(HttpContext context, RequestDelegate next)
     {
         IUserContext userContext = context.RequestServices.GetRequiredService<IUserContext>();
-        User? user = await McpUserLookup.FindUserAsync(context.User, userContext.Users, context.RequestAborted);
+        User? user = await McpUserLookup.FindUserAsync(
+            context.User,
+            userContext.Users,
+            context.RequestServices.GetRequiredService<EntraTenant>(),
+            context.RequestAborted);
         if (user is null)
         {
             await Results.Problem(

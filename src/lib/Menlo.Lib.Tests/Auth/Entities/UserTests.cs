@@ -37,6 +37,29 @@ public sealed class UserTests
     }
 
     [Test]
+    public void GivenANewExternalId_WhenChangingExternalId()
+    {
+        User user = User.Create(new ExternalUserId("old-sub"), "test@example.com", "Test User", Now).Value;
+        UserId id = user.Id;
+
+        user.ChangeExternalId(new ExternalUserId("new-oid"));
+
+        user.ExternalId.ShouldBe(new ExternalUserId("new-oid"));
+        user.Id.ShouldBe(id);
+        user.Email.ShouldBe("test@example.com");
+    }
+
+    [Test]
+    public void GivenAnEmptyExternalId_WhenChangingExternalId()
+    {
+        User user = User.Create(new ExternalUserId("old-sub"), "test@example.com", "Test User", Now).Value;
+
+        Should.Throw<ArgumentException>(() => user.ChangeExternalId(new ExternalUserId(" ")));
+
+        user.ExternalId.ShouldBe(new ExternalUserId("old-sub"));
+    }
+
+    [Test]
     public void GivenEmailWithWhitespace_WhenCreatingUser()
     {
         ExternalUserId externalId = new("external-123");

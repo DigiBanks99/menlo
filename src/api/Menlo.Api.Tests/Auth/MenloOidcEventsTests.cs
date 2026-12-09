@@ -51,28 +51,6 @@ public sealed class MenloOidcEventsTests
     #region OnTokenValidated Tests
 
     [Test]
-    public async Task OnTokenValidated_WithNameIdentifierClaim_CallsProvisioningService()
-    {
-        // Arrange
-        const string externalId = "user-123";
-        const string email = "test@example.com";
-        const string displayName = "Test User";
-
-        TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
-            email: email,
-            name: displayName);
-
-        MenloOidcEvents sut = CreateSut();
-
-        // Act
-        await sut.OnTokenValidated(context);
-
-        // Assert - just verify it doesn't throw
-        context.Principal.ShouldNotBeNull();
-    }
-
-    [Test]
     public async Task OnTokenValidated_WithOidClaim_ExtractsOidAsExternalId()
     {
         // Arrange
@@ -95,73 +73,28 @@ public sealed class MenloOidcEventsTests
     }
 
     [Test]
-    public async Task OnTokenValidated_WithSubClaim_ExtractsSubAsExternalId()
+    [Arguments("sub")]
+    [Arguments(ClaimTypes.NameIdentifier)]
+    [Arguments("appid")]
+    [Arguments("azp")]
+    public async Task OnTokenValidated_WithOnlyAnotherIdentityClaim_ReturnsEarlyWithoutAUserId(string claimType)
     {
-        // Arrange
-        const string externalId = "sub-value-789";
-        const string email = "oidc@provider.com";
-        const string displayName = "OIDC User";
+        TokenValidatedContext context = CreateTokenValidatedContext(email: "user@company.com", name: "User Name");
+        ((ClaimsIdentity)context.Principal!.Identity!).AddClaim(new Claim(claimType, "user-123"));
 
-        TokenValidatedContext context = CreateTokenValidatedContext(
-            sub: externalId,
-            email: email,
-            name: displayName);
+        await CreateSut().OnTokenValidated(context);
 
-        MenloOidcEvents sut = CreateSut();
-
-        // Act
-        await sut.OnTokenValidated(context);
-
-        // Assert - verify it processes sub claim
-        context.Principal.ShouldNotBeNull();
+        UserSessionClaims.HasUserId(context.Principal).ShouldBeFalse();
     }
 
     [Test]
-    public async Task OnTokenValidated_WithNameIdentifierAndOidClaims_PrefersNameIdentifier()
+    public async Task OnTokenValidated_WithAnotherTenant_ReturnsEarlyWithoutAUserId()
     {
-        // Arrange
-        const string nameIdentifier = "preferred-id";
-        const string oid = "oid-id";
-        const string email = "test@example.com";
-        const string displayName = "Test User";
+        TokenValidatedContext context = CreateTokenValidatedContext(oid: "user-123", tid: "another-tenant", email: "user@company.com");
 
-        TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: nameIdentifier,
-            oid: oid,
-            email: email,
-            name: displayName);
+        await CreateSut().OnTokenValidated(context);
 
-        MenloOidcEvents sut = CreateSut();
-
-        // Act
-        await sut.OnTokenValidated(context);
-
-        // Assert - should not throw, NameIdentifier takes precedence
-        context.Principal.ShouldNotBeNull();
-    }
-
-    [Test]
-    public async Task OnTokenValidated_WithOidAndSubClaims_PrefersOid()
-    {
-        // Arrange
-        const string oid = "oid-id";
-        const string sub = "sub-id";
-        const string email = "test@example.com";
-        const string displayName = "Test User";
-
-        TokenValidatedContext context = CreateTokenValidatedContext(
-            oid: oid,
-            sub: sub,
-            email: email,
-            name: displayName);
-
-        MenloOidcEvents sut = CreateSut();
-
-        // Act
-        await sut.OnTokenValidated(context);
-
-        // Assert - should not throw, OID takes precedence over sub
-        context.Principal.ShouldNotBeNull();
+        UserSessionClaims.HasUserId(context.Principal!).ShouldBeFalse();
     }
 
     [Test]
@@ -169,7 +102,6 @@ public sealed class MenloOidcEventsTests
     {
         // Arrange
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: null,
             oid: null,
             sub: null);
 
@@ -184,7 +116,7 @@ public sealed class MenloOidcEventsTests
     {
         // Arrange
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: string.Empty);
+            oid: string.Empty);
 
         MenloOidcEvents sut = CreateSut();
 
@@ -197,7 +129,7 @@ public sealed class MenloOidcEventsTests
     {
         // Arrange
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: "   ");
+            oid: "   ");
 
         MenloOidcEvents sut = CreateSut();
 
@@ -214,7 +146,7 @@ public sealed class MenloOidcEventsTests
         const string displayName = "User Name";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: email,
             name: displayName);
 
@@ -232,7 +164,7 @@ public sealed class MenloOidcEventsTests
         const string displayName = "User Name";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: null,
             name: displayName);
 
@@ -251,7 +183,7 @@ public sealed class MenloOidcEventsTests
         const string displayName = "John Doe";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: email,
             name: displayName);
 
@@ -269,7 +201,7 @@ public sealed class MenloOidcEventsTests
         const string email = "user@company.com";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: email,
             name: null);
 
@@ -286,7 +218,7 @@ public sealed class MenloOidcEventsTests
         const string externalId = "user-123";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: null,
             name: null);
 
@@ -305,7 +237,7 @@ public sealed class MenloOidcEventsTests
         const string displayName = "User Name";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: email,
             name: displayName);
 
@@ -322,7 +254,7 @@ public sealed class MenloOidcEventsTests
     public async Task OnTokenValidated_WhenClaimsCannotMakeAUser_ThrowsInsteadOfSigningInWithoutOne()
     {
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: "user-123",
+            oid: "user-123",
             email: "   ",
             name: "User Name");
 
@@ -340,7 +272,7 @@ public sealed class MenloOidcEventsTests
         const string displayName = "User Name";
 
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: email,
             name: displayName);
 
@@ -360,7 +292,7 @@ public sealed class MenloOidcEventsTests
 
         using var cts = new CancellationTokenSource();
         TokenValidatedContext context = CreateTokenValidatedContext(
-            nameIdentifier: externalId,
+            oid: externalId,
             email: email,
             name: displayName,
             cancellationToken: cts.Token);
@@ -376,8 +308,8 @@ public sealed class MenloOidcEventsTests
     #region Helper Methods
 
     private static TokenValidatedContext CreateTokenValidatedContext(
-        string? nameIdentifier = null,
         string? oid = null,
+        string? tid = TestAuthHandler.TenantId,
         string? sub = null,
         string? email = null,
         string? name = null,
@@ -385,14 +317,14 @@ public sealed class MenloOidcEventsTests
     {
         var claims = new List<Claim>();
 
-        if (nameIdentifier is not null)
-        {
-            claims.Add(new Claim(ClaimTypes.NameIdentifier, nameIdentifier));
-        }
-
         if (oid is not null)
         {
             claims.Add(new Claim("oid", oid));
+        }
+
+        if (tid is not null)
+        {
+            claims.Add(new Claim("tid", tid));
         }
 
         if (sub is not null)
@@ -439,7 +371,13 @@ internal sealed class TestServiceProvider : IServiceProvider
     {
         if (serviceType == typeof(UserProvisioningService))
         {
-            return new UserProvisioningService(_userContext, TimeProvider.System);
+            return new UserProvisioningService(
+                _userContext, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<UserProvisioningService>.Instance);
+        }
+
+        if (serviceType == typeof(EntraTenant))
+        {
+            return new EntraTenant(TestAuthHandler.TenantId);
         }
 
         // Handle the IServiceScopeFactory required by CreateAsyncScope extension

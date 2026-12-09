@@ -4,6 +4,7 @@ using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.Errors;
 using Menlo.Lib.Auth.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Menlo.Application.Users;
@@ -11,10 +12,15 @@ namespace Menlo.Application.Users;
 /// <summary>
 /// Makes sure a <see cref="User"/> record exists for an external identity.
 /// </summary>
-public sealed class UserProvisioningService(IUserContext userContext, TimeProvider timeProvider) : IUserProvisioningService
+public sealed class UserProvisioningService(
+    IUserContext userContext,
+    TimeProvider timeProvider,
+    ILogger<UserProvisioningService> logger) : IUserProvisioningService
 {
     /// <summary>
-    /// Finds the user for the external id, or creates it. Safe when two first requests race:
+    /// Finds the user for the external id, or creates it. When none has the external id (the Entra object ID) and the
+    /// <paramref name="previousExternalId"/> (the token's <c>sub</c>, which older sign-ins stored) belongs to a user, that
+    /// user's external id is changed to the new one instead of creating a duplicate. Safe when two first requests race:
     /// the unique <c>ExternalId</c> index rejects the second insert and the existing row is read again.
     /// </summary>
     /// <returns>The user, or an <see cref="InvalidUserDataError"/> when the identity can't make a valid user.</returns>
@@ -22,7 +28,8 @@ public sealed class UserProvisioningService(IUserContext userContext, TimeProvid
         string externalId,
         string email,
         string displayName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? previousExternalId = null)
     {
         ExternalUserId normalizedExternalId = new(externalId);
 
@@ -30,6 +37,15 @@ public sealed class UserProvisioningService(IUserContext userContext, TimeProvid
         if (existingUser is not null)
         {
             return existingUser;
+        }
+
+        if (!string.IsNullOrWhiteSpace(previousExternalId) && previousExternalId != externalId)
+        {
+            User? moved = await MoveAsync(new ExternalUserId(previousExternalId), normalizedExternalId, cancellationToken);
+            if (moved is not null)
+            {
+                return moved;
+            }
         }
 
         Result<User, AuthError> userResult = User.Create(normalizedExternalId, email, displayName, timeProvider.GetUtcNow());
@@ -54,6 +70,32 @@ public sealed class UserProvisioningService(IUserContext userContext, TimeProvid
         }
     }
 
+    private async Task<User?> MoveAsync(
+        ExternalUserId previous,
+        ExternalUserId current,
+        CancellationToken cancellationToken)
+    {
+        User? user = await userContext.Users.FirstOrDefaultAsync(u => u.ExternalId == previous, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        user.ChangeExternalId(current);
+        try
+        {
+            await userContext.SaveChangesAsync(cancellationToken);
+            logger.MovedExternalId(user.Id.Value);
+            return user;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            userContext.Users.Entry(user).State = EntityState.Detached;
+            return await FindAsync(current, cancellationToken)
+                ?? throw new InvalidOperationException("User vanished after a unique violation.", ex);
+        }
+    }
+
     private Task<User?> FindAsync(ExternalUserId externalId, CancellationToken cancellationToken) =>
         userContext.Users
             .AsNoTracking()
@@ -70,5 +112,12 @@ public interface IUserProvisioningService
         string externalId,
         string email,
         string displayName,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? previousExternalId = null);
+}
+
+internal static partial class UserProvisioningLog
+{
+    [LoggerMessage(LogLevel.Information, "Moved user {UserId} from its sub to its Entra object ID.")]
+    public static partial void MovedExternalId(this ILogger logger, Guid userId);
 }

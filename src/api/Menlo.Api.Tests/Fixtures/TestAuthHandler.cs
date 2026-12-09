@@ -46,6 +46,9 @@ public sealed class TestAuthHandler(
     /// </summary>
     public const string OtherUserHeader = "X-Test-Other-User";
 
+    /// <summary>The Entra tenant every test sign-in comes from. The test factory configures the same one.</summary>
+    public const string TenantId = "test-tenant-id";
+
     private readonly TestAuthHandlerOptions _testOptions = testOptions.CurrentValue;
 
     /// <inheritdoc />
@@ -61,13 +64,15 @@ public sealed class TestAuthHandler(
         List<Claim> claims = string.IsNullOrEmpty(other)
             ?
             [
-                new(ClaimTypes.NameIdentifier, _testOptions.UserId),
+                new("oid", _testOptions.UserId),
+                new("tid", TenantId),
                 new(ClaimTypes.Email, _testOptions.Email),
                 new(ClaimTypes.Name, _testOptions.DisplayName),
             ]
             :
             [
-                new(ClaimTypes.NameIdentifier, other),
+                new("oid", other),
+                new("tid", TenantId),
                 new(ClaimTypes.Email, $"member-{other}@menlo.app"),
                 new(ClaimTypes.Name, "Other Member"),
             ];
