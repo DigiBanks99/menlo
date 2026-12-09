@@ -106,7 +106,7 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
 
         ItShouldHaveSucceeded(response);
         tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
-            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_category", "add_beneficiary_tag", "add_line"],
+            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_category", "add_beneficiary_tag", "add_line", "commit_amounts", "get_plan"],
             ignoreOrder: true);
     }
 
