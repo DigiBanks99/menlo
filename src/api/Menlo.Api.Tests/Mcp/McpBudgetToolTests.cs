@@ -193,6 +193,192 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
+    public async Task GivenALineWithAMonthlyAmount_WhenAddingASeasonalVariation()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, Guid water) = await session.AddTwoLinesAsync();
+        (await session.CommitAsync(1, new[] { new { lineId = rent, amount = "1000" }, new { lineId = water, amount = "300" } })).IsError.ShouldBeFalse();
+
+        ToolResult added = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6, 7, 8 }, percent = (decimal?)25m, amount = (string?)null } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+        Guid? modifiedBy = await session.ReadModifiedByAsync(rent);
+
+        ItShouldAnswerWithTheVariationAndWhatTheLineNowPlans();
+        ItShouldRaiseTheLineInThoseMonthsOnly();
+        ItShouldLeaveTheOtherLineAlone();
+        ItShouldListTheVariationOnTheLine();
+        ItShouldRecordTheSignedInMember();
+
+        void ItShouldAnswerWithTheVariationAndWhatTheLineNowPlans()
+        {
+            added.IsError.ShouldBeFalse(added.Text);
+            JsonElement item = added.Json.EnumerateArray().ShouldHaveSingleItem();
+            item.GetProperty("id").GetGuid().ShouldNotBe(Guid.Empty);
+            item.GetProperty("lineId").GetGuid().ShouldBe(rent);
+            item.GetProperty("created").GetBoolean().ShouldBeTrue();
+            item.GetProperty("months").EnumerateArray().Select(m => m.GetProperty("planned").GetDecimal())
+                .ShouldBe([1000m, 1000m, 1000m, 1000m, 1000m, 1250m, 1250m, 1250m, 1000m, 1000m, 1000m, 1000m]);
+        }
+
+        void ItShouldRaiseTheLineInThoseMonthsOnly() => session.Months(plan, rent)
+            .ShouldBe([1000m, 1000m, 1000m, 1000m, 1000m, 1250m, 1250m, 1250m, 1000m, 1000m, 1000m, 1000m]);
+
+        void ItShouldLeaveTheOtherLineAlone() => session.Months(plan, water).ShouldAllBe(m => m == 300m);
+
+        void ItShouldListTheVariationOnTheLine() => session.Variations(plan, rent).ShouldHaveSingleItem();
+
+        void ItShouldRecordTheSignedInMember() => modifiedBy.ShouldBe(session.Member.Id.Value);
+    }
+
+    [Test]
+    public async Task GivenAVariationOnALine_WhenAddingTheSameOneAgainAndADifferentRate()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        (await session.CommitAsync(1, new[] { new { lineId = rent, amount = "1000" } })).IsError.ShouldBeFalse();
+        ToolResult first = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 12, 1 }, percent = (decimal?)null, amount = (string?)"200.00" } });
+
+        ToolResult again = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 1, 12 }, percent = (decimal?)null, amount = (string?)"200" } });
+        ToolResult different = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 12, 1 }, percent = (decimal?)null, amount = (string?)"50" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldSkipTheIdenticalOneAndAnswerWithTheExistingVariation();
+        ItShouldAddTheDifferentRateAndStackIt();
+
+        void ItShouldSkipTheIdenticalOneAndAnswerWithTheExistingVariation() => again.ShouldSatisfyAllConditions(
+            a => a.IsError.ShouldBeFalse(a.Text),
+            a => a.Json[0].GetProperty("created").GetBoolean().ShouldBeFalse(),
+            a => a.Json[0].GetProperty("id").GetGuid().ShouldBe(first.Json[0].GetProperty("id").GetGuid()),
+            a => a.Json[0].GetProperty("months")[0].GetProperty("planned").GetDecimal().ShouldBe(1200m));
+
+        void ItShouldAddTheDifferentRateAndStackIt() => different.ShouldSatisfyAllConditions(
+            d => d.IsError.ShouldBeFalse(d.Text),
+            d => d.Json[0].GetProperty("created").GetBoolean().ShouldBeTrue(),
+            d => session.Variations(plan, rent).Count().ShouldBe(2),
+            _ => session.Months(plan, rent)[0].ShouldBe(1250m),
+            _ => session.Months(plan, rent)[11].ShouldBe(1250m),
+            _ => session.Months(plan, rent)[5].ShouldBe(1000m));
+    }
+
+    [Test]
+    public async Task GivenABatchWithAnEventLineAPercentageBelowMinus100AndAnUnknownLine_WhenAddingSeasonalVariations()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (Guid category, Guid rent, _) = await session.AddTwoLinesAsync();
+        Guid bonus = (await session.AddLineAsync(category, "Bonus", Payers(session.Member.Id.Value, 100), new { household = true }, lineType: "event")).Id;
+        (await session.CommitAsync(1, new[] { new { lineId = rent, amount = "1000" } })).IsError.ShouldBeFalse();
+        Guid unknown = Guid.NewGuid();
+
+        ToolResult result = await session.AddSeasonalAsync(new[]
+        {
+            new { lineId = rent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null },
+            new { lineId = bonus, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)null },
+            new { lineId = rent, months = new[] { 7 }, percent = (decimal?)-101m, amount = (string?)null },
+            new { lineId = unknown, months = new[] { 7 }, percent = (decimal?)10m, amount = (string?)null },
+        });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeRefusedAndListEveryRefusedItem();
+        ItShouldSaveNothing();
+
+        void ItShouldBeRefusedAndListEveryRefusedItem() => result.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeTrue(),
+            r => r.Text.ShouldContain("Nothing was saved"),
+            r => r.Text.ShouldContain("3 items were refused"),
+            r => r.Text.ShouldContain($"line {bonus}"),
+            r => r.Text.ShouldContain("event line"),
+            r => r.Text.ShouldContain("below -100"),
+            r => r.Text.ShouldContain($"line {unknown}"),
+            r => r.Text.ShouldContain("No such line"));
+
+        void ItShouldSaveNothing() => session.ShouldSatisfyAllConditions(
+            s => s.Variations(plan, rent).ShouldBeEmpty(),
+            s => s.Months(plan, rent).ShouldAllBe(m => m == 1000m));
+    }
+
+    [Test]
+    public async Task GivenItemsThatBreakTheRules_WhenAddingSeasonalVariations()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        ToolResult both = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)10m, amount = (string?)"100" } });
+        ToolResult neither = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)null, amount = (string?)null } });
+        ToolResult noMonths = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = Array.Empty<int>(), percent = (decimal?)10m, amount = (string?)null } });
+        ToolResult repeated = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6, 6 }, percent = (decimal?)10m, amount = (string?)null } });
+        ToolResult badMonth = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 13 }, percent = (decimal?)10m, amount = (string?)null } });
+        ToolResult badAmount = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 6 }, percent = (decimal?)null, amount = (string?)"1.234" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldRefuseEachOne();
+        ItShouldSaveNothing();
+
+        void ItShouldRefuseEachOne() => new[] { both, neither, noMonths, repeated, badMonth, badAmount }.ShouldAllBe(r => r.IsError && r.Text.Contains("Nothing was saved") && r.Text.Contains($"line {rent}"));
+
+        void ItShouldSaveNothing() => session.Variations(plan, rent).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task GivenTheYearIsUnderWay_WhenAddingSeasonalVariationsNamingPastMonths()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 6, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        (await session.CommitAsync(6, new[] { new { lineId = rent, amount = "1000" } })).IsError.ShouldBeFalse();
+
+        ToolResult past = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 2, 3 }, percent = (decimal?)10m, amount = (string?)null } });
+        ToolResult partlyPast = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 3, 7 }, percent = (decimal?)null, amount = (string?)"-150.50" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldRefuseMonthsAllBeforeTheCurrentMonth();
+        ItShouldApplyToTheOpenMonthsOnly();
+
+        void ItShouldRefuseMonthsAllBeforeTheCurrentMonth() => past.ShouldSatisfyAllConditions(
+            p => p.IsError.ShouldBeTrue(),
+            p => p.Text.ShouldContain("before the current month"));
+
+        void ItShouldApplyToTheOpenMonthsOnly() => partlyPast.ShouldSatisfyAllConditions(
+            p => p.IsError.ShouldBeFalse(p.Text),
+            p => p.Json[0].GetProperty("months").EnumerateArray().Select(m => m.GetProperty("month").GetInt32()).ShouldBe([6, 7, 8, 9, 10, 11, 12]),
+            _ => session.Months(plan, rent)[6].ShouldBe(849.5m),
+            _ => session.Months(plan, rent)[5].ShouldBe(1000m),
+            _ => session.Months(plan, rent)[2].ShouldBe(0m));
+    }
+
+    [Test]
+    public async Task GivenAStaleOrMissingVersion_WhenAddingSeasonalVariations()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        string version = await session.ReadVersionAsync();
+        object[] items = [new { lineId = rent, months = new[] { 6 }, percent = 10m }];
+        await session.ChangeInTheAppAsync();
+
+        ToolResult stale = await session.CallAsync("add_seasonal_variations", new { year = session.Year, version, items });
+        ToolResult omitted = await session.CallAsync("add_seasonal_variations", new { year = session.Year, items });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeRefusedToReadAgain();
+        ItShouldSaveNothing();
+
+        void ItShouldBeRefusedToReadAgain() => new[] { stale, omitted }.ShouldAllBe(r => r.IsError && r.Text.Contains("The budget changed since you read it. Call get_budget again."));
+
+        void ItShouldSaveNothing() => session.Variations(plan, rent).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task GivenTheBudgetChangedBetweenTheCheckAndTheSave_WhenAddingSeasonalVariations()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        Result<IReadOnlyList<SeasonalVariationBatchResult>, BudgetError> result = await session.AddSeasonalAfterAChangeAsync(rent);
+
+        result.ShouldSatisfyAllConditions(
+            r => r.IsFailure.ShouldBeTrue(),
+            r => r.Error.ShouldBeOfType<BudgetChangedError>());
+    }
+
+    [Test]
     public async Task GivenLinesWithSeasonalVariationsAndTriggeredChanges_WhenReadingTheBudget()
     {
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
@@ -567,6 +753,27 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         public async Task<ToolResult> CommitWithAsync(string? version, int fromMonth, object changes) =>
             await CallAsync("commit_amounts", new { year = Year, version, fromMonth, changes });
+
+        public async Task<ToolResult> AddSeasonalAsync(object items) =>
+            await CallAsync("add_seasonal_variations", new { year = Year, version = await ReadVersionAsync(), items });
+
+        /// <summary>A line's seasonal variations in a <c>get_budget</c> result.</summary>
+        public IEnumerable<JsonElement> Variations(ToolResult plan, Guid lineId) => plan.Json.GetProperty("categories").EnumerateArray()
+            .SelectMany(c => c.GetProperty("lines").EnumerateArray())
+            .Single(l => l.GetProperty("id").GetGuid() == lineId)
+            .GetProperty("seasonalVariations").EnumerateArray();
+
+        /// <summary>Loads the budget as a save does, has the app change it, then saves the batch with the version loaded.</summary>
+        public async Task<Result<IReadOnlyList<SeasonalVariationBatchResult>, BudgetError>> AddSeasonalAfterAChangeAsync(Guid lineId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            string version = context.VersionOf((await context.LoadBudgetAsync(Year, Cancellation))!);
+            await ChangeInTheAppAsync();
+
+            return await plan.AddSeasonalVariationsAsync(Year, [new SeasonalVariationBatchItem(lineId, new SeasonalVariationRequest([6], 10m, null))], version, Cancellation);
+        }
 
         /// <summary>Changes the budget the way a member does in the app, through a handler of its own.</summary>
         public async Task ChangeInTheAppAsync()

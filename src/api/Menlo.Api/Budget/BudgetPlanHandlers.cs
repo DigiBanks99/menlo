@@ -547,6 +547,109 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Adds seasonal variations to lines in one change, all or nothing. An item that is the same as one already on its
+    /// line (the same months and the same rate) is skipped, not added again. The variations and the lines' recalculated
+    /// planned amounts are saved together, only against the version the caller read.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="items">The variations to add, each for a line.</param>
+    /// <param name="expectedVersion">The budget's version the caller read. It is compared with the version the budget
+    /// was loaded at, and the save only writes the budget at that version.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>An answer for each item, in order, or why nothing was saved: the year has no budget, the budget is no
+    /// longer at the expected version, or <see cref="SeasonalVariationsRefusedError"/> listing every refused item.</returns>
+    public async Task<Result<IReadOnlyList<SeasonalVariationBatchResult>, BudgetError>> AddSeasonalVariationsAsync(
+        int year,
+        IReadOnlyList<SeasonalVariationBatchItem> items,
+        string expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        if (!IsVersion(budget, expectedVersion))
+        {
+            return new BudgetChangedError();
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        List<(SeasonalVariationBatchItem Item, SeasonalVariation Variation, bool Created)> done = [];
+        List<SeasonalVariationRefusal> refused = [];
+        for (int index = 0; index < items.Count; index++)
+        {
+            SeasonalVariationBatchItem item = items[index];
+            Line? existing = budget.Lines.FirstOrDefault(l => l.Id.Value == item.LineId);
+            IReadOnlyList<int> months = item.Request.Months ?? [];
+            SeasonalVariation? identical = existing?.SeasonalVariations.FirstOrDefault(v => IsIdentical(v, months, item.Request));
+
+            // An identical variation was valid when it was added, so only the months having passed since can refuse it
+            if (identical is not null && !months.All(m => BudgetCalendar.StateOf(year, m, currentMonth) == BudgetMonthState.Frozen))
+            {
+                done.Add((item, identical, false));
+                continue;
+            }
+
+            Money? amount = item.Request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
+            Result<SeasonalVariation, BudgetError> added = budget.AddSeasonalVariation(
+                new LineId(item.LineId),
+                months,
+                item.Request.Percent,
+                amount,
+                currentMonth);
+            if (added.IsFailure)
+            {
+                refused.Add(new SeasonalVariationRefusal(index, item.LineId, added.Error));
+            }
+            else
+            {
+                done.Add((item, added.Value, true));
+            }
+        }
+
+        if (refused.Count > 0)
+        {
+            // Nothing is saved: the context lives for this request only, so what the items changed in memory is dropped with it
+            return new SeasonalVariationsRefusedError(refused);
+        }
+
+        if (done.Any(d => d.Created))
+        {
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
+            {
+                return new BudgetChangedError();
+            }
+        }
+
+        return done.Select(d =>
+        {
+            Line line = budget.Lines.Single(l => l.Id.Value == d.Item.LineId);
+            return new SeasonalVariationBatchResult(PlannedFromNow(year, line, currentMonth, d.Variation), d.Created);
+        }).ToList();
+    }
+
+    private static bool IsIdentical(SeasonalVariation existing, IReadOnlyList<int> months, SeasonalVariationRequest request) =>
+        existing.Percent == request.Percent
+        && existing.Amount?.Amount == request.Amount
+        && existing.Months.SequenceEqual(months.Distinct().Order());
+
+    private static SeasonalVariationDto PlannedFromNow(int year, Line line, DateOnly currentMonth, SeasonalVariation variation) => ToDto(
+        variation,
+        line,
+        [
+            .. line.PlannedAmounts
+                .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
+                .OrderBy(p => p.Month)
+                .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
+        ]);
+
+    /// <summary>
     /// Removes a seasonal variation from a line, recalculating the line from the current month only. The removal and
     /// the recalculated planned amounts are saved together.
     /// </summary>

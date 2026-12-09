@@ -12,11 +12,20 @@ public static class AmountParser
     /// <param name="text">The amount, such as <c>"2200.50"</c>.</param>
     /// <returns>The amount.</returns>
     /// <exception cref="McpException">The text isn't a number, is negative, or has more than two decimal places.</exception>
-    public static decimal Parse(string? text)
+    public static decimal Parse(string? text) => Parse(text, allowSign: false);
+
+    /// <summary>Parses an amount with at most two decimal places that may be negative, as a fall in an amount is.</summary>
+    /// <param name="text">The amount, such as <c>"-150.00"</c>.</param>
+    /// <returns>The amount.</returns>
+    /// <exception cref="McpException">The text isn't a number, or has more than two decimal places.</exception>
+    public static decimal ParseSigned(string? text) => Parse(text, allowSign: true);
+
+    private static decimal Parse(string? text, bool allowSign)
     {
-        if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount))
+        NumberStyles styles = allowSign ? NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign : NumberStyles.AllowDecimalPoint;
+        if (!decimal.TryParse(text, styles, CultureInfo.InvariantCulture, out decimal amount))
         {
-            throw new McpException($"'{text}' isn't an amount. Use a decimal string in rands, such as \"2200.00\", with no sign, no spaces and no thousands separators.");
+            throw new McpException($"'{text}' isn't an amount. Use a decimal string in rands, such as \"2200.00\", with {(allowSign ? "a minus sign only for a fall, " : "no sign, ")}no spaces and no thousands separators.");
         }
 
         if (decimal.Round(amount, 2) != amount)
