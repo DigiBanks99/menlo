@@ -105,7 +105,9 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
         JsonElement tools = (await ReadRpc(response)).GetProperty("result").GetProperty("tools");
 
         ItShouldHaveSucceeded(response);
-        tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldContain("who_am_i");
+        tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
+            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_category", "add_beneficiary_tag", "add_line"],
+            ignoreOrder: true);
     }
 
     [Test]

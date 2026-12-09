@@ -48,5 +48,17 @@ Anonymous. RFC 9728 metadata:
 | Tool | Input | Result |
 | --- | --- | --- |
 | `who_am_i` | none | `{ userId, displayName, email }` of the matched `User` |
+| `list_categories` | `{ year }` | The category tree: `[{ id, name, parentId, children }]` |
+| `list_members` | none | `[{ userId, displayName }]` of the members who have signed in |
+| `list_beneficiary_tags` | none | `[{ id, name }]` |
+| `add_category` | `{ year, name, parentId? }` | `{ id, created }` |
+| `add_beneficiary_tag` | `{ name }` | `{ id, created }` |
+| `add_line` | `{ year, categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary: { memberId } \| { tagId } \| { household: true }, canBeCut }` | `{ id, created }` |
+
+The `add_*` tools call the same handlers as the JSON endpoints, as the signed-in member. `direction` is `income` or `expense`, and `lineType` is `fixed`, `variable`, `provision` or `event`. Call the `list_*` tools first to get IDs.
+
+An add whose name already exists in the same place returns the existing record's ID with `created: false`, so an import can be run again. Names are compared trimmed and ignoring case. "The same place" means sibling categories under the same parent (or the root) of that year, beneficiary tags by name, and lines in the same category. An existing line is returned as it is, even if its other fields differ. The JSON endpoints still answer `409` for a duplicate.
+
+A domain refusal (a third category level, a category with children, a payer who isn't a member, payers not adding to 100) is a tool result with `isError: true` and the problem code and message. A year with no budget is refused with "Create the budget in Menlo first": the tools never create a budget.
 
 A failed tool call is an MCP result with `isError: true`, so Claude can read it. Transport and sign-in failures stay HTTP statuses.

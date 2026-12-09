@@ -56,7 +56,9 @@ public static class McpExtensions
             builder.Services
                 .AddMcpServer()
                 .WithHttpTransport(options => options.Stateless = true)
-                .WithTools<MenloTools>();
+                .WithTools<MenloTools>()
+                .WithTools<BudgetTools>();
+            builder.Services.AddScoped<BudgetImport>();
 
             return builder;
         }
