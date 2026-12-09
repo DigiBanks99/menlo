@@ -51,14 +51,14 @@ public sealed class BudgetTools
         await import.AddTagAsync(name, cancellationToken);
 
     [McpServerTool(Name = "add_line", ReadOnly = false, Idempotent = true, Destructive = false)]
-    [Description("Adds a budget line to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed', 'variable', 'provision' or 'event'. payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }. canBeCut says whether the line may be suggested for cutting. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
+    [Description("Adds a budget line to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed' (the same amount every month), 'variable' (spending that moves from month to month), 'provision' (a yearly amount set aside) or 'event' (amounts in months chosen in Menlo; commit_amounts, add_seasonal_variations and add_triggered_changes all refuse an event line, so its amounts can only be entered in the Menlo app). A line's type can't be changed afterwards, so use 'event' only for a line whose months a member will enter in the app. For an amount that applies in only some months, use 'variable' (or 'fixed'), commit a baseline of \"0\" with commit_amounts, and give the active months an amount with add_seasonal_variations (a percent of 0 stays 0). payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }. canBeCut says whether the line may be suggested for cutting. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
     public static async Task<AddResult> AddLine(
         BudgetImport import,
         [Description("The calendar year, e.g. 2027.")] int year,
         [Description("The id of the lowest-level category, from list_categories.")] Guid categoryId,
         [Description("The line's name.")] string name,
         [Description("'income' or 'expense'.")] LineDirection direction,
-        [Description("'fixed', 'variable', 'provision' or 'event'.")] LineType lineType,
+        [Description("'fixed', 'variable', 'provision' or 'event'. An 'event' line has its amounts entered in the Menlo app only: the amount tools refuse it, and the type can't be changed later.")] LineType lineType,
         [Description("Who pays, with percents adding to 100.")] IReadOnlyList<PayerDto> payers,
         [Description("Who the line is for: { memberId } or { tagId } or { household: true }.")] BeneficiaryDto beneficiary,
         [Description("Whether the line may be suggested for cutting.")] bool canBeCut,
@@ -152,7 +152,7 @@ public sealed class BudgetTools
                 refused.Add(new RefusedItem(
                     amount.LineId,
                     null,
-                    $"{line.Name} is an 'event' line. Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines. Remove it from changes, set its amounts in Menlo, or add the line again as 'variable' with the amount in its month and \"0\" from the next month."));
+                    $"{line.Name} is an 'event' line. Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines. Its type can't be changed and it can't be added again as another type, so remove it from changes and set its amounts in the Menlo app."));
             }
 
             if (monthReason is not null)

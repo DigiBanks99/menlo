@@ -126,6 +126,28 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
     }
 
     [Test]
+    public async Task GivenAValidToken_WhenReadingTheAddLineDescription()
+    {
+        HttpResponseMessage response = await Post(
+            _issuer.Issue(),
+            """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""");
+        JsonElement tools = (await ReadRpc(response)).GetProperty("result").GetProperty("tools");
+        JsonElement addLine = tools.EnumerateArray().Single(t => t.GetProperty("name").GetString() == "add_line");
+        string description = addLine.GetProperty("description").GetString()!;
+        string lineType = addLine.GetProperty("inputSchema").GetProperty("properties").GetProperty("lineType").GetProperty("description").GetString()!;
+
+        ItShouldExplainEachLineType();
+        ItShouldSayEventAmountsAreEnteredInTheApp();
+
+        void ItShouldExplainEachLineType() => description.ShouldSatisfyAllConditions(
+            d => d.ShouldContain("'fixed' (the same amount every month)"),
+            d => d.ShouldContain("'variable' (spending that moves"),
+            d => d.ShouldContain("'provision' (a yearly amount"));
+
+        void ItShouldSayEventAmountsAreEnteredInTheApp() => new[] { description, lineType }.ShouldAllBe(t => t.Contains("'event'") && t.Contains("Menlo app"));
+    }
+
+    [Test]
     public async Task GivenTheConnectorIsOn_WhenReadingTheProtectedResourceMetadata()
     {
         HttpResponseMessage response = await _client.GetAsync("/.well-known/oauth-protected-resource", TestContext.Current!.Execution.CancellationToken);
