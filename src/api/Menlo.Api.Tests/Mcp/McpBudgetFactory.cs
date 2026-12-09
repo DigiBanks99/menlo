@@ -4,6 +4,8 @@ using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.ValueObjects;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Menlo.Api.Tests.Mcp;
 
@@ -13,7 +15,7 @@ namespace Menlo.Api.Tests.Mcp;
 /// </summary>
 internal sealed class McpBudgetFactory : TestWebApplicationFactory
 {
-    public McpBudgetFactory(McpTestIssuer issuer, string connectionString)
+    public McpBudgetFactory(McpTestIssuer issuer, string connectionString, FakeTimeProvider? clock = null)
     {
         Issuer = issuer;
         UseTestAuthentication = false;
@@ -27,12 +29,21 @@ internal sealed class McpBudgetFactory : TestWebApplicationFactory
             ["AzureAd:TenantId"] = McpTestIssuer.TenantId,
             ["AzureAd:ClientId"] = McpTestIssuer.Audience
         };
-        ConfigureTestServices = services => services.PostConfigure<JwtBearerOptions>("McpBearer", options =>
+        ConfigureTestServices = services =>
         {
-            options.Authority = null;
-            options.RequireHttpsMetadata = false;
-            options.ConfigurationManager = issuer.Configuration();
-        });
+            services.PostConfigure<JwtBearerOptions>("McpBearer", options =>
+            {
+                options.Authority = null;
+                options.RequireHttpsMetadata = false;
+                options.ConfigurationManager = issuer.Configuration();
+            });
+
+            if (clock is not null)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(clock);
+            }
+        };
     }
 
     public McpTestIssuer Issuer { get; }

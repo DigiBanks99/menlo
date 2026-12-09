@@ -25,13 +25,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="request">The month and the amounts.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="markSetUp">Whether the committed lines' categories are marked set up. An import passes false.</param>
     /// <returns>The months recalculated for each line, or why the commit is refused: the year has no budget, the month
     /// isn't a month or is before the current month, an amount is below zero, a line is in it twice, or the budget
     /// has no such line.</returns>
     public async Task<Result<CommitDto, BudgetError>> CommitAsync(
         int year,
         CommitRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool markSetUp = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -54,7 +56,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Result<IReadOnlyList<CommittedLine>, BudgetError> committed = budget.Commit(
             request.FromMonth,
             amounts,
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            markSetUp);
         if (committed.IsFailure)
         {
             return committed.Error;

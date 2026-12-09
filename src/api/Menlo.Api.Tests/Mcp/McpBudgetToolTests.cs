@@ -1,13 +1,16 @@
+using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Mcp;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -161,6 +164,83 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             _ => noYearAdd.Text.ShouldContain("Create the budget in Menlo first"));
     }
 
+    [Test]
+    public async Task GivenLines_WhenCommittingFromJanuaryAndThenFromMarch()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, Guid water) = await session.AddTwoLinesAsync();
+
+        ToolResult january = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000.00" }, new { lineId = water, amount = "300" } } });
+        ToolResult march = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 3, changes = new[] { new { lineId = rent, amount = "2200.50" } } });
+        ToolResult plan = await session.CallAsync("get_plan", new { year = session.Year });
+        Guid? modifiedBy = await session.ReadModifiedByAsync(rent);
+
+        ItShouldAnswerWithTheRecalculatedMonths();
+        ItShouldPlanTheJanuaryAmountForJanuaryAndFebruary();
+        ItShouldPlanTheMarchAmountFromMarch();
+        ItShouldLeaveTheOtherLineAlone();
+        ItShouldRecordTheSignedInMember();
+
+        void ItShouldAnswerWithTheRecalculatedMonths() => january.Json.EnumerateArray().Select(l => l.GetProperty("lineId").GetGuid()).ShouldBe([rent, water], ignoreOrder: true);
+
+        void ItShouldPlanTheJanuaryAmountForJanuaryAndFebruary() => session.Months(plan, rent).Take(2).ShouldAllBe(m => m == 2000m);
+
+        void ItShouldPlanTheMarchAmountFromMarch() => session.Months(plan, rent).Skip(2).ShouldAllBe(m => m == 2200.5m);
+
+        void ItShouldLeaveTheOtherLineAlone() => session.Months(plan, water).ShouldAllBe(m => m == 300m);
+
+        void ItShouldRecordTheSignedInMember() => modifiedBy.ShouldBe(session.Member.Id.Value);
+    }
+
+    [Test]
+    public async Task GivenTheCurrentMonthIsMarch_WhenCommittingFromFebruary()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 3, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        ToolResult february = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 2, changes = new[] { new { lineId = rent, amount = "100" } } });
+        ToolResult plan = await session.CallAsync("get_plan", new { year = session.Year });
+
+        ItShouldBeRefusedWithTheReason();
+        ItShouldWriteNothing();
+
+        void ItShouldBeRefusedWithTheReason() => february.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Budget."));
+
+        void ItShouldWriteNothing() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task GivenACommit_WhenReadingThePlanAndThenSavingTheCategoryAsThePageDoes()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (Guid category, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" } } });
+        bool afterCommit = session.IsSetUp(await session.CallAsync("get_plan", new { year = session.Year }), category);
+        await session.SaveCategoryFormAsync(rent);
+        bool afterSave = session.IsSetUp(await session.CallAsync("get_plan", new { year = session.Year }), category);
+
+        ItShouldStayNotSetUpAfterTheCommit();
+        ItShouldBeSetUpAfterTheFormSave();
+
+        void ItShouldStayNotSetUpAfterTheCommit() => afterCommit.ShouldBeFalse();
+
+        void ItShouldBeSetUpAfterTheFormSave() => afterSave.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task GivenAnAmountWithTooMuchPrecision_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        ToolResult result = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2200.505" } } });
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => result.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("two decimal places"));
+    }
+
     private static object[] Payers(Guid userId, int percent) => [new { userId, percent }];
 
     private static object LineArguments(int year, Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false) => new
@@ -201,13 +281,13 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         public int Year { get; }
 
-        public static async Task<Session> StartAsync(PostgresApiFixture fixture)
+        public static async Task<Session> StartAsync(PostgresApiFixture fixture, Func<int, DateTimeOffset>? now = null)
         {
             McpTestIssuer issuer = new();
-            McpBudgetFactory factory = new(issuer, fixture.ConnectionString);
+            int year = TestYears.Next();
+            McpBudgetFactory factory = new(issuer, fixture.ConnectionString, now is null ? null : new FakeTimeProvider(now(year)));
             string oid = Guid.NewGuid().ToString();
             User member = await factory.AddMemberAsync(oid, "Test Member", Cancellation);
-            int year = TestYears.Next();
             using (IServiceScope scope = factory.Services.CreateScope())
             {
                 await scope.ServiceProvider.GetRequiredService<BudgetHandlers>().CreateAsync(year, Cancellation);
@@ -256,6 +336,41 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             ToolResult result = await CallAsync("add_line", LineArguments(Year, categoryId, name, payers, beneficiary, canBeCut));
             result.IsError.ShouldBeFalse(result.Text);
             return new AddResult(result.Json.GetProperty("id").GetGuid(), result.Json.GetProperty("created").GetBoolean());
+        }
+
+        /// <summary>A category with two lines, to commit amounts to.</summary>
+        public async Task<(Guid Category, Guid Rent, Guid Water)> AddTwoLinesAsync()
+        {
+            Guid category = (await AddCategoryAsync("Home", parentId: null)).Id;
+            Guid rent = (await AddLineAsync(category, "Rent", Payers(Member.Id.Value, 100), new { household = true })).Id;
+            Guid water = (await AddLineAsync(category, "Water", Payers(Member.Id.Value, 100), new { household = true })).Id;
+            return (category, rent, water);
+        }
+
+        /// <summary>A line's twelve planned months in a <c>get_plan</c> result, January first.</summary>
+        public decimal[] Months(ToolResult plan, Guid lineId) => [.. plan.Json.GetProperty("categories").EnumerateArray()
+            .SelectMany(c => c.GetProperty("lines").EnumerateArray())
+            .Single(l => l.GetProperty("id").GetGuid() == lineId)
+            .GetProperty("months").EnumerateArray().Select(m => m.GetDecimal())];
+
+        public bool IsSetUp(ToolResult plan, Guid categoryId) => plan.Json.GetProperty("categories").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == categoryId).GetProperty("isSetUp").GetBoolean();
+
+        /// <summary>Commits as the budget page's form save does: through the handler's default, which marks set up.</summary>
+        public async Task SaveCategoryFormAsync(Guid lineId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            Result<CommitDto, BudgetError> saved = await scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>()
+                .CommitAsync(Year, new CommitRequest(1, [new LineAmountDto(lineId, 2000m)]), Cancellation);
+            saved.IsSuccess.ShouldBeTrue();
+        }
+
+        public async Task<Guid?> ReadModifiedByAsync(Guid lineId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == Year, Cancellation);
+            return budget.Lines.Single(l => l.Id == new LineId(lineId)).ModifiedBy?.Value;
         }
 
         public async Task<(LineDto Line, Guid? CreatedBy)> ReadLineAsync(Guid lineId)

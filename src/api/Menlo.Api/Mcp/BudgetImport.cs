@@ -104,7 +104,7 @@ public sealed class BudgetImport(
             isDuplicate: _ => false);
     }
 
-    private static McpException NoBudget(int year) =>
+    public static McpException NoBudget(int year) =>
         new($"{new BudgetNotFoundError(year).Code}: {year} has no budget. Create the budget in Menlo first.");
 }
 

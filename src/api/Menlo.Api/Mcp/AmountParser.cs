@@ -1,0 +1,29 @@
+using ModelContextProtocol;
+using System.Globalization;
+
+namespace Menlo.Api.Mcp;
+
+/// <summary>
+/// Reads an amount a tool is given as a decimal string in rands, so no amount passes through a binary float.
+/// </summary>
+public static class AmountParser
+{
+    /// <summary>Parses an amount with at most two decimal places that isn't below zero.</summary>
+    /// <param name="text">The amount, such as <c>"2200.50"</c>.</param>
+    /// <returns>The amount.</returns>
+    /// <exception cref="McpException">The text isn't a number, is negative, or has more than two decimal places.</exception>
+    public static decimal Parse(string? text)
+    {
+        if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount))
+        {
+            throw new McpException($"'{text}' isn't an amount. Use a decimal string in rands, such as \"2200.00\", with no sign, no spaces and no thousands separators.");
+        }
+
+        if (decimal.Round(amount, 2) != amount)
+        {
+            throw new McpException($"'{text}' has more than two decimal places. Amounts are in rands and cents.");
+        }
+
+        return amount;
+    }
+}

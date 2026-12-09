@@ -172,6 +172,22 @@ public sealed class BudgetPlanTests
     }
 
     [Test]
+    public void AnImportThatDoesNotMarkSetUpLeavesTheCategoryNotSetUp()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+
+        Result<IReadOnlyList<CommittedLine>, BudgetError> result =
+            budget.Commit(1, [Amount(water, 100)], new DateOnly(2027, 1, 1), markSetUp: false);
+
+        ItShouldWriteTheAmount();
+        ItShouldLeaveTheCategoryNotSetUp();
+
+        void ItShouldWriteTheAmount() => result.IsSuccess.ShouldBeTrue();
+
+        void ItShouldLeaveTheCategoryNotSetUp() => budget.Categories.ShouldAllBe(c => !c.IsSetUp);
+    }
+
+    [Test]
     public void ACategoryStaysSetUpOnceItIs()
     {
         (BudgetAggregate budget, Line water) = BudgetWithLine();
