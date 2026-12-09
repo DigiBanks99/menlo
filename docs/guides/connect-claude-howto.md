@@ -48,7 +48,7 @@ Create the year's budget in Menlo first: the tools never create one. Then, in a 
 
 1. Read what exists with `get_budget`, `list_categories`, `list_members` and `list_beneficiary_tags`.
 2. Add categories, beneficiary tags and lines. Adding one that already exists returns the existing one, so a dropped import can be run again.
-3. Commit the amounts with `commit_amounts`, one call per start month. A line that is R2,000 from January and R2,200 from March is committed in January and again from March. Only the current month or later can be committed.
+3. Commit the amounts with `commit_amounts`, one call per start month, passing the `version` from `get_budget`. If a member changes the budget in Menlo in between, the call is refused and Claude reads the budget again. A line that is R2,000 from January and R2,200 from March is committed in January and again from March. Only the current month or later can be committed.
 4. Compare totals with the workbook using `get_budget`, and tell you where they differ.
 
 Review the result in the budget page. An import never marks a category set up, so the set-up checklist in the rail lists every imported category: open each one, check it, and save its form to mark it set up. Fix anything wrong by hand in the page.

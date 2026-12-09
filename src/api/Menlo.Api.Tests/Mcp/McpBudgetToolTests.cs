@@ -170,8 +170,8 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
         (_, Guid rent, Guid water) = await session.AddTwoLinesAsync();
 
-        ToolResult january = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000.00" }, new { lineId = water, amount = "300" } } });
-        ToolResult march = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 3, changes = new[] { new { lineId = rent, amount = "2200.50" } } });
+        ToolResult january = await session.CommitAsync(1, new[] { new { lineId = rent, amount = "2000.00" }, new { lineId = water, amount = "300" } });
+        ToolResult march = await session.CommitAsync(3, new[] { new { lineId = rent, amount = "2200.50" } });
         ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
         Guid? modifiedBy = await session.ReadModifiedByAsync(rent);
 
@@ -252,7 +252,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         ToolResult first = await session.CallAsync("get_budget", new { year = session.Year });
         ToolResult second = await session.CallAsync("get_budget", new { year = session.Year });
-        await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" } } });
+        await session.CommitAsync(1, new[] { new { lineId = rent, amount = "2000" } });
         ToolResult changed = await session.CallAsync("get_budget", new { year = session.Year });
 
         ItShouldReturnAVersion();
@@ -286,7 +286,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 3, 10, 8, 0, 0, TimeSpan.Zero));
         (_, Guid rent, _) = await session.AddTwoLinesAsync();
 
-        ToolResult february = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 2, changes = new[] { new { lineId = rent, amount = "100" } } });
+        ToolResult february = await session.CommitAsync(2, new[] { new { lineId = rent, amount = "100" } });
         ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
 
         ItShouldBeRefusedWithTheReason();
@@ -303,7 +303,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
         (Guid category, Guid rent, _) = await session.AddTwoLinesAsync();
 
-        await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" } } });
+        await session.CommitAsync(1, new[] { new { lineId = rent, amount = "2000" } });
         bool afterCommit = session.IsSetUp(await session.CallAsync("get_budget", new { year = session.Year }), category);
         await session.SaveCategoryFormAsync(rent);
         bool afterSave = session.IsSetUp(await session.CallAsync("get_budget", new { year = session.Year }), category);
@@ -322,7 +322,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
         (_, Guid rent, _) = await session.AddTwoLinesAsync();
 
-        ToolResult result = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2200.505" } } });
+        ToolResult result = await session.CommitAsync(1, new[] { new { lineId = rent, amount = "2200.505" } });
 
         ItShouldBeRefused();
 
@@ -336,7 +336,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         (Guid category, Guid rent, _) = await session.AddTwoLinesAsync();
         Guid bonus = (await session.AddLineAsync(category, "Bonus", Payers(session.Member.Id.Value, 100), new { household = true }, lineType: "event")).Id;
 
-        ToolResult result = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" }, new { lineId = bonus, amount = "500" } } });
+        ToolResult result = await session.CommitAsync(1, new[] { new { lineId = rent, amount = "2000" }, new { lineId = bonus, amount = "500" } });
         ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
 
         ItShouldBeRefusedNamingTheEventLine();
@@ -349,6 +349,130 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             r => r.Text.ShouldContain("Nothing was saved"));
 
         void ItShouldSaveNothingNotEvenTheOtherLine() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task GivenTheVersionJustRead_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        string version = await session.ReadVersionAsync();
+
+        ToolResult result = await session.CommitWithAsync(version, 1, new[] { new { lineId = rent, amount = "2000" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeMade();
+
+        void ItShouldBeMade() => result.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            _ => session.Months(plan, rent).ShouldAllBe(m => m == 2000m));
+    }
+
+    [Test]
+    public async Task GivenAStaleVersion_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, Guid water) = await session.AddTwoLinesAsync();
+        string stale = await session.ReadVersionAsync();
+        await session.CommitAsync(1, new[] { new { lineId = water, amount = "300" } });
+
+        ToolResult result = await session.CommitWithAsync(stale, 1, new[] { new { lineId = rent, amount = "2000" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeRefusedToReadAgain();
+        ItShouldSaveNothing();
+
+        void ItShouldBeRefusedToReadAgain() => result.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeTrue(),
+            r => r.Text.ShouldContain("The budget changed since you read it. Call get_budget again."));
+
+        void ItShouldSaveNothing() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task GivenNoVersion_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        ToolResult omitted = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" } } });
+        ToolResult empty = await session.CommitWithAsync("  ", 1, new[] { new { lineId = rent, amount = "2000" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeRefusedTheSameWay();
+        ItShouldSaveNothing();
+
+        void ItShouldBeRefusedTheSameWay() => new[] { omitted, empty }.ShouldAllBe(r => r.IsError && r.Text.Contains("The budget changed since you read it. Call get_budget again."));
+
+        void ItShouldSaveNothing() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task GivenTheBudgetChangedInTheAppAfterItWasRead_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+        string version = await session.ReadVersionAsync();
+        await session.ChangeInTheAppAsync();
+
+        ToolResult result = await session.CommitWithAsync(version, 1, new[] { new { lineId = rent, amount = "2000" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldBeRefused();
+        ItShouldSaveNothing();
+
+        void ItShouldBeRefused() => result.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Call get_budget again."));
+
+        void ItShouldSaveNothing() => session.Months(plan, rent).ShouldAllBe(m => m == 0m);
+    }
+
+    [Test]
+    public async Task GivenTheBudgetChangesBetweenTheCheckAndTheSave_WhenCommittingWithTheVersion()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        Result<CommitDto, BudgetError> result = await session.CommitAfterAChangeAsync(rent);
+
+        ItShouldBeRefusedAsChanged();
+
+        void ItShouldBeRefusedAsChanged() => result.ShouldSatisfyAllConditions(r => r.IsFailure.ShouldBeTrue(), r => r.Error.ShouldBeOfType<BudgetChangedError>());
+    }
+
+    [Test]
+    public async Task GivenAnEventLineAMissingLineAndAFrozenMonth_WhenCommitting()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 3, 10, 8, 0, 0, TimeSpan.Zero));
+        (Guid category, Guid rent, Guid water) = await session.AddTwoLinesAsync();
+        Guid bonus = (await session.AddLineAsync(category, "Bonus", Payers(session.Member.Id.Value, 100), new { household = true }, lineType: "event")).Id;
+        Guid missing = Guid.NewGuid();
+
+        ToolResult result = await session.CommitAsync(2, new[] { new { lineId = bonus, amount = "500" }, new { lineId = missing, amount = "10" }, new { lineId = rent, amount = "2000" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+        IReadOnlyList<JsonElement> refused = [.. RefusedItems(result)];
+
+        ItShouldBeRefused();
+        ItShouldListTheEventLine();
+        ItShouldListTheMissingLine();
+        ItShouldListTheFrozenMonthWithTheLine();
+        ItShouldSaveNoneOfTheOtherLines();
+
+        void ItShouldBeRefused() => result.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Nothing was saved"));
+
+        void ItShouldListTheEventLine() => refused.ShouldContain(i => i.GetProperty("lineId").GetGuid() == bonus && i.GetProperty("reason").GetString()!.Contains("event"));
+
+        void ItShouldListTheMissingLine() => refused.ShouldContain(i => i.GetProperty("lineId").GetGuid() == missing && i.GetProperty("reason").GetString()!.Contains("No such line"));
+
+        void ItShouldListTheFrozenMonthWithTheLine() => refused.ShouldContain(i => i.GetProperty("lineId").GetGuid() == rent && i.GetProperty("month").GetInt32() == 2);
+
+        void ItShouldSaveNoneOfTheOtherLines() => session.Months(plan, water).ShouldAllBe(m => m == 0m);
+    }
+
+    private static IEnumerable<JsonElement> RefusedItems(ToolResult result)
+    {
+        const string marker = "Refused as JSON: ";
+        string json = result.Text[(result.Text.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+        return JsonDocument.Parse(json).RootElement.GetProperty("refused").EnumerateArray().Select(e => e.Clone());
     }
 
     private static object[] Payers(Guid userId, int percent) => [new { userId, percent }];
@@ -434,6 +558,23 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             return new ToolResult(isError, result.GetProperty("content")[0].GetProperty("text").GetString()!);
         }
 
+        /// <summary>Commits as Claude does: reads the budget's version with get_budget, then commits with it.</summary>
+        public async Task<ToolResult> CommitAsync(int fromMonth, object changes) =>
+            await CommitWithAsync(await ReadVersionAsync(), fromMonth, changes);
+
+        public async Task<string> ReadVersionAsync() =>
+            (await CallAsync("get_budget", new { year = Year })).Json.GetProperty("version").GetString()!;
+
+        public async Task<ToolResult> CommitWithAsync(string? version, int fromMonth, object changes) =>
+            await CallAsync("commit_amounts", new { year = Year, version, fromMonth, changes });
+
+        /// <summary>Changes the budget the way a member does in the app, through a handler of its own.</summary>
+        public async Task ChangeInTheAppAsync()
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            (await scope.ServiceProvider.GetRequiredService<BudgetHandlers>().AddCategoryAsync(Year, "Added in the app", null, Cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
         public async Task<AddResult> AddCategoryAsync(string name, Guid? parentId)
         {
             ToolResult result = await CallAsync("add_category", new { year = Year, name, parentId });
@@ -486,6 +627,22 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             Result<CommitDto, BudgetError> saved = await scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>()
                 .CommitAsync(Year, new CommitRequest(1, [new LineAmountDto(lineId, 2000m)]), Cancellation);
             saved.IsSuccess.ShouldBeTrue();
+        }
+
+        /// <summary>
+        /// Loads the budget as a commit does, has the app change it, then saves a commit made with the version that was
+        /// loaded: the change lands between the check and the save.
+        /// </summary>
+        public async Task<Result<CommitDto, BudgetError>> CommitAfterAChangeAsync(Guid lineId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            BudgetAggregate loaded = (await context.LoadBudgetAsync(Year, Cancellation))!;
+            string version = context.VersionOf(loaded);
+            await ChangeInTheAppAsync();
+
+            return await plan.CommitAsync(Year, new CommitRequest(1, [new LineAmountDto(lineId, 2000m)]), Cancellation, markSetUp: false, expectedVersion: version);
         }
 
         public async Task<Guid?> ReadModifiedByAsync(Guid lineId)

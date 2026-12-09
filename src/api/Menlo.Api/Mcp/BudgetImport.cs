@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget.Errors;
 using ModelContextProtocol;
+using System.Text.Json;
 
 namespace Menlo.Api.Mcp;
 
@@ -51,6 +52,27 @@ public sealed class BudgetImport(
     /// correct it, so the caller can try again without guessing. Nothing was changed.
     /// </summary>
     public static McpException Refused(BudgetError error) => new($"{error.Code}: {error.Message}{Detail(error)}");
+
+    /// <summary>The words of the refusal for a version that isn't the budget's current one, or isn't there.</summary>
+    public const string StaleVersion = "The budget changed since you read it. Call get_budget again.";
+
+    /// <summary>The refusal for a change made with a stale or missing version. Nothing was changed.</summary>
+    public static McpException StaleVersionRefused() => new($"{new BudgetChangedError().Code}: {StaleVersion} Nothing was saved.");
+
+    /// <summary>
+    /// The refusal for a batch with refused items: every refused item is listed, as text and as JSON, and nothing in the
+    /// batch was saved. The shape every tool that changes a batch shares.
+    /// </summary>
+    public static McpException RefusedBatch(IReadOnlyList<RefusedItem> items)
+    {
+        string lines = string.Join('\n', items.Select(i =>
+            $"- {(i.LineId is { } line ? $"line {line}" : "the call")}{(i.Month is { } month ? $", month {month}" : string.Empty)}: {i.Reason}"));
+        string json = JsonSerializer.Serialize(new RefusedBatchResult(items), JsonOptions);
+        return new McpException(
+            $"Budget.Refused: Nothing was saved. {items.Count} {(items.Count == 1 ? "item was" : "items were")} refused:\n{lines}\nRefused as JSON: {json}");
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static string Detail(BudgetError error) => error switch
     {
@@ -125,3 +147,9 @@ public sealed class BudgetImport(
 
 /// <summary>The ID of the record an add returned, and whether it was made now or already there.</summary>
 public sealed record AddResult(Guid Id, bool Created);
+
+/// <summary>One refused item of a batch: the line, the month where one matters, and why.</summary>
+public sealed record RefusedItem(Guid? LineId, int? Month, string Reason);
+
+/// <summary>Every refused item of a batch.</summary>
+public sealed record RefusedBatchResult(IReadOnlyList<RefusedItem> Refused);

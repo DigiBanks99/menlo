@@ -26,19 +26,28 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="request">The month and the amounts.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <param name="markSetUp">Whether the committed lines' categories are marked set up. An import passes false.</param>
-    /// <returns>The months recalculated for each line, or why the commit is refused: the year has no budget, the month
-    /// isn't a month or is before the current month, an amount is below zero, a line is in it twice, or the budget
-    /// has no such line.</returns>
+    /// <param name="expectedVersion">The budget's version the caller read, or <see langword="null"/> to commit whatever
+    /// the budget is. When given, it is compared with the version the budget was loaded at, and the save only writes
+    /// the budget at that version, so a change in between is refused too.</param>
+    /// <returns>The months recalculated for each line, or why the commit is refused: the year has no budget, the budget
+    /// is no longer at the expected version, the month isn't a month or is before the current month, an amount is below
+    /// zero, a line is in it twice, or the budget has no such line.</returns>
     public async Task<Result<CommitDto, BudgetError>> CommitAsync(
         int year,
         CommitRequest request,
         CancellationToken cancellationToken,
-        bool markSetUp = true)
+        bool markSetUp = true,
+        string? expectedVersion = null)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
             return new BudgetNotFoundError(year);
+        }
+
+        if (expectedVersion is not null && !IsVersion(budget, expectedVersion))
+        {
+            return new BudgetChangedError();
         }
 
         List<LineAmount> amounts = [];
@@ -63,7 +72,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return committed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (expectedVersion is not null && BudgetConflicts.IsConflict(exception))
+        {
+            // The loaded version is the one the save writes against, so a change since the load fails the save
+            return new BudgetChangedError();
+        }
 
         return new CommitDto(
             request.FromMonth,
@@ -577,6 +594,18 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Result<PlanDto, BudgetError> plan = await GetAsync(year, [], cancellationToken);
         return plan.IsSuccess ? plan.Value : null;
     }
+
+    /// <summary>
+    /// Gets a year's current version, as <see cref="GetBudgetAsync"/> returns it.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The version, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<string?> GetVersionAsync(int year, CancellationToken cancellationToken) =>
+        await context.LoadBudgetAsync(year, cancellationToken) is { } budget ? context.VersionOf(budget) : null;
+
+    private bool IsVersion(BudgetAggregate budget, string version) =>
+        string.Equals(context.VersionOf(budget), version.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Gets a year's whole budget as the connector reads it: the plan, the triggers and the version, all from one load.
