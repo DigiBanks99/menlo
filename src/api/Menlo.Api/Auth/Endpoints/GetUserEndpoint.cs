@@ -34,6 +34,7 @@ public static class GetUserEndpoint
     private static async Task<IResult> Handle(
         ClaimsPrincipal user,
         IServiceProvider serviceProvider,
+        EntraTenant tenant,
         CancellationToken cancellationToken)
     {
         if (user.Identity?.IsAuthenticated != true)
@@ -50,6 +51,7 @@ public static class GetUserEndpoint
             currentUser = await CurrentUserLookup.FindUserAsync(
                 user,
                 userContext.Users.AsNoTracking(),
+                tenant,
                 cancellationToken);
         }
         catch (Exception ex) when (ex is InvalidOperationException or DbException)
@@ -60,9 +62,7 @@ public static class GetUserEndpoint
         string[] roles = [.. user.FindAll(ClaimTypes.Role).Select(claim => claim.Value)];
         string defaultEmail = user.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         string defaultDisplayName = user.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
-        string defaultId = user.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? CurrentUserLookup.FindExternalId(user)
-            ?? string.Empty;
+        string defaultId = CurrentUserLookup.FindExternalId(user, tenant) ?? string.Empty;
 
         UserProfile profile = new(
             Id: currentUser?.Id.Value.ToString() ?? defaultId,

@@ -142,13 +142,13 @@ classDiagram
 ```
 
 - `Id`: Menlo's own identifier.
-- `ExternalId`: the identifier from Entra ID.
+- `ExternalId`: the person's Entra ID object ID (`oid`).
 
 `RecordLogin` sets `LastLoginAt` and raises `UserLoggedInEvent`, but sign-in doesn't call it yet.
 
 ### Provisioning on sign-in and session validation
 
-Provisioning happens when a session starts, never per request. When Entra ID returns a validated token, `MenloOidcEvents.OnTokenValidated` takes the external ID from the first of these claims that has a value: `nameidentifier`, `oid`, `sub`. It then calls `UserProvisioningService.ProvisionAsync`. If no user has that external ID yet, the service creates one from the token's email and name claims. An existing user is returned unchanged. It then adds the user's `UserId` to the session as the `menlo_user_id` claim, which is stored in the session cookie. That is the whole of onboarding: a household member is a person who has signed in, and there is no household or other setup step.
+Provisioning happens when a session starts, never per request. When Entra ID returns a validated token, `MenloOidcEvents.OnTokenValidated` takes the external ID from the `oid` claim, and ignores a token whose `tid` isn't `AzureAd:TenantId`. `EntraIdentity.FindObjectId` reads both under either name: the short one (`oid`, `tid`, on a bearer token) or the mapped one (`http://schemas.microsoft.com/identity/claims/objectidentifier` and `.../tenantid`, after the default inbound claim mapping). It then calls `UserProvisioningService.ProvisionAsync`, passing the token's `sub` too. If a user has the `oid` as its external ID, the service returns it unchanged. Otherwise, if a user has the `sub` as its external ID (an older sign-in stored it), the service changes that user's external ID to the `oid` and logs the move at Information with the `UserId`, so a person is never duplicated. Only when neither matches does the service create a user from the token's email and name claims. Email is never used to match. `sub` is different in every app registration, and `appid` and `azp` name an application, so none of them identify a person. It then adds the user's `UserId` to the session as the `menlo_user_id` claim, which is stored in the session cookie. That is the whole of onboarding: a household member is a person who has signed in, and there is no household or other setup step.
 
 A session from before that claim existed, or whose provisioning didn't finish, is fixed on its next validation: `MenloOidcEvents.OnValidatePrincipal` (the cookie's `OnValidatePrincipal` event) provisions the user, adds the claim and renews the cookie. A session that already has the claim costs nothing there.
 
@@ -170,7 +170,7 @@ Feature handlers ask `IUserContextProvider` (`Menlo.Lib.Auth.Abstractions`) for 
 Task<Result<UserContext, AuthError>> GetUserContextAsync(CancellationToken cancellationToken = default);
 ```
 
-`UserContextProvider` in `Menlo.Application` takes the external ID from the first of these claims that has a value: `sub`, `oid`, `nameidentifier`, `appid`, `azp`. It then loads the user and returns `UserContext(UserId)`.
+`UserContextProvider` in `Menlo.Application` takes the external ID with `EntraIdentity.FindObjectId`: the `oid` claim, from a token whose `tid` is `AzureAd:TenantId`. A principal without one is unauthenticated. It then loads the user and returns `UserContext(UserId)`.
 
 | Situation                                 | Error                             |
 | ----------------------------------------- | --------------------------------- |
@@ -218,4 +218,4 @@ Agents can't complete the Microsoft sign-in, so interactive testing reuses a sav
 
 ## Bearer scheme for `/mcp`
 
-`/mcp` is the only place a bearer token is accepted. `AddMenloMcp()` adds the JWT bearer scheme `McpBearer` beside the cookie scheme, which stays the default. The token must come from the configured tenant, name Menlo's API as its audience and carry `mcp.access` in `scp`. The member is the `User` whose `ExternalId` is the token's `oid`. `/mcp` is outside `/api`, takes no anti-forgery token (a browser never sends a bearer token by itself) and skips the cookie challenge. See the [MCP API](mcp-api.md).
+`/mcp` is the only place a bearer token is accepted. `AddMenloMcp()` adds the JWT bearer scheme `McpBearer` beside the cookie scheme, which stays the default. The token must come from the configured tenant, name Menlo's API as its audience and carry `mcp.access` in `scp`. The member is the `User` whose `ExternalId` is the token's `oid`, found with the same `EntraIdentity.FindObjectId` as a browser session; `/mcp` never moves or creates a `User`. `/mcp` is outside `/api`, takes no anti-forgery token (a browser never sends a bearer token by itself) and skips the cookie challenge. See the [MCP API](mcp-api.md).

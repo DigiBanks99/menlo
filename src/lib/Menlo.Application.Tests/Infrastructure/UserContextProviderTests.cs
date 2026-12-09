@@ -44,120 +44,124 @@ public sealed class UserContextProviderUnitTests
     [Test]
     public async Task GetUserContextAsync_WithNullHttpContext_ReturnsUnauthenticatedError()
     {
-        UserContextProvider sut = new(CreateAccessorWithNullContext(), CreateUserContext());
+        UserContextProvider sut = new(CreateAccessorWithNullContext(), CreateUserContext(), Tenant);
 
         Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
 
-        result.IsFailure.ShouldBeTrue();
-        result.Error.ShouldBeOfType<UnauthenticatedError>();
+        ItShouldBeUnauthenticated(result);
     }
 
     [Test]
     public async Task GetUserContextAsync_WithNoClaims_ReturnsUnauthenticatedError()
     {
-        UserContextProvider sut = new(CreateAccessor(), CreateUserContext());
+        UserContextProvider sut = new(CreateAccessor(), CreateUserContext(), Tenant);
 
         Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
 
-        result.IsFailure.ShouldBeTrue();
-        result.Error.ShouldBeOfType<UnauthenticatedError>();
+        ItShouldBeUnauthenticated(result);
     }
 
     [Test]
-    public async Task GetUserContextAsync_WithSubClaim_ResolvesUser()
-    {
-        ExternalUserId externalId = new("sub-user-id");
-        User user = CreateUser(externalId);
-        UserContextProvider sut = new(CreateAccessor(new Claim("sub", externalId.Value)), CreateUserContext(user));
-
-        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.UserId.ShouldBe(user.Id);
-        result.Value.UserId.ShouldBe(user.Id);
-    }
-
-    [Test]
-    public async Task GetUserContextAsync_WithOidClaim_ResolvesUser()
+    public async Task GetUserContextAsync_WithOidAndTid_ResolvesUser()
     {
         ExternalUserId externalId = new("oid-user-id");
         User user = CreateUser(externalId);
-        UserContextProvider sut = new(CreateAccessor(new Claim("oid", externalId.Value)), CreateUserContext(user));
+        UserContextProvider sut = new(CreateAccessor(new Claim("oid", externalId.Value), TenantClaim()), CreateUserContext(user), Tenant);
 
         Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.UserId.ShouldBe(user.Id);
-        result.Value.UserId.ShouldBe(user.Id);
     }
 
     [Test]
-    public async Task GetUserContextAsync_WithNameIdentifierClaim_ResolvesUser()
+    public async Task GetUserContextAsync_WithMappedOidAndTid_ResolvesUser()
     {
-        ExternalUserId externalId = new("nameid-user-id");
+        ExternalUserId externalId = new("mapped-oid-user-id");
         User user = CreateUser(externalId);
-        UserContextProvider sut = new(CreateAccessor(new Claim(ClaimTypes.NameIdentifier, externalId.Value)), CreateUserContext(user));
-
-        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.UserId.ShouldBe(user.Id);
-        result.Value.UserId.ShouldBe(user.Id);
-    }
-
-    [Test]
-    public async Task GetUserContextAsync_WithAppidClaim_ResolvesUser()
-    {
-        ExternalUserId externalId = new("appid-user-id");
-        User user = CreateUser(externalId);
-        UserContextProvider sut = new(CreateAccessor(new Claim("appid", externalId.Value)), CreateUserContext(user));
-
-        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.UserId.ShouldBe(user.Id);
-        result.Value.UserId.ShouldBe(user.Id);
-    }
-
-    [Test]
-    public async Task GetUserContextAsync_WithAzpClaim_ResolvesUser()
-    {
-        ExternalUserId externalId = new("azp-user-id");
-        User user = CreateUser(externalId);
-        UserContextProvider sut = new(CreateAccessor(new Claim("azp", externalId.Value)), CreateUserContext(user));
-
-        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.UserId.ShouldBe(user.Id);
-        result.Value.UserId.ShouldBe(user.Id);
-    }
-
-    [Test]
-    public async Task GetUserContextAsync_SubTakesPriorityOverOid()
-    {
-        ExternalUserId subId = new("sub-wins");
-        User userForSub = CreateUser(subId);
         UserContextProvider sut = new(
-            CreateAccessor(new Claim("sub", subId.Value), new Claim("oid", "oid-loses")),
-            CreateUserContext(userForSub));
+            CreateAccessor(new Claim(ObjectIdentifierUri, externalId.Value), new Claim(TenantIdentifierUri, TenantId)),
+            CreateUserContext(user),
+            Tenant);
 
         Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.UserId.ShouldBe(userForSub.Id);
+        result.Value.UserId.ShouldBe(user.Id);
+    }
+
+    [Test]
+    public async Task GetUserContextAsync_WithTheSameOidAndADifferentSub_ResolvesTheSameUser()
+    {
+        ExternalUserId externalId = new("oid-user-id");
+        User user = CreateUser(externalId);
+        UserContextProvider sut = new(
+            CreateAccessor(new Claim("oid", externalId.Value), TenantClaim(), new Claim("sub", "a-different-sub")),
+            CreateUserContext(user),
+            Tenant);
+
+        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.UserId.ShouldBe(user.Id);
+    }
+
+    [Test]
+    [Arguments("sub")]
+    [Arguments("appid")]
+    [Arguments("azp")]
+    [Arguments("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")]
+    public async Task GetUserContextAsync_WithOnlyAnotherIdentityClaim_ReturnsUnauthenticatedError(string claimType)
+    {
+        ExternalUserId externalId = new("some-user-id");
+        User user = CreateUser(externalId);
+        UserContextProvider sut = new(CreateAccessor(new Claim(claimType, externalId.Value), TenantClaim()), CreateUserContext(user), Tenant);
+
+        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
+
+        ItShouldBeUnauthenticated(result);
+    }
+
+    [Test]
+    [Arguments("another-tenant")]
+    [Arguments(null)]
+    public async Task GetUserContextAsync_WithATenantThatIsNotTheConfiguredOne_ReturnsUnauthenticatedError(string? tenantId)
+    {
+        ExternalUserId externalId = new("oid-user-id");
+        User user = CreateUser(externalId);
+        Claim[] claims = tenantId is null
+            ? [new Claim("oid", externalId.Value)]
+            : [new Claim("oid", externalId.Value), new Claim("tid", tenantId)];
+        UserContextProvider sut = new(CreateAccessor(claims), CreateUserContext(user), Tenant);
+
+        Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
+
+        ItShouldBeUnauthenticated(result);
     }
 
     [Test]
     public async Task GetUserContextAsync_UserNotFound_ReturnsUserNotFoundError()
     {
-        UserContextProvider sut = new(CreateAccessor(new Claim("sub", "unknown-user")), CreateUserContext());
+        UserContextProvider sut = new(CreateAccessor(new Claim("oid", "unknown-user"), TenantClaim()), CreateUserContext(), Tenant);
 
         Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
 
         result.IsFailure.ShouldBeTrue();
         UserNotFoundError error = result.Error.ShouldBeOfType<UserNotFoundError>();
         error.ExternalId.ShouldBe("unknown-user");
+    }
+
+    private const string TenantId = "test-tenant-id";
+    private const string ObjectIdentifierUri = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+    private const string TenantIdentifierUri = "http://schemas.microsoft.com/identity/claims/tenantid";
+    private static readonly EntraTenant Tenant = new(TenantId);
+
+    private static Claim TenantClaim() => new("tid", TenantId);
+
+    private static void ItShouldBeUnauthenticated(Result<UserContext, AuthError> result)
+    {
+        result.IsFailure.ShouldBeTrue();
+        result.Error.ShouldBeOfType<UnauthenticatedError>();
     }
 
     private static User CreateUser(ExternalUserId externalId) =>
@@ -186,10 +190,10 @@ public sealed class UserContextProviderIntegrationTests(PersistenceFixture fixtu
 
         IHttpContextAccessor accessor = Substitute.For<IHttpContextAccessor>();
         DefaultHttpContext httpContext = new();
-        httpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", externalId.Value)]));
+        httpContext.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("oid", externalId.Value), new Claim("tid", PersistenceFixture.TenantId)]));
         accessor.HttpContext.Returns(httpContext);
 
-        UserContextProvider sut = new(accessor, userContext);
+        UserContextProvider sut = new(accessor, userContext, new EntraTenant(PersistenceFixture.TenantId));
 
         Result<UserContext, AuthError> result = await sut.GetUserContextAsync(TestContext.Current!.Execution.CancellationToken);
 

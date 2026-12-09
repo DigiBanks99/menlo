@@ -110,6 +110,61 @@ public sealed class UserProvisioningIntegrationTests(UserPersistenceFixture fixt
         context.ShouldRenew.ShouldBeFalse();
     }
 
+    [Test]
+    public async Task GivenAUserKeyedBySub_WhenTokenValidated_TheUserIsMovedToOidWithoutADuplicate()
+    {
+        (string oid, string email, string displayName) = CreateProvisioningInput();
+        string sub = $"sub-{Guid.NewGuid():N}";
+        User original = await UserApiTestData.ProvisionUserAsync(fixture.Services, sub, email, displayName);
+        int usersBefore = await CountUsersAsync();
+        TokenValidatedContext context = CreateTokenValidatedContext(oid, email, displayName, sub);
+
+        await new MenloOidcEvents(fixture.Services).OnTokenValidated(context);
+
+        User moved = await FindUserAsync(oid);
+        moved.Id.ShouldBe(original.Id);
+        UserSessionClaims.FindUserId(context.Principal!).ShouldBe(original.Id);
+        (await UserApiTestData.FindByExternalIdAsync(fixture.Services, sub)).ShouldBeNull();
+        (await CountUsersAsync()).ShouldBe(usersBefore);
+    }
+
+    [Test]
+    public async Task GivenAUserKeyedBySub_WhenASessionWithoutAUserIdIsValidated_TheUserIsMovedToOid()
+    {
+        (string oid, string email, string displayName) = CreateProvisioningInput();
+        string sub = $"sub-{Guid.NewGuid():N}";
+        User original = await UserApiTestData.ProvisionUserAsync(fixture.Services, sub, email, displayName);
+        int usersBefore = await CountUsersAsync();
+        CookieValidatePrincipalContext context = CreateValidatePrincipalContext(
+            oid, email, displayName, new Claim(ClaimTypes.NameIdentifier, sub));
+
+        await MenloOidcEvents.OnValidatePrincipal(context);
+
+        (await FindUserAsync(oid)).Id.ShouldBe(original.Id);
+        (await CountUsersAsync()).ShouldBe(usersBefore);
+    }
+
+    [Test]
+    public async Task GivenAUserKeyedByOidAndADifferentSub_WhenTokenValidated_NothingIsMoved()
+    {
+        (string oid, string email, string displayName) = CreateProvisioningInput();
+        User original = await UserApiTestData.ProvisionUserAsync(fixture.Services, oid, email, displayName);
+        string otherSub = $"sub-{Guid.NewGuid():N}";
+        User other = await UserApiTestData.ProvisionUserAsync(fixture.Services, otherSub, $"other-{email}", "Other");
+
+        await new MenloOidcEvents(fixture.Services).OnTokenValidated(CreateTokenValidatedContext(oid, email, displayName, otherSub));
+
+        (await FindUserAsync(oid)).Id.ShouldBe(original.Id);
+        (await FindUserAsync(otherSub)).Id.ShouldBe(other.Id);
+    }
+
+    private async Task<int> CountUsersAsync()
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<MenloDbContext>()
+            .Users.CountAsync(TestContext.Current!.Execution.CancellationToken);
+    }
+
     private async Task<User> FindUserAsync(string externalId)
     {
         using IServiceScope scope = fixture.Services.CreateScope();
@@ -124,7 +179,8 @@ public sealed class UserProvisioningIntegrationTests(UserPersistenceFixture fixt
     {
         ClaimsPrincipal principal = new(new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.NameIdentifier, externalId),
+            new Claim("http://schemas.microsoft.com/identity/claims/objectidentifier", externalId),
+            new Claim("http://schemas.microsoft.com/identity/claims/tenantid", UserPersistenceFixture.TenantId),
             new Claim(ClaimTypes.Email, email),
             new Claim(ClaimTypes.Name, displayName),
             .. extraClaims
@@ -136,11 +192,14 @@ public sealed class UserProvisioningIntegrationTests(UserPersistenceFixture fixt
         return new CookieValidatePrincipalContext(httpContext, scheme, new CookieAuthenticationOptions(), ticket);
     }
 
-    private static TokenValidatedContext CreateTokenValidatedContext(string externalId, string email, string displayName)
+    private static TokenValidatedContext CreateTokenValidatedContext(
+        string externalId, string email, string displayName, string? sub = null)
     {
         ClaimsPrincipal principal = new(new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.NameIdentifier, externalId),
+            new Claim("http://schemas.microsoft.com/identity/claims/objectidentifier", externalId),
+            new Claim("http://schemas.microsoft.com/identity/claims/tenantid", UserPersistenceFixture.TenantId),
+            new Claim(ClaimTypes.NameIdentifier, sub ?? $"sub-{Guid.NewGuid():N}"),
             new Claim(ClaimTypes.Email, email),
             new Claim(ClaimTypes.Name, displayName)
         ], "oidc"));

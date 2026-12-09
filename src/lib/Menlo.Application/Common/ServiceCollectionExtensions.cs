@@ -62,6 +62,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IReceiptContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<UserProvisioningService>();
         builder.Services.AddScoped<IUserProvisioningService>(sp => sp.GetRequiredService<UserProvisioningService>());
+        builder.Services.AddSingleton(sp => new EntraTenant(sp.GetRequiredService<IConfiguration>()["AzureAd:TenantId"] ?? string.Empty));
         builder.Services.AddScoped<IUserContextProvider, UserContextProvider>();
 
         return builder;

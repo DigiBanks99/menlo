@@ -49,7 +49,7 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
     /// <summary>
     /// Gets the external identity provider's user identifier.
     /// </summary>
-    public ExternalUserId ExternalId { get; }
+    public ExternalUserId ExternalId { get; private set; }
 
     /// <summary>
     /// Gets the user's email address.
@@ -126,6 +126,20 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
         _audit = _audit.Apply(factory.CreateStamp(), operation);
+
+    /// <summary>
+    /// Points this user at a new external identity, such as when the identity provider's identifier for the same person
+    /// changes. Nothing else about the user changes.
+    /// </summary>
+    public void ChangeExternalId(ExternalUserId externalId)
+    {
+        if (string.IsNullOrWhiteSpace(externalId.Value))
+        {
+            throw new ArgumentException("External ID cannot be empty.", nameof(externalId));
+        }
+
+        ExternalId = externalId;
+    }
 
     /// <summary>
     /// Factory method to create a new User.

@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
 using Menlo.Application.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.Errors;
@@ -16,23 +17,31 @@ public sealed class MenloOidcEvents(IServiceProvider serviceProvider)
 {
     public async Task OnTokenValidated(TokenValidatedContext context)
     {
-        string? externalId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value
-            ?? context.Principal?.FindFirst("oid")?.Value
-            ?? context.Principal?.FindFirst("sub")?.Value;
-
-        if (context.Principal is null || string.IsNullOrWhiteSpace(externalId))
+        if (context.Principal is null)
         {
             return;
         }
 
         await using AsyncServiceScope scope = serviceProvider.CreateAsyncScope();
+        EntraTenant tenant = scope.ServiceProvider.GetRequiredService<EntraTenant>();
+        string? externalId = EntraIdentity.FindObjectId(context.Principal, tenant.Id);
+        if (externalId is null)
+        {
+            return;
+        }
+
         UserProvisioningService provisioningService = scope.ServiceProvider.GetRequiredService<UserProvisioningService>();
 
         string email = context.Principal.FindFirst(ClaimTypes.Email)?.Value ?? "unknown@tenant.onmicrosoft.com";
         string displayName = context.Principal.FindFirst(ClaimTypes.Name)?.Value ?? email;
 
         Result<User, AuthError> result = await provisioningService
-            .ProvisionAsync(externalId, email, displayName, context.HttpContext.RequestAborted);
+            .ProvisionAsync(
+                externalId,
+                email,
+                displayName,
+                context.HttpContext.RequestAborted,
+                EntraIdentity.FindSubject(context.Principal));
         if (result.IsFailure)
         {
             throw new InvalidOperationException(result.Error.Message);
