@@ -629,6 +629,106 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Removes seasonal variations and conditional changes by ID, in one change, all or nothing. Each is removed through
+    /// the budget's own removal, so a line recalculates from the current month and months before it keep what they
+    /// planned. A trigger is never removed, even when no line follows it any more. A repeated ID is removed once.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="ids">The IDs of the seasonal variations and conditional changes to remove.</param>
+    /// <param name="expectedVersion">The budget's version the caller read. The save only writes the budget at that
+    /// version.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>An answer for each distinct ID, in order, or why nothing was saved: the year has no budget, the budget
+    /// is no longer at the expected version, or <see cref="AdjustmentRemovalRefusedError"/> listing every ID that is
+    /// not a seasonal variation or conditional change of the budget.</returns>
+    public async Task<Result<IReadOnlyList<AdjustmentRemovalResult>, BudgetError>> RemoveAdjustmentsAsync(
+        int year,
+        IReadOnlyList<Guid> ids,
+        string expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        if (!IsVersion(budget, expectedVersion))
+        {
+            return new BudgetChangedError();
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        List<(Guid Id, Guid LineId, string Kind)> removed = [];
+        List<AdjustmentNotFoundError> refused = [];
+        foreach (Guid id in ids.Distinct())
+        {
+            Line? seasonalLine = budget.Lines.FirstOrDefault(l => l.SeasonalVariations.Any(v => v.Id.Value == id));
+            Line? triggeredLine = seasonalLine is null
+                ? budget.Lines.FirstOrDefault(l => l.ConditionalChanges.Any(c => c.Id.Value == id))
+                : null;
+            UnitResult<BudgetError> result;
+            if (seasonalLine is not null)
+            {
+                result = budget.RemoveSeasonalVariation(seasonalLine.Id, new SeasonalVariationId(id), currentMonth);
+                removed.Add((id, seasonalLine.Id.Value, "seasonalVariation"));
+            }
+            else if (triggeredLine is not null)
+            {
+                result = budget.RemoveConditionalChange(triggeredLine.Id, new ConditionalChangeId(id), currentMonth);
+                removed.Add((id, triggeredLine.Id.Value, "triggeredChange"));
+            }
+            else
+            {
+                refused.Add(new AdjustmentNotFoundError(id));
+                continue;
+            }
+
+            if (result.IsFailure)
+            {
+                return result.Error;
+            }
+        }
+
+        if (refused.Count > 0)
+        {
+            // Nothing is saved: the context lives for this request only, so what the removals did in memory is dropped
+            // with it
+            return new AdjustmentRemovalRefusedError(refused);
+        }
+
+        if (removed.Count > 0)
+        {
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
+            {
+                return new BudgetChangedError();
+            }
+        }
+
+        return Result.Success<IReadOnlyList<AdjustmentRemovalResult>, BudgetError>(
+        [
+            .. removed.Select(r =>
+            {
+                Line line = budget.Lines.Single(l => l.Id.Value == r.LineId);
+                return new AdjustmentRemovalResult(
+                    r.Id,
+                    r.LineId,
+                    r.Kind,
+                    [
+                        .. line.PlannedAmounts
+                            .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
+                            .OrderBy(p => p.Month)
+                            .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
+                    ]);
+            })
+        ]);
+    }
+
+    /// <summary>
     /// Adds a seasonal variation to a line. The variation and the line's recalculated planned amounts are saved
     /// together.
     /// </summary>

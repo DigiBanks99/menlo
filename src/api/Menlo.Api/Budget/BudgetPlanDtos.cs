@@ -384,6 +384,41 @@ public sealed class TriggeredChangeOnEventLineError(LineId lineId)
 }
 
 /// <summary>
+/// What a batch removal did for one adjustment: the line it was on, which kind it was, and what the line now plans.
+/// </summary>
+/// <param name="Id">The ID of the seasonal variation or conditional change that was removed.</param>
+/// <param name="LineId">The line it was on.</param>
+/// <param name="Kind">Which kind it was: <c>seasonalVariation</c> or <c>triggeredChange</c>.</param>
+/// <param name="Months">What the line now plans for each month from the current month to December.</param>
+public sealed record AdjustmentRemovalResult(Guid Id, Guid LineId, string Kind, IReadOnlyList<PlannedMonthDto> Months);
+
+/// <summary>
+/// Error indicating an ID is neither a seasonal variation nor a conditional change of the budget.
+/// </summary>
+/// <param name="id">The ID that was refused.</param>
+public sealed class AdjustmentNotFoundError(Guid id)
+    : BudgetError("Budget.AdjustmentNotFound", $"No seasonal variation or triggered change {id} exists in this year's budget.")
+{
+    /// <summary>
+    /// Gets the ID that was refused.
+    /// </summary>
+    public Guid Id { get; } = id;
+}
+
+/// <summary>
+/// Error indicating a batch removal had IDs that are not adjustments of the budget, so none of it was saved.
+/// </summary>
+/// <param name="refusals">Every refused ID.</param>
+public sealed class AdjustmentRemovalRefusedError(IReadOnlyList<AdjustmentNotFoundError> refusals)
+    : BudgetError("Budget.Refused", "Nothing was saved: some IDs are not seasonal variations or triggered changes of this budget.")
+{
+    /// <summary>
+    /// Gets every refused ID.
+    /// </summary>
+    public IReadOnlyList<AdjustmentNotFoundError> Refusals { get; } = refusals;
+}
+
+/// <summary>
 /// The body of <c>POST /api/budgets/{year}/lines/{id}/seasonal-variations</c>: a rise or fall in the line's amount in
 /// chosen months only, as a percentage or an amount.
 /// </summary>
