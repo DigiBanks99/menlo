@@ -1,5 +1,6 @@
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 
 namespace Menlo.Api.Budget;
 
@@ -302,6 +303,42 @@ public sealed record ConditionalChangeDto(
 /// <param name="Percent">The percentage, such as 25 for +25%, not below -100. Give this or <paramref name="Amount"/>.</param>
 /// <param name="Amount">The amount in rand, negative for a fall. Give this or <paramref name="Percent"/>.</param>
 public sealed record SeasonalVariationRequest(IReadOnlyList<int>? Months, decimal? Percent, decimal? Amount);
+
+/// <summary>
+/// One seasonal variation of a batch: what to add, and the line to add it to.
+/// </summary>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Request">The months it shapes, and its percentage or amount.</param>
+public sealed record SeasonalVariationBatchItem(Guid LineId, SeasonalVariationRequest Request);
+
+/// <summary>
+/// What a batch did for one item: the variation (new, or the identical one already on the line) and whether it was
+/// added.
+/// </summary>
+/// <param name="Variation">The variation, with what its line now plans from the current month.</param>
+/// <param name="Created"><see langword="false"/> when an identical variation was already on the line and nothing was added.</param>
+public sealed record SeasonalVariationBatchResult(SeasonalVariationDto Variation, bool Created);
+
+/// <summary>
+/// An item of a batch that was refused.
+/// </summary>
+/// <param name="Index">The item's position in the batch, from 0.</param>
+/// <param name="LineId">The line the item was for.</param>
+/// <param name="Error">Why it was refused.</param>
+public sealed record SeasonalVariationRefusal(int Index, Guid LineId, BudgetError Error);
+
+/// <summary>
+/// Error indicating a batch of seasonal variations had refused items, so none of it was saved.
+/// </summary>
+/// <param name="refusals">Every refused item.</param>
+public sealed class SeasonalVariationsRefusedError(IReadOnlyList<SeasonalVariationRefusal> refusals)
+    : BudgetError("Budget.Refused", "Nothing was saved: some seasonal variations were refused.")
+{
+    /// <summary>
+    /// Gets every refused item.
+    /// </summary>
+    public IReadOnlyList<SeasonalVariationRefusal> Refusals { get; } = refusals;
+}
 
 /// <summary>
 /// A seasonal variation on a line, with the rate it keeps for year copy.

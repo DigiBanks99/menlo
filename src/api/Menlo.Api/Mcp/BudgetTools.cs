@@ -3,6 +3,7 @@ using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Common.ValueObjects;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
@@ -168,6 +169,106 @@ public sealed class BudgetTools
         return refused;
     }
 
+    [McpServerTool(Name = "add_seasonal_variations", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description("Call get_budget first to read the budget, and pass its version: if the budget has changed since (or version is missing), the call is refused with \"The budget changed since you read it. Call get_budget again.\" and nothing is saved. Use it for a line whose amount differs from its monthly amount in only some months, such as +25% in June to August or +R300 in December: it raises or lowers the line in those months only and leaves the other months as they are. Use commit_amounts instead for an amount that changes from a month onwards, and do not use this for an 'event' line (event lines have amounts in chosen months, which this tool can't set). Each item is { lineId, months, percent | amount }: months are 1 to 12 with none twice; give exactly one of percent (a number such as 25 for +25%, not below -100) or amount (a decimal string in rands with at most two decimal places, negative for a fall, such as \"300.00\" or \"-150.00\"). Months before the current month are left alone: a variation naming them applies to its open months only, and an item whose months are all before the current month is refused. A different rate on the same months is added and stacks on the line; an item that has the same months and the same rate as a variation already on the line is skipped with created=false, so a repeated call adds nothing. A refusal lists every refused item (the line and the reason) in one answer and saves nothing, even for the items that were fine. Answers each item, in order, with the variation's id, created, and each month the line now has from the current month (months).")]
+    public static async Task<IReadOnlyList<SeasonalVariationItem>> AddSeasonalVariations(
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The variations to add: { lineId, months, percent | amount }.")] IReadOnlyList<SeasonalVariationChange> items,
+        [Description("Required: the budget's version from get_budget. If it is missing, or the budget has changed since, the call is refused and nothing is saved.")] string? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (items is null || items.Any(i => i is null))
+        {
+            throw new McpException("items must list { lineId, months, percent | amount } for each variation.");
+        }
+
+        // An amount that can't be read is refused with the rest of the batch, not alone: its item is sent with no rate
+        // so the domain refuses it too and nothing is saved
+        Dictionary<int, string> unreadable = [];
+        List<SeasonalVariationBatchItem> batch = [];
+        for (int index = 0; index < items.Count; index++)
+        {
+            SeasonalVariationChange item = items[index];
+            decimal? amount = null;
+            decimal? percent = item.Percent;
+            if (item.Amount is not null)
+            {
+                try
+                {
+                    amount = AmountParser.ParseSigned(item.Amount);
+                    if (!Money.IsStorable(amount.Value))
+                    {
+                        unreadable[index] = $"'{item.Amount}' is too large an amount.";
+                    }
+                }
+                catch (McpException exception)
+                {
+                    unreadable[index] = exception.Message;
+                }
+
+                if (unreadable.ContainsKey(index))
+                {
+                    amount = null;
+                    percent = null;
+                }
+            }
+
+            batch.Add(new SeasonalVariationBatchItem(item.LineId, new SeasonalVariationRequest(item.Months, percent, amount)));
+        }
+
+        Result<IReadOnlyList<SeasonalVariationBatchResult>, BudgetError> added = await plan.AddSeasonalVariationsAsync(
+            year,
+            batch,
+            version ?? string.Empty,
+            cancellationToken);
+        if (added.IsFailure)
+        {
+            throw added.Error switch
+            {
+                BudgetNotFoundError => BudgetImport.NoBudget(year),
+                BudgetChangedError => BudgetImport.StaleVersionRefused(),
+                SeasonalVariationsRefusedError batchRefused => BudgetImport.RefusedBatch(
+                    [.. ReasonsFor(items, unreadable, batchRefused.Refusals)]),
+                _ => BudgetImport.Refused(added.Error),
+            };
+        }
+
+        return [.. added.Value.Select(r => new SeasonalVariationItem(
+            r.Variation.Id,
+            r.Variation.LineId,
+            r.Created,
+            [.. r.Variation.PlannedMonths.Select(m => new PlannedMonthItem(m.Month, m.Amount))]))];
+    }
+
+    // The refusals of the batch in the order of its items: an amount that couldn't be read, or what the domain refused
+    private static IEnumerable<RefusedItem> ReasonsFor(
+        IReadOnlyList<SeasonalVariationChange> items,
+        Dictionary<int, string> unreadable,
+        IReadOnlyList<SeasonalVariationRefusal> domain)
+    {
+        for (int index = 0; index < items.Count; index++)
+        {
+            if (unreadable.TryGetValue(index, out string? reason))
+            {
+                yield return new RefusedItem(items[index].LineId, null, reason);
+            }
+            else if (domain.FirstOrDefault(d => d.Index == index) is { } refusal)
+            {
+                yield return new RefusedItem(refusal.LineId, null, ReasonFor(refusal.Error));
+            }
+        }
+    }
+
+    private static string ReasonFor(BudgetError error) => error switch
+    {
+        LineNotFoundError => "No such line in this year's budget. Use ids from get_budget or add_line for this year.",
+        SeasonalVariationMonthsFrozenError => $"{error.Message} Every month named is before the current month.",
+        InvalidSeasonalVariationError => error.Message,
+        InvalidMonthError e => $"Month {e.Month} is not valid; use 1 to 12.",
+        _ => error.Message,
+    };
+
     [McpServerTool(Name = "get_budget", ReadOnly = true)]
     [Description("Reads a year's whole budget: every category (with isSetUp, whether the member has saved its form) and its lines, each with its amount for the twelve months (months, January first), its total, its seasonal variations and its triggered changes (with ids, rates, months and the trigger's id), then the budget's triggers (id, name, expectedMonth, state; earliest month first) and its version, an opaque string that changes whenever the budget is changed. Call it before changing the budget, and after an import to compare totals with the workbook. Fails if the year has no budget.")]
     public static async Task<BudgetReadDto> GetBudget(
@@ -179,6 +280,12 @@ public sealed class BudgetTools
 
 /// <summary>The amount a line is committed at.</summary>
 public sealed record CommitChange(Guid LineId, string Amount);
+
+/// <summary>One variation of a seasonal variation batch: <c>{ lineId, months, percent | amount }</c>.</summary>
+public sealed record SeasonalVariationChange(Guid LineId, IReadOnlyList<int>? Months, decimal? Percent, string? Amount);
+
+/// <summary>A seasonal variation a call answered with, and what its line now plans from the current month.</summary>
+public sealed record SeasonalVariationItem(Guid Id, Guid LineId, bool Created, IReadOnlyList<PlannedMonthItem> Months);
 
 /// <summary>A line's recalculated months after a commit.</summary>
 public sealed record CommittedLineItem(Guid LineId, IReadOnlyList<PlannedMonthItem> Months);
