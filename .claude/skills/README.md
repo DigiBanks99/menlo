@@ -5,6 +5,7 @@ Skills that only make sense for Menlo live here:
 - `menlo-persistence`: EF Core and PostgreSQL persistence patterns
 - `menlo-ui-pages`: pages, fragments, forms and panels in `Menlo.Api/Ui`, and how state, behaviour and presentation are separated
 - `menlo-ui-components`: choosing, using and building `Menlo.Ui` design-system components, tokens and charts
+- `triage-issue`: sorting issues into bug, tech debt, requirement or spec, checking them against the Definition of Ready, and setting their status and project fields
 - `github-actions-act-debug`: reproducing GitHub Actions failures locally with `act`
 
 `UiConventionTests` in `Menlo.Api.Tests` enforces the UI skills' hard rules (no `@inject` or inline style or script in markup, no hex colours outside the tokens, no Menlo references in the design system).
