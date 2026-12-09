@@ -105,12 +105,18 @@ public static class McpExtensions
 
     private static async Task FindCallerAsync(HttpContext context, RequestDelegate next)
     {
-        IUserContext userContext = context.RequestServices.GetRequiredService<IUserContext>();
-        User? user = await McpUserLookup.FindUserAsync(
-            context.User,
-            userContext.Users,
-            context.RequestServices.GetRequiredService<EntraTenant>(),
-            context.RequestAborted);
+        // Look the member up in a scope of its own: the request's DbContext builds the stamp factories when it is first
+        // resolved, and they must be built after CurrentUser is set below
+        User? user;
+        await using (AsyncServiceScope lookup = context.RequestServices.CreateAsyncScope())
+        {
+            user = await McpUserLookup.FindUserAsync(
+                context.User,
+                lookup.ServiceProvider.GetRequiredService<IUserContext>().Users,
+                context.RequestServices.GetRequiredService<EntraTenant>(),
+                context.RequestAborted);
+        }
+
         if (user is null)
         {
             await Results.Problem(
