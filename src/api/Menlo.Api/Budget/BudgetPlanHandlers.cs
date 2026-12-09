@@ -461,6 +461,138 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Adds triggered changes that follow one trigger, in one change, all or nothing. The trigger is found by name
+    /// (trimmed, ignoring case): used when it is expected in the month given, added when the budget has none, and the
+    /// call is refused when it exists in another month. An item that is the same as one already on its line (the same
+    /// trigger and the same rate) is skipped, not added again. The trigger, the changes and the lines' recalculated
+    /// planned amounts are saved together, only against the version the caller read.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="trigger">The trigger's name and month.</param>
+    /// <param name="items">The changes to add, each for a line.</param>
+    /// <param name="expectedVersion">The budget's version the caller read. It is compared with the version the budget
+    /// was loaded at, and the save only writes the budget at that version.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The trigger and an answer for each item, in order, or why nothing was saved: the year has no budget, the
+    /// budget is no longer at the expected version, the trigger can't be used or added
+    /// (<see cref="TriggerNameInOtherMonthError"/>, a blank name or a month that isn't open), or
+    /// <see cref="TriggeredChangesRefusedError"/> listing every refused item.</returns>
+    public async Task<Result<TriggeredChangesResult, BudgetError>> AddTriggeredChangesAsync(
+        int year,
+        TriggeredChangeTrigger trigger,
+        IReadOnlyList<TriggeredChangeBatchItem> items,
+        string expectedVersion,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        if (!IsVersion(budget, expectedVersion))
+        {
+            return new BudgetChangedError();
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        string name = trigger.Name?.Trim() ?? string.Empty;
+        Trigger? followed = budget.Triggers.FirstOrDefault(t => string.Equals(t.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        bool triggerCreated = false;
+        if (followed is not null && followed.ExpectedMonth != trigger.ExpectedMonth)
+        {
+            return new TriggerNameInOtherMonthError(followed.Name, followed.ExpectedMonth);
+        }
+
+        if (followed is null)
+        {
+            Result<Trigger, BudgetError> added = budget.AddTrigger(trigger.Name, trigger.ExpectedMonth, currentMonth);
+            if (added.IsFailure)
+            {
+                return added.Error;
+            }
+
+            followed = added.Value;
+            triggerCreated = true;
+        }
+
+        List<(TriggeredChangeBatchItem Item, ConditionalChange Change, bool Created)> done = [];
+        List<TriggeredChangeRefusal> refused = [];
+        for (int index = 0; index < items.Count; index++)
+        {
+            TriggeredChangeBatchItem item = items[index];
+            Line? existing = budget.Lines.FirstOrDefault(l => l.Id.Value == item.LineId);
+            if (existing?.LineType == LineType.Event)
+            {
+                refused.Add(new TriggeredChangeRefusal(index, item.LineId, new TriggeredChangeOnEventLineError(existing.Id)));
+                continue;
+            }
+
+            ConditionalChange? identical = existing?.ConditionalChanges.FirstOrDefault(c =>
+                c.TriggerId == followed.Id && c.Percent == item.Percent && c.Amount?.Amount == item.Amount);
+            if (identical is not null)
+            {
+                done.Add((item, identical, false));
+                continue;
+            }
+
+            Money? amount = item.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
+            Result<ConditionalChange, BudgetError> change = budget.AddConditionalChange(
+                new LineId(item.LineId),
+                followed.Id,
+                item.Percent,
+                amount,
+                currentMonth);
+            if (change.IsFailure)
+            {
+                refused.Add(new TriggeredChangeRefusal(index, item.LineId, change.Error));
+            }
+            else
+            {
+                done.Add((item, change.Value, true));
+            }
+        }
+
+        if (refused.Count > 0)
+        {
+            // Nothing is saved, a trigger this call added included: the context lives for this request only, so what
+            // the items changed in memory is dropped with it
+            return new TriggeredChangesRefusedError(refused);
+        }
+
+        if (triggerCreated || done.Any(d => d.Created))
+        {
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
+            {
+                return new BudgetChangedError();
+            }
+        }
+
+        return new TriggeredChangesResult(
+            new TriggerDto(followed.Id.Value, followed.Name, followed.ExpectedMonth, followed.State),
+            triggerCreated,
+            [.. done.Select(d =>
+            {
+                Line line = budget.Lines.Single(l => l.Id.Value == d.Item.LineId);
+                return new TriggeredChangeBatchResult(
+                    ToDto(
+                        d.Change,
+                        line,
+                        [
+                            .. line.PlannedAmounts
+                                .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
+                                .OrderBy(p => p.Month)
+                                .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
+                        ]),
+                    d.Created);
+            })]);
+    }
+
+    /// <summary>
     /// Removes a conditional change from a line, recalculating the line from the current month only. The removal and
     /// the recalculated planned amounts are saved together.
     /// </summary>
