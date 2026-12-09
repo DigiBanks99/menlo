@@ -33,8 +33,8 @@ public sealed class BudgetTools
         BudgetImport import,
         [Description("The calendar year, e.g. 2027.")] int year,
         [Description("The category's name.")] string name,
-        [Description("The id of the root category to add it under. Leave out for a root category.")] Guid? parentId,
-        CancellationToken cancellationToken) =>
+        [Description("The id of the root category to add it under. Leave out for a root category.")] Guid? parentId = null,
+        CancellationToken cancellationToken = default) =>
         await import.AddCategoryAsync(year, name, parentId, cancellationToken);
 
     [McpServerTool(Name = "add_beneficiary_tag", ReadOnly = false, Idempotent = true, Destructive = false)]
