@@ -1,6 +1,6 @@
-using Menlo.AI.Interfaces;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
+using Menlo.AI.Interfaces;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;

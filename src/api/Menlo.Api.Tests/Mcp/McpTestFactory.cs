@@ -1,5 +1,5 @@
-using Menlo.Application.Auth;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Application.Auth;
 using Menlo.Lib.Auth.Entities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
