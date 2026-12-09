@@ -106,8 +106,23 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
 
         ItShouldHaveSucceeded(response);
         tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
-            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_category", "add_beneficiary_tag", "add_line", "commit_amounts", "get_plan"],
+            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_category", "add_beneficiary_tag", "add_line", "commit_amounts", "get_budget"],
             ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task GivenAValidToken_WhenListingToolsAndTheirDescriptions()
+    {
+        HttpResponseMessage response = await Post(
+            _issuer.Issue(),
+            """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""");
+        JsonElement tools = (await ReadRpc(response)).GetProperty("result").GetProperty("tools");
+
+        string[] text = [.. tools.EnumerateArray().Select(t => $"{t.GetProperty("name").GetString()} {t.GetProperty("description").GetString()}")];
+
+        ItShouldNeverCallTheBudgetAPlan();
+
+        void ItShouldNeverCallTheBudgetAPlan() => text.ShouldAllBe(t => !t.Contains("plan", StringComparison.OrdinalIgnoreCase));
     }
 
     [Test]

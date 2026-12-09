@@ -1,3 +1,4 @@
+using Menlo.Application.Budget.EntityConfigurations;
 using Microsoft.EntityFrameworkCore;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -34,4 +35,14 @@ public static class BudgetLoader
     /// <returns>The tracked budget, or <see langword="null"/> when this request hasn't loaded the year's budget.</returns>
     public static BudgetAggregate? LoadedBudget(this IBudgetContext context, int year) =>
         context.Budgets.Local.FirstOrDefault(budget => budget.Year == year);
+
+    /// <summary>
+    /// Gets a loaded budget's version as an opaque string: PostgreSQL's <c>xmin</c> as it was when the budget was
+    /// loaded, which moves whenever anything in the budget is saved.
+    /// </summary>
+    /// <param name="context">The budget slice of the database.</param>
+    /// <param name="budget">A budget loaded through <see cref="LoadBudgetAsync"/>.</param>
+    /// <returns>The version, which is only ever compared for equality.</returns>
+    public static string VersionOf(this IBudgetContext context, BudgetAggregate budget) =>
+        context.Entry(budget).Property<uint>(BudgetEntityTypeConfiguration.VersionProperty).CurrentValue.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
 }

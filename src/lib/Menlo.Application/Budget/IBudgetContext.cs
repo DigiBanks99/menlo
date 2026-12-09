@@ -1,5 +1,6 @@
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -30,6 +31,11 @@ public interface IBudgetContext
     /// The database, for changes that must be saved together or not at all.
     /// </summary>
     DatabaseFacade Database { get; }
+
+    /// <summary>
+    /// The change tracker's entry for an entity, to read its shadow properties such as a budget's version.
+    /// </summary>
+    EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
