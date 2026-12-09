@@ -1,9 +1,11 @@
 using Menlo.Api.Budget;
+using Menlo.Api.Features;
+using Menlo.Api.Ui.Shared;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text;
-using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Tests.Budget;
 
@@ -11,17 +13,14 @@ namespace Menlo.Api.Tests.Budget;
 /// What a change that lost a race with someone else's change to the same budget is answered with: 409 from the JSON
 /// API, and a toast from a form on the budget page. Either way nothing is tried again.
 /// </summary>
-public sealed class BudgetConflictFilterTests
+public sealed class BudgetConflictHandlingTests
 {
-    private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
     [Test]
     public async Task ARequestToTheJsonApiLosesTheRace()
     {
-        DefaultHttpContext context = NewContext(htmx: false);
+        DefaultHttpContext context = NewContext(htmx: false, onBudgetEndpoint: true);
 
-        IResult? answer = await RunAsync(context, () => throw new DbUpdateConcurrencyException("The budget moved"));
-        await answer!.ExecuteAsync(context);
+        await RunAsync(context, () => throw new DbUpdateConcurrencyException("The budget moved"));
         string body = ReadBody(context);
 
         ItShouldAnswerConflict();
@@ -35,10 +34,9 @@ public sealed class BudgetConflictFilterTests
     [Test]
     public async Task AFormOnTheBudgetPageLosesTheRace()
     {
-        DefaultHttpContext context = NewContext(htmx: true);
+        DefaultHttpContext context = NewContext(htmx: true, onBudgetEndpoint: true);
 
-        IResult? answer = await RunAsync(context, () => throw new DbUpdateConcurrencyException("The budget moved"));
-        await answer!.ExecuteAsync(context);
+        await RunAsync(context, () => throw new DbUpdateConcurrencyException("The budget moved"));
         string trigger = context.Response.Headers["HX-Trigger"].ToString();
 
         ItShouldSwapNothing();
@@ -58,36 +56,91 @@ public sealed class BudgetConflictFilterTests
     [Test]
     public async Task ARequestFailsForAnotherReason()
     {
-        DefaultHttpContext context = NewContext(htmx: false);
+        DefaultHttpContext context = NewContext(htmx: false, onBudgetEndpoint: true);
 
-        Exception? thrown = null;
-        try
-        {
-            await RunAsync(context, () => throw new InvalidOperationException("Something else"));
-        }
-        catch (InvalidOperationException exception)
-        {
-            thrown = exception;
-        }
+        Exception? thrown = await FailureOfAsync(context, () => throw new InvalidOperationException("Something else"));
 
         ItShouldNotHideIt();
 
-        void ItShouldNotHideIt() => thrown.ShouldNotBeNull();
+        void ItShouldNotHideIt() => thrown.ShouldBeOfType<InvalidOperationException>();
     }
 
-    private static async Task<IResult?> RunAsync(DefaultHttpContext context, Func<object?> next)
+    [Test]
+    public async Task ARaceIsLostOnAnEndpointThatIsNotTheBudget()
     {
-        BudgetConflictFilter filter = new();
-        EndpointFilterInvocationContext invocation = new DefaultEndpointFilterInvocationContext(context);
-        object? result = await filter.InvokeAsync(invocation, _ => ValueTask.FromResult(next()));
-        return result as IResult;
+        DefaultHttpContext context = NewContext(htmx: false, onBudgetEndpoint: false);
+
+        Exception? thrown = await FailureOfAsync(context, () => throw new DbUpdateConcurrencyException("Not the budget"));
+
+        ItShouldNotHideIt();
+
+        void ItShouldNotHideIt() => thrown.ShouldBeOfType<DbUpdateConcurrencyException>();
     }
 
-    private static DefaultHttpContext NewContext(bool htmx)
+    [Test]
+    public async Task ARaceIsLostAfterTheAnswerHasStarted()
+    {
+        DefaultHttpContext context = NewContext(htmx: false, onBudgetEndpoint: true);
+        context.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(new StartedResponseFeature());
+
+        Exception? thrown = await FailureOfAsync(context, () => throw new DbUpdateConcurrencyException("Too late"));
+
+        ItShouldNotHideIt();
+
+        void ItShouldNotHideIt() => thrown.ShouldBeOfType<DbUpdateConcurrencyException>();
+    }
+
+    [Test]
+    public async Task ARequestSucceeds()
+    {
+        DefaultHttpContext context = NewContext(htmx: false, onBudgetEndpoint: true);
+
+        await RunAsync(context, () => context.Response.StatusCode = StatusCodes.Status200OK);
+
+        ItShouldBeLeftAlone();
+
+        void ItShouldBeLeftAlone() => context.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
+    }
+
+    private static async Task<Exception?> FailureOfAsync(DefaultHttpContext context, Action endpoint)
+    {
+        try
+        {
+            await RunAsync(context, endpoint);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    private static Task RunAsync(DefaultHttpContext context, Action endpoint)
+    {
+        ApplicationBuilder app = new(context.RequestServices);
+        app.UseMenloBudgetConflicts();
+        app.Run(_ =>
+        {
+            endpoint();
+            return Task.CompletedTask;
+        });
+        RequestDelegate pipeline = app.Build();
+
+        return pipeline(context);
+    }
+
+    private static DefaultHttpContext NewContext(bool htmx, bool onBudgetEndpoint)
     {
         DefaultHttpContext context = new();
         context.Response.Body = new MemoryStream();
-        context.RequestServices = new ServiceCollection().AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).BuildServiceProvider();
+        context.RequestServices = new ServiceCollection()
+            .AddLogging()
+            .AddProblemDetails()
+            .BuildServiceProvider();
+        context.SetEndpoint(new Endpoint(
+            null,
+            new EndpointMetadataCollection(new RequiresFeatureMetadata(onBudgetEndpoint ? "Features:Budget" : "Features:Receipts")),
+            "test"));
         if (htmx)
         {
             context.Request.Headers["HX-Request"] = "true";
@@ -101,5 +154,26 @@ public sealed class BudgetConflictFilterTests
         context.Response.Body.Position = 0;
         using StreamReader reader = new(context.Response.Body, Encoding.UTF8, leaveOpen: true);
         return reader.ReadToEnd();
+    }
+
+    private sealed class StartedResponseFeature : Microsoft.AspNetCore.Http.Features.IHttpResponseFeature
+    {
+        public int StatusCode { get; set; } = StatusCodes.Status200OK;
+
+        public string? ReasonPhrase { get; set; }
+
+        public IHeaderDictionary Headers { get; set; } = new HeaderDictionary();
+
+        public Stream Body { get; set; } = new MemoryStream();
+
+        public bool HasStarted => true;
+
+        public void OnStarting(Func<object, Task> callback, object state)
+        {
+        }
+
+        public void OnCompleted(Func<object, Task> callback, object state)
+        {
+        }
     }
 }

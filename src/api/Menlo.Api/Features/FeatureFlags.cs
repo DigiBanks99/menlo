@@ -1,4 +1,3 @@
-using Menlo.Api.Budget;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Shared;
 
@@ -26,11 +25,12 @@ public static class FeatureFlags
 
     /// <summary>
     /// Answers 404 on these endpoints while <see cref="PageContext.BudgetFeatureFlag"/> is off. A change that loses a
-    /// race with someone else's change to the same budget is refused, see <see cref="BudgetConflictFilter"/>.
+    /// race with someone else's change to the same budget is refused, see
+    /// <see cref="Menlo.Api.Budget.BudgetConflictHandling"/>.
     /// </summary>
     public static TBuilder RequireBudgetFeature<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.RequireFeature(PageContext.BudgetFeatureFlag).AddEndpointFilter<TBuilder, BudgetConflictFilter>();
+        builder.RequireFeature(PageContext.BudgetFeatureFlag);
 
     /// <summary>
     /// Answers 404 for a request routed to an endpoint whose feature is switched off. A request for a page gets the
