@@ -1,0 +1,277 @@
+using Menlo.Api.Budget;
+using Menlo.Api.Mcp;
+using Menlo.Api.Tests.Fixtures;
+using Menlo.Application.Budget;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
+
+namespace Menlo.Api.Tests.Mcp;
+
+/// <summary>The budget tools through an MCP client against <c>/mcp</c>, on a real PostgreSQL database.</summary>
+[ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
+public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
+{
+    private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
+
+    private static string Unique(string name) => $"{name} {Guid.NewGuid():N}";
+
+    [Test]
+    public async Task GivenABudget_WhenAddingACategoryAtTheRootAndOneUnderIt()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid root = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+
+        AddResult child = await session.AddCategoryAsync("Rent", root);
+        ToolResult grandchild = await session.CallAsync("add_category", new { year = session.Year, name = "Deposit", parentId = child.Id });
+        ToolResult tree = await session.CallAsync("list_categories", new { year = session.Year });
+
+        ItShouldListBothInTheTree();
+        ItShouldRefuseAThirdLevel();
+
+        void ItShouldListBothInTheTree()
+        {
+            JsonElement top = tree.Json.EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == root);
+            top.GetProperty("children").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ShouldBe([child.Id]);
+        }
+
+        void ItShouldRefuseAThirdLevel() => grandchild.IsError.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task GivenACategoryThatExists_WhenAddingItAgain()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        AddResult first = await session.AddCategoryAsync("Food", parentId: null);
+
+        AddResult again = await session.AddCategoryAsync("  FOOD ", parentId: null);
+        ToolResult tree = await session.CallAsync("list_categories", new { year = session.Year });
+
+        ItShouldReturnTheSameCategory();
+        ItShouldHaveOnlyOne();
+
+        void ItShouldReturnTheSameCategory() => again.ShouldBe(new AddResult(first.Id, Created: false));
+
+        void ItShouldHaveOnlyOne() => tree.Json.GetArrayLength().ShouldBe(1);
+    }
+
+    [Test]
+    public async Task GivenATagThatExists_WhenAddingItAgain()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        string name = Unique("Child");
+
+        ToolResult first = await session.CallAsync("add_beneficiary_tag", new { name });
+        ToolResult again = await session.CallAsync("add_beneficiary_tag", new { name = name.ToUpperInvariant() });
+        ToolResult tags = await session.CallAsync("list_beneficiary_tags", new { });
+
+        ItShouldReturnTheSameTag();
+        ItShouldHaveOnlyOne();
+
+        void ItShouldReturnTheSameTag() => again.Json.GetProperty("id").GetGuid().ShouldBe(first.Json.GetProperty("id").GetGuid());
+
+        void ItShouldHaveOnlyOne() => tags.Json.EnumerateArray()
+            .Count(t => string.Equals(t.GetProperty("name").GetString(), name, StringComparison.OrdinalIgnoreCase)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task GivenALowestLevelCategory_WhenAddingALine()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid category = (await session.AddCategoryAsync("Kids", parentId: null)).Id;
+        Guid tag = (await session.CallAsync("add_beneficiary_tag", new { name = Unique("Child") })).Json.GetProperty("id").GetGuid();
+
+        AddResult line = await session.AddLineAsync(category, "School fees", Payers(session.Member.Id.Value, 100), new { tagId = tag }, canBeCut: true);
+        (LineDto dto, Guid? createdBy) = await session.ReadLineAsync(line.Id);
+
+        ItShouldBeReadBackWithTheValues();
+        ItShouldShowTheSignedInUser();
+
+        void ItShouldBeReadBackWithTheValues() => dto.ShouldSatisfyAllConditions(
+            d => d.CategoryId.ShouldBe(category),
+            d => d.Name.ShouldBe("School fees"),
+            d => d.Direction.ShouldBe(LineDirection.Expense),
+            d => d.LineType.ShouldBe(LineType.Fixed),
+            d => d.Payers.ShouldBe([new PayerDto(session.Member.Id.Value, 100)]),
+            d => d.Beneficiary.ShouldBe(new BeneficiaryDto(TagId: tag)),
+            d => d.CanBeCut.ShouldBeTrue());
+
+        void ItShouldShowTheSignedInUser() => createdBy.ShouldBe(session.Member.Id.Value);
+    }
+
+    [Test]
+    public async Task GivenALineThatExists_WhenAddingItAgain()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid category = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        AddResult first = await session.AddLineAsync(category, "Rent", Payers(session.Member.Id.Value, 100), new { household = true });
+
+        ToolResult again = await session.CallAsync("add_line", LineArguments(session.Year, category, " rent ", Payers(session.Member.Id.Value, 100), new { household = true }, canBeCut: true));
+
+        ItShouldReturnTheSameLineAsIs();
+
+        void ItShouldReturnTheSameLineAsIs() => again.Json.ShouldSatisfyAllConditions(
+            j => j.GetProperty("id").GetGuid().ShouldBe(first.Id),
+            j => j.GetProperty("created").GetBoolean().ShouldBeFalse());
+    }
+
+    [Test]
+    public async Task GivenALineThatCantBeAdded_WhenAddingIt()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid parent = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        await session.AddCategoryAsync("Rent", parent);
+        Guid leaf = (await session.AddCategoryAsync("Water", parentId: null)).Id;
+
+        ToolResult unknownPayer = await session.CallAsync("add_line", LineArguments(session.Year, leaf, "A", Payers(Guid.NewGuid(), 100), new { household = true }));
+        ToolResult ninety = await session.CallAsync("add_line", LineArguments(session.Year, leaf, "B", Payers(session.Member.Id.Value, 90), new { household = true }));
+        ToolResult notLowest = await session.CallAsync("add_line", LineArguments(session.Year, parent, "C", Payers(session.Member.Id.Value, 100), new { household = true }));
+
+        unknownPayer.IsError.ShouldBeTrue();
+        ninety.IsError.ShouldBeTrue();
+        notLowest.IsError.ShouldBeTrue();
+        notLowest.Text.ShouldContain("Budget.");
+    }
+
+    [Test]
+    public async Task GivenMembersAndAnUnknownYear_WhenCallingTheTools()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+
+        ToolResult members = await session.CallAsync("list_members", new { });
+        ToolResult noYear = await session.CallAsync("list_categories", new { year = TestYears.LastBudgetYear + 1 });
+        ToolResult noYearAdd = await session.CallAsync("add_category", new { year = TestYears.Next(), name = "X" });
+
+        ItShouldListTheSignedInMember();
+        ItShouldSayToCreateTheBudgetFirst();
+
+        void ItShouldListTheSignedInMember() => members.Json.EnumerateArray()
+            .Select(m => m.GetProperty("userId").GetGuid()).ShouldContain(session.Member.Id.Value);
+
+        void ItShouldSayToCreateTheBudgetFirst() => noYear.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeTrue(),
+            _ => noYearAdd.IsError.ShouldBeTrue(),
+            _ => noYearAdd.Text.ShouldContain("Create the budget in Menlo first"));
+    }
+
+    private static object[] Payers(Guid userId, int percent) => [new { userId, percent }];
+
+    private static object LineArguments(int year, Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false) => new
+    {
+        year,
+        categoryId,
+        name,
+        direction = "expense",
+        lineType = "fixed",
+        payers,
+        beneficiary,
+        canBeCut
+    };
+
+    private sealed record ToolResult(bool IsError, string Text)
+    {
+        public JsonElement Json => JsonDocument.Parse(Text).RootElement;
+    }
+
+    /// <summary>One signed-in member, one budget year, and a way to call the tools as that member.</summary>
+    private sealed class Session : IAsyncDisposable
+    {
+        private readonly McpBudgetFactory _factory;
+        private readonly HttpClient _client;
+        private readonly string _token;
+        private int _id;
+
+        private Session(McpBudgetFactory factory, User member, int year)
+        {
+            _factory = factory;
+            Member = member;
+            Year = year;
+            _client = factory.CreateClient();
+            _token = factory.Issuer.Issue(oid: member.ExternalId.Value);
+        }
+
+        public User Member { get; }
+
+        public int Year { get; }
+
+        public static async Task<Session> StartAsync(PostgresApiFixture fixture)
+        {
+            McpTestIssuer issuer = new();
+            McpBudgetFactory factory = new(issuer, fixture.ConnectionString);
+            string oid = Guid.NewGuid().ToString();
+            User member = await factory.AddMemberAsync(oid, "Test Member", Cancellation);
+            int year = TestYears.Next();
+            using (IServiceScope scope = factory.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<BudgetHandlers>().CreateAsync(year, Cancellation);
+            }
+
+            return new Session(factory, member, year);
+        }
+
+        public async Task<ToolResult> CallAsync(string tool, object arguments)
+        {
+            string body = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0",
+                id = ++_id,
+                method = "tools/call",
+                @params = new { name = tool, arguments }
+            });
+            using HttpRequestMessage request = new(HttpMethod.Post, "/mcp")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+
+            HttpResponseMessage response = await _client.SendAsync(request, Cancellation);
+            string text = await response.Content.ReadAsStringAsync(Cancellation);
+            string json = text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("data:", StringComparison.Ordinal)) is { } data
+                ? data["data:".Length..].Trim()
+                : text;
+            JsonElement result = JsonDocument.Parse(json).RootElement.GetProperty("result");
+            bool isError = result.TryGetProperty("isError", out JsonElement flag) && flag.GetBoolean();
+
+            return new ToolResult(isError, result.GetProperty("content")[0].GetProperty("text").GetString()!);
+        }
+
+        public async Task<AddResult> AddCategoryAsync(string name, Guid? parentId)
+        {
+            ToolResult result = await CallAsync("add_category", new { year = Year, name, parentId });
+            result.IsError.ShouldBeFalse(result.Text);
+            return new AddResult(result.Json.GetProperty("id").GetGuid(), result.Json.GetProperty("created").GetBoolean());
+        }
+
+        public async Task<AddResult> AddLineAsync(Guid categoryId, string name, object[] payers, object beneficiary, bool canBeCut = false)
+        {
+            ToolResult result = await CallAsync("add_line", LineArguments(Year, categoryId, name, payers, beneficiary, canBeCut));
+            result.IsError.ShouldBeFalse(result.Text);
+            return new AddResult(result.Json.GetProperty("id").GetGuid(), result.Json.GetProperty("created").GetBoolean());
+        }
+
+        public async Task<(LineDto Line, Guid? CreatedBy)> ReadLineAsync(Guid lineId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == Year, Cancellation);
+            Line line = budget.Lines.Single(l => l.Id == new LineId(lineId));
+
+            return (BudgetLineHandlers.ToDto(line), line.CreatedBy?.Value);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            _client.Dispose();
+            await _factory.DisposeAsync();
+        }
+    }
+}

@@ -107,6 +107,32 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Finds a line of a category by name, trimmed and ignoring case.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="categoryId">The category the line sits in.</param>
+    /// <param name="name">The line's name.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The line, or <see langword="null"/> when the category has none by that name.</returns>
+    public async Task<LineDto?> FindLineByNameAsync(int year, Guid categoryId, string? name, CancellationToken cancellationToken)
+    {
+        string wanted = (name ?? string.Empty).Trim();
+        CategoryId category = new(categoryId);
+        IEnumerable<Line> lines = context.LoadedBudget(year)?.Lines
+            ?? await context.Budgets
+                .AsNoTracking()
+                .Where(b => b.Year == year)
+                .SelectMany(b => b.Lines)
+                .Where(l => l.CategoryId == category)
+                .ToListAsync(cancellationToken);
+
+        Line? found = lines.FirstOrDefault(l =>
+            l.CategoryId == category && string.Equals(l.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase));
+
+        return found is null ? null : ToDto(found);
+    }
+
+    /// <summary>
     /// Reads who each line of a year's budget is for.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
