@@ -52,6 +52,20 @@ public sealed record PlanDto(
     IReadOnlyList<PreviewProposalDto>? Proposals = null);
 
 /// <summary>
+/// A year's whole budget as the connector reads it: the plan's categories and lines, the triggers, and a version.
+/// </summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="Categories">Every category, each top-level one followed by its subcategories, by name.</param>
+/// <param name="Triggers">The year's triggers, earliest month first.</param>
+/// <param name="Version">An opaque string that changes whenever the budget is changed, read in the same load as the
+/// rest.</param>
+public sealed record BudgetReadDto(
+    int Year,
+    IReadOnlyList<PlanCategoryDto> Categories,
+    IReadOnlyList<TriggerDto> Triggers,
+    string Version);
+
+/// <summary>
 /// A proposal switched on in a preview.
 /// </summary>
 /// <param name="Id">The proposal's ID.</param>

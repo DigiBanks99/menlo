@@ -67,7 +67,7 @@ public sealed class BudgetTools
             cancellationToken);
 
     [McpServerTool(Name = "commit_amounts", ReadOnly = false, Idempotent = false, Destructive = false)]
-    [Description("Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month is refused, and so is a call that names an 'event' line (event lines plan amounts in chosen months, which this tool can't set); a refusal names the lines and saves nothing. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Returns each line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
+    [Description("Call get_budget first to read the budget. Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month is refused, and so is a call that names an 'event' line (event lines have amounts in chosen months, which this tool can't set); a refusal names the lines and saves nothing. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Returns each line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
     public static async Task<IReadOnlyList<CommittedLineItem>> CommitAmounts(
         BudgetPlanHandlers plan,
         [Description("The calendar year, e.g. 2027.")] int year,
@@ -82,7 +82,7 @@ public sealed class BudgetTools
 
         List<LineAmountDto> amounts = [.. changes.Select(c => new LineAmountDto(c.LineId, AmountParser.Parse(c.Amount)))];
 
-        // The plan ignores a monthly amount on an event line without saying so, so refuse it here, by name
+        // The budget ignores a monthly amount on an event line without saying so, so refuse it here, by name
         PlanDto current = await plan.GetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
         HashSet<Guid> requested = [.. amounts.Select(a => a.LineId)];
         List<string> eventLines =
@@ -96,8 +96,8 @@ public sealed class BudgetTools
         {
             throw new McpException(
                 $"Budget.CommitEventLines: Nothing was saved. These are 'event' lines: {string.Join(", ", eventLines)}. " +
-                "Event lines plan amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines, so an event line would stay at R0. " +
-                "Remove them from changes and retry the rest. To plan an event line, set its amounts in Menlo, or add the line again as 'variable' with the amount in its month and \"0\" from the next month.");
+                "Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines, so an event line would stay at R0. " +
+                "Remove them from changes and retry the rest. To set an event line's amounts, set its amounts in Menlo, or add the line again as 'variable' with the amount in its month and \"0\" from the next month.");
         }
 
         Result<CommitDto, BudgetError> committed = await plan.CommitAsync(
@@ -115,13 +115,13 @@ public sealed class BudgetTools
         return [.. committed.Value.Lines.Select(l => new CommittedLineItem(l.LineId, [.. l.Months.Select(m => new PlannedMonthItem(m.Month, m.Amount))]))];
     }
 
-    [McpServerTool(Name = "get_plan", ReadOnly = true)]
-    [Description("Reads a year's plan: every category (with isSetUp, whether the member has saved its form) and its lines, each with its planned amount for the twelve months (months, January first) and its total. Use it after an import to compare totals with the workbook. Fails if the year has no budget.")]
-    public static async Task<PlanDto> GetPlan(
+    [McpServerTool(Name = "get_budget", ReadOnly = true)]
+    [Description("Reads a year's whole budget: every category (with isSetUp, whether the member has saved its form) and its lines, each with its amount for the twelve months (months, January first), its total, its seasonal variations and its triggered changes (with ids, rates, months and the trigger's id), then the budget's triggers (id, name, expectedMonth, state; earliest month first) and its version, an opaque string that changes whenever the budget is changed. Call it before changing the budget, and after an import to compare totals with the workbook. Fails if the year has no budget.")]
+    public static async Task<BudgetReadDto> GetBudget(
         BudgetPlanHandlers plan,
         [Description("The calendar year, e.g. 2027.")] int year,
         CancellationToken cancellationToken) =>
-        await plan.GetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        await plan.GetBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
 }
 
 /// <summary>The amount a line is committed at.</summary>
@@ -130,7 +130,7 @@ public sealed record CommitChange(Guid LineId, string Amount);
 /// <summary>A line's recalculated months after a commit.</summary>
 public sealed record CommittedLineItem(Guid LineId, IReadOnlyList<PlannedMonthItem> Months);
 
-/// <summary>What a line plans for a month.</summary>
+/// <summary>What a line has in the budget for a month.</summary>
 public sealed record PlannedMonthItem(int Month, decimal Planned);
 
 /// <summary>A member who can pay for a line.</summary>

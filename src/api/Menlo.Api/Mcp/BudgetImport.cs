@@ -55,7 +55,7 @@ public sealed class BudgetImport(
     private static string Detail(BudgetError error) => error switch
     {
         LineNotFoundError e =>
-            $" Nothing was saved. No line {e.LineId.Value} exists in this year's budget. Use ids from get_plan or add_line for this year.",
+            $" Nothing was saved. No line {e.LineId.Value} exists in this year's budget. Use ids from get_budget or add_line for this year.",
         CommitMonthFrozenError e =>
             $" Nothing was saved. fromMonth {e.Month} is before the current month. Use the current month or later.",
         InvalidMonthError e =>

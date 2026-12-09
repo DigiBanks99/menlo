@@ -172,7 +172,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         ToolResult january = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000.00" }, new { lineId = water, amount = "300" } } });
         ToolResult march = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 3, changes = new[] { new { lineId = rent, amount = "2200.50" } } });
-        ToolResult plan = await session.CallAsync("get_plan", new { year = session.Year });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
         Guid? modifiedBy = await session.ReadModifiedByAsync(rent);
 
         ItShouldAnswerWithTheRecalculatedMonths();
@@ -193,13 +193,101 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
+    public async Task GivenLinesWithSeasonalVariationsAndTriggeredChanges_WhenReadingTheBudget()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, Guid water) = await session.AddTwoLinesAsync();
+        (Guid later, Guid sooner) = await session.AddTriggersAndAdjustmentsAsync(rent, water);
+
+        ToolResult budget = await session.CallAsync("get_budget", new { year = session.Year });
+        JsonElement[] lines = [.. budget.Json.GetProperty("categories").EnumerateArray().SelectMany(c => c.GetProperty("lines").EnumerateArray())];
+        JsonElement rentLine = lines.Single(l => l.GetProperty("id").GetGuid() == rent);
+        JsonElement waterLine = lines.Single(l => l.GetProperty("id").GetGuid() == water);
+        JsonElement[] triggers = [.. budget.Json.GetProperty("triggers").EnumerateArray()];
+
+        ItShouldListTheSeasonalVariationWithItsRateAndMonths();
+        ItShouldListTheTriggeredChangeWithItsRateAndTrigger();
+        ItShouldListTheTriggersEarliestMonthFirst();
+        ItShouldListTheTriggerEachTriggeredChangeNames();
+
+        void ItShouldListTheSeasonalVariationWithItsRateAndMonths() => rentLine.GetProperty("seasonalVariations").EnumerateArray().ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            v => v.GetProperty("id").GetGuid().ShouldNotBe(Guid.Empty),
+            v => v.GetProperty("percent").GetDecimal().ShouldBe(25m),
+            v => v.GetProperty("months").EnumerateArray().Select(m => m.GetInt32()).ShouldBe([6, 7]));
+
+        void ItShouldListTheTriggeredChangeWithItsRateAndTrigger() => waterLine.GetProperty("conditionalChanges").EnumerateArray().ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            c => c.GetProperty("id").GetGuid().ShouldNotBe(Guid.Empty),
+            c => c.GetProperty("percent").GetDecimal().ShouldBe(10m),
+            c => c.GetProperty("triggerId").GetGuid().ShouldBe(later));
+
+        void ItShouldListTheTriggersEarliestMonthFirst() => triggers.Select(t => t.GetProperty("id").GetGuid()).ShouldBe([sooner, later]);
+
+        void ItShouldListTheTriggerEachTriggeredChangeNames()
+        {
+            JsonElement named = triggers.Single(t => t.GetProperty("id").GetGuid() == waterLine.GetProperty("conditionalChanges")[0].GetProperty("triggerId").GetGuid());
+            named.ShouldSatisfyAllConditions(
+                t => t.GetProperty("name").GetString().ShouldBe("New job"),
+                t => t.GetProperty("expectedMonth").GetInt32().ShouldBe(9),
+                t => t.GetProperty("state").ValueKind.ShouldNotBe(JsonValueKind.Undefined));
+        }
+    }
+
+    [Test]
+    public async Task GivenABudgetWithNoTriggers_WhenReadingTheBudget()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+
+        ToolResult budget = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldListNoTriggers();
+
+        void ItShouldListNoTriggers() => budget.Json.GetProperty("triggers").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task GivenABudget_WhenReadingItTwiceAndThenChangingIt()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        (_, Guid rent, _) = await session.AddTwoLinesAsync();
+
+        ToolResult first = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult second = await session.CallAsync("get_budget", new { year = session.Year });
+        await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" } } });
+        ToolResult changed = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldReturnAVersion();
+        ItShouldReturnTheSameVersionWhenNothingChanged();
+        ItShouldReturnAnotherVersionAfterAChange();
+
+        void ItShouldReturnAVersion() => first.Json.GetProperty("version").GetString().ShouldNotBeNullOrWhiteSpace();
+
+        void ItShouldReturnTheSameVersionWhenNothingChanged() => second.Json.GetProperty("version").GetString().ShouldBe(first.Json.GetProperty("version").GetString());
+
+        void ItShouldReturnAnotherVersionAfterAChange() => changed.Json.GetProperty("version").GetString().ShouldNotBe(first.Json.GetProperty("version").GetString());
+    }
+
+    [Test]
+    public async Task GivenAYearWithNoBudget_WhenReadingTheBudget()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+
+        ToolResult noYear = await session.CallAsync("get_budget", new { year = session.Year + 500 });
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => noYear.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeTrue(),
+            r => r.Text.ShouldContain("Create the budget in Menlo first"));
+    }
+
+    [Test]
     public async Task GivenTheCurrentMonthIsMarch_WhenCommittingFromFebruary()
     {
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 3, 10, 8, 0, 0, TimeSpan.Zero));
         (_, Guid rent, _) = await session.AddTwoLinesAsync();
 
         ToolResult february = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 2, changes = new[] { new { lineId = rent, amount = "100" } } });
-        ToolResult plan = await session.CallAsync("get_plan", new { year = session.Year });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
 
         ItShouldBeRefusedWithTheReason();
         ItShouldWriteNothing();
@@ -216,9 +304,9 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         (Guid category, Guid rent, _) = await session.AddTwoLinesAsync();
 
         await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" } } });
-        bool afterCommit = session.IsSetUp(await session.CallAsync("get_plan", new { year = session.Year }), category);
+        bool afterCommit = session.IsSetUp(await session.CallAsync("get_budget", new { year = session.Year }), category);
         await session.SaveCategoryFormAsync(rent);
-        bool afterSave = session.IsSetUp(await session.CallAsync("get_plan", new { year = session.Year }), category);
+        bool afterSave = session.IsSetUp(await session.CallAsync("get_budget", new { year = session.Year }), category);
 
         ItShouldStayNotSetUpAfterTheCommit();
         ItShouldBeSetUpAfterTheFormSave();
@@ -249,7 +337,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         Guid bonus = (await session.AddLineAsync(category, "Bonus", Payers(session.Member.Id.Value, 100), new { household = true }, lineType: "event")).Id;
 
         ToolResult result = await session.CallAsync("commit_amounts", new { year = session.Year, fromMonth = 1, changes = new[] { new { lineId = rent, amount = "2000" }, new { lineId = bonus, amount = "500" } } });
-        ToolResult plan = await session.CallAsync("get_plan", new { year = session.Year });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
 
         ItShouldBeRefusedNamingTheEventLine();
         ItShouldSaveNothingNotEvenTheOtherLine();
@@ -369,7 +457,20 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             return (category, rent, water);
         }
 
-        /// <summary>A line's twelve planned months in a <c>get_plan</c> result, January first.</summary>
+        /// <summary>A trigger in September and one in March, a seasonal variation on one line and a change at the September trigger on the other.</summary>
+        public async Task<(Guid Later, Guid Sooner)> AddTriggersAndAdjustmentsAsync(Guid seasonalLine, Guid triggeredLine)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            BudgetTriggerHandlers triggers = scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            TriggerDto later = (await triggers.AddAsync(Year, new AddTriggerRequest("New job", 9), Cancellation)).Value;
+            TriggerDto sooner = (await triggers.AddAsync(Year, new AddTriggerRequest("New school", 3), Cancellation)).Value;
+            (await plan.AddSeasonalVariationAsync(Year, seasonalLine, new SeasonalVariationRequest([6, 7], 25m, null), Cancellation)).IsSuccess.ShouldBeTrue();
+            (await plan.AddConditionalChangeAsync(Year, triggeredLine, new ConditionalChangeRequest(later.Id, 10m, null), Cancellation)).IsSuccess.ShouldBeTrue();
+            return (later.Id, sooner.Id);
+        }
+
+        /// <summary>A line's twelve planned months in a <c>get_budget</c> result, January first.</summary>
         public decimal[] Months(ToolResult plan, Guid lineId) => [.. plan.Json.GetProperty("categories").EnumerateArray()
             .SelectMany(c => c.GetProperty("lines").EnumerateArray())
             .Single(l => l.GetProperty("id").GetGuid() == lineId)

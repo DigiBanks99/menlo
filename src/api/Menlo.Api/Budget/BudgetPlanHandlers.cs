@@ -579,6 +579,33 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Gets a year's whole budget as the connector reads it: the plan, the triggers and the version, all from one load.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The budget, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<BudgetReadDto?> GetBudgetAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return null;
+        }
+
+        string version = context.VersionOf(budget);
+        PlanDto plan = (await GetAsync(year, [], cancellationToken)).Value;
+        IReadOnlyList<TriggerDto> triggers =
+        [
+            .. budget.Triggers
+                .OrderBy(t => t.ExpectedMonth)
+                .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
+        ];
+
+        return new BudgetReadDto(plan.Year, plan.Categories, triggers, version);
+    }
+
+    /// <summary>
     /// Gets a year's plan, previewed with proposals switched on: the stored plan with the proposals' changes applied
     /// for open months, in memory. Nothing is saved. A proposal that conflicts with one switched on before it is
     /// reported as blocked and its changes are left out.
