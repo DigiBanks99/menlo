@@ -616,10 +616,13 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         ToolResult added = await session.AddSeasonalAsync(new[] { new { lineId = rent, months = new[] { 2, 3, 6, 7 }, percent = (decimal?)50m, amount = (string?)null } });
         Guid variation = added.Json[0].GetProperty("id").GetGuid();
         session.Clock!.SetUtcNow(new DateTimeOffset(session.Year, 4, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid someoneElse = Guid.NewGuid();
+        await session.StampModifiedByAsync(someoneElse);
+        (await session.ReadBudgetModifiedByAsync()).ShouldBe(someoneElse);
 
         ToolResult removed = await session.RemoveAdjustmentsAsync(variation);
         ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
-        Guid? modifiedBy = await session.ReadModifiedByAsync(rent);
+        Guid? modifiedBy = await session.ReadBudgetModifiedByAsync();
 
         ItShouldAnswerWithWhatTheLineNowPlansFromTheCurrentMonth();
         ItShouldPutTheOpenMonthsBackToTheBaseline();
@@ -1303,6 +1306,21 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             await ChangeInTheAppAsync();
 
             return await plan.CommitAsync(Year, new CommitRequest(1, [new LineAmountDto(lineId, 2000m)]), Cancellation, markSetUp: false, expectedVersion: version);
+        }
+
+        /// <summary>Sets who last modified the year's budget straight in the database, so a later change has to replace it.</summary>
+        public async Task StampModifiedByAsync(Guid userId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            DbContext db = (DbContext)scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            (await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE budget.budgets SET modified_by = {userId} WHERE year = {Year}", Cancellation)).ShouldBe(1);
+        }
+
+        public async Task<Guid?> ReadBudgetModifiedByAsync()
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+            return (await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == Year, Cancellation)).ModifiedBy?.Value;
         }
 
         public async Task<Guid?> ReadModifiedByAsync(Guid lineId)
