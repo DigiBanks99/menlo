@@ -1,5 +1,5 @@
-using Menlo.AI.Interfaces;
 using CSharpFunctionalExtensions;
+using Menlo.AI.Interfaces;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;

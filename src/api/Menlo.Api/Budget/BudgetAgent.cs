@@ -1,5 +1,5 @@
-using Menlo.AI.Interfaces;
 using CSharpFunctionalExtensions;
+using Menlo.AI.Interfaces;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
