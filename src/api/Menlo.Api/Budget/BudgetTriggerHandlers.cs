@@ -21,12 +21,14 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="request">The trigger's name and expected month.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The new trigger, or why it is refused: the year has no budget, the name is blank or too long, or the
     /// month isn't a month or is before the current month.</returns>
     public async Task<Result<TriggerDto, BudgetError>> AddAsync(
         int year,
         AddTriggerRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -43,7 +45,10 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             return added.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(added.Value);
     }
@@ -55,13 +60,15 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     /// <param name="triggerId">The trigger's ID.</param>
     /// <param name="request">What to change.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The changed trigger, or why it is refused: the year has no budget or no such trigger, the name is blank
     /// or too long, or the month isn't a month or is before the current month.</returns>
     public async Task<Result<TriggerDto, BudgetError>> UpdateAsync(
         int year,
         Guid triggerId,
         UpdateTriggerRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -79,7 +86,10 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             return updated.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(updated.Value);
     }
@@ -90,11 +100,13 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="triggerId">The trigger's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The trigger, or why it is refused: the year has no budget or no such trigger.</returns>
     public async Task<Result<TriggerDto, BudgetError>> RealizeAsync(
         int year,
         Guid triggerId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -108,7 +120,10 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             return realized.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(realized.Value);
     }
@@ -119,8 +134,10 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="triggerId">The trigger's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>Nothing on success, or why it is refused: the year has no budget or no such trigger.</returns>
-    public async Task<UnitResult<BudgetError>> RemoveAsync(int year, Guid triggerId, CancellationToken cancellationToken)
+    public async Task<UnitResult<BudgetError>> RemoveAsync(int year, Guid triggerId, CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -134,7 +151,10 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return UnitResult.Success<BudgetError>();
     }
@@ -154,6 +174,20 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
             .Select(ToDto)
             .ToList();
+    }
+
+    /// <summary>
+    /// Finds a trigger of the budget by name, as it is loaded now: trimmed, ignoring case.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="name">The trigger's name.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The trigger, or <see langword="null"/> when the year has no budget or no trigger has that name.</returns>
+    public async Task<TriggerDto?> FindByNameAsync(int year, string? name, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        Trigger? found = budget?.Triggers.FirstOrDefault(t => string.Equals(t.Name.Trim(), name?.Trim(), StringComparison.OrdinalIgnoreCase));
+        return found is null ? null : ToDto(found);
     }
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>

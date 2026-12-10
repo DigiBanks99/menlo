@@ -274,7 +274,7 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "add_lines", ReadOnly = false, Idempotent = true, Destructive = false)]
-    [Description(Convention + "Adds budget lines, each to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed' (the same amount every month), 'variable' (spending that moves from month to month), 'provision' (a yearly amount set aside) or 'event' (amounts in months chosen in Menlo; commit_amounts, add_seasonal_variations and add_triggered_changes all refuse an event line, so its amounts can only be entered in the Menlo app). Use 'event' only for a line whose months a member will enter in the app. For an amount that applies in only some months, use 'variable' (or 'fixed'), commit a baseline of \"0\" with commit_amounts, and give the active months an amount with add_seasonal_variations (a percent of 0 stays 0). payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }; add_beneficiary_tags first for a person who doesn't sign in. canBeCut says whether the line may be suggested for cutting. rentalUnitId (from list_rental_units or add_rental_units) ties an income line to a rental unit, for rent and utility recovery; only an income line can be. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
+    [Description(Convention + "Adds budget lines, each to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed' (the same amount every month), 'variable' (spending that moves from month to month), 'provision' (a yearly amount set aside) or 'event' (amounts in chosen months only, set with set_event_amounts; commit_amounts, add_seasonal_variations and add_conditional_changes don't apply to an event line). Use 'event' for a line that has an amount in only a few chosen months, such as a yearly service. For an amount that applies in only some months, use 'variable' (or 'fixed'), commit a baseline of \"0\" with commit_amounts, and give the active months an amount with add_seasonal_variations (a percent of 0 stays 0). payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }; add_beneficiary_tags first for a person who doesn't sign in. canBeCut says whether the line may be suggested for cutting. rentalUnitId (from list_rental_units or add_rental_units) ties an income line to a rental unit, for rent and utility recovery; only an income line can be. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
     public static async Task<ListAnswer> AddLines(
         ToolList list,
         BudgetImport import,
@@ -343,7 +343,7 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "commit_amounts", ReadOnly = false, Idempotent = false, Destructive = false)]
-    [Description(Convention + "Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month refuses every item, and so does an 'event' line (event lines have amounts in chosen months, which this tool can't set) for that item alone. A line can be in the list once. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Each accepted item answers the line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
+    [Description(Convention + "Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month refuses every item, and so does an 'event' line (event lines have amounts in chosen months: set them with set_event_amounts) for that item alone. A line can be in the list once. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Each accepted item answers the line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
     public static async Task<ListAnswer> CommitAmounts(
         ToolList list,
         BudgetPlanHandlers plan,
@@ -371,7 +371,7 @@ public sealed class BudgetListTools
                     position,
                     item.LineId,
                     line.Name,
-                    $"{line.Name} is an 'event' line. Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines. Its type can't be changed and it can't be added again as another type, so remove it from items and set its amounts in the Menlo app.");
+                    $"{line.Name} is an 'event' line. Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines. Remove it from items and set its amounts with set_event_amounts.");
             }
 
             if (!seen.Add(item.LineId))
@@ -402,7 +402,7 @@ public sealed class BudgetListTools
     }
 
     [McpServerTool(Name = "add_seasonal_variations", ReadOnly = false, Idempotent = false, Destructive = false)]
-    [Description(Convention + "Use it for a line whose amount differs from its monthly amount in only some months, such as +25% in June to August or +R300 in December: it raises or lowers the line in those months only and leaves the other months as they are. Use commit_amounts instead for an amount that changes from a month onwards, and do not use this for an 'event' line (event lines have amounts in chosen months, which this tool can't set). Each item is { lineId, months, percent | amount }: months are 1 to 12 with none twice; give exactly one of percent (a number such as 25 for +25%, not below -100) or amount (a decimal string in rands with at most two decimal places, negative for a fall, such as \"300.00\" or \"-150.00\"). Months before the current month are left alone: a variation naming them applies to its open months only, and an item whose months are all before the current month is refused. A different rate on the same months is added and stacks on the line; an item that has the same months and the same rate as a variation already on the line is skipped with created=false, so a repeated call adds nothing. Each accepted item answers the variation's id, created, and each month the line now has from the current month (months).")]
+    [Description(Convention + "Use it for a line whose amount differs from its monthly amount in only some months, such as +25% in June to August or +R300 in December: it raises or lowers the line in those months only and leaves the other months as they are. Use commit_amounts instead for an amount that changes from a month onwards, and do not use this for an 'event' line (event lines have amounts in chosen months: use set_event_amounts). Each item is { lineId, months, percent | amount }: months are 1 to 12 with none twice; give exactly one of percent (a number such as 25 for +25%, not below -100) or amount (a decimal string in rands with at most two decimal places, negative for a fall, such as \"300.00\" or \"-150.00\"). Months before the current month are left alone: a variation naming them applies to its open months only, and an item whose months are all before the current month is refused. A different rate on the same months is added and stacks on the line; an item that has the same months and the same rate as a variation already on the line is skipped with created=false, so a repeated call adds nothing. Each accepted item answers the variation's id, created, and each month the line now has from the current month (months).")]
     public static async Task<ListAnswer> AddSeasonalVariations(
         ToolList list,
         BudgetPlanHandlers plan,
@@ -442,6 +442,320 @@ public sealed class BudgetListTools
                     months: [.. added.Value.Variation.PlannedMonths.Select(m => new PlannedMonthItem(m.Month, m.Amount))])
                 : ItemAnswer.Refused(position, item.LineId, null, added.Error);
         }, cancellationToken);
+
+    [McpServerTool(Name = "add_triggers", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Adds triggers: things expected to happen in a month, such as a new job in September or a loan paid off in March. Changes that begin when a trigger happens are added with add_conditional_changes, which names the trigger by id. expectedMonth is 1 to 12 and can't be before the current month. A trigger whose name already exists (trimmed, ignoring case) in the same month is not added again: its id is returned with created=false. A trigger whose name exists in another month is refused, naming that trigger and its month; use change_triggers to move it. The answer's id is the trigger's id.")]
+    public static async Task<ListAnswer> AddTriggers(
+        ToolList list,
+        BudgetTriggerHandlers triggers,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The triggers to add: { name, expectedMonth }.")] IReadOnlyList<AddTriggerItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            if (await triggers.FindByNameAsync(year, item.Name, cancellationToken) is { } existing)
+            {
+                return existing.ExpectedMonth == item.ExpectedMonth
+                    ? ItemAnswer.Ok(position, existing.Id, existing.Name, created: false)
+                    : ItemAnswer.Refused(position, existing.Id, existing.Name, new TriggerNameInOtherMonthError(existing.Name, existing.ExpectedMonth));
+            }
+
+            Result<TriggerDto, BudgetError> added = await triggers.AddAsync(year, new AddTriggerRequest(item.Name, item.ExpectedMonth), cancellationToken, save: false);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Id, added.Value.Name, created: true)
+                : ItemAnswer.Refused(position, null, item.Name, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "change_triggers", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Renames triggers (name), moves them to another month (expectedMonth, 1 to 12, not before the current month), or both; a trigger keeps its id. Moving a trigger recalculates every line whose changes follow it, from the current month, and months before the current month keep the amounts they had. Triggers are listed by list_triggers. A trigger can be in the list once.")]
+    public static async Task<ListAnswer> ChangeTriggers(
+        ToolList list,
+        BudgetTriggerHandlers triggers,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The changes: { triggerId, name?, expectedMonth? }. Give at least one of name or expectedMonth.")] IReadOnlyList<ChangeTriggerItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        HashSet<Guid> seen = [];
+        return await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            if (!seen.Add(item.TriggerId))
+            {
+                return ItemAnswer.Refused(position, item.TriggerId, item.Name, "This trigger is in the list more than once. Change it once.");
+            }
+
+            if (item.Name is null && item.ExpectedMonth is null)
+            {
+                return ItemAnswer.Refused(position, item.TriggerId, null, "Nothing to change: give a name, an expectedMonth, or both.");
+            }
+
+            Result<TriggerDto, BudgetError> changed = await triggers.UpdateAsync(year, item.TriggerId, new UpdateTriggerRequest(item.Name, item.ExpectedMonth), cancellationToken, save: false);
+            return changed.IsSuccess
+                ? ItemAnswer.Ok(position, changed.Value.Id, changed.Value.Name)
+                : ItemAnswer.Refused(position, item.TriggerId, item.Name, changed.Error);
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "realize_triggers", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Marks triggers as having happened. It doesn't move the trigger's month and doesn't change any amount by itself. A trigger that has already happened stays as it is and is accepted.")]
+    public static async Task<ListAnswer> RealizeTriggers(
+        ToolList list,
+        BudgetTriggerHandlers triggers,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the triggers that happened, from list_triggers.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (triggerId, position) =>
+        {
+            Result<TriggerDto, BudgetError> realized = await triggers.RealizeAsync(year, triggerId, cancellationToken, save: false);
+            return realized.IsSuccess
+                ? ItemAnswer.Ok(position, realized.Value.Id, realized.Value.Name)
+                : ItemAnswer.Refused(position, triggerId, null, realized.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_triggers", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes triggers for good. A trigger that conditional changes still follow, or that a proposal uses, can't be removed: remove those changes first (remove_conditional_changes in an earlier call).")]
+    public static async Task<ListAnswer> RemoveTriggers(
+        ToolList list,
+        BudgetTriggerHandlers triggers,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the triggers to remove, from list_triggers.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (triggerId, position) =>
+        {
+            UnitResult<BudgetError> removed = await triggers.RemoveAsync(year, triggerId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, triggerId)
+                : ItemAnswer.Refused(position, triggerId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "add_conditional_changes", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description(Convention + "Use it for a change that begins when something happens, such as +10% from the month a new job starts or -R500 once a loan is paid off: the line rises or falls by the rate from the month of the trigger onwards, and moves when the trigger moves. Each item names its line and its trigger by id (triggerId, from list_triggers or add_triggers, from an earlier call). Give exactly one of percent (a number such as 10 for +10%, not below -100) or amount (a decimal string in rands with at most two decimal places, negative for a fall, such as \"500.00\" or \"-500.00\"). Do not use it for an 'event' line: it has no effect there and is refused; set an event line's amounts with set_event_amounts. Use add_seasonal_variations instead for a change in only some months that doesn't depend on something happening, and commit_amounts for an amount that changes from a month onwards. An item that has the same trigger and the same rate as a change already on the line is skipped with created=false, so a repeated call adds nothing; a different rate on the same trigger is added and stacks. Each accepted item answers the change's id, created, and each month the line now has from the current month (months).")]
+    public static async Task<ListAnswer> AddConditionalChanges(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The changes to add: { lineId, triggerId, percent | amount }.")] IReadOnlyList<ConditionalChangeItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            decimal? amount = null;
+            if (item.Amount is not null)
+            {
+                (amount, string? problem) = ReadAmount(item.Amount, signed: true);
+                if (problem is not null)
+                {
+                    return ItemAnswer.Refused(position, item.LineId, null, problem);
+                }
+            }
+
+            Result<ConditionalChangeBatchResult, BudgetError> added = await plan.AddConditionalChangeToBatchAsync(
+                year,
+                item.LineId,
+                new ConditionalChangeRequest(item.TriggerId, item.Percent, amount),
+                cancellationToken);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Change.Id, created: added.Value.Created, months: Months(added.Value.Change.Months))
+                : ItemAnswer.Refused(position, item.LineId, null, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_conditional_changes", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes conditional changes (the changes that follow a trigger), by the ids get_budget lists in a line's conditionalChanges; never guess an id. The line is recalculated from the current month, and months before it keep the amounts they had. A correction is a removal followed by add_conditional_changes with the right rate. It never removes the trigger; use remove_triggers for that once nothing follows it. Each accepted item answers the change's id and each month its line now has from the current month (months).")]
+    public static async Task<ListAnswer> RemoveConditionalChanges(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the conditional changes to remove, from get_budget.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (changeId, position) =>
+        {
+            if (await plan.FindLineOfAsync(year, AdjustmentKind.ConditionalChange, changeId, cancellationToken) is not { } lineId)
+            {
+                return ItemAnswer.Refused(position, changeId, null, "No conditional change with this id in this year's budget. Use ids from a line's conditionalChanges in get_budget for this year.");
+            }
+
+            UnitResult<BudgetError> removed = await plan.RemoveConditionalChangeAsync(year, lineId, changeId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, changeId, months: Months(await plan.PlannedFromNowAsync(year, lineId, cancellationToken)))
+                : ItemAnswer.Refused(position, changeId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "set_event_amounts", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Gives an 'event' line an amount in a month: the way to give amounts to a line that only has amounts in some months, such as a service every September. Only an event line takes amounts this way; commit_amounts is for fixed, variable and provision lines. month is 1 to 12 and can't be before the current month. Amounts are decimal strings in rands with at most two decimal places and not below zero, such as \"2400.00\". Setting a month that already has an amount replaces it. A line and month can be in the list again, and the last item wins. Each accepted item answers the line's id and each month it now has from the current month (months). Remove an amount with remove_event_amounts.")]
+    public static async Task<ListAnswer> SetEventAmounts(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The amounts: { lineId, month, amount }.")] IReadOnlyList<MonthAmountItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            (decimal? amount, string? problem) = ReadAmount(item.Amount, signed: false);
+            if (problem is not null)
+            {
+                return ItemAnswer.Refused(position, item.LineId, null, problem);
+            }
+
+            Result<EventAmountDto, BudgetError> set = await plan.SetEventAmountAsync(year, item.LineId, item.Month, new EventAmountRequest(amount!.Value), cancellationToken, save: false);
+            return set.IsSuccess
+                ? ItemAnswer.Ok(position, item.LineId, months: Months(await plan.PlannedFromNowAsync(year, item.LineId, cancellationToken)))
+                : ItemAnswer.Refused(position, item.LineId, null, set.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_event_amounts", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes an 'event' line's amount in a month, so the month is R0 again. month is 1 to 12 and can't be before the current month; a month with no amount is refused. Each accepted item answers the line's id and each month it now has from the current month (months).")]
+    public static async Task<ListAnswer> RemoveEventAmounts(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The amounts to remove: { lineId, month }.")] IReadOnlyList<LineMonthItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            UnitResult<BudgetError> removed = await plan.RemoveEventAmountAsync(year, item.LineId, item.Month, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, item.LineId, months: Months(await plan.PlannedFromNowAsync(year, item.LineId, cancellationToken)))
+                : ItemAnswer.Refused(position, item.LineId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "add_yearly_changes", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description(Convention + "Use it for a change a line gets every year from a month onwards, such as +7% to the water bill from July. fromMonth is 1 to 12 and can't be before the current month. Give exactly one of percent (a number such as 10 for +10%, not below -100) or amount (a decimal string in rands with at most two decimal places, negative for a fall). Use commit_amounts for an amount that simply changes from a month, add_seasonal_variations for months only, and add_conditional_changes for a change that waits for something to happen. A different rate or month is added and stacks on the line. Each accepted item answers the change's id and each month the line now has from the current month (months).")]
+    public static async Task<ListAnswer> AddYearlyChanges(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The changes to add: { lineId, fromMonth, percent | amount }.")] IReadOnlyList<YearlyChangeItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            decimal? amount = null;
+            if (item.Amount is not null)
+            {
+                (amount, string? problem) = ReadAmount(item.Amount, signed: true);
+                if (problem is not null)
+                {
+                    return ItemAnswer.Refused(position, item.LineId, null, problem);
+                }
+            }
+
+            Result<YearlyChangeDto, BudgetError> added = await plan.AddYearlyChangeAsync(
+                year,
+                item.LineId,
+                new YearlyChangeRequest(item.FromMonth, item.Percent, amount),
+                cancellationToken,
+                save: false);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Id, months: Months(await plan.PlannedFromNowAsync(year, item.LineId, cancellationToken)))
+                : ItemAnswer.Refused(position, item.LineId, null, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_yearly_changes", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes yearly changes, by the ids get_budget lists in a line's yearlyChanges; never guess an id. The line is recalculated from the current month, and months before it keep the amounts they had. A correction is a removal followed by add_yearly_changes. Each accepted item answers the change's id and each month its line now has from the current month (months).")]
+    public static async Task<ListAnswer> RemoveYearlyChanges(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the yearly changes to remove, from get_budget.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (changeId, position) =>
+        {
+            if (await plan.FindLineOfAsync(year, AdjustmentKind.YearlyChange, changeId, cancellationToken) is not { } lineId)
+            {
+                return ItemAnswer.Refused(position, changeId, null, "No yearly change with this id in this year's budget. Use ids from a line's yearlyChanges in get_budget for this year.");
+            }
+
+            UnitResult<BudgetError> removed = await plan.RemoveYearlyChangeAsync(year, lineId, changeId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, changeId, months: Months(await plan.PlannedFromNowAsync(year, lineId, cancellationToken)))
+                : ItemAnswer.Refused(position, changeId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_seasonal_variations", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes seasonal variations, by the ids get_budget lists in a line's seasonalVariations; never guess an id. The line is recalculated from the current month, and months before it keep the amounts they had. A correction is a removal followed by add_seasonal_variations with the right rate. Each accepted item answers the variation's id and each month its line now has from the current month (months).")]
+    public static async Task<ListAnswer> RemoveSeasonalVariations(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the seasonal variations to remove, from get_budget.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (variationId, position) =>
+        {
+            if (await plan.FindLineOfAsync(year, AdjustmentKind.SeasonalVariation, variationId, cancellationToken) is not { } lineId)
+            {
+                return ItemAnswer.Refused(position, variationId, null, "No seasonal variation with this id in this year's budget. Use ids from a line's seasonalVariations in get_budget for this year.");
+            }
+
+            UnitResult<BudgetError> removed = await plan.RemoveSeasonalVariationAsync(year, lineId, variationId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, variationId, months: Months(await plan.PlannedFromNowAsync(year, lineId, cancellationToken)))
+                : ItemAnswer.Refused(position, variationId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "set_overrides", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Overrides one month of a line with an amount, whatever its other amounts and changes would make that month: use it to fix a single month. month is 1 to 12 and can't be before the current month. Amounts are decimal strings in rands with at most two decimal places and not below zero, such as \"1800.00\". Overriding a month that is already overridden replaces the override. Each accepted item answers the line's id and each month it now has from the current month (months). Remove an override with remove_overrides.")]
+    public static async Task<ListAnswer> SetOverrides(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The overrides: { lineId, month, amount }.")] IReadOnlyList<MonthAmountItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            (decimal? amount, string? problem) = ReadAmount(item.Amount, signed: false);
+            if (problem is not null)
+            {
+                return ItemAnswer.Refused(position, item.LineId, null, problem);
+            }
+
+            Result<OverrideDto, BudgetError> set = await plan.OverrideAsync(year, item.LineId, item.Month, new OverrideRequest(amount!.Value), cancellationToken, save: false);
+            return set.IsSuccess
+                ? ItemAnswer.Ok(position, item.LineId, months: Months(await plan.PlannedFromNowAsync(year, item.LineId, cancellationToken)))
+                : ItemAnswer.Refused(position, item.LineId, null, set.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_overrides", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes the override on a month of a line, so the month has its calculated amount again. month is 1 to 12 and can't be before the current month; a month with no override is refused. Each accepted item answers the line's id and each month it now has from the current month (months).")]
+    public static async Task<ListAnswer> RemoveOverrides(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The overrides to remove: { lineId, month }.")] IReadOnlyList<LineMonthItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            UnitResult<BudgetError> removed = await plan.RemoveOverrideAsync(year, item.LineId, item.Month, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, item.LineId, months: Months(await plan.PlannedFromNowAsync(year, item.LineId, cancellationToken)))
+                : ItemAnswer.Refused(position, item.LineId, null, removed.Error);
+        }, cancellationToken);
+
+    private static IReadOnlyList<PlannedMonthItem> Months(IReadOnlyList<PlannedMonthDto> months) =>
+        [.. months.Select(m => new PlannedMonthItem(m.Month, m.Amount))];
+
+    // Reads an amount a tool was given as text, or says why it can't be: not a number, too many decimals, or too large
+    private static (decimal? Amount, string? Problem) ReadAmount(string? text, bool signed)
+    {
+        try
+        {
+            decimal amount = signed ? AmountParser.ParseSigned(text) : AmountParser.Parse(text);
+            return Money.IsStorable(amount) ? (amount, null) : (null, $"'{text}' is too large an amount.");
+        }
+        catch (McpException exception)
+        {
+            return (null, exception.Message);
+        }
+    }
 }
 
 /// <summary>One category of an <c>add_categories</c> list: <c>{ name, parentId? }</c>.</summary>
@@ -480,7 +794,7 @@ public sealed record AddLineItem(
     [property: Description("The id of the lowest-level category, from list_categories.")] Guid CategoryId,
     [property: Description("The line's name.")] string? Name,
     [property: Description("'income' or 'expense'.")] LineDirection? Direction,
-    [property: Description("'fixed', 'variable', 'provision' or 'event'. An 'event' line has its amounts entered in the Menlo app only: the amount tools refuse it, and the type can't be changed later.")] LineType? LineType,
+    [property: Description("'fixed', 'variable', 'provision' or 'event'. An 'event' line has amounts in chosen months, set with set_event_amounts.")] LineType? LineType,
     [property: Description("Who pays, with percents adding to 100.")] IReadOnlyList<PayerDto>? Payers,
     [property: Description("Who the line is for: { memberId } or { tagId } or { household: true }.")] BeneficiaryDto? Beneficiary,
     [property: Description("Whether the line may be suggested for cutting.")] bool CanBeCut = false,
@@ -522,3 +836,40 @@ public sealed record SeasonalVariationChange(
     [property: Description("The months it applies to, each 1 to 12.")] IReadOnlyList<int>? Months,
     [property: Description("A percentage such as 25 for +25%, not below -100. Give this or amount.")] decimal? Percent,
     [property: Description("An amount in rands as a decimal string, negative for a fall. Give this or percent.")] string? Amount);
+
+
+/// <summary>One trigger of an <c>add_triggers</c> list: <c>{ name, expectedMonth }</c>.</summary>
+public sealed record AddTriggerItem(
+    [property: Description("What is expected to happen, such as 'New job'.")] string? Name,
+    [property: Description("The month, 1 to 12, it is expected in. Not before the current month.")] int ExpectedMonth);
+
+/// <summary>One change of a <c>change_triggers</c> list: <c>{ triggerId, name?, expectedMonth? }</c>.</summary>
+public sealed record ChangeTriggerItem(
+    [property: Description("The trigger to change, from list_triggers.")] Guid TriggerId,
+    [property: Description("The new name. Leave out to keep it.")] string? Name = null,
+    [property: Description("The new month, 1 to 12. Leave out to keep it.")] int? ExpectedMonth = null);
+
+/// <summary>One change of an <c>add_conditional_changes</c> list: <c>{ lineId, triggerId, percent | amount }</c>.</summary>
+public sealed record ConditionalChangeItem(
+    [property: Description("The line, from get_budget.")] Guid LineId,
+    [property: Description("The trigger the change follows, from list_triggers or add_triggers.")] Guid TriggerId,
+    [property: Description("A percentage such as 10 for +10%, not below -100. Give this or amount.")] decimal? Percent = null,
+    [property: Description("An amount in rands as a decimal string, negative for a fall. Give this or percent.")] string? Amount = null);
+
+/// <summary>One amount of a <c>set_event_amounts</c> or <c>set_overrides</c> list: <c>{ lineId, month, amount }</c>.</summary>
+public sealed record MonthAmountItem(
+    [property: Description("The line, from get_budget.")] Guid LineId,
+    [property: Description("The month, 1 to 12. Not before the current month.")] int Month,
+    [property: Description("The amount in rands as a decimal string, such as \"2400.00\". Not below zero.")] string? Amount);
+
+/// <summary>One month of a line, as a <c>remove_event_amounts</c> or <c>remove_overrides</c> list names it.</summary>
+public sealed record LineMonthItem(
+    [property: Description("The line, from get_budget.")] Guid LineId,
+    [property: Description("The month, 1 to 12. Not before the current month.")] int Month);
+
+/// <summary>One change of an <c>add_yearly_changes</c> list: <c>{ lineId, fromMonth, percent | amount }</c>.</summary>
+public sealed record YearlyChangeItem(
+    [property: Description("The line, from get_budget.")] Guid LineId,
+    [property: Description("The month, 1 to 12, the change starts in. Not before the current month.")] int FromMonth,
+    [property: Description("A percentage such as 10 for +10%, not below -100. Give this or amount.")] decimal? Percent = null,
+    [property: Description("An amount in rands as a decimal string, negative for a fall. Give this or percent.")] string? Amount = null);

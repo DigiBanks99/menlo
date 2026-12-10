@@ -105,6 +105,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="request">The amount the month plans instead.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The overridden month, or why it is refused: the year has no budget or no such line, the month isn't a
     /// month or is before the current month, or the amount is below zero.</returns>
     public async Task<Result<OverrideDto, BudgetError>> OverrideAsync(
@@ -112,7 +113,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Guid lineId,
         int month,
         OverrideRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -130,7 +132,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return overridden.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         PlannedAmount planned = overridden.Value;
         return new OverrideDto(lineId, planned.Month, planned.Amount.Amount, planned.CalculatedAmount.Amount);
@@ -144,13 +149,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>Success, or why it is refused: the year has no budget or no such line, the month isn't a month or is
     /// before the current month, or the month has no override.</returns>
     public async Task<UnitResult<BudgetError>> RemoveOverrideAsync(
         int year,
         Guid lineId,
         int month,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -167,7 +174,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return UnitResult.Success<BudgetError>();
     }
@@ -179,6 +189,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="request">The month it starts in, and its percentage or amount.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The yearly change and what the line now plans, or why it is refused: the year has no budget or no such
     /// line, the month isn't a month or is before the current month, or it isn't exactly one of a valid percentage
     /// or an amount.</returns>
@@ -186,7 +197,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         int year,
         Guid lineId,
         YearlyChangeRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -206,7 +218,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return added.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         Line line = budget.Lines.Single(l => l.Id.Value == lineId);
         return ToDto(added.Value, line, BudgetCalendar.CurrentMonth(time.GetUtcNow()), year);
@@ -319,13 +334,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="yearlyChangeId">The yearly change's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
     /// such yearly change.</returns>
     public async Task<UnitResult<BudgetError>> RemoveYearlyChangeAsync(
         int year,
         Guid lineId,
         Guid yearlyChangeId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -342,7 +359,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return UnitResult.Success<BudgetError>();
     }
@@ -356,6 +376,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="request">The amount the month plans.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The month's amount, or why it is refused: the year has no budget or no such line, the line isn't an
     /// event line, the month isn't a month or is before the current month, or the amount is below zero.</returns>
     public async Task<Result<EventAmountDto, BudgetError>> SetEventAmountAsync(
@@ -363,7 +384,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Guid lineId,
         int month,
         EventAmountRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -381,7 +403,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return set.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return new EventAmountDto(lineId, set.Value.Month, set.Value.Amount.Amount);
     }
@@ -394,13 +419,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>Success, or why it is refused: the year has no budget or no such line, the line isn't an event line,
     /// the month isn't a month or is before the current month, or the month has no amount.</returns>
     public async Task<UnitResult<BudgetError>> RemoveEventAmountAsync(
         int year,
         Guid lineId,
         int month,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -417,7 +444,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return UnitResult.Success<BudgetError>();
     }
@@ -472,27 +502,22 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
-    /// Adds triggered changes that follow one trigger, in one change, all or nothing. The trigger is found by name
-    /// (trimmed, ignoring case): used when it is expected in the month given, added when the budget has none, and the
-    /// call is refused when it exists in another month. An item that is the same as one already on its line (the same
-    /// trigger and the same rate) is skipped, not added again. The trigger, the changes and the lines' recalculated
-    /// planned amounts are saved together, only against the version the caller read.
+    /// Adds one conditional change of a list to a line, without saving: the caller saves once for the whole list. A change
+    /// that is the same as one already on its line (the same trigger and the same rate) is skipped, not added again. An
+    /// event line plans its own amounts in chosen months, so a trigger would change nothing there and the change is
+    /// refused.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
-    /// <param name="trigger">The trigger's name and month.</param>
-    /// <param name="items">The changes to add, each for a line.</param>
-    /// <param name="expectedVersion">The budget's version the caller read. It is compared with the version the budget
-    /// was loaded at, and the save only writes the budget at that version.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The trigger, and the percentage or amount.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The trigger and an answer for each item, in order, or why nothing was saved: the year has no budget, the
-    /// budget is no longer at the expected version, the trigger can't be used or added
-    /// (<see cref="TriggerNameInOtherMonthError"/>, a blank name or a month that isn't open), or
-    /// <see cref="TriggeredChangesRefusedError"/> listing every refused item.</returns>
-    public async Task<Result<TriggeredChangesResult, BudgetError>> AddTriggeredChangesAsync(
+    /// <returns>The conditional change with what its line now plans from the current month, and whether it was added, or
+    /// why it is refused: the year has no budget, or no such line or trigger, the line is an event line, or the change
+    /// isn't exactly one of a percentage or an amount.</returns>
+    public async Task<Result<ConditionalChangeBatchResult, BudgetError>> AddConditionalChangeToBatchAsync(
         int year,
-        TriggeredChangeTrigger trigger,
-        IReadOnlyList<TriggeredChangeBatchItem> items,
-        string expectedVersion,
+        Guid lineId,
+        ConditionalChangeRequest request,
         CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
@@ -501,107 +526,78 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        if (!IsVersion(budget, expectedVersion))
-        {
-            return new BudgetChangedError();
-        }
-
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        string name = trigger.Name?.Trim() ?? string.Empty;
-        Trigger? followed = budget.Triggers.FirstOrDefault(t => string.Equals(t.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
-        bool triggerCreated = false;
-        if (followed is not null && followed.ExpectedMonth != trigger.ExpectedMonth)
+        Line? existing = budget.Lines.FirstOrDefault(l => l.Id.Value == lineId);
+        if (existing?.LineType == LineType.Event)
         {
-            return new TriggerNameInOtherMonthError(followed.Name, followed.ExpectedMonth);
+            return new TriggeredChangeOnEventLineError(existing.Id);
         }
 
-        if (followed is null)
+        ConditionalChange? identical = existing?.ConditionalChanges.FirstOrDefault(c =>
+            c.TriggerId.Value == request.TriggerId && c.Percent == request.Percent && c.Amount?.Amount == request.Amount);
+        if (existing is not null && identical is not null)
         {
-            Result<Trigger, BudgetError> added = budget.AddTrigger(trigger.Name, trigger.ExpectedMonth, currentMonth);
-            if (added.IsFailure)
-            {
-                return added.Error;
-            }
-
-            followed = added.Value;
-            triggerCreated = true;
+            return new ConditionalChangeBatchResult(ToDto(identical, existing, PlannedFromNow(year, existing, currentMonth)), false);
         }
 
-        List<(TriggeredChangeBatchItem Item, ConditionalChange Change, bool Created)> done = [];
-        List<TriggeredChangeRefusal> refused = [];
-        for (int index = 0; index < items.Count; index++)
+        Money? amount = request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
+        Result<ConditionalChange, BudgetError> added = budget.AddConditionalChange(
+            new LineId(lineId),
+            new TriggerId(request.TriggerId),
+            request.Percent,
+            amount,
+            currentMonth);
+        if (added.IsFailure)
         {
-            TriggeredChangeBatchItem item = items[index];
-            Line? existing = budget.Lines.FirstOrDefault(l => l.Id.Value == item.LineId);
-            if (existing?.LineType == LineType.Event)
-            {
-                refused.Add(new TriggeredChangeRefusal(index, item.LineId, new TriggeredChangeOnEventLineError(existing.Id)));
-                continue;
-            }
-
-            ConditionalChange? identical = existing?.ConditionalChanges.FirstOrDefault(c =>
-                c.TriggerId == followed.Id && c.Percent == item.Percent && c.Amount?.Amount == item.Amount);
-            if (identical is not null)
-            {
-                done.Add((item, identical, false));
-                continue;
-            }
-
-            Money? amount = item.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
-            Result<ConditionalChange, BudgetError> change = budget.AddConditionalChange(
-                new LineId(item.LineId),
-                followed.Id,
-                item.Percent,
-                amount,
-                currentMonth);
-            if (change.IsFailure)
-            {
-                refused.Add(new TriggeredChangeRefusal(index, item.LineId, change.Error));
-            }
-            else
-            {
-                done.Add((item, change.Value, true));
-            }
+            return added.Error;
         }
 
-        if (refused.Count > 0)
-        {
-            // Nothing is saved, a trigger this call added included: the context lives for this request only, so what
-            // the items changed in memory is dropped with it
-            return new TriggeredChangesRefusedError(refused);
-        }
-
-        if (triggerCreated || done.Any(d => d.Created))
-        {
-            try
-            {
-                await context.SaveChangesAsync(cancellationToken);
-            }
-            catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
-            {
-                return new BudgetChangedError();
-            }
-        }
-
-        return new TriggeredChangesResult(
-            new TriggerDto(followed.Id.Value, followed.Name, followed.ExpectedMonth, followed.State),
-            triggerCreated,
-            [.. done.Select(d =>
-            {
-                Line line = budget.Lines.Single(l => l.Id.Value == d.Item.LineId);
-                return new TriggeredChangeBatchResult(
-                    ToDto(
-                        d.Change,
-                        line,
-                        [
-                            .. line.PlannedAmounts
-                                .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
-                                .OrderBy(p => p.Month)
-                                .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
-                        ]),
-                    d.Created);
-            })]);
+        Line line = budget.Lines.Single(l => l.Id.Value == lineId);
+        return new ConditionalChangeBatchResult(ToDto(added.Value, line, PlannedFromNow(year, line, currentMonth)), true);
     }
+
+    /// <summary>
+    /// What a line plans for each month from the current month to December, as the loaded budget has it. A tool that
+    /// changes a list without saving reads it after each change.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The months, or none when the year has no budget or the budget has no such line.</returns>
+    public async Task<IReadOnlyList<PlannedMonthDto>> PlannedFromNowAsync(int year, Guid lineId, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        Line? line = budget?.Lines.FirstOrDefault(l => l.Id.Value == lineId);
+        return line is null ? [] : PlannedFromNow(year, line, BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+    }
+
+    /// <summary>
+    /// Finds the line a seasonal variation, conditional change or yearly change is on.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="kind">Which kind of change the ID is of.</param>
+    /// <param name="id">The change's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The line's ID, or <see langword="null"/> when the year has no budget or none of its lines has such a
+    /// change.</returns>
+    public async Task<Guid?> FindLineOfAsync(int year, AdjustmentKind kind, Guid id, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        return budget?.Lines.FirstOrDefault(l => kind switch
+        {
+            AdjustmentKind.SeasonalVariation => l.SeasonalVariations.Any(v => v.Id.Value == id),
+            AdjustmentKind.ConditionalChange => l.ConditionalChanges.Any(c => c.Id.Value == id),
+            _ => l.YearlyChanges.Any(y => y.Id.Value == id),
+        })?.Id.Value;
+    }
+
+    private static IReadOnlyList<PlannedMonthDto> PlannedFromNow(int year, Line line, DateOnly currentMonth) =>
+    [
+        .. line.PlannedAmounts
+            .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
+            .OrderBy(p => p.Month)
+            .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
+    ];
 
     /// <summary>
     /// Removes a conditional change from a line, recalculating the line from the current month only. The removal and
@@ -611,13 +607,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="conditionalChangeId">The conditional change's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
     /// such conditional change.</returns>
     public async Task<UnitResult<BudgetError>> RemoveConditionalChangeAsync(
         int year,
         Guid lineId,
         Guid conditionalChangeId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -634,109 +632,12 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return UnitResult.Success<BudgetError>();
-    }
-
-    /// <summary>
-    /// Removes seasonal variations and conditional changes by ID, in one change, all or nothing. Each is removed through
-    /// the budget's own removal, so a line recalculates from the current month and months before it keep what they
-    /// planned. A trigger is never removed, even when no line follows it any more. A repeated ID is removed once.
-    /// </summary>
-    /// <param name="year">The calendar year of the budget.</param>
-    /// <param name="ids">The IDs of the seasonal variations and conditional changes to remove.</param>
-    /// <param name="expectedVersion">The budget's version the caller read. The save only writes the budget at that
-    /// version.</param>
-    /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>An answer for each distinct ID, in order, or why nothing was saved: the year has no budget, the budget
-    /// is no longer at the expected version, or <see cref="AdjustmentRemovalRefusedError"/> listing every ID that is
-    /// not a seasonal variation or conditional change of the budget.</returns>
-    public async Task<Result<IReadOnlyList<AdjustmentRemovalResult>, BudgetError>> RemoveAdjustmentsAsync(
-        int year,
-        IReadOnlyList<Guid> ids,
-        string expectedVersion,
-        CancellationToken cancellationToken)
-    {
-        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
-        if (budget is null)
-        {
-            return new BudgetNotFoundError(year);
-        }
-
-        if (!IsVersion(budget, expectedVersion))
-        {
-            return new BudgetChangedError();
-        }
-
-        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        List<(Guid Id, Guid LineId, string Kind)> removed = [];
-        List<AdjustmentNotFoundError> refused = [];
-        foreach (Guid id in ids.Distinct())
-        {
-            Line? seasonalLine = budget.Lines.FirstOrDefault(l => l.SeasonalVariations.Any(v => v.Id.Value == id));
-            Line? triggeredLine = seasonalLine is null
-                ? budget.Lines.FirstOrDefault(l => l.ConditionalChanges.Any(c => c.Id.Value == id))
-                : null;
-            UnitResult<BudgetError> result;
-            if (seasonalLine is not null)
-            {
-                result = budget.RemoveSeasonalVariation(seasonalLine.Id, new SeasonalVariationId(id), currentMonth);
-                removed.Add((id, seasonalLine.Id.Value, "seasonalVariation"));
-            }
-            else if (triggeredLine is not null)
-            {
-                result = budget.RemoveConditionalChange(triggeredLine.Id, new ConditionalChangeId(id), currentMonth);
-                removed.Add((id, triggeredLine.Id.Value, "triggeredChange"));
-            }
-            else
-            {
-                refused.Add(new AdjustmentNotFoundError(id));
-                continue;
-            }
-
-            if (result.IsFailure)
-            {
-                return result.Error;
-            }
-        }
-
-        if (refused.Count > 0)
-        {
-            // Nothing is saved: the context lives for this request only, so what the removals did in memory is dropped
-            // with it
-            return new AdjustmentRemovalRefusedError(refused);
-        }
-
-        if (removed.Count > 0)
-        {
-            try
-            {
-                await context.SaveChangesAsync(cancellationToken);
-            }
-            catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
-            {
-                return new BudgetChangedError();
-            }
-        }
-
-        return Result.Success<IReadOnlyList<AdjustmentRemovalResult>, BudgetError>(
-        [
-            .. removed.Select(r =>
-            {
-                Line line = budget.Lines.Single(l => l.Id.Value == r.LineId);
-                return new AdjustmentRemovalResult(
-                    r.Id,
-                    r.LineId,
-                    r.Kind,
-                    [
-                        .. line.PlannedAmounts
-                            .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
-                            .OrderBy(p => p.Month)
-                            .Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))
-                    ]);
-            })
-        ]);
     }
 
     /// <summary>
@@ -860,13 +761,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="seasonalVariationId">The seasonal variation's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
     /// such seasonal variation.</returns>
     public async Task<UnitResult<BudgetError>> RemoveSeasonalVariationAsync(
         int year,
         Guid lineId,
         Guid seasonalVariationId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -883,7 +786,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return UnitResult.Success<BudgetError>();
     }

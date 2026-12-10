@@ -106,7 +106,7 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
 
         ItShouldHaveSucceeded(response);
         tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
-            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "list_rental_units", "add_rental_units", "rename_rental_units", "set_rental_shares", "list_payslips", "add_payslips", "rename_payslips", "remove_payslips", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "commit_amounts", "add_seasonal_variations", "add_triggered_changes", "remove_budget_adjustments", "get_budget"],
+            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "list_rental_units", "add_rental_units", "rename_rental_units", "set_rental_shares", "list_payslips", "add_payslips", "rename_payslips", "remove_payslips", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "commit_amounts", "add_seasonal_variations", "list_triggers", "add_triggers", "change_triggers", "realize_triggers", "remove_triggers", "add_conditional_changes", "remove_conditional_changes", "set_event_amounts", "remove_event_amounts", "add_yearly_changes", "remove_yearly_changes", "remove_seasonal_variations", "set_overrides", "remove_overrides", "get_budget"],
             ignoreOrder: true);
     }
 
@@ -137,14 +137,14 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
         string lineType = addLine.GetProperty("inputSchema").GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("properties").GetProperty("lineType").GetProperty("description").GetString()!;
 
         ItShouldExplainEachLineType();
-        ItShouldSayEventAmountsAreEnteredInTheApp();
+        ItShouldSayEventAmountsAreSetWithSetEventAmounts();
 
         void ItShouldExplainEachLineType() => description.ShouldSatisfyAllConditions(
             d => d.ShouldContain("'fixed' (the same amount every month)"),
             d => d.ShouldContain("'variable' (spending that moves"),
             d => d.ShouldContain("'provision' (a yearly amount"));
 
-        void ItShouldSayEventAmountsAreEnteredInTheApp() => new[] { description, lineType }.ShouldAllBe(t => t.Contains("'event'") && t.Contains("Menlo app"));
+        void ItShouldSayEventAmountsAreSetWithSetEventAmounts() => new[] { description, lineType }.ShouldAllBe(t => t.Contains("'event'") && t.Contains("set_event_amounts"));
     }
 
     [Test]
