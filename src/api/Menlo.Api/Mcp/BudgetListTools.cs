@@ -537,7 +537,7 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "remove_triggers", ReadOnly = false, Idempotent = false, Destructive = true)]
-    [Description(Convention + "Removes triggers for good. A trigger that conditional changes still follow, or that a proposal uses, can't be removed: remove those changes first (remove_conditional_changes in an earlier call).")]
+    [Description(Convention + "Removes triggers for good. A trigger that still has effects (conditional changes, triggered who-pays changes or triggered rental shares), or that a proposal uses, can't be removed: remove those effects first (remove_conditional_changes, remove_triggered_payers and remove_triggered_rental_shares, in an earlier call).")]
     public static async Task<ListAnswer> RemoveTriggers(
         ToolList list,
         BudgetTriggerHandlers triggers,
@@ -604,6 +604,94 @@ public sealed class BudgetListTools
             return removed.IsSuccess
                 ? ItemAnswer.Ok(position, changeId, months: Months(await plan.PlannedFromNowAsync(year, lineId, cancellationToken)))
                 : ItemAnswer.Refused(position, changeId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "add_triggered_payers", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description(Convention + "Changes who pays for a line from the month a trigger happens in, and moves with the trigger. Each item names the line (lineId, from get_budget), the trigger (triggerId, from list_triggers or add_triggers) and payers: the whole split from that month, members (userId from list_members) with whole-number percents that add up to 100. Only members who have signed in can pay. Months before the current month keep who paid. When a dated change from change_payers starts in the same month, the triggered one wins; between two on the same trigger, the one added later wins. It changes no amount, only whose total the amount counts in. Each accepted item answers the effect's id; remove it with remove_triggered_payers.")]
+    public static async Task<ListAnswer> AddTriggeredPayers(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The splits: { lineId, triggerId, payers: [{ userId, percent }] }.")] IReadOnlyList<TriggeredPayersItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            Result<TriggeredPayersDto, BudgetError> added = await plan.AddTriggeredPayersAsync(
+                year,
+                item.LineId,
+                new TriggeredPayersRequest(item.TriggerId, item.Payers),
+                cancellationToken,
+                save: false);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Id)
+                : ItemAnswer.Refused(position, item.LineId, null, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_triggered_payers", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes triggered who-pays changes, by the ids get_budget lists in a line's triggeredPayers; never guess an id. Months before the current month keep who paid. A correction is a removal followed by add_triggered_payers with the right split in a later call. It never removes the trigger; use remove_triggers for that once it has no effects.")]
+    public static async Task<ListAnswer> RemoveTriggeredPayers(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the triggered who-pays changes to remove, from get_budget.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (effectId, position) =>
+        {
+            if (await plan.FindLineOfTriggerEffectAsync(year, rentalShare: false, effectId, cancellationToken) is not { } lineId)
+            {
+                return ItemAnswer.Refused(position, effectId, null, new TriggerEffectNotFoundError(effectId));
+            }
+
+            UnitResult<BudgetError> removed = await plan.RemoveTriggeredPayersAsync(year, lineId, effectId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, effectId)
+                : ItemAnswer.Refused(position, effectId, null, removed.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "add_triggered_rental_shares", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description(Convention + "Gives a rental unit (rentalUnitId, from list_rental_units) a share of an expense line from the month a trigger happens in, and moves with the trigger. Each item names the line (lineId, from get_budget), the trigger (triggerId, from list_triggers or add_triggers) and percent, 0 to 100. The units that share a line can't have more than 100 percent of it between them in any month, triggered shares included. Months before the current month keep each unit's share. When a dated share from set_rental_shares starts in the same month, the triggered one wins. Only an expense line can have shares. A share changes no amount of the line. Each accepted item answers the effect's id; remove it with remove_triggered_rental_shares.")]
+    public static async Task<ListAnswer> AddTriggeredRentalShares(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The shares: { lineId, triggerId, rentalUnitId, percent }.")] IReadOnlyList<TriggeredRentalShareItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            Result<TriggeredRentalShareDto, BudgetError> added = await plan.AddTriggeredRentalShareAsync(
+                year,
+                item.LineId,
+                new TriggeredRentalShareRequest(item.TriggerId, item.RentalUnitId, item.Percent),
+                cancellationToken,
+                save: false);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Id)
+                : ItemAnswer.Refused(position, item.LineId, null, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "remove_triggered_rental_shares", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes triggered rental shares, by the ids get_budget lists in a line's triggeredRentalShares; never guess an id. Months before the current month keep each unit's share. A correction is a removal followed by add_triggered_rental_shares with the right percent in a later call. It never removes the trigger; use remove_triggers for that once it has no effects.")]
+    public static async Task<ListAnswer> RemoveTriggeredRentalShares(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the triggered rental shares to remove, from get_budget.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (effectId, position) =>
+        {
+            if (await plan.FindLineOfTriggerEffectAsync(year, rentalShare: true, effectId, cancellationToken) is not { } lineId)
+            {
+                return ItemAnswer.Refused(position, effectId, null, new TriggerEffectNotFoundError(effectId));
+            }
+
+            UnitResult<BudgetError> removed = await plan.RemoveTriggeredRentalShareAsync(year, lineId, effectId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, effectId)
+                : ItemAnswer.Refused(position, effectId, null, removed.Error);
         }, cancellationToken);
 
     [McpServerTool(Name = "set_event_amounts", ReadOnly = false, Idempotent = true, Destructive = false)]
@@ -883,6 +971,19 @@ public sealed record ConditionalChangeItem(
     [property: Description("The trigger the change follows, from list_triggers or add_triggers.")] Guid TriggerId,
     [property: Description("A percentage such as 10 for +10%, not below -100. Give this or amount.")] decimal? Percent = null,
     [property: Description("An amount in rands as a decimal string, negative for a fall. Give this or percent.")] string? Amount = null);
+
+/// <summary>One split of an <c>add_triggered_payers</c> list: <c>{ lineId, triggerId, payers }</c>.</summary>
+public sealed record TriggeredPayersItem(
+    [property: Description("The line, from get_budget.")] Guid LineId,
+    [property: Description("The trigger the split follows, from list_triggers or add_triggers.")] Guid TriggerId,
+    [property: Description("Who pays from the trigger's month, with whole-number percents adding to 100.")] IReadOnlyList<PayerDto>? Payers);
+
+/// <summary>One share of an <c>add_triggered_rental_shares</c> list: <c>{ lineId, triggerId, rentalUnitId, percent }</c>.</summary>
+public sealed record TriggeredRentalShareItem(
+    [property: Description("The expense line, from get_budget.")] Guid LineId,
+    [property: Description("The trigger the share follows, from list_triggers or add_triggers.")] Guid TriggerId,
+    [property: Description("The rental unit, from list_rental_units.")] Guid RentalUnitId,
+    [property: Description("The unit's share of the line from the trigger's month, 0 to 100.")] decimal Percent);
 
 /// <summary>One amount of a <c>set_event_amounts</c> or <c>set_overrides</c> list: <c>{ lineId, month, amount }</c>.</summary>
 public sealed record MonthAmountItem(
