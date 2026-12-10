@@ -21,12 +21,15 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="request">The new payslip.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The new payslip, or why it can't be added: the year has no budget, the name is wrong, the owner hasn't
     /// signed in, or the category isn't in the budget or has subcategories.</returns>
     public async Task<Result<PayslipDto, BudgetError>> AddAsync(
         int year,
         CreatePayslipRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -48,7 +51,10 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
             return added.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(budget, added.Value);
     }
@@ -60,13 +66,16 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
     /// <param name="payslipId">The payslip's ID.</param>
     /// <param name="request">What to change.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The payslip, or why it can't be changed: the year has no budget or the payslip isn't in it, or the name
     /// is wrong.</returns>
     public async Task<Result<PayslipDto, BudgetError>> UpdateAsync(
         int year,
         Guid payslipId,
         UpdatePayslipRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -89,7 +98,10 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
                 return renamed.Error;
             }
 
-            await context.SaveChangesAsync(cancellationToken);
+            if (save)
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
         }
 
         return ToDto(budget, payslip);
@@ -101,12 +113,15 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="payslipId">The payslip's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>Success, or why it can't be removed: the year has no budget or the payslip isn't in it, it has lines
     /// other than its net pay, or its net pay has payments or an amount planned in a frozen month.</returns>
     public async Task<UnitResult<BudgetError>> RemoveAsync(
         int year,
         Guid payslipId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -120,7 +135,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
             ? new LineUsage(false, false)
             : await lineUsage.OfAsync(payslip.NetPayLineId, cancellationToken);
         UnitResult<BudgetError> removed = budget.RemovePayslip(id, usage.HasPayments, usage.HasFrozenPlannedAmount);
-        if (removed.IsSuccess)
+        if (removed.IsSuccess && save)
         {
             await context.SaveChangesAsync(cancellationToken);
         }
@@ -150,6 +165,28 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         Payslip? payslip = budget.Payslips.FirstOrDefault(p => p.Id == id);
 
         return payslip is null ? new PayslipNotFoundError(id) : ToDto(budget, payslip);
+    }
+
+    /// <summary>
+    /// Lists the payslips of a year's budget, each with the lines that are part of it.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The payslips, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<IReadOnlyList<PayslipLinesDto>?> ListAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return null;
+        }
+
+        return
+        [
+            .. budget.Payslips.OrderBy(payslip => payslip.Name, StringComparer.OrdinalIgnoreCase).Select(payslip => new PayslipLinesDto(
+                ToDto(budget, payslip),
+                [.. budget.Lines.Where(line => line.PayslipId == payslip.Id).OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase).Select(BudgetLineHandlers.ToDto)]))
+        ];
     }
 
     private static PayslipDto ToDto(BudgetAggregate budget, Payslip payslip)

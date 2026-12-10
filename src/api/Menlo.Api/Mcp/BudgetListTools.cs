@@ -136,6 +136,74 @@ public sealed class BudgetListTools
         }, cancellationToken);
     }
 
+    [McpServerTool(Name = "add_payslips", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description(Convention + "Adds payslips, each for a member who has signed in (ownerId, from list_members). A payslip is made with its net pay line, called '<name> net pay', an income line whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Its lines are added with add_lines and then joined to the payslip with change_lines (payslipId and payslipKind). categoryId is a lowest-level category for the net pay; leave it out to use the root category 'Payslips', which is made when the budget has none. A member can't have two payslips of the same name (ignoring case); that item is refused. The answer's id is the payslip's id.")]
+    public static async Task<ListAnswer> AddPayslips(
+        ToolList list,
+        PayslipHandlers payslips,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The payslips to add: { ownerId, name, categoryId? }. ownerId is a member's userId from list_members.")] IReadOnlyList<AddPayslipItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            Result<PayslipDto, BudgetError> added = await payslips.AddAsync(
+                year,
+                new CreatePayslipRequest(item.OwnerId, item.Name, item.CategoryId),
+                cancellationToken,
+                save: false);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Id, added.Value.Name, created: true)
+                : ItemAnswer.Refused(position, null, item.Name, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "rename_payslips", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Renames payslips (from list_payslips). A payslip keeps its id, its lines and its net pay line, which is renamed to '<name> net pay'. A member can't have two payslips of the same name (ignoring case). A payslip can be in the list once.")]
+    public static async Task<ListAnswer> RenamePayslips(
+        ToolList list,
+        PayslipHandlers payslips,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The renames: { payslipId, name }.")] IReadOnlyList<RenamePayslipItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        HashSet<Guid> seen = [];
+        return await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            if (!seen.Add(item.PayslipId))
+            {
+                return ItemAnswer.Refused(position, item.PayslipId, item.Name, "This payslip is in the list more than once. Rename it once.");
+            }
+
+            if (item.Name is null)
+            {
+                return ItemAnswer.Refused(position, item.PayslipId, null, "Give the payslip's new name.");
+            }
+
+            Result<PayslipDto, BudgetError> renamed = await payslips.UpdateAsync(year, item.PayslipId, new UpdatePayslipRequest(item.Name), cancellationToken, save: false);
+            return renamed.IsSuccess
+                ? ItemAnswer.Ok(position, renamed.Value.Id, renamed.Value.Name)
+                : ItemAnswer.Refused(position, item.PayslipId, item.Name, renamed.Error);
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "remove_payslips", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description(Convention + "Removes payslips for good, with their net pay lines. A payslip that still has lines can't be removed: remove those lines first (remove_lines in an earlier call). One whose net pay has payments, or an amount in a month that is already frozen, can't be removed either.")]
+    public static async Task<ListAnswer> RemovePayslips(
+        ToolList list,
+        PayslipHandlers payslips,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The ids of the payslips to remove, from list_payslips.")] IReadOnlyList<Guid> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (payslipId, position) =>
+        {
+            UnitResult<BudgetError> removed = await payslips.RemoveAsync(year, payslipId, cancellationToken, save: false);
+            return removed.IsSuccess
+                ? ItemAnswer.Ok(position, payslipId)
+                : ItemAnswer.Refused(position, payslipId, null, removed.Error);
+        }, cancellationToken);
+
     [McpServerTool(Name = "add_lines", ReadOnly = false, Idempotent = true, Destructive = false)]
     [Description(Convention + "Adds budget lines, each to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed' (the same amount every month), 'variable' (spending that moves from month to month), 'provision' (a yearly amount set aside) or 'event' (amounts in months chosen in Menlo; commit_amounts, add_seasonal_variations and add_triggered_changes all refuse an event line, so its amounts can only be entered in the Menlo app). Use 'event' only for a line whose months a member will enter in the app. For an amount that applies in only some months, use 'variable' (or 'fixed'), commit a baseline of \"0\" with commit_amounts, and give the active months an amount with add_seasonal_variations (a percent of 0 stays 0). payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }; add_beneficiary_tags first for a person who doesn't sign in. canBeCut says whether the line may be suggested for cutting. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
     public static async Task<ListAnswer> AddLines(
@@ -157,25 +225,30 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "change_lines", ReadOnly = false, Idempotent = true, Destructive = false)]
-    [Description(Convention + "Changes budget lines: rename them (name), move them to another lowest-level category (categoryId), change how they are judged (lineType: 'fixed', 'variable', 'provision' or 'event') or whether they may be suggested for cutting (canBeCut). What an item leaves out stays as it is. A line keeps its id and its amounts. A line's direction (income or expense), payers and beneficiary are not changed here.")]
+    [Description(Convention + "Changes budget lines: rename them (name), move them to another lowest-level category (categoryId), change how they are judged (lineType: 'fixed', 'variable', 'provision' or 'event'), whether they may be suggested for cutting (canBeCut), or make them part of a payslip (payslipId, from list_payslips or an earlier answer) with the kind they have on it (payslipKind: 'earning', 'companyContribution', 'deductionBeforeTax', 'tax' or 'deductionAfterTax'). A payslip line takes no payments, can't be tied to a rental unit, and can't leave its payslip, only move to another one; a payslip's own net pay line is never one of its lines. What an item leaves out stays as it is. A line keeps its id and its amounts. A line's direction (income or expense), payers and beneficiary are not changed here.")]
     public static async Task<ListAnswer> ChangeLines(
         ToolList list,
         BudgetLineHandlers lines,
         [Description("The calendar year, e.g. 2027.")] int year,
-        [Description("The changes: { lineId, name?, categoryId?, lineType?, canBeCut? }. Give at least one of name, categoryId, lineType or canBeCut.")] IReadOnlyList<ChangeLineItem> items,
+        [Description("The changes: { lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind? }. Give at least one of name, categoryId, lineType, canBeCut or payslipId with payslipKind.")] IReadOnlyList<ChangeLineItem> items,
         [Description(VersionHelp)] string? version = null,
         CancellationToken cancellationToken = default) =>
         await list.RunAsync(year, version, items, async (item, position) =>
         {
-            if (item.Name is null && item.CategoryId is null && item.LineType is null && item.CanBeCut is null)
+            if (item.Name is null && item.CategoryId is null && item.LineType is null && item.CanBeCut is null && item.PayslipId is null && item.PayslipKind is null)
             {
-                return ItemAnswer.Refused(position, item.LineId, null, "Nothing to change: give a name, a categoryId, a lineType or canBeCut.");
+                return ItemAnswer.Refused(position, item.LineId, null, "Nothing to change: give a name, a categoryId, a lineType, canBeCut, or a payslipId with its payslipKind.");
+            }
+
+            if (item.PayslipId is null != item.PayslipKind is null)
+            {
+                return ItemAnswer.Refused(position, item.LineId, item.Name, "Give payslipId and payslipKind together: a payslip line needs both its payslip and its kind.");
             }
 
             Result<LineDto, BudgetError> changed = await lines.EditLineAsync(
                 year,
                 item.LineId,
-                new EditLineRequest(item.CategoryId, item.Name, item.LineType, CanBeCut: item.CanBeCut),
+                new EditLineRequest(item.CategoryId, item.Name, item.LineType, CanBeCut: item.CanBeCut, PayslipId: item.PayslipId, PayslipKind: item.PayslipKind),
                 cancellationToken,
                 save: false);
             return changed.IsSuccess
@@ -322,6 +395,17 @@ public sealed record RenameTagItem(
     [property: Description("The tag to rename, from list_beneficiary_tags.")] Guid TagId,
     [property: Description("The tag's new name.")] string? Name);
 
+/// <summary>One payslip of an <c>add_payslips</c> list: <c>{ ownerId, name, categoryId? }</c>.</summary>
+public sealed record AddPayslipItem(
+    [property: Description("The member the payslip belongs to: a userId from list_members.")] Guid OwnerId,
+    [property: Description("The payslip's name, such as 'Main job'.")] string? Name,
+    [property: Description("The lowest-level category for its net pay line. Leave out to use the root category 'Payslips'.")] Guid? CategoryId = null);
+
+/// <summary>One rename of a <c>rename_payslips</c> list: <c>{ payslipId, name }</c>.</summary>
+public sealed record RenamePayslipItem(
+    [property: Description("The payslip to rename, from list_payslips.")] Guid PayslipId,
+    [property: Description("The payslip's new name.")] string? Name);
+
 /// <summary>One line of an <c>add_lines</c> list.</summary>
 public sealed record AddLineItem(
     [property: Description("The id of the lowest-level category, from list_categories.")] Guid CategoryId,
@@ -332,13 +416,15 @@ public sealed record AddLineItem(
     [property: Description("Who the line is for: { memberId } or { tagId } or { household: true }.")] BeneficiaryDto? Beneficiary,
     [property: Description("Whether the line may be suggested for cutting.")] bool CanBeCut = false);
 
-/// <summary>One change of a <c>change_lines</c> list: <c>{ lineId, name?, categoryId?, lineType?, canBeCut? }</c>.</summary>
+/// <summary>One change of a <c>change_lines</c> list: <c>{ lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind? }</c>.</summary>
 public sealed record ChangeLineItem(
     [property: Description("The line to change, from get_budget.")] Guid LineId,
     [property: Description("The line's new name. Leave out to keep it.")] string? Name = null,
     [property: Description("The lowest-level category to move the line to. Leave out to keep it where it is.")] Guid? CategoryId = null,
     [property: Description("'fixed', 'variable', 'provision' or 'event'. Leave out to keep it.")] LineType? LineType = null,
-    [property: Description("Whether the line may be suggested for cutting. Leave out to keep it.")] bool? CanBeCut = null);
+    [property: Description("Whether the line may be suggested for cutting. Leave out to keep it.")] bool? CanBeCut = null,
+    [property: Description("The payslip to make the line part of, from list_payslips. Give it with payslipKind. Leave out to keep it.")] Guid? PayslipId = null,
+    [property: Description("What the line is on its payslip: 'earning', 'companyContribution', 'deductionBeforeTax', 'tax' or 'deductionAfterTax'. Give it with payslipId.")] PayslipKind? PayslipKind = null);
 
 /// <summary>The amount a line is committed at.</summary>
 public sealed record CommitChange(
