@@ -94,6 +94,8 @@ public sealed class ToolList(IBudgetContext context)
         CommitMonthFrozenError e => $"Month {e.Month} is before the current month. Use the current month or later.",
         InvalidMonthError e => $"Month {e.Month} is not valid; use 1 to 12.",
         SeasonalVariationMonthsFrozenError => $"{error.Message} Every month named is before the current month.",
+        TriggerNameInOtherMonthError e => $"The budget already has a trigger named '{e.Name}' expected in month {e.ExistingMonth}. Use that trigger's id, or a different name for a different trigger.",
+        TriggerMonthFrozenError e => $"{error.Message} Month {e.Month} is before the current month.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",
         _ => error.Message,
     };

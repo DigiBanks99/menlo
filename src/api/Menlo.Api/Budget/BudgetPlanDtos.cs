@@ -296,58 +296,26 @@ public sealed record ConditionalChangeDto(
     IReadOnlyList<PlannedMonthDto> Months);
 
 /// <summary>
-/// The trigger a batch of triggered changes follows: found by name, or created.
-/// </summary>
-/// <param name="Name">The trigger's name. Spaces around it are ignored, and so is case, when finding it.</param>
-/// <param name="ExpectedMonth">The month, from 1 to 12, it is expected in.</param>
-public sealed record TriggeredChangeTrigger(string? Name, int ExpectedMonth);
-
-/// <summary>
-/// One triggered change of a batch: the line, and the rate it changes by when the trigger happens.
-/// </summary>
-/// <param name="LineId">The line's ID.</param>
-/// <param name="Percent">The percentage, not below -100. Give this or <paramref name="Amount"/>.</param>
-/// <param name="Amount">The amount in rand, negative for a fall. Give this or <paramref name="Percent"/>.</param>
-public sealed record TriggeredChangeBatchItem(Guid LineId, decimal? Percent, decimal? Amount);
-
-/// <summary>
-/// What a batch did for one item: the conditional change (new, or the identical one already on the line) and whether it
-/// was added.
+/// What adding one conditional change of a list did: the change (new, or the identical one already on the line) and
+/// whether it was added.
 /// </summary>
 /// <param name="Change">The change, with what its line now plans from the current month.</param>
 /// <param name="Created"><see langword="false"/> when an identical change was already on the line and nothing was added.</param>
-public sealed record TriggeredChangeBatchResult(ConditionalChangeDto Change, bool Created);
+public sealed record ConditionalChangeBatchResult(ConditionalChangeDto Change, bool Created);
 
 /// <summary>
-/// What a batch of triggered changes did: the trigger, whether it was created, and an answer for each item.
+/// Which kind of change a line holds that an ID names.
 /// </summary>
-/// <param name="Trigger">The trigger every change follows.</param>
-/// <param name="TriggerCreated"><see langword="true"/> when the call created the trigger.</param>
-/// <param name="Items">An answer for each item, in order.</param>
-public sealed record TriggeredChangesResult(
-    TriggerDto Trigger,
-    bool TriggerCreated,
-    IReadOnlyList<TriggeredChangeBatchResult> Items);
-
-/// <summary>
-/// An item of a batch of triggered changes that was refused.
-/// </summary>
-/// <param name="Index">The item's position in the batch, from 0.</param>
-/// <param name="LineId">The line the item was for.</param>
-/// <param name="Error">Why it was refused.</param>
-public sealed record TriggeredChangeRefusal(int Index, Guid LineId, BudgetError Error);
-
-/// <summary>
-/// Error indicating a batch of triggered changes had refused items, so none of it was saved.
-/// </summary>
-/// <param name="refusals">Every refused item.</param>
-public sealed class TriggeredChangesRefusedError(IReadOnlyList<TriggeredChangeRefusal> refusals)
-    : BudgetError("Budget.Refused", "Nothing was saved: some triggered changes were refused.")
+public enum AdjustmentKind
 {
-    /// <summary>
-    /// Gets every refused item.
-    /// </summary>
-    public IReadOnlyList<TriggeredChangeRefusal> Refusals { get; } = refusals;
+    /// <summary>A seasonal variation.</summary>
+    SeasonalVariation,
+
+    /// <summary>A conditional change that follows a trigger.</summary>
+    ConditionalChange,
+
+    /// <summary>A yearly change.</summary>
+    YearlyChange,
 }
 
 /// <summary>
@@ -381,41 +349,6 @@ public sealed class TriggeredChangeOnEventLineError(LineId lineId)
     /// Gets the line.
     /// </summary>
     public LineId LineId { get; } = lineId;
-}
-
-/// <summary>
-/// What a batch removal did for one adjustment: the line it was on, which kind it was, and what the line now plans.
-/// </summary>
-/// <param name="Id">The ID of the seasonal variation or conditional change that was removed.</param>
-/// <param name="LineId">The line it was on.</param>
-/// <param name="Kind">Which kind it was: <c>seasonalVariation</c> or <c>triggeredChange</c>.</param>
-/// <param name="Months">What the line now plans for each month from the current month to December.</param>
-public sealed record AdjustmentRemovalResult(Guid Id, Guid LineId, string Kind, IReadOnlyList<PlannedMonthDto> Months);
-
-/// <summary>
-/// Error indicating an ID is neither a seasonal variation nor a conditional change of the budget.
-/// </summary>
-/// <param name="id">The ID that was refused.</param>
-public sealed class AdjustmentNotFoundError(Guid id)
-    : BudgetError("Budget.AdjustmentNotFound", $"No seasonal variation or triggered change {id} exists in this year's budget.")
-{
-    /// <summary>
-    /// Gets the ID that was refused.
-    /// </summary>
-    public Guid Id { get; } = id;
-}
-
-/// <summary>
-/// Error indicating a batch removal had IDs that are not adjustments of the budget, so none of it was saved.
-/// </summary>
-/// <param name="refusals">Every refused ID.</param>
-public sealed class AdjustmentRemovalRefusedError(IReadOnlyList<AdjustmentNotFoundError> refusals)
-    : BudgetError("Budget.Refused", "Nothing was saved: some IDs are not seasonal variations or triggered changes of this budget.")
-{
-    /// <summary>
-    /// Gets every refused ID.
-    /// </summary>
-    public IReadOnlyList<AdjustmentNotFoundError> Refusals { get; } = refusals;
 }
 
 /// <summary>
