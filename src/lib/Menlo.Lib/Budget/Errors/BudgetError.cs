@@ -39,6 +39,32 @@ public sealed class BudgetYearTakenError(int year)
 }
 
 /// <summary>
+/// Error indicating a budget can't be deleted because one of its lines has a payment.
+/// </summary>
+/// <param name="year">The year of the budget.</param>
+public sealed class BudgetHasPaymentsError(int year)
+    : BudgetError("Budget.HasPayments", $"The {year} budget has payments, so it can't be deleted.")
+{
+    /// <summary>
+    /// Gets the year of the budget.
+    /// </summary>
+    public int Year { get; } = year;
+}
+
+/// <summary>
+/// Error indicating a budget can't be deleted because its year has started, so a month of it is frozen.
+/// </summary>
+/// <param name="year">The year of the budget.</param>
+public sealed class BudgetYearStartedError(int year)
+    : BudgetError("Budget.YearStarted", $"{year} has started, so its months are frozen and the budget can't be deleted.")
+{
+    /// <summary>
+    /// Gets the year of the budget.
+    /// </summary>
+    public int Year { get; } = year;
+}
+
+/// <summary>
 /// Error indicating the budget was changed by someone else while this change was being made, so this change was not
 /// saved. Reloading shows what they changed.
 /// </summary>

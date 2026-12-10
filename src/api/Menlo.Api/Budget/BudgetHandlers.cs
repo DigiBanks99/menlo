@@ -14,7 +14,7 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with the household's budgets. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
+public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, ILineUsage lineUsage)
 {
     /// <summary>
     /// Creates the budget for a calendar year.
@@ -332,6 +332,47 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         }
 
         return removed;
+    }
+
+    /// <summary>
+    /// Deletes a year's budget as a whole, with everything on it. Beneficiary tags and rental units belong to the
+    /// household and stay. A line in next year's budget copied from one of its lines forgets where it came from.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that checks the budget's version first passes
+    /// <see langword="false"/> and saves the context itself.</param>
+    /// <returns>Nothing on success, or why it can't be deleted: the year has no budget, a line has payments, or the
+    /// year has started.</returns>
+    public async Task<UnitResult<BudgetError>> DeleteAsync(int year, CancellationToken cancellationToken, bool save = true)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        bool hasPayments = await lineUsage.AnyHasPaymentsAsync([.. budget.Lines.Select(line => line.Id)], cancellationToken);
+        UnitResult<BudgetError> deleted = budget.Delete(hasPayments, BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (deleted.IsFailure)
+        {
+            return deleted;
+        }
+
+        // The lines go first: they point at categories and payslips, and a category can't go while a line still sits in it
+        foreach (Line line in budget.Lines)
+        {
+            context.Entry(line).State = EntityState.Deleted;
+        }
+
+        // What else hangs off the budget goes with it
+        context.Budgets.Remove(budget);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return deleted;
     }
 
     private static BudgetDto ToDto(BudgetAggregate budget) => ToDto(budget.Id.Value, budget.Year, budget.Categories);

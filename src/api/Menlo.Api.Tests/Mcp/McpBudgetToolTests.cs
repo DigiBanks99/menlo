@@ -1112,6 +1112,93 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
+    public async Task GivenABudget_WhenDeletingItAndCreatingTheYearAgainAndAgain()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        string version = await session.ReadVersionAsync();
+        await session.AddCategoryAsync("Home", parentId: null);
+        string current = await session.ReadVersionAsync();
+
+        ToolResult deleted = await session.CallAsync("delete_budget", new { year = session.Year, version = current });
+        ToolResult gone = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult created = await session.CallAsync("create_budget", new { year = session.Year });
+        ToolResult again = await session.CallAsync("create_budget", new { year = session.Year });
+        ToolResult fresh = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldHaveChangedTheBudgetBeforeTheDelete();
+        ItShouldDeleteIt();
+        ItShouldCreateTheYearAgainEmpty();
+        ItShouldAnswerTheVersionTheNextCallAccepts();
+        ItShouldRefuseACreateForAYearThatHasABudget();
+
+        void ItShouldHaveChangedTheBudgetBeforeTheDelete() => current.ShouldNotBe(version);
+
+        void ItShouldDeleteIt() => deleted.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetProperty("year").GetInt32().ShouldBe(session.Year),
+            r => r.Json.GetProperty("deleted").GetBoolean().ShouldBeTrue(),
+            _ => gone.IsError.ShouldBeTrue());
+
+        void ItShouldCreateTheYearAgainEmpty() => created.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetProperty("year").GetInt32().ShouldBe(session.Year),
+            r => r.Json.GetProperty("id").GetGuid().ShouldNotBe(Guid.Empty),
+            _ => fresh.Json.GetProperty("categories").GetArrayLength().ShouldBe(0));
+
+        void ItShouldAnswerTheVersionTheNextCallAccepts() =>
+            fresh.Json.GetProperty("version").GetString().ShouldBe(created.Json.GetProperty("version").GetString());
+
+        void ItShouldRefuseACreateForAYearThatHasABudget() => again.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeTrue(),
+            r => r.Text.ShouldContain("Budget.YearTaken"));
+    }
+
+    [Test]
+    public async Task GivenAStaleOrMissingVersion_WhenDeletingTheBudget()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        string version = await session.ReadVersionAsync();
+        await session.AddCategoryAsync("Home", parentId: null);
+
+        ToolResult stale = await session.CallAsync("delete_budget", new { year = session.Year, version });
+        ToolResult missing = await session.CallAsync("delete_budget", new { year = session.Year });
+        ToolResult noYear = await session.CallAsync("delete_budget", new { year = TestYears.Next(), version });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldRefuseTheStaleVersion();
+        ItShouldRefuseAMissingVersion();
+        ItShouldSayThereIsNoBudgetForAnotherYear();
+        ItShouldKeepTheBudget();
+
+        void ItShouldRefuseTheStaleVersion() => stale.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Call get_budget again."));
+
+        void ItShouldRefuseAMissingVersion() => missing.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Call get_budget again."));
+
+        void ItShouldSayThereIsNoBudgetForAnotherYear() => noYear.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Budget.NotFound"));
+
+        void ItShouldKeepTheBudget() => plan.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetProperty("categories").GetArrayLength().ShouldBe(1));
+    }
+
+    [Test]
+    public async Task GivenAYearThatHasStarted_WhenDeletingTheBudget()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 2, 10, 8, 0, 0, TimeSpan.Zero));
+        string version = await session.ReadVersionAsync();
+
+        ToolResult result = await session.CallAsync("delete_budget", new { year = session.Year, version });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldRefuseWithTheReason();
+        ItShouldKeepTheBudget();
+
+        void ItShouldRefuseWithTheReason() => result.ShouldSatisfyAllConditions(r => r.IsError.ShouldBeTrue(), r => r.Text.ShouldContain("Budget.YearStarted"));
+
+        void ItShouldKeepTheBudget() => plan.IsError.ShouldBeFalse(plan.Text);
+    }
+
+    [Test]
     public async Task GivenTheAnswersVersion_WhenCallingAgainWithItAndWithTheOldOne()
     {
         await using Session session = await Session.StartAsync(fixture);

@@ -97,6 +97,34 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     }
 
     /// <summary>
+    /// Deletes the budget as a whole, with its categories, lines and everything on them, payslips, triggers,
+    /// proposals and what it remembers of dismissed suggestions. Beneficiary tags and rental units belong to the
+    /// household and stay. A budget with a payment can't be deleted, nor one whose year has started, since its frozen
+    /// months were planned and must stay. Payments live outside the budget, so the caller says whether any line has one.
+    /// The caller removes the budget from where it is stored when this succeeds.
+    /// </summary>
+    /// <param name="hasPayments">Whether any of the budget's lines has a payment.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Nothing when the budget may be deleted, or why not: it has payments, or its year has started.</returns>
+    public UnitResult<BudgetError> Delete(bool hasPayments, DateOnly currentMonth)
+    {
+        if (hasPayments)
+        {
+            return new BudgetHasPaymentsError(Year);
+        }
+
+        // A month is frozen once it is before the current month, so the year has started when January is
+        if (BudgetCalendar.StateOf(Year, 1, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new BudgetYearStartedError(Year);
+        }
+
+        AddDomainEvent(new BudgetDeletedEvent(Id, Year));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Adds a category to the budget: a top-level one, or a subcategory under a top-level one. Categories nest at most
     /// two deep, and a category's name is unique among its siblings, ignoring case.
     /// </summary>
