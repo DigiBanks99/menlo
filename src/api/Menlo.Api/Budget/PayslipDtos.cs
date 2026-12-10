@@ -33,3 +33,10 @@ public sealed record PayslipDto(
     LineDto NetPay,
     IReadOnlyList<PlannedMonthDto> NetPayPlan,
     IReadOnlyList<PlannedMonthDto> TaxableIncome);
+
+/// <summary>
+/// A payslip with the lines that are part of it.
+/// </summary>
+/// <param name="Payslip">The payslip.</param>
+/// <param name="Lines">Its lines, each with the <c>PayslipKind</c> it has on the payslip. The net pay line is not one of them.</param>
+public sealed record PayslipLinesDto(PayslipDto Payslip, IReadOnlyList<LineDto> Lines);

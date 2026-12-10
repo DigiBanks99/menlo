@@ -32,6 +32,19 @@ public sealed class BudgetTools
     public static async Task<IReadOnlyList<BeneficiaryTagDto>> ListBeneficiaryTags(BeneficiaryTagHandlers tags, CancellationToken cancellationToken) =>
         await tags.ListAsync(cancellationToken);
 
+    [McpServerTool(Name = "list_payslips", ReadOnly = true)]
+    [Description("Lists a year's payslips: each has an id, name, owner (ownerId, a userId from list_members), its net pay line (netPay: the income line whose amounts Menlo works out from the payslip's lines, with its amount for each month) and its lines (lines: id, name, direction and the kind each has on the payslip: earning, companyContribution, deductionBeforeTax, tax or deductionAfterTax; the net pay line is not among them). Call it before renaming or removing payslips or joining lines to one with change_lines. Fails if the year has no budget: the budget must be created in Menlo first.")]
+    public static async Task<IReadOnlyList<PayslipItem>> ListPayslips(
+        PayslipHandlers payslips,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        CancellationToken cancellationToken) =>
+        [.. (await payslips.ListAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year)).Select(p => new PayslipItem(
+            p.Payslip.Id,
+            p.Payslip.Name,
+            p.Payslip.OwnerId,
+            new PayslipNetPayItem(p.Payslip.NetPay.Id, p.Payslip.NetPay.Name, [.. p.Payslip.NetPayPlan.Select(m => new PlannedMonthItem(m.Month, m.Amount))]),
+            [.. p.Lines.Select(l => new PayslipLineItem(l.Id, l.Name, l.Direction, l.PayslipKind))]))];
+
     [McpServerTool(Name = "add_triggered_changes", ReadOnly = false, Idempotent = false, Destructive = false)]
     [Description("Call get_budget first to read the budget, and pass its version: if the budget has changed since (or version is missing), the call is refused with \"The budget changed since you read it. Call get_budget again.\" and nothing is saved. Use it for a change that begins when something happens, such as +10% from the month a new job starts or -R500 once a loan is paid off: the line rises or falls by the rate from the month of the trigger onwards, and moves when the trigger moves. One call names one trigger, { name, expectedMonth }, so several triggers are several calls. The trigger is found by name (trimmed, ignoring case): it is used if it is expected in that month, created if the budget has none, and the call is refused, naming the existing trigger and its month, if the budget already has one of that name in another month. expectedMonth is 1 to 12 and can't be before the current month. Each item is { lineId, percent | amount }: give exactly one of percent (a number such as 10 for +10%, not below -100) or amount (a decimal string in rands with at most two decimal places, negative for a fall, such as \"500.00\" or \"-500.00\"). Do not use it for an 'event' line: it has no effect there and is refused. Use add_seasonal_variations instead for a change in only some months that doesn't depend on something happening, and commit_amounts for an amount that changes from a month onwards. An item that has the same trigger and the same rate as a change already on the line is skipped with created=false, so a repeated call adds nothing; a different rate on the same trigger is added and stacks. A refusal lists every refused item (the line and the reason) in one answer and saves nothing, even for the items that were fine, and a trigger the call would have created is not created. Answers the trigger (triggerId, triggerCreated) and each item, in order, with the change's id, lineId, created, and each month the line now has from the current month (months).")]
     public static async Task<TriggeredChangesAnswer> AddTriggeredChanges(
@@ -214,3 +227,12 @@ public sealed record PlannedMonthItem(int Month, decimal Planned);
 
 /// <summary>A member who can pay for a line.</summary>
 public sealed record MemberItem(Guid UserId, string DisplayName);
+
+/// <summary>A payslip as <c>list_payslips</c> answers it.</summary>
+public sealed record PayslipItem(Guid Id, string Name, Guid OwnerId, PayslipNetPayItem NetPay, IReadOnlyList<PayslipLineItem> Lines);
+
+/// <summary>A payslip's net pay line and its amount for each month.</summary>
+public sealed record PayslipNetPayItem(Guid LineId, string Name, IReadOnlyList<PlannedMonthItem> Months);
+
+/// <summary>A line of a payslip, with its kind.</summary>
+public sealed record PayslipLineItem(Guid LineId, string Name, LineDirection Direction, PayslipKind? Kind);

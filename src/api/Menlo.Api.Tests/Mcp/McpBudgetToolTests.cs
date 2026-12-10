@@ -1430,6 +1430,131 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         void ItShouldRefuseTheCall() => new[] { empty, missing }.ShouldAllBe(r => r.IsError);
     }
 
+    [Test]
+    public async Task GivenPayslips_WhenAddingThem()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid owner = session.Member.Id.Value;
+
+        ToolResult result = await session.CallListAsync("add_payslips", new object[]
+        {
+            new { ownerId = owner, name = "Main job" },
+            new { ownerId = owner, name = "main JOB" },
+            new { ownerId = Guid.NewGuid(), name = "Side job" },
+            new { ownerId = owner, name = " " },
+            new { ownerId = owner, name = "Side job" },
+        });
+        ToolResult listed = await session.CallAsync("list_payslips", new { year = session.Year });
+        Guid mainJob = result.Items[0].GetProperty("id").GetGuid();
+        Guid? modifiedBy = await session.ReadModifiedByAsync(listed.Json.EnumerateArray().First().GetProperty("netPay").GetProperty("lineId").GetGuid());
+
+        ItShouldAddTheValidPayslipsAndRefuseTheOthersWithTheirReasons();
+        ItShouldListEachPayslipWithItsOwnerAndNetPayLine();
+        ItShouldRecordTheSignedInMember();
+
+        void ItShouldAddTheValidPayslipsAndRefuseTheOthersWithTheirReasons() => result.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused", "ok"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.PayslipNameTaken"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.PayslipOwnerNotAMember"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.InvalidPayslipName"),
+            r => r.Json.GetProperty("accepted").GetInt32().ShouldBe(2),
+            r => r.Json.GetProperty("refused").GetInt32().ShouldBe(3));
+
+        void ItShouldListEachPayslipWithItsOwnerAndNetPayLine() => listed.Json.EnumerateArray().ToArray().ShouldSatisfyAllConditions(
+            payslips => payslips.Select(p => p.GetProperty("name").GetString()).ShouldBe(["Main job", "Side job"], ignoreOrder: true),
+            payslips => payslips.ShouldAllBe(p => p.GetProperty("ownerId").GetGuid() == owner),
+            payslips => payslips.Single(p => p.GetProperty("id").GetGuid() == mainJob).GetProperty("netPay").GetProperty("name").GetString().ShouldBe("Main job net pay"),
+            payslips => payslips.ShouldAllBe(p => p.GetProperty("lines").GetArrayLength() == 0));
+
+        void ItShouldRecordTheSignedInMember() => modifiedBy.ShouldBe(owner);
+    }
+
+    [Test]
+    public async Task GivenPayslips_WhenRenamingAndRemovingThem()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid owner = session.Member.Id.Value;
+        ToolResult added = await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" }, new { ownerId = owner, name = "Side job" } });
+        Guid mainJob = added.Items[0].GetProperty("id").GetGuid();
+        Guid sideJob = added.Items[1].GetProperty("id").GetGuid();
+        Guid unknown = Guid.NewGuid();
+
+        ToolResult renamed = await session.CallListAsync("rename_payslips", new object[]
+        {
+            new { payslipId = mainJob, name = "Day job" },
+            new { payslipId = mainJob, name = "Other" },
+            new { payslipId = sideJob, name = "day job" },
+            new { payslipId = unknown, name = "X" },
+        });
+        ToolResult removed = await session.CallListAsync("remove_payslips", new[] { sideJob, unknown });
+        ToolResult listed = await session.CallAsync("list_payslips", new { year = session.Year });
+
+        ItShouldRenameThePayslipAndItsNetPay();
+        ItShouldRemoveTheKnownPayslipAndRefuseTheUnknownOne();
+
+        void ItShouldRenameThePayslipAndItsNetPay() => renamed.ShouldSatisfyAllConditions(
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused"]),
+            r => r.Items[1].GetProperty("reason").GetString().ShouldContain("more than once"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.PayslipNameTaken"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.PayslipNotFound"),
+            _ => listed.Json.EnumerateArray().Single().GetProperty("netPay").GetProperty("name").GetString().ShouldBe("Day job net pay"));
+
+        void ItShouldRemoveTheKnownPayslipAndRefuseTheUnknownOne() => removed.ShouldSatisfyAllConditions(
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.PayslipNotFound"),
+            _ => listed.Json.EnumerateArray().Single().GetProperty("id").GetGuid().ShouldBe(mainJob));
+    }
+
+    [Test]
+    public async Task GivenLinesAndAPayslip_WhenJoiningThemAndCommittingAmounts()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid pay = (await session.AddCategoryAsync("Pay", parentId: null)).Id;
+        Guid salary = (await session.AddLineAsync(pay, "Salary", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        Guid paye = (await session.AddLineAsync(pay, "PAYE", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        Guid loose = (await session.AddLineAsync(pay, "Loose", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        ToolResult added = await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" } });
+        Guid payslip = added.Items.Single().GetProperty("id").GetGuid();
+
+        ToolResult joined = await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = salary, payslipId = payslip, payslipKind = "earning" },
+            new { lineId = paye, payslipId = payslip, payslipKind = "tax" },
+            new { lineId = loose, payslipId = payslip },
+            new { lineId = loose, payslipKind = "tax" },
+            new { lineId = loose, payslipId = Guid.NewGuid(), payslipKind = "earning" },
+        });
+        ToolResult listed = await session.CallAsync("list_payslips", new { year = session.Year });
+        Guid netPay = listed.Json.EnumerateArray().Single().GetProperty("netPay").GetProperty("lineId").GetGuid();
+        ToolResult committed = await session.CommitAsync(1, new[] { new { lineId = salary, amount = "10000" }, new { lineId = paye, amount = "2500" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult removed = await session.CallListAsync("remove_payslips", new[] { payslip });
+
+        ItShouldJoinTheLinesWithTheirKindsAndRefuseTheRest();
+        ItShouldListTheLinesWithTheirKinds();
+        ItShouldRecalculateTheNetPayWhenTheLinesAreCommitted();
+        ItShouldRefuseToRemoveAPayslipThatHasLines();
+
+        void ItShouldJoinTheLinesWithTheirKindsAndRefuseTheRest() => joined.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "ok", "refused", "refused", "refused"]),
+            r => r.Items[2].GetProperty("reason").GetString().ShouldContain("together"),
+            r => r.Items[3].GetProperty("reason").GetString().ShouldContain("together"),
+            r => r.Items[4].GetProperty("code").GetString().ShouldBe("Budget.PayslipNotFound"));
+
+        void ItShouldListTheLinesWithTheirKinds() => listed.Json.EnumerateArray().Single().GetProperty("lines").EnumerateArray()
+            .Select(l => (l.GetProperty("name").GetString(), l.GetProperty("kind").GetString()))
+            .ShouldBe([("PAYE", "Tax"), ("Salary", "Earning")]);
+
+        void ItShouldRecalculateTheNetPayWhenTheLinesAreCommitted() => committed.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            _ => session.Months(plan, netPay).ShouldAllBe(m => m == 7500m));
+
+        void ItShouldRefuseToRemoveAPayslipThatHasLines() => removed.Items.Single().GetProperty("status").GetString().ShouldBe("refused");
+    }
+
     private static IEnumerable<JsonElement> RefusedItems(ToolResult result)
     {
         const string marker = "Refused as JSON: ";
