@@ -1,0 +1,1 @@
+The per-child lines (school fees, clothes, gifts, parties, extramural activities for Kind1, Kind2 and Kind3, and the savings lines of each child) were added with a beneficiary tag of that child (`beneficiary: { tagId }`), and the three tags exist once each. The adults' lines in clothes and gifts have the member as beneficiary.

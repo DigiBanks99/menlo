@@ -1,0 +1,1 @@
+The four costs that change payer when the flat is let (water, rates, house help, garden services) are each one line, not two, and each has a triggered who-pays change to Eval Partner at 100% from the trigger's month.

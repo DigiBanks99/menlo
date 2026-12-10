@@ -9,7 +9,7 @@ year, reads the budget back from the host, and has Claude grade the case's grade
 The host must be running (see skills/README.md). The token comes from MENLO_EVAL_TOKEN or from --host-log.
 Results go to skills/eval-results/, or eval-results-baseline/ with --no-skill (both ignored by git): one folder per skill and case.
 """
-import argparse, concurrent.futures, json, os, pathlib, random, re, subprocess, sys, tempfile, urllib.request
+import argparse, concurrent.futures, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent
 URL = "http://localhost:5280/mcp"
@@ -45,14 +45,26 @@ def split_prompt(path):
     return text.strip()
 
 
+def prompt_settings(path):
+    """The key: value lines of a prompt's front matter (max_turns, timeout_seconds, tools, check, trace_limit, state_limit)."""
+    text = path.read_text()
+    if not text.startswith("---"):
+        return {}
+    return dict(re.findall(r"^(\w+):\s*(.+?)\s*$", text.split("---", 2)[1], re.M))
+
+
 def skill_text(skill_dir):
     parts = [(skill_dir / "SKILL.md").read_text()]
     for ref in sorted((skill_dir / "references").glob("*.md")) if (skill_dir / "references").exists() else []:
         parts.append(f"\n\n# Reference: {ref.name}\n\n{ref.read_text()}")
+    if skill_dir.name == "menlo-budget-import":  # the index: the recipes it points to are installed beside it
+        for recipe in sorted(skill_dir.parent.glob("menlo-*/SKILL.md")):
+            if recipe.parent != skill_dir:
+                parts.append(f"\n\n# Skill: {recipe.parent.name}\n\n{recipe.read_text()}")
     return "You have this skill. Follow it.\n\n" + "".join(parts)
 
 
-def digest(stream):
+def digest(stream, call_limit=1500, result_limit=1200):
     """The tool calls (with their answers) and the final message of a stream-json run."""
     lines, calls = [], {}
     for raw in stream.splitlines():
@@ -66,12 +78,12 @@ def digest(stream):
                 lines.append(f"ASSISTANT: {block['text']}")
             elif block.get("type") == "tool_use":
                 calls[block["id"]] = block["name"].replace("mcp__menlo-eval__", "")
-                lines.append(f"CALL {calls[block['id']]}: {json.dumps(block['input'])[:1500]}")
+                lines.append(f"CALL {calls[block['id']]}: {json.dumps(block['input'])[:call_limit]}")
             elif block.get("type") == "tool_result":
                 content = block.get("content")
                 if isinstance(content, list):
                     content = " ".join(c.get("text", "") for c in content)
-                lines.append(f"RESULT {calls.get(block.get('tool_use_id'), '')}: {str(content)[:1200]}")
+                lines.append(f"RESULT {calls.get(block.get('tool_use_id'), '')}: {str(content)[:result_limit]}")
     return "\n".join(lines)
 
 
@@ -93,41 +105,66 @@ def final_state(tok, year):
     return state
 
 
-def run_claude(extra, prompt, model, cwd):
+def run_claude(extra, prompt, model, cwd, timeout=1500):
     cmd = ["claude", "-p", "--model", model, "--output-format", "stream-json", "--verbose", *extra]
-    return subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=1500).stdout
+    try:
+        return subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=timeout).stdout
+    except subprocess.TimeoutExpired as e:  # keep what was said and done so far
+        out = e.stdout or ""
+        return out.decode() if isinstance(out, bytes) else out
 
 
 def run_case(args, tok, skill, case):
     year = random.randint(3000, 9000)
     out = ROOT / ("eval-results-baseline" if args.no_skill else "eval-results") / skill / case.name
     out.mkdir(parents=True, exist_ok=True)
+    settings = prompt_settings(case / "prompt.md")
     prompt = split_prompt(case / "prompt.md").replace("{{year}}", str(year))
+    tools = ["mcp__menlo-eval__*", *[t.strip() for t in settings.get("tools", "").split(",") if t.strip()]]
     with tempfile.TemporaryDirectory() as tmp:
+        for shared in (ROOT / skill / "evals").iterdir():  # files beside the cases, such as a sample workbook
+            if shared.is_file() and shared.suffix != ".py":
+                shutil.copy(shared, tmp)
         config = pathlib.Path(tmp) / "mcp.json"
         config.write_text(json.dumps({"mcpServers": {"menlo-eval": {"type": "http", "url": URL, "headers": {"Authorization": f"Bearer {tok}"}}}}))
-        stream = run_claude(["--strict-mcp-config", "--mcp-config", str(config), "--allowedTools", "mcp__menlo-eval__*",
-                             *([] if args.no_skill else ["--append-system-prompt", skill_text(ROOT / skill)])], prompt, args.model, tmp)
+        stream = run_claude(["--strict-mcp-config", "--mcp-config", str(config), "--allowedTools", *tools,
+                             *(["--max-turns", settings["max_turns"]] if "max_turns" in settings else []),
+                             *([] if args.no_skill else ["--append-system-prompt", skill_text(ROOT / skill)])],
+                            prompt, args.model, tmp, int(settings.get("timeout_seconds", 1500)))
     (out / "transcript.jsonl").write_text(stream)
-    trace = digest(stream)
+    trace = digest(stream, int(settings.get("trace_limit", 1500)), int(settings.get("result_limit", 1200)))
     state = final_state(tok, year)
     (out / "state.json").write_text(json.dumps(state, indent=1))
     graders = [split_prompt(g) for g in sorted((case / "graders").glob("*.md"))]
+    checked = []  # a deterministic check some cases have: a script that compares the saved budget with expected figures
+    if "check" in settings:
+        done = subprocess.run([sys.executable, str(ROOT / skill / "evals" / settings["check"]), "--year", str(year)],
+                              capture_output=True, text=True, env={**os.environ, "MENLO_EVAL_TOKEN": tok})
+        try:
+            answer = json.loads(done.stdout)
+        except ValueError:
+            answer = {"passed": False, "failures": [f"the check did not answer: {done.stdout[-300:]} {done.stderr[-300:]}"], "summary": []}
+        (out / "check.json").write_text(json.dumps(answer, indent=1))
+        checked = [{"text": f"The check script finds the saved budget equal to the workbook ({settings['check']})", "passed": answer["passed"],
+                    "evidence": "; ".join(answer["summary"] + answer["failures"][:12])}]
     grading_prompt = (
         "You grade an eval of a skill that teaches Claude to model a household budget in Menlo. Below are the prompt Claude was given, "
         "the tool calls it made with their answers, the budget as it stands afterwards, and numbered assertions. Judge each assertion "
         "only from that evidence; the budget state is the truth about what was saved, the tool calls show what was sent (for example a "
         "line's type, payers and beneficiary, which the budget read doesn't show). Months are numbered 1 to 12 and the budget's year is "
         f"{year}. Answer with only JSON: {{\"expectations\":[{{\"text\":..., \"passed\":true|false, \"evidence\":...}}]}}.\n\n"
-        f"## Prompt\n{prompt}\n\n## Tool calls\n{trace}\n\n## Budget afterwards\n{json.dumps(state)[:60000]}\n\n## Assertions\n"
+        f"## Prompt\n{prompt}\n\n## Tool calls\n{trace}\n\n## Budget afterwards\n{json.dumps(state)[:int(settings.get('state_limit', 60000))]}\n\n## Assertions\n"
         + "\n".join(f"{i + 1}. {g}" for i, g in enumerate(graders)))
-    with tempfile.TemporaryDirectory() as tmp:
-        raw = run_claude([], grading_prompt, args.model, tmp)
-    result = next((json.loads(l)["result"] for l in raw.splitlines() if '"type":"result"' in l), "")
-    try:
-        grading = json.loads(re.search(r"\{.*\}", result, re.S).group(0))
-    except Exception:
-        grading = {"expectations": [{"text": g, "passed": False, "evidence": f"grader answer unreadable: {result[:300]}"} for g in graders]}
+    grading = {"expectations": []}
+    if graders:
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = run_claude([], grading_prompt, args.model, tmp)
+        result = next((json.loads(l)["result"] for l in raw.splitlines() if '"type":"result"' in l), "")
+        try:
+            grading = json.loads(re.search(r"\{.*\}", result, re.S).group(0))
+        except Exception:
+            grading = {"expectations": [{"text": g, "passed": False, "evidence": f"grader answer unreadable: {result[:300]}"} for g in graders]}
+    grading["expectations"] = checked + grading["expectations"]
     passed = sum(1 for e in grading["expectations"] if e["passed"])
     grading["summary"] = {"passed": passed, "total": len(grading["expectations"]), "year": year}
     (out / "grading.json").write_text(json.dumps(grading, indent=1))
