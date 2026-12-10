@@ -437,6 +437,19 @@ public sealed class Line : IEntity<LineId>, IAuditable
             .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
             .Select(c => c.CopyToNextYear(triggers.Carried[c.TriggerId].Id)));
 
+        // The who-pays changes and rental shares of triggers still expected carry too, following next year's copy of the
+        // trigger and in the order they were added. Those of triggers that have happened are already in the base above.
+        // Kept months belong to frozen months of this year, and next year has none, so they stay behind
+        foreach (TriggeredPayerChange change in TriggeredPayerChanges.Where(c => triggers.Carried.ContainsKey(c.TriggerId)))
+        {
+            copy.AddTriggeredPayers(triggers.Carried[change.TriggerId].Id, change.Payers.Select(payer => payer with { }));
+        }
+
+        foreach (TriggeredRentalShare share in _triggeredRentalShares.Where(s => triggers.Carried.ContainsKey(s.TriggerId)).OrderBy(s => s.Sequence))
+        {
+            copy.AddTriggeredRentalShare(triggers.Carried[share.TriggerId].Id, share.RentalUnitId, share.Percent);
+        }
+
         // A seasonal variation isn't part of the baseline, however it shapes December: it comes round again in its months
         copy._seasonalVariations.AddRange(_seasonalVariations.Select(v => v.CopyToNextYear()));
         Dictionary<TriggerId, int> nextMonths = triggers.Carried.Values.ToDictionary(t => t.Id, t => t.Month);

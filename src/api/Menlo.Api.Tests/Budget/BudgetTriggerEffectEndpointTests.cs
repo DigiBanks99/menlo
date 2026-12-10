@@ -295,6 +295,66 @@ public sealed class BudgetTriggerEffectEndpointTests(PostgresApiFixture fixture)
         await ItShouldBeRefused(refused, HttpStatusCode.BadRequest, "Budget.InvalidRentalShare");
     }
 
+    [Test]
+    public async Task CopyingFoldsAHappenedTriggersEffectsAndCarriesAnExpectedOnesWithTheirs()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MonthOf(year, 5));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        Guid ben = (await ProvisionAsync(factory)).Id.Value;
+        RentalUnitDto unit = await AddUnitAsync(client);
+        TriggerDto october = await AddTriggerAsync(client, year, "Helper leaves", 10);
+        List<PayerDto> split = [new(s.Member, 30), new(ben, 70)];
+        List<PayerDto> benAlone = [new(ben, 100)];
+        (await AddPayersAsync(client, year, s.Line.Id, new TriggeredPayersRequest(s.Trigger.Id, split))).EnsureSuccessStatusCode();
+        (await AddShareAsync(client, year, s.Line.Id, new TriggeredRentalShareRequest(s.Trigger.Id, unit.Id, 30m))).EnsureSuccessStatusCode();
+        (await AddPayersAsync(client, year, s.Line.Id, new TriggeredPayersRequest(october.Id, benAlone))).EnsureSuccessStatusCode();
+        (await AddShareAsync(client, year, s.Line.Id, new TriggeredRentalShareRequest(october.Id, unit.Id, 50m))).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/copy",
+            new CopyBudgetRequest([new CopyTriggerChoiceDto(s.Trigger.Id, true), new CopyTriggerChoiceDto(october.Id, false)]),
+            Cancellation);
+        Line next = await StoredOnlyLineAsync(factory, year + 1);
+        Menlo.Lib.Budget.Entities.Budget nextBudget = await StoredBudgetAsync(factory, year + 1);
+        PlanLineDto planned = await PlanLineAsync(client, year + 1, next.Id.Value);
+
+        ItShouldCreateNextYear();
+        ItShouldFoldTheTriggerThatHappened();
+        ItShouldCarryTheOtherTriggerWithItsEffects();
+        ItShouldListTheCarriedEffectsOnThePlan();
+
+        void ItShouldCreateNextYear() => response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        void ItShouldFoldTheTriggerThatHappened() => next.ShouldSatisfyAllConditions(
+            l => l.Payers.Select(p => (p.UserId.Value, p.Percent)).ShouldBe([(s.Member, 30), (ben, 70)], ignoreOrder: true),
+            l => l.RentalShareFor(new RentalUnitId(unit.Id), 1, nextBudget.TriggerMonths).ShouldBe(30m),
+            _ => nextBudget.Triggers.ShouldHaveSingleItem().Name.ShouldBe("Helper leaves"));
+
+        void ItShouldCarryTheOtherTriggerWithItsEffects() => next.ShouldSatisfyAllConditions(
+            l => l.TriggeredPayerChanges.ShouldHaveSingleItem().TriggerId.ShouldBe(nextBudget.Triggers.Single().Id),
+            l => l.TriggeredRentalShares.ShouldHaveSingleItem().TriggerId.ShouldBe(nextBudget.Triggers.Single().Id),
+            l => l.PayersFor(10, nextBudget.TriggerMonths).ShouldHaveSingleItem().UserId.Value.ShouldBe(ben),
+            l => l.RentalShareFor(new RentalUnitId(unit.Id), 10, nextBudget.TriggerMonths).ShouldBe(50m));
+
+        void ItShouldListTheCarriedEffectsOnThePlan()
+        {
+            planned.TriggeredPayers.ShouldNotBeNull().ShouldHaveSingleItem();
+            planned.TriggeredRentalShares.ShouldNotBeNull().ShouldHaveSingleItem();
+        }
+    }
+
+    private static async Task<Menlo.Lib.Budget.Entities.Budget> StoredBudgetAsync(PostgresTestWebApplicationFactory factory, int year)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        return await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == year, Cancellation);
+    }
+
+    private static async Task<Line> StoredOnlyLineAsync(PostgresTestWebApplicationFactory factory, int year) =>
+        (await StoredBudgetAsync(factory, year)).Lines.Single();
+
     private static async Task ItShouldBeRefused(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         response.StatusCode.ShouldBe(status);
