@@ -96,6 +96,8 @@ public sealed class ToolList(IBudgetContext context)
         SeasonalVariationMonthsFrozenError => $"{error.Message} Every month named is before the current month.",
         TriggerNameInOtherMonthError e => $"The budget already has a trigger named '{e.Name}' expected in month {e.ExistingMonth}. Use that trigger's id, or a different name for a different trigger.",
         TriggerMonthFrozenError e => $"{error.Message} Month {e.Month} is before the current month.",
+        TriggerHasEffectsError => $"{error.Message} Remove its effects first: remove_conditional_changes, remove_triggered_payers and remove_triggered_rental_shares, each in an earlier call; get_budget lists them on each line.",
+        TriggerEffectNotFoundError => $"{error.Message} Use ids from a line's triggeredPayers or triggeredRentalShares in get_budget for this year.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",
         _ => error.Message,
     };

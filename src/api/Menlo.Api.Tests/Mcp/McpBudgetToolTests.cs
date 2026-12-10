@@ -2011,6 +2011,152 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             .ToArray();
     }
 
+    [Test]
+    public async Task GivenAWhoPaysEffectOnAJuneTrigger_WhenTheTriggerMovesToAugust()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid partner = await session.AddMemberAsync("Partner");
+        Guid category = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        Guid helper = (await session.AddLineAsync(category, "House help", Payers(owner, 100), new { household = true })).Id;
+        (await session.CommitAsync(1, new[] { new { lineId = helper, amount = "1000" } })).IsError.ShouldBeFalse();
+        Guid trigger = OnlyId(await session.CallListAsync("add_triggers", new[] { new { name = "Partner takes over", expectedMonth = 6 } }));
+
+        ToolResult added = await session.CallListAsync("add_triggered_payers", new object[]
+        {
+            new { lineId = helper, triggerId = trigger, payers = Payers(partner, 100) },
+            new { lineId = helper, triggerId = trigger, payers = new[] { new { userId = owner, percent = 50 } } },
+            new { lineId = helper, triggerId = Guid.NewGuid(), payers = Payers(partner, 100) },
+            new { lineId = Guid.NewGuid(), triggerId = trigger, payers = Payers(partner, 100) },
+            new { lineId = helper, triggerId = trigger, payers = Payers(Guid.NewGuid(), 100) },
+        });
+        Guid effect = added.Items[0].GetProperty("id").GetGuid();
+        ToolResult beforeMove = await session.CallAsync("get_totals", new { year = session.Year, memberId = partner });
+        ToolResult refusedRemoval = await session.CallListAsync("remove_triggers", new[] { trigger });
+        ToolResult moved = await session.CallListAsync("change_triggers", new[] { new { triggerId = trigger, expectedMonth = 8 } });
+        ToolResult afterMove = await session.CallAsync("get_totals", new { year = session.Year, memberId = partner });
+        ToolResult ownerAfterMove = await session.CallAsync("get_totals", new { year = session.Year, memberId = owner });
+        ToolResult budget = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult removed = await session.CallListAsync("remove_triggered_payers", new[] { effect, effect, Guid.NewGuid() });
+        ToolResult afterRemoval = await session.CallAsync("get_totals", new { year = session.Year, memberId = partner });
+        ToolResult triggerRemoved = await session.CallListAsync("remove_triggers", new[] { trigger });
+
+        ItShouldAddTheEffectAndRefuseTheRest();
+        ItShouldShowTheEffectOnTheLine();
+        ItShouldMoveThePartnersTotalsToAugust();
+        ItShouldRefuseRemovingATriggerThatHasAnEffect();
+        ItShouldRemoveTheEffectAndRefuseAnUnknownOne();
+
+        void ItShouldAddTheEffectAndRefuseTheRest() => added.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused", "refused"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.InvalidPayers"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.TriggerNotFound"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.LineNotFound"),
+            r => r.Items[4].GetProperty("code").GetString().ShouldNotBeNullOrEmpty());
+
+        void ItShouldShowTheEffectOnTheLine() => budget.Json.GetProperty("categories").EnumerateArray()
+            .SelectMany(c => c.GetProperty("lines").EnumerateArray())
+            .Single(l => l.GetProperty("id").GetGuid() == helper)
+            .GetProperty("triggeredPayers").EnumerateArray().Single().ShouldSatisfyAllConditions(
+                e => e.GetProperty("id").GetGuid().ShouldBe(effect),
+                e => e.GetProperty("triggerId").GetGuid().ShouldBe(trigger),
+                e => e.GetProperty("payers").EnumerateArray().Single().GetProperty("userId").GetGuid().ShouldBe(partner));
+
+        void ItShouldMoveThePartnersTotalsToAugust() => ShouldSatisfyAll(
+            () => ExpensesOf(beforeMove).ShouldBe(["0.00", "0.00", "0.00", "0.00", "0.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00"]),
+            () => moved.Items.Single().GetProperty("status").GetString().ShouldBe("ok"),
+            () => ExpensesOf(afterMove).ShouldBe(["0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00"]),
+            () => ExpensesOf(ownerAfterMove).ShouldBe(["1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "1000.00", "0.00", "0.00", "0.00", "0.00", "0.00"]));
+
+        void ItShouldRefuseRemovingATriggerThatHasAnEffect() => refusedRemoval.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("code").GetString().ShouldBe("Budget.TriggerHasEffects"),
+            i => i.GetProperty("reason").GetString().ShouldContain("remove_triggered_payers"));
+
+        void ItShouldRemoveTheEffectAndRefuseAnUnknownOne() => ShouldSatisfyAll(
+            () => removed.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused"]),
+            () => removed.Items[1].GetProperty("code").GetString().ShouldBe("Budget.TriggerEffectNotFound"),
+            () => removed.Items[2].GetProperty("code").GetString().ShouldBe("Budget.TriggerEffectNotFound"),
+            () => ExpensesOf(afterRemoval).ShouldBe(Enumerable.Repeat("0.00", 12)),
+            () => triggerRemoved.Items.Single().GetProperty("status").GetString().ShouldBe("ok"));
+    }
+
+    [Test]
+    public async Task GivenARentalShareEffectOnATrigger_WhenReadingTheRentalUnitsTotals()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid unit = OnlyId(await session.CallListAsync("add_rental_units", new[] { new { name = Unique("Cottage") } }));
+        Guid category = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        Guid electricity = (await session.AddLineAsync(category, "Electricity", Payers(owner, 100), new { household = true })).Id;
+        Guid rent = OnlyId(await session.CallListAsync("add_lines", new[]
+        {
+            new { categoryId = category, name = "Rent", direction = "income", lineType = "fixed", payers = Payers(owner, 100), beneficiary = new { household = true }, rentalUnitId = (Guid?)unit },
+        }));
+        (await session.CommitAsync(1, new[] { new { lineId = electricity, amount = "1000" }, new { lineId = rent, amount = "500" } })).IsError.ShouldBeFalse();
+        Guid trigger = OnlyId(await session.CallListAsync("add_triggers", new[] { new { name = "Tenant moves in", expectedMonth = 4 } }));
+
+        ToolResult added = await session.CallListAsync("add_triggered_rental_shares", new object[]
+        {
+            new { lineId = electricity, triggerId = trigger, rentalUnitId = unit, percent = 40m },
+            new { lineId = electricity, triggerId = trigger, rentalUnitId = unit, percent = 150m },
+            new { lineId = electricity, triggerId = trigger, rentalUnitId = Guid.NewGuid(), percent = 10m },
+            new { lineId = rent, triggerId = trigger, rentalUnitId = unit, percent = 10m },
+            new { lineId = electricity, triggerId = Guid.NewGuid(), rentalUnitId = unit, percent = 10m },
+            new { lineId = Guid.NewGuid(), triggerId = trigger, rentalUnitId = unit, percent = 10m },
+        });
+        Guid effect = added.Items[0].GetProperty("id").GetGuid();
+        ToolResult rental = await session.CallAsync("get_totals", new { year = session.Year, rentalUnitId = unit });
+        ToolResult budget = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult removed = await session.CallListAsync("remove_triggered_rental_shares", new[] { effect, Guid.NewGuid() });
+        ToolResult afterRemoval = await session.CallAsync("get_totals", new { year = session.Year, rentalUnitId = unit });
+
+        ItShouldAddTheShareAndRefuseTheRest();
+        ItShouldShowTheShareOnTheLine();
+        ItShouldCarryTheSharesExpensesFromTheTriggersMonth();
+        ItShouldRemoveTheShare();
+
+        void ItShouldAddTheShareAndRefuseTheRest() => added.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused", "refused", "refused"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.InvalidRentalShare"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("RentalUnit.NotFound"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.RentalShareNotExpense"),
+            r => r.Items[4].GetProperty("code").GetString().ShouldBe("Budget.TriggerNotFound"),
+            r => r.Items[5].GetProperty("code").GetString().ShouldBe("Budget.LineNotFound"));
+
+        void ItShouldShowTheShareOnTheLine() => budget.Json.GetProperty("categories").EnumerateArray()
+            .SelectMany(c => c.GetProperty("lines").EnumerateArray())
+            .Single(l => l.GetProperty("id").GetGuid() == electricity)
+            .GetProperty("triggeredRentalShares").EnumerateArray().Single().ShouldSatisfyAllConditions(
+                e => e.GetProperty("id").GetGuid().ShouldBe(effect),
+                e => e.GetProperty("triggerId").GetGuid().ShouldBe(trigger),
+                e => e.GetProperty("rentalUnitId").GetGuid().ShouldBe(unit),
+                e => e.GetProperty("percent").GetDecimal().ShouldBe(40m));
+
+        void ItShouldCarryTheSharesExpensesFromTheTriggersMonth() => ExpensesOfUnit(rental)
+            .ShouldBe(["0.00", "0.00", "0.00", "400.00", "400.00", "400.00", "400.00", "400.00", "400.00", "400.00", "400.00", "400.00"]);
+
+        void ItShouldRemoveTheShare() => ShouldSatisfyAll(
+            () => removed.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused"]),
+            () => removed.Items[1].GetProperty("code").GetString().ShouldBe("Budget.TriggerEffectNotFound"),
+            () => ExpensesOfUnit(afterRemoval).ShouldBe(Enumerable.Repeat("0.00", 12)));
+    }
+
+    private static void ShouldSatisfyAll(params Action[] checks)
+    {
+        foreach (Action check in checks)
+        {
+            check();
+        }
+    }
+
+    private static string?[] ExpensesOf(ToolResult totals) => [.. totals.Json.GetProperty("members").EnumerateArray().Single()
+        .GetProperty("months").EnumerateArray().Select(m => m.GetProperty("expenses").GetString())];
+
+    private static string?[] ExpensesOfUnit(ToolResult totals) => [.. totals.Json.GetProperty("rentalUnits").EnumerateArray().Single()
+        .GetProperty("months").EnumerateArray().Select(m => m.GetProperty("expenses").GetString())];
+
     private static string Rand(decimal amount) => amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 
     private static Guid OnlyId(ToolResult result)

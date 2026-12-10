@@ -778,6 +778,22 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         })?.Id.Value;
     }
 
+    /// <summary>
+    /// Finds the line that holds a trigger effect: a triggered who-pays change or a triggered rental share.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="rentalShare"><see langword="true"/> to look for a triggered rental share, <see langword="false"/> for a triggered who-pays change.</param>
+    /// <param name="effectId">The effect's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The line's ID, or <see langword="null"/> when the year has no budget or none of its lines has such an effect.</returns>
+    public async Task<Guid?> FindLineOfTriggerEffectAsync(int year, bool rentalShare, Guid effectId, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        return budget?.Lines.FirstOrDefault(l => rentalShare
+            ? l.TriggeredRentalShares.Any(s => s.Id.Value == effectId)
+            : l.TriggeredPayerChanges.Any(c => c.Id.Value == effectId))?.Id.Value;
+    }
+
     private static IReadOnlyList<PlannedMonthDto> PlannedFromNow(int year, Line line, DateOnly currentMonth) =>
     [
         .. line.PlannedAmounts
