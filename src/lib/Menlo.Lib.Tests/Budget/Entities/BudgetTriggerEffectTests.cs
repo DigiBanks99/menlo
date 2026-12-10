@@ -379,6 +379,101 @@ public sealed class BudgetTriggerEffectTests
         copied.RentalShareFor(Flat, 1, new Dictionary<TriggerId, int>()).ShouldBe(30m);
     }
 
+    [Test]
+    public void ATriggerStillExpectedCarriesItsSplitAndShareAndNextYearsBaseExcludesThem()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+        Trigger june = budget.AddTrigger("Tenant moves in", 6, May2027).Value;
+        budget.AddTriggeredPayers(water.Id, june.Id, ThirtySeventy, May2027, Members);
+        budget.AddTriggeredRentalShare(water.Id, june.Id, Flat, 30m, May2027, Units);
+
+        BudgetAggregate next = budget.CopyToNextYear([new TriggerChoice(june.Id, Realized: false)], May2027).Value;
+        Line copied = next.Lines.Single();
+        Trigger carried = next.Triggers.Single();
+
+        ItShouldCarryTheTrigger();
+        ItShouldCarryTheSplitFollowingTheNewTrigger();
+        ItShouldCarryTheShareFollowingTheNewTrigger();
+        ItShouldStartFromDecembersBaseWithoutThem();
+        ItShouldApplyThemFromTheTriggersMonth();
+
+        void ItShouldCarryTheTrigger() => carried.ExpectedMonth.ShouldBe(6);
+
+        void ItShouldCarryTheSplitFollowingTheNewTrigger() => copied.TriggeredPayerChanges.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            c => c.TriggerId.ShouldBe(carried.Id),
+            c => c.Payers.ShouldBe(ThirtySeventy, ignoreOrder: true),
+            c => c.Id.ShouldNotBe(water.TriggeredPayerChanges.Single().Id));
+
+        void ItShouldCarryTheShareFollowingTheNewTrigger() => copied.TriggeredRentalShares.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            s => s.TriggerId.ShouldBe(carried.Id),
+            s => s.RentalUnitId.ShouldBe(Flat),
+            s => s.Percent.ShouldBe(30m),
+            s => s.Id.ShouldNotBe(water.TriggeredRentalShares.Single().Id));
+
+        void ItShouldStartFromDecembersBaseWithoutThem() => copied.ShouldSatisfyAllConditions(
+            l => l.Payers.ShouldBe(AnnaAlone),
+            l => l.RentalShareFor(Flat, 1, new Dictionary<TriggerId, int>()).ShouldBe(0m));
+
+        void ItShouldApplyThemFromTheTriggersMonth() => copied.ShouldSatisfyAllConditions(
+            l => l.PayersFor(5, next.TriggerMonths).ShouldBe(AnnaAlone),
+            l => l.PayersFor(6, next.TriggerMonths).Count.ShouldBe(2),
+            l => l.RentalShareFor(Flat, 5, next.TriggerMonths).ShouldBe(0m),
+            l => l.RentalShareFor(Flat, 6, next.TriggerMonths).ShouldBe(30m));
+    }
+
+    [Test]
+    public void AHappenedTriggerLeavesNoTriggerOrEffectsAndFoldsBothKindsIn()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+        Trigger june = budget.AddTrigger("Tenant moves in", 6, May2027).Value;
+        budget.AddTriggeredPayers(water.Id, june.Id, ThirtySeventy, May2027, Members);
+        budget.AddTriggeredRentalShare(water.Id, june.Id, Flat, 30m, May2027, Units);
+
+        BudgetAggregate next = budget.CopyToNextYear([new TriggerChoice(june.Id, Realized: true)]).Value;
+        Line copied = next.Lines.Single();
+
+        next.Triggers.ShouldBeEmpty();
+        copied.TriggeredPayerChanges.ShouldBeEmpty();
+        copied.TriggeredRentalShares.ShouldBeEmpty();
+        copied.PayersFor(1, next.TriggerMonths).ShouldBe(ThirtySeventy, ignoreOrder: true);
+        copied.RentalShareFor(Flat, 1, next.TriggerMonths).ShouldBe(30m);
+    }
+
+    [Test]
+    public void AHappenedAndAnExpectedTriggerOnOneLineFoldAndCarryApart()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+        Trigger june = budget.AddTrigger("Tenant moves in", 6, May2027).Value;
+        Trigger october = budget.AddTrigger("Helper leaves", 10, May2027).Value;
+        budget.AddTriggeredPayers(water.Id, june.Id, ThirtySeventy, May2027, Members);
+        budget.AddTriggeredPayers(water.Id, october.Id, BenAlone, May2027, Members);
+        budget.AddTriggeredRentalShare(water.Id, june.Id, Flat, 30m, May2027, Units);
+        budget.AddTriggeredRentalShare(water.Id, october.Id, Flat, 50m, May2027, Units);
+
+        BudgetAggregate next = budget.CopyToNextYear(
+            [new TriggerChoice(june.Id, Realized: true), new TriggerChoice(october.Id, Realized: false)],
+            May2027).Value;
+        Line copied = next.Lines.Single();
+
+        copied.PayersFor(1, next.TriggerMonths).ShouldBe(ThirtySeventy, ignoreOrder: true);
+        copied.PayersFor(10, next.TriggerMonths).ShouldBe(BenAlone);
+        copied.RentalShareFor(Flat, 9, next.TriggerMonths).ShouldBe(30m);
+        copied.RentalShareFor(Flat, 10, next.TriggerMonths).ShouldBe(50m);
+    }
+
+    [Test]
+    public void AnExpectedTriggerWhoseMonthHasPassedCarriesItsEffectsFromJanuary()
+    {
+        (BudgetAggregate budget, Line water) = BudgetWithLine();
+        Trigger march = budget.AddTrigger("Helper starts", 3, new DateOnly(2027, 2, 1)).Value;
+        budget.AddTriggeredPayers(water.Id, march.Id, ThirtySeventy, new DateOnly(2027, 2, 1), Members);
+
+        BudgetAggregate next = budget.CopyToNextYear([new TriggerChoice(march.Id, Realized: false)], May2027).Value;
+
+        next.Triggers.Single().ExpectedMonth.ShouldBe(1);
+        next.Lines.Single().PayersFor(1, next.TriggerMonths).Count.ShouldBe(2);
+    }
+
     private static (BudgetAggregate Budget, Line Line) BudgetWithLine()
     {
         BudgetAggregate budget = BudgetAggregate.Create(2027).Value;
