@@ -54,6 +54,15 @@ public static class BudgetEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         budgets
+            .MapDelete("/{year:int}", Delete)
+            .WithName("DeleteBudget")
+            .WithSummary("Deletes a year's budget as a whole, with its categories, lines, payslips, triggers and proposals. Beneficiary tags and rental units stay. Refused when a line has a payment, or when the year has started.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets
             .MapPost("/{year:int}/copy", CopyToNextYear)
             .WithName("CopyBudgetToNextYear")
             .WithSummary("Copies a year's budget to next year: its categories and lines, each line's baseline from December, and all twelve months planned. A trigger that has happened folds into the baseline; one still expected carries. Overrides and actuals stay behind.")
@@ -122,6 +131,23 @@ public static class BudgetEndpoints
         return created.Error is BudgetYearTakenError
             ? Problem(created.Error, "The year already has a budget", StatusCodes.Status409Conflict)
             : Problem(created.Error, "The budget can't be created", StatusCodes.Status400BadRequest);
+    }
+
+    private static async Task<IResult> Delete(int year, BudgetHandlers handlers, CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> deleted = await handlers.DeleteAsync(year, cancellationToken);
+        if (deleted.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        return deleted.Error switch
+        {
+            BudgetNotFoundError => Problem(deleted.Error, "The year has no budget", StatusCodes.Status404NotFound),
+            BudgetHasPaymentsError => Problem(deleted.Error, "The budget has payments", StatusCodes.Status409Conflict),
+            BudgetYearStartedError => Problem(deleted.Error, "The year has started", StatusCodes.Status422UnprocessableEntity),
+            _ => Problem(deleted.Error, "The budget can't be deleted", StatusCodes.Status400BadRequest)
+        };
     }
 
     private static async Task<IResult> Get(int year, BudgetHandlers handlers, CancellationToken cancellationToken) =>

@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
@@ -7,6 +8,7 @@ using Menlo.Lib.Common.ValueObjects;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
 namespace Menlo.Api.Mcp;
 
@@ -14,6 +16,55 @@ namespace Menlo.Api.Mcp;
 [McpServerToolType]
 public sealed class BudgetTools
 {
+    [McpServerTool(Name = "create_budget", ReadOnly = false, Idempotent = false, Destructive = false)]
+    [Description("Creates the budget for one calendar year, empty: no categories, lines or payslips. Answers its id, year and version (an opaque string; pass it to the write tools and to delete_budget, no get_budget needed). A year that already has a budget is refused with Budget.YearTaken and nothing changes.")]
+    public static async Task<CreatedBudgetItem> CreateBudget(
+        BudgetHandlers budgets,
+        IBudgetContext context,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        CancellationToken cancellationToken)
+    {
+        Result<BudgetDto, BudgetError> created = await budgets.CreateAsync(year, cancellationToken);
+        if (created.IsFailure)
+        {
+            throw new McpException($"{created.Error.Code}: {created.Error.Message}");
+        }
+
+        BudgetAggregate budget = await context.LoadBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        return new CreatedBudgetItem(created.Value.Id, created.Value.Year, context.VersionOf(budget));
+    }
+
+    [McpServerTool(Name = "delete_budget", ReadOnly = false, Idempotent = false, Destructive = true)]
+    [Description("Deletes one year's whole budget for good: its categories, lines and their amounts, payslips, triggers and proposals. Beneficiary tags and rental units belong to the household and stay. Use it to import a year again, then call create_budget. Pass the version from get_budget or create_budget; a missing or stale version is refused and nothing is deleted. Refused with Budget.HasPayments when any line has a payment, and with Budget.YearStarted when the year has started, because its months are then frozen.")]
+    public static async Task<DeletedBudgetItem> DeleteBudget(
+        BudgetHandlers budgets,
+        IBudgetContext context,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("Required: the budget's version from get_budget, or from create_budget or the last write answer. If it is missing, or the budget has changed since, the call is refused and nothing is deleted.")] string? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        BudgetAggregate budget = await context.LoadBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        if (string.IsNullOrWhiteSpace(version) || !string.Equals(context.VersionOf(budget), version.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw BudgetImport.StaleVersionRefused();
+        }
+
+        try
+        {
+            UnitResult<BudgetError> deleted = await budgets.DeleteAsync(year, cancellationToken);
+            if (deleted.IsFailure)
+            {
+                throw new McpException($"{deleted.Error.Code}: {deleted.Error.Message}");
+            }
+        }
+        catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
+        {
+            throw BudgetImport.StaleVersionRefused();
+        }
+
+        return new DeletedBudgetItem(year, Deleted: true);
+    }
+
     [McpServerTool(Name = "list_categories", ReadOnly = true)]
     [Description("Lists a year's budget categories as a tree (two levels): each has an id, name, parentId (null at the root) and children. Call it before adding or changing categories or lines to get IDs. Fails if the year has no budget: the budget must be created in Menlo first.")]
     public static async Task<IReadOnlyList<CategoryDto>> ListCategories(
@@ -66,6 +117,12 @@ public sealed class BudgetTools
         CancellationToken cancellationToken) =>
         await plan.GetBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
 }
+
+/// <summary>A budget as <c>create_budget</c> answers it.</summary>
+public sealed record CreatedBudgetItem(Guid Id, int Year, string Version);
+
+/// <summary>What <c>delete_budget</c> answers: the year, and that its budget is gone.</summary>
+public sealed record DeletedBudgetItem(int Year, bool Deleted);
 
 /// <summary>What a line has in the budget for a month.</summary>
 public sealed record PlannedMonthItem(int Month, decimal Planned);

@@ -25,6 +25,25 @@ public interface ILineUsage
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>Whether the line has payments, or a non-zero planned amount in a frozen month.</returns>
     Task<LineUsage> OfAsync(LineId lineId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Finds whether any of several lines has a payment, as deleting a whole budget asks.
+    /// </summary>
+    /// <param name="lineIds">The lines.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Whether any of the lines has a payment.</returns>
+    async Task<bool> AnyHasPaymentsAsync(IReadOnlyCollection<LineId> lineIds, CancellationToken cancellationToken)
+    {
+        foreach (LineId lineId in lineIds)
+        {
+            if ((await OfAsync(lineId, cancellationToken)).HasPayments)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 /// <summary>
@@ -33,6 +52,11 @@ public interface ILineUsage
 /// </summary>
 public sealed class StoredLineUsage(IBudgetContext context, TimeProvider time) : ILineUsage
 {
+    /// <inheritdoc />
+    public async Task<bool> AnyHasPaymentsAsync(IReadOnlyCollection<LineId> lineIds, CancellationToken cancellationToken) =>
+        await context.Payments
+            .AnyAsync(payment => payment.Splits.Any(split => split.LineId != null && lineIds.Contains(split.LineId.Value)), cancellationToken);
+
     /// <inheritdoc />
     public async Task<LineUsage> OfAsync(LineId lineId, CancellationToken cancellationToken)
     {
