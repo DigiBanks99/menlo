@@ -255,7 +255,7 @@ public sealed class MigrationTests : IAsyncDisposable
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
             "copied_from_line_id", "created_at", "created_by", "direction", "id", "line_type", "modified_at",
-            "modified_by", "name", "payslip_id", "payslip_kind", "rental_unit_id", "takes_payments"
+            "modified_by", "name", "payslip_id", "payslip_kind", "rental_unit_id", "takes_payments", "tax_rate"
         ]);
 
         void ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit() => lineForeignKeys.ShouldBe(
