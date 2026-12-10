@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Menlo.Api\Menlo.Api.csproj" />
+    <ProjectReference Include="..\Menlo.EvalHost\Menlo.EvalHost.csproj" />
   </ItemGroup>
 
   <ItemGroup>

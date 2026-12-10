@@ -12,6 +12,7 @@
     <Project Path="src/api/Menlo.Api.Tests/Menlo.Api.Tests.csproj" />
     <Project Path="src/api/Menlo.Api/Menlo.Api.csproj" />
     <Project Path="src/api/Menlo.AppHost/Menlo.AppHost.csproj" />
+    <Project Path="src/api/Menlo.EvalHost/Menlo.EvalHost.csproj" />
   </Folder>
   <Folder Name="/lib/">
     <Project Path="src/lib/Menlo.AI.Tests/Menlo.AI.Tests.csproj" />
