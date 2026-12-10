@@ -98,6 +98,7 @@ public sealed class ToolList(IBudgetContext context)
         TriggerMonthFrozenError e => $"{error.Message} Month {e.Month} is before the current month.",
         TriggerHasEffectsError => $"{error.Message} Remove its effects first: remove_conditional_changes, remove_triggered_payers and remove_triggered_rental_shares, each in an earlier call; get_budget lists them on each line.",
         TriggerEffectNotFoundError => $"{error.Message} Use ids from a line's triggeredPayers or triggeredRentalShares in get_budget for this year.",
+        LineIsCalculatedError => $"{error.Message} Clear it with change_lines (taxRate: null), then set the amount.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",
         _ => error.Message,
     };

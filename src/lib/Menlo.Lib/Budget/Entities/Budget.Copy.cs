@@ -133,6 +133,12 @@ public sealed partial class Budget
         // In the order this budget holds them
         next._lines.AddRange(_lines.Where(line => lines.ContainsKey(line.Id)).Select(line => lines[line.Id]));
 
+        // A copied tax line with a rate plans it from next year's gross, which is entirely open
+        foreach (Line rated in next._lines.Where(l => l.TaxRate is not null && l.PayslipId is not null))
+        {
+            next.Replan(rated, new DateOnly(next.Year, 1, 1));
+        }
+
         // Proposals carry with their changes, naming next year's lines, triggers and categories
         // The agent's suggestions stay with the year they were made for: it makes next year's from next year's actuals
         foreach (Proposal proposal in _proposals.Where(p => !p.IsSuggestion))

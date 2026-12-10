@@ -146,6 +146,8 @@ public sealed partial class Budget
     /// <param name="beneficiaryTags">The beneficiary tags, among those the changes name, that exist.</param>
     /// <param name="hasPayments">Whether any payment was recorded against the line. Payments live outside the budget,
     /// so the caller says; it matters when the changes put the line in a payslip.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. A change of the tax
+    /// rate recalculates the line from it.</param>
     /// <returns>The changed line, or why it can't be changed. A line with payments, or one tied to a rental unit, can't
     /// be put in a payslip. Nothing changes when it can't.</returns>
     public Result<Line, BudgetError> EditLine(
@@ -153,12 +155,18 @@ public sealed partial class Budget
         LineChanges changes,
         IReadOnlySet<UserId> members,
         IReadOnlySet<BeneficiaryTagId> beneficiaryTags,
-        bool hasPayments = false)
+        bool hasPayments = false,
+        DateOnly? currentMonth = null)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
         if (line is null)
         {
             return new LineNotFoundError(lineId);
+        }
+
+        if (changes.TaxRate is not null && currentMonth is null)
+        {
+            throw new ArgumentException("Changing a tax rate needs the current month.", nameof(currentMonth));
         }
 
         string? name = null;
@@ -181,6 +189,14 @@ public sealed partial class Budget
         if (payslip.IsFailure)
         {
             return payslip.Error;
+        }
+
+        // A rate belongs to a payslip's tax line, as it will be once these changes are made: clear it before the line
+        // becomes another kind
+        decimal? taxRate = changes.TaxRate is { } edit ? edit.Rate : line.TaxRate;
+        if (CheckTaxRate(line, taxRate, changes.PayslipId ?? line.PayslipId, changes.PayslipKind ?? line.PayslipKind) is { } rateProblem)
+        {
+            return rateProblem;
         }
 
         // The net pay is made with its payslip and isn't one of the payslip's lines
@@ -227,6 +243,13 @@ public sealed partial class Budget
             name, changes.CategoryId, changes.LineType, changes.Payers, changes.Beneficiary, changes.CanBeCut,
             changes.PayslipId, changes.PayslipKind);
         AddDomainEvent(new LineEditedEvent(Id, line.Id, line.CategoryId, line.Name, moved));
+
+        if (changes.TaxRate is { } change && change.Rate != line.TaxRate)
+        {
+            line.SetTaxRate(change.Rate);
+            Replan(line, currentMonth!.Value);
+            AddDomainEvent(new LineTaxRateChangedEvent(Id, line.Id, change.Rate));
+        }
 
         return line;
     }

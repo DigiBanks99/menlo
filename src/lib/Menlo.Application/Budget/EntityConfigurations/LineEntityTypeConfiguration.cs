@@ -21,7 +21,10 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
     {
         // A payslip line has both a payslip and a kind; every other line has neither
         builder.ToTable("lines", "budget", table =>
-            table.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)"));
+        {
+            table.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)");
+            table.HasCheckConstraint("ck_lines_tax_rate_range", "tax_rate IS NULL OR (tax_rate >= 0 AND tax_rate <= 100)");
+        });
 
         builder.HasKey(line => line.Id);
 
@@ -101,6 +104,11 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
         builder.Property(line => line.PayslipKind)
             .HasConversion<string>()
             .HasMaxLength(EnumColumnLength)
+            .IsRequired(false);
+
+        // A tax line's rate is a percentage of its payslip's gross, 0 to 100, with four decimals
+        builder.Property(line => line.TaxRate)
+            .HasPrecision(PercentPrecision, PercentScale)
             .IsRequired(false);
 
         // A line copied from last year's budget points at the line it came from, so it can be followed across years.

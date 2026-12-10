@@ -884,3 +884,35 @@ public sealed class TriggerEffectNotFoundError(Guid effectId)
     /// </summary>
     public Guid EffectId { get; } = effectId;
 }
+
+/// <summary>
+/// Error indicating a tax rate is below 0, above 100 or has more than four decimals.
+/// </summary>
+public sealed class InvalidTaxRateError()
+    : BudgetError("Budget.InvalidTaxRate", "A tax rate is a percentage from 0 to 100 with up to four decimals.");
+
+/// <summary>
+/// Error indicating a tax rate was given to a line that isn't a payslip's tax line.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class TaxRateNotTaxLineError(LineId lineId)
+    : BudgetError("Budget.TaxRateNotTaxLine", "Only a payslip's tax line can have a tax rate.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a plan change was asked of a line whose amount is calculated from a tax rate. Clear the rate first.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class LineIsCalculatedError(LineId lineId)
+    : BudgetError("Budget.LineIsCalculated", "The line's amount is calculated from its tax rate, so it takes no commits, yearly changes, seasonal variations or conditional changes. Clear the rate first.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}

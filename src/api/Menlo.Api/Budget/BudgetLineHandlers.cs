@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Application.Auth;
 using Menlo.Application.Budget;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
@@ -13,7 +14,7 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with a budget's lines. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext users, ILineUsage lineUsage)
+public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext users, ILineUsage lineUsage, TimeProvider time)
 {
     /// <summary>
     /// Adds a line to a lowest-level category of a year's budget.
@@ -202,6 +203,12 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         bool hasPayments = request.PayslipId is not null
             && (await lineUsage.OfAsync(new LineId(lineId), cancellationToken)).HasPayments;
 
+        Result<TaxRateChange?, BudgetError> taxRate = ParseTaxRate(request.TaxRate);
+        if (taxRate.IsFailure)
+        {
+            return taxRate.Error;
+        }
+
         Result<Line, BudgetError> edited = budget.EditLine(
             new LineId(lineId),
             new LineChanges(
@@ -212,10 +219,12 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 beneficiary,
                 request.CanBeCut,
                 request.PayslipId is { } payslip ? new PayslipId(payslip) : null,
-                request.PayslipKind),
+                request.PayslipKind,
+                taxRate.Value),
             members,
             tags,
-            hasPayments);
+            hasPayments,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
         if (edited.IsFailure)
         {
             return edited.Error;
@@ -262,6 +271,14 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
 
         return removed;
     }
+
+    // A tax rate in a request: left out leaves it, null clears it, a number sets it
+    private static Result<TaxRateChange?, BudgetError> ParseTaxRate(TaxRateValue? taxRate) => taxRate switch
+    {
+        null => Result.Success<TaxRateChange?, BudgetError>(null),
+        { IsValid: false } => new InvalidTaxRateError(),
+        _ => Result.Success<TaxRateChange?, BudgetError>(new TaxRateChange(taxRate.Rate))
+    };
 
     internal static Result<Beneficiary, BudgetError> Choose(BeneficiaryDto? chosen) => chosen is null
         ? new InvalidBeneficiaryError()
@@ -347,5 +364,6 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 month.Key,
                 [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))],
         [.. line.TriggeredPayerChanges.Select(change => BudgetPlanHandlers.ToDto(change, line))],
-        [.. line.TriggeredRentalShares.OrderBy(share => share.Sequence).Select(share => BudgetPlanHandlers.ToDto(share, line))]);
+        [.. line.TriggeredRentalShares.OrderBy(share => share.Sequence).Select(share => BudgetPlanHandlers.ToDto(share, line))],
+        line.TaxRate);
 }

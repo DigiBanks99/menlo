@@ -553,6 +553,42 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
+    public async Task ATaxRateIsSavedWithItsLineAndCarriesToNextYear()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Payslip payslip = budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id }).Value;
+        Category pay = budget.AddCategory("Pay", parentId: null).Value;
+        Line AddPayslipLine(string name, PayslipKind kind) => budget.AddLine(
+            new NewLine(pay.Id, name, kind == PayslipKind.Earning ? LineDirection.Income : LineDirection.Expense, LineType.Fixed, [], Beneficiary.Household, PayslipId: payslip.Id, PayslipKind: kind),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        Line salary = AddPayslipLine("Salary", PayslipKind.Earning);
+        Line paye = AddPayslipLine("PAYE", PayslipKind.Tax);
+        DateOnly january = new(year, 1, 1);
+        budget.Commit(1, [new LineAmount(salary.Id, Money.Create(40_000m, "ZAR").Value)], january);
+        budget.SetTaxRate(paye.Id, 18.3333m, january);
+        await SaveAsync(budget);
+
+        await SaveAsync(budget.CopyToNextYear().Value);
+        BudgetAggregate? stored = await LoadAsync(year);
+        BudgetAggregate? next = await LoadAsync(year + 1);
+
+        ItShouldKeepTheRateAndWhatItPlans();
+        ItShouldCarryTheRate();
+
+        void ItShouldKeepTheRateAndWhatItPlans() => stored.ShouldNotBeNull().Lines.Single(l => l.Id == paye.Id).ShouldSatisfyAllConditions(
+            l => l.TaxRate.ShouldBe(18.3333m),
+            l => l.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 7_333.32m));
+
+        void ItShouldCarryTheRate() => next.ShouldNotBeNull().Lines.Single(l => l.CopiedFromLineId == paye.Id).ShouldSatisfyAllConditions(
+            l => l.TaxRate.ShouldBe(18.3333m),
+            l => l.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 7_333.32m));
+    }
+
+    [Test]
     public async Task ACopyForgetsTheLineItCameFromWhenThatLineIsRemoved()
     {
         int year = UnusedYear();

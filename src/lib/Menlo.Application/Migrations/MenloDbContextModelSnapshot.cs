@@ -350,6 +350,11 @@ namespace Menlo.Application.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("takes_payments");
 
+                    b.Property<decimal?>("TaxRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("tax_rate");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.Line.AuditInfo#AuditInfo", b1 =>
                         {
                             b1.IsRequired();
@@ -398,6 +403,8 @@ namespace Menlo.Application.Migrations
                     b.ToTable("lines", "budget", t =>
                         {
                             t.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)");
+
+                            t.HasCheckConstraint("ck_lines_tax_rate_range", "tax_rate IS NULL OR (tax_rate >= 0 AND tax_rate <= 100)");
                         });
                 });
 
