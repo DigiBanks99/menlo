@@ -29,6 +29,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="expectedVersion">The budget's version the caller read, or <see langword="null"/> to commit whatever
     /// the budget is. When given, it is compared with the version the budget was loaded at, and the save only writes
     /// the budget at that version, so a change in between is refused too.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The months recalculated for each line, or why the commit is refused: the year has no budget, the budget
     /// is no longer at the expected version, the month isn't a month or is before the current month, an amount is below
     /// zero, a line is in it twice, or the budget has no such line.</returns>
@@ -37,7 +39,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         CommitRequest request,
         CancellationToken cancellationToken,
         bool markSetUp = true,
-        string? expectedVersion = null)
+        string? expectedVersion = null,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -72,14 +75,17 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return committed.Error;
         }
 
-        try
+        if (save)
         {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-        catch (Exception exception) when (expectedVersion is not null && BudgetConflicts.IsConflict(exception))
-        {
-            // The loaded version is the one the save writes against, so a change since the load fails the save
-            return new BudgetChangedError();
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception exception) when (expectedVersion is not null && BudgetConflicts.IsConflict(exception))
+            {
+                // The loaded version is the one the save writes against, so a change since the load fails the save
+                return new BudgetChangedError();
+            }
         }
 
         return new CommitDto(
@@ -779,21 +785,18 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
-    /// Adds seasonal variations to lines in one change, all or nothing. An item that is the same as one already on its
-    /// line (the same months and the same rate) is skipped, not added again. The variations and the lines' recalculated
-    /// planned amounts are saved together, only against the version the caller read.
+    /// Adds one seasonal variation of a list to a line, without saving: the caller saves once for the whole list. An item
+    /// that is the same as one already on its line (the same months and the same rate) is skipped, not added again.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
-    /// <param name="items">The variations to add, each for a line.</param>
-    /// <param name="expectedVersion">The budget's version the caller read. It is compared with the version the budget
-    /// was loaded at, and the save only writes the budget at that version.</param>
+    /// <param name="item">The variation to add, and the line to add it to.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>An answer for each item, in order, or why nothing was saved: the year has no budget, the budget is no
-    /// longer at the expected version, or <see cref="SeasonalVariationsRefusedError"/> listing every refused item.</returns>
-    public async Task<Result<IReadOnlyList<SeasonalVariationBatchResult>, BudgetError>> AddSeasonalVariationsAsync(
+    /// <returns>The variation with what its line now plans from the current month, and whether it was added, or why it
+    /// is refused: the year has no budget or no such line, a month isn't a month, no month is open, the months are none
+    /// or repeat, it isn't exactly one of a valid percentage or an amount, or the line is an event line.</returns>
+    public async Task<Result<SeasonalVariationBatchResult, BudgetError>> AddSeasonalVariationToBatchAsync(
         int year,
-        IReadOnlyList<SeasonalVariationBatchItem> items,
-        string expectedVersion,
+        SeasonalVariationBatchItem item,
         CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
@@ -802,68 +805,31 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        if (!IsVersion(budget, expectedVersion))
-        {
-            return new BudgetChangedError();
-        }
-
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        List<(SeasonalVariationBatchItem Item, SeasonalVariation Variation, bool Created)> done = [];
-        List<SeasonalVariationRefusal> refused = [];
-        for (int index = 0; index < items.Count; index++)
+        Line? existing = budget.Lines.FirstOrDefault(l => l.Id.Value == item.LineId);
+        IReadOnlyList<int> months = item.Request.Months ?? [];
+        SeasonalVariation? identical = existing?.SeasonalVariations.FirstOrDefault(v => IsIdentical(v, months, item.Request));
+
+        // An identical variation was valid when it was added, so only the months having passed since can refuse it
+        if (existing is not null && identical is not null && !months.All(m => BudgetCalendar.StateOf(year, m, currentMonth) == BudgetMonthState.Frozen))
         {
-            SeasonalVariationBatchItem item = items[index];
-            Line? existing = budget.Lines.FirstOrDefault(l => l.Id.Value == item.LineId);
-            IReadOnlyList<int> months = item.Request.Months ?? [];
-            SeasonalVariation? identical = existing?.SeasonalVariations.FirstOrDefault(v => IsIdentical(v, months, item.Request));
-
-            // An identical variation was valid when it was added, so only the months having passed since can refuse it
-            if (identical is not null && !months.All(m => BudgetCalendar.StateOf(year, m, currentMonth) == BudgetMonthState.Frozen))
-            {
-                done.Add((item, identical, false));
-                continue;
-            }
-
-            Money? amount = item.Request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
-            Result<SeasonalVariation, BudgetError> added = budget.AddSeasonalVariation(
-                new LineId(item.LineId),
-                months,
-                item.Request.Percent,
-                amount,
-                currentMonth);
-            if (added.IsFailure)
-            {
-                refused.Add(new SeasonalVariationRefusal(index, item.LineId, added.Error));
-            }
-            else
-            {
-                done.Add((item, added.Value, true));
-            }
+            return new SeasonalVariationBatchResult(PlannedFromNow(year, existing, currentMonth, identical), false);
         }
 
-        if (refused.Count > 0)
+        Money? amount = item.Request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
+        Result<SeasonalVariation, BudgetError> added = budget.AddSeasonalVariation(
+            new LineId(item.LineId),
+            months,
+            item.Request.Percent,
+            amount,
+            currentMonth);
+        if (added.IsFailure)
         {
-            // Nothing is saved: the context lives for this request only, so what the items changed in memory is dropped with it
-            return new SeasonalVariationsRefusedError(refused);
+            return added.Error;
         }
 
-        if (done.Any(d => d.Created))
-        {
-            try
-            {
-                await context.SaveChangesAsync(cancellationToken);
-            }
-            catch (Exception exception) when (BudgetConflicts.IsConflict(exception))
-            {
-                return new BudgetChangedError();
-            }
-        }
-
-        return done.Select(d =>
-        {
-            Line line = budget.Lines.Single(l => l.Id.Value == d.Item.LineId);
-            return new SeasonalVariationBatchResult(PlannedFromNow(year, line, currentMonth, d.Variation), d.Created);
-        }).ToList();
+        Line line = budget.Lines.Single(l => l.Id.Value == item.LineId);
+        return new SeasonalVariationBatchResult(PlannedFromNow(year, line, currentMonth, added.Value), true);
     }
 
     private static bool IsIdentical(SeasonalVariation existing, IReadOnlyList<int> months, SeasonalVariationRequest request) =>

@@ -1,7 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Mcp;
 using Menlo.Lib.Budget.Errors;
-using ModelContextProtocol;
 
 namespace Menlo.Api.Tests.Mcp;
 
@@ -25,7 +24,7 @@ public sealed class BudgetImportTests : TestFixture
     {
         bool added = false;
 
-        AddResult result = await BudgetImport.FindOrAddAsync(
+        Result<AddResult, BudgetError> result = await BudgetImport.FindOrAddAsync(
             () => Task.FromResult<Guid?>(Existing),
             () =>
             {
@@ -37,7 +36,7 @@ public sealed class BudgetImportTests : TestFixture
         ItShouldReturnTheExistingOne();
         ItShouldNotHaveAdded();
 
-        void ItShouldReturnTheExistingOne() => result.ShouldBe(new AddResult(Existing, Created: false));
+        void ItShouldReturnTheExistingOne() => result.Value.ShouldBe(new AddResult(Existing, Created: false));
 
         void ItShouldNotHaveAdded() => added.ShouldBeFalse();
     }
@@ -47,12 +46,12 @@ public sealed class BudgetImportTests : TestFixture
     {
         Guid id = Guid.NewGuid();
 
-        AddResult result = await BudgetImport.FindOrAddAsync(
+        Result<AddResult, BudgetError> result = await BudgetImport.FindOrAddAsync(
             () => Task.FromResult<Guid?>(null),
             () => Task.FromResult(Result.Success<Guid, BudgetError>(id)),
             _ => true);
 
-        result.ShouldBe(new AddResult(id, Created: true));
+        result.Value.ShouldBe(new AddResult(id, Created: true));
     }
 
     [Test]
@@ -60,7 +59,7 @@ public sealed class BudgetImportTests : TestFixture
     {
         int finds = 0;
 
-        AddResult result = await BudgetImport.FindOrAddAsync(
+        Result<AddResult, BudgetError> result = await BudgetImport.FindOrAddAsync(
             () => Task.FromResult<Guid?>(++finds == 1 ? null : Existing),
             () => Task.FromResult(Result.Failure<Guid, BudgetError>(new CategoryNameTakenError("Food"))),
             error => error is CategoryNameTakenError);
@@ -68,29 +67,22 @@ public sealed class BudgetImportTests : TestFixture
         ItShouldReadAgainAndReturnTheExistingOne();
 
         void ItShouldReadAgainAndReturnTheExistingOne() => result.ShouldSatisfyAllConditions(
-            r => r.ShouldBe(new AddResult(Existing, Created: false)),
+            r => r.Value.ShouldBe(new AddResult(Existing, Created: false)),
             _ => finds.ShouldBe(2));
     }
 
     [Test]
     public async Task GivenAnAddRefusedForAnotherReason_WhenAdding()
     {
-        McpException? thrown = null;
-
-        try
-        {
-            await BudgetImport.FindOrAddAsync(
-                () => Task.FromResult<Guid?>(null),
-                () => Task.FromResult(Result.Failure<Guid, BudgetError>(new InvalidPayersError("they add to 90"))),
-                _ => false);
-        }
-        catch (McpException exception)
-        {
-            thrown = exception;
-        }
+        Result<AddResult, BudgetError> result = await BudgetImport.FindOrAddAsync(
+            () => Task.FromResult<Guid?>(null),
+            () => Task.FromResult(Result.Failure<Guid, BudgetError>(new InvalidPayersError("they add to 90"))),
+            _ => false);
 
         ItShouldCarryTheCodeAndMessage();
 
-        void ItShouldCarryTheCodeAndMessage() => thrown.ShouldNotBeNull().Message.ShouldContain("Budget.");
+        void ItShouldCarryTheCodeAndMessage() => result.ShouldSatisfyAllConditions(
+            r => r.IsFailure.ShouldBeTrue(),
+            r => r.Error.ShouldBeOfType<InvalidPayersError>());
     }
 }

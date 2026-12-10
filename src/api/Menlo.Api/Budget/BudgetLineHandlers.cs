@@ -21,13 +21,16 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="request">The new line.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The new line, or why it can't be added: the year has no budget, the line is incomplete or its payers
     /// or beneficiary are wrong, its category isn't in the budget or has subcategories, or a payer, a member
     /// beneficiary or a tag doesn't exist.</returns>
     public async Task<Result<LineDto, BudgetError>> AddLineAsync(
         int year,
         AddLineRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -80,7 +83,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return added.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(added.Value);
     }
@@ -158,6 +164,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line to change.</param>
     /// <param name="request">What to change.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The changed line, or why it can't be changed: the year has no budget or the budget has no such line,
     /// the changes are wrong, the category isn't in the budget or has subcategories, or a payer, a member beneficiary
     /// or a tag doesn't exist.</returns>
@@ -165,7 +173,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         int year,
         Guid lineId,
         EditLineRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -212,7 +221,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return edited.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(edited.Value);
     }
@@ -223,9 +235,11 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="lineId">The line to remove.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>Nothing when the line is removed, or why it can't be: the year has no budget, the budget has no such
     /// line, or the line is in use.</returns>
-    public async Task<UnitResult<BudgetError>> RemoveLineAsync(int year, Guid lineId, CancellationToken cancellationToken)
+    public async Task<UnitResult<BudgetError>> RemoveLineAsync(int year, Guid lineId, CancellationToken cancellationToken, bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -241,7 +255,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return removed;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return removed;
     }

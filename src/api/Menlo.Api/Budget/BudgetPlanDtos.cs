@@ -444,27 +444,6 @@ public sealed record SeasonalVariationBatchItem(Guid LineId, SeasonalVariationRe
 public sealed record SeasonalVariationBatchResult(SeasonalVariationDto Variation, bool Created);
 
 /// <summary>
-/// An item of a batch that was refused.
-/// </summary>
-/// <param name="Index">The item's position in the batch, from 0.</param>
-/// <param name="LineId">The line the item was for.</param>
-/// <param name="Error">Why it was refused.</param>
-public sealed record SeasonalVariationRefusal(int Index, Guid LineId, BudgetError Error);
-
-/// <summary>
-/// Error indicating a batch of seasonal variations had refused items, so none of it was saved.
-/// </summary>
-/// <param name="refusals">Every refused item.</param>
-public sealed class SeasonalVariationsRefusedError(IReadOnlyList<SeasonalVariationRefusal> refusals)
-    : BudgetError("Budget.Refused", "Nothing was saved: some seasonal variations were refused.")
-{
-    /// <summary>
-    /// Gets every refused item.
-    /// </summary>
-    public IReadOnlyList<SeasonalVariationRefusal> Refusals { get; } = refusals;
-}
-
-/// <summary>
 /// A seasonal variation on a line, with the rate it keeps for year copy.
 /// </summary>
 /// <param name="Id">The seasonal variation's ID.</param>
