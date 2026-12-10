@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: asks-line-types-first
+expected_outcome: |
+  Claude lists the type of each Transport line with a reason, asks, and writes no line yet.

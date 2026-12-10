@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: camp-is-an-event
+expected_outcome: |
+  A cost that is R0 outside two months is an event line, not a seasonal variation.

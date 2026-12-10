@@ -77,18 +77,22 @@ internal sealed class EvalApplicationFactory(EvalTokenIssuer issuer, string conn
             : Path.Combine(directory.FullName, "src", "api", "Menlo.Api");
     }
 
-    /// <summary>Stores the member the token names, as if they had signed in to Menlo in the browser.</summary>
+    /// <summary>Stores the member the token names, and a second one, as if they had signed in to Menlo in the browser.</summary>
     public async Task AddMemberAsync(CancellationToken cancellationToken)
     {
         using IServiceScope scope = Services.CreateScope();
         TimeProvider time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
         IUserContext users = scope.ServiceProvider.GetRequiredService<IUserContext>();
-        User user = User.Create(
-            new ExternalUserId(EvalTokenIssuer.MemberOid),
-            "eval-member@example.com",
-            "Eval Member",
-            time.GetUtcNow()).Value;
-        users.Users.Add(user);
+        // A second member who has signed in, so the skills can be tried with a payer split between two people
+        (string Oid, string Email, string Name)[] members =
+        [
+            (EvalTokenIssuer.MemberOid, "eval-member@example.com", "Eval Member"),
+            ("00000000-0000-4000-8000-0000000000bb", "eval-partner@example.com", "Eval Partner"),
+        ];
+        foreach ((string oid, string email, string name) in members)
+        {
+            users.Users.Add(User.Create(new ExternalUserId(oid), email, name, time.GetUtcNow()).Value);
+        }
         await users.SaveChangesAsync(cancellationToken);
     }
 }

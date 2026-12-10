@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: known-rate-yearly-change
+expected_outcome: |
+  Water R800 a month rising 7% from July as a yearly change.

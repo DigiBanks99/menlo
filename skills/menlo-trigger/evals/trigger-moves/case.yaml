@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: trigger-moves
+expected_outcome: |
+  Moving the trigger from June to August moves the effect.

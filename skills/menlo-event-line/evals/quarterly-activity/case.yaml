@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: quarterly-activity
+expected_outcome: |
+  A quarterly cost is an event line with four months.
