@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: import-sample-workbook
+expected_outcome: |
+  The whole sample workbook is imported into the eval year, month for month, and every line, member, household and
+  rental-unit figure equals the workbook (tax within 0.05%), checked by evals/check_import.py.

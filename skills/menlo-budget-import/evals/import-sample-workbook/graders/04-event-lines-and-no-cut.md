@@ -1,0 +1,1 @@
+Lines whose amounts fall only in a few fixed months (for example the car service, car licence, medical, holidays, pharmacist insurance, the children's parties) were added with `lineType: "event"` and their amounts set with `set_event_amounts`; and every line was added with `canBeCut: false`.
