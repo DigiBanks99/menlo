@@ -70,19 +70,24 @@ public sealed record RentalView(
     /// <param name="lines">The budget's lines, with their planned amounts and rental shares.</param>
     /// <param name="actuals">What the year's payments add up to.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="triggerMonths">The month each of the budget's triggers is expected in, from
+    /// <see cref="Budget.Entities.Budget.TriggerMonths"/>, so the shares that start with a trigger count from its month.
+    /// <see langword="null"/> when the budget has no triggers.</param>
     public static RentalView Of(
         int year,
         RentalUnitId rentalUnitId,
         IReadOnlyCollection<Line> lines,
         Actuals actuals,
-        DateOnly currentMonth)
+        DateOnly currentMonth,
+        IReadOnlyDictionary<TriggerId, int>? triggerMonths = null)
     {
+        triggerMonths ??= new Dictionary<TriggerId, int>();
         List<RentalViewLine> viewLines = [];
         foreach (Line line in lines.OrderBy(l => l.Direction).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
         {
             decimal[] share = line.Direction == LineDirection.Income
                 ? [.. Enumerable.Repeat(line.RentalUnitId == rentalUnitId ? Whole : 0m, MonthCount)]
-                : [.. Enumerable.Range(1, MonthCount).Select(m => line.RentalShareFor(rentalUnitId, m))];
+                : [.. Enumerable.Range(1, MonthCount).Select(m => line.RentalShareFor(rentalUnitId, m, triggerMonths))];
             if (share.All(s => s == 0m))
             {
                 continue;

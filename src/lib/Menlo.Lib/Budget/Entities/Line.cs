@@ -25,6 +25,10 @@ public sealed class Line : IEntity<LineId>, IAuditable
     private readonly List<Override> _overrides = [];
     private readonly List<EventAmount> _eventAmounts = [];
     private readonly List<PlannedAmount> _plannedAmounts = [];
+    private readonly List<TriggeredPayer> _triggeredPayers = [];
+    private readonly List<TriggeredRentalShare> _triggeredRentalShares = [];
+    private readonly List<KeptPayer> _keptPayers = [];
+    private readonly List<KeptRentalShare> _keptRentalShares = [];
 
     /// <summary>
     /// Private constructor for EF Core hydration.
@@ -165,6 +169,49 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public IReadOnlyList<ConditionalChange> ConditionalChanges => _conditionalChanges.AsReadOnly();
 
     /// <summary>
+    /// Gets the rows of the line's triggered who-pays changes, one per payer. <see cref="TriggeredPayerChanges"/> groups
+    /// them into whole splits.
+    /// </summary>
+    public IReadOnlyList<TriggeredPayer> TriggeredPayers => _triggeredPayers.AsReadOnly();
+
+    /// <summary>
+    /// Gets the line's triggered who-pays changes: whole splits that start in a trigger's month and move with the
+    /// trigger, in the order they were added.
+    /// </summary>
+    public IReadOnlyList<TriggeredPayerChange> TriggeredPayerChanges =>
+    [
+        .. _triggeredPayers
+            .GroupBy(row => row.ChangeId)
+            .Select(group => new TriggeredPayerChange(
+                group.Key,
+                group.First().TriggerId,
+                [.. group.OrderBy(row => row.UserId.Value).Select(row => new Payer(row.UserId, row.Percent))],
+                group.First().Sequence))
+            .OrderBy(change => change.Sequence)
+    ];
+
+    /// <summary>
+    /// Gets the line's triggered rental shares: a rental unit's share that starts in a trigger's month and moves with
+    /// the trigger. Only an expense line has any.
+    /// </summary>
+    public IReadOnlyList<TriggeredRentalShare> TriggeredRentalShares => _triggeredRentalShares.AsReadOnly();
+
+    /// <summary>
+    /// Gets the payers kept for months before the current month, which no change can alter.
+    /// </summary>
+    public IReadOnlyList<KeptPayer> KeptPayers => _keptPayers.AsReadOnly();
+
+    /// <summary>
+    /// Gets the rental shares kept for months before the current month, which no change can alter.
+    /// </summary>
+    public IReadOnlyList<KeptRentalShare> KeptRentalShares => _keptRentalShares.AsReadOnly();
+
+    /// <summary>
+    /// Gets whether any rental unit has a share of the line, by dated change or triggered.
+    /// </summary>
+    public bool HasRentalShares => _rentalShares.Count > 0 || _triggeredRentalShares.Count > 0;
+
+    /// <summary>
     /// Gets the line's seasonal variations: rises or falls in chosen months only. Each
     /// keeps its months and its rate so year copy can carry it.
     /// </summary>
@@ -224,17 +271,55 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
 
     /// <summary>
-    /// Gets who pays for the line in a month: the split of the latest change that starts at or before it, or the
-    /// line's own payers when no change has started yet.
+    /// Gets who pays for the line in a month. A month kept from before the current month pays as it was planned.
+    /// Otherwise it is the split of the latest change that starts at or before it, from the dated changes and the
+    /// triggered ones (which start in their trigger's month). When a dated and a triggered change start in the same
+    /// month the triggered one wins, and of two triggered ones the one added later wins. With no change started yet,
+    /// the line's own payers pay.
     /// </summary>
     /// <param name="month">The month, from 1 to 12.</param>
-    public IReadOnlyList<Payer> PayersFor(int month)
+    /// <param name="triggerMonths">The month each of the budget's triggers is expected in, from
+    /// <see cref="Budget.TriggerMonths"/>. A change whose trigger isn't in it never starts.</param>
+    public IReadOnlyList<Payer> PayersFor(int month, IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
-        int? start = _payerChanges.Where(change => change.FromMonth <= month).Select(change => (int?)change.FromMonth).Max();
-        return start is null
-            ? Payers
-            : [.. _payerChanges.Where(change => change.FromMonth == start).Select(change => new Payer(change.UserId, change.Percent))];
+        List<Payer> kept = [.. _keptPayers.Where(k => k.Month == month).Select(k => new Payer(k.UserId, k.Percent))];
+        if (kept.Count > 0)
+        {
+            return kept;
+        }
+
+        PayerStart? latest = PayerStarts(triggerMonths)
+            .Where(start => start.Month <= month)
+            .OrderByDescending(start => start.Month)
+            .ThenByDescending(start => start.Tier)
+            .ThenByDescending(start => start.Sequence)
+            .FirstOrDefault();
+        return latest?.Payers ?? Payers;
     }
+
+    /// <summary>
+    /// The splits that start in a month of the year, dated ones first in precedence order, then triggered ones.
+    /// </summary>
+    internal IEnumerable<PayerStart> PayerStarts(IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        foreach (IGrouping<int, PayerChange> dated in _payerChanges.GroupBy(change => change.FromMonth))
+        {
+            yield return new PayerStart(dated.Key, DatedTier, 0, [.. dated.Select(change => new Payer(change.UserId, change.Percent))]);
+        }
+
+        foreach (TriggeredPayerChange triggered in TriggeredPayerChanges)
+        {
+            if (triggerMonths.TryGetValue(triggered.TriggerId, out int month))
+            {
+                yield return new PayerStart(month, TriggeredTier, triggered.Sequence, triggered.Payers);
+            }
+        }
+    }
+
+    internal const int DatedTier = 0;
+    internal const int TriggeredTier = 1;
+
+    internal sealed record PayerStart(int Month, int Tier, int Sequence, IReadOnlyList<Payer> Payers);
 
     /// <summary>
     /// Sets who pays from a month onwards, replacing the split already starting in that month. Only the budget calls
@@ -313,7 +398,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             payslipId: payslipId,
             payslipKind: PayslipKind,
             copiedFromLineId: Id);
-        copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear).Select(payer => payer with { }));
+        copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear, triggers.RealizedMonths).Select(payer => payer with { }));
 
         // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
         if (LineType == LineType.Event)
@@ -338,9 +423,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
         copy._changes.Add(new DatedChange(1, baseline));
 
         // A rental unit keeps the share it ends the year with
-        foreach (RentalUnitId unit in _rentalShares.Select(share => share.RentalUnitId).Distinct())
+        foreach (RentalUnitId unit in _rentalShares.Select(share => share.RentalUnitId).Concat(_triggeredRentalShares.Select(share => share.RentalUnitId)).Distinct())
         {
-            decimal ending = RentalShareFor(unit, PlanCalculator.MonthsInYear);
+            decimal ending = RentalShareFor(unit, PlanCalculator.MonthsInYear, triggers.RealizedMonths);
             if (ending > 0)
             {
                 copy._rentalShares.Add(new RentalShare(unit, 1, ending));
@@ -434,32 +519,58 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
-    /// Gets the percentage of the line that belongs to a rental unit in a month: the latest rental share of the unit
-    /// that starts at or before it, or 0 when it has none yet.
+    /// Gets the percentage of the line that belongs to a rental unit in a month. A month kept from before the current
+    /// month carries what it was planned with. Otherwise it is the latest share of the unit that starts at or before
+    /// the month, dated or triggered (a triggered one starts in its trigger's month); a triggered share wins over a
+    /// dated one that starts in the same month, and of two triggered ones the one added later wins. With none
+    /// started yet it is 0.
     /// </summary>
     /// <param name="rentalUnitId">The rental unit.</param>
     /// <param name="month">The month, from 1 to 12.</param>
-    public decimal RentalShareFor(RentalUnitId rentalUnitId, int month) => _rentalShares
-        .Where(share => share.RentalUnitId == rentalUnitId && share.FromMonth <= month)
-        .OrderByDescending(share => share.FromMonth)
-        .Select(share => share.Percent)
-        .FirstOrDefault();
+    /// <param name="triggerMonths">The month each of the budget's triggers is expected in, from
+    /// <see cref="Budget.TriggerMonths"/>. A share whose trigger isn't in it never starts.</param>
+    public decimal RentalShareFor(RentalUnitId rentalUnitId, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+        _keptRentalShares.Find(kept => kept.RentalUnitId == rentalUnitId && kept.Month == month)?.Percent
+        ?? ShareIn(_rentalShares, _triggeredRentalShares, triggerMonths, rentalUnitId, month);
+
+    private static decimal ShareIn(
+        IEnumerable<RentalShare> dated,
+        IEnumerable<TriggeredRentalShare> triggered,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        RentalUnitId rentalUnitId,
+        int month)
+    {
+        IEnumerable<(int Month, int Tier, int Sequence, decimal Percent)> starts = dated
+            .Where(share => share.RentalUnitId == rentalUnitId && share.FromMonth <= month)
+            .Select(share => (share.FromMonth, DatedTier, 0, share.Percent))
+            .Concat(triggered
+                .Where(share => share.RentalUnitId == rentalUnitId
+                    && triggerMonths.TryGetValue(share.TriggerId, out int from)
+                    && from <= month)
+                .Select(share => (triggerMonths[share.TriggerId], TriggeredTier, share.Sequence, share.Percent)));
+
+        return starts
+            .OrderByDescending(start => start.Month)
+            .ThenByDescending(start => start.Tier)
+            .ThenByDescending(start => start.Sequence)
+            .Select(start => start.Percent)
+            .FirstOrDefault();
+    }
 
     /// <summary>
-    /// Whether setting a rental unit's share would still leave the line's rental units with 100 percent or less of it
-    /// in every month from that month to December.
+    /// Whether the line's rental units carry 100 percent or less of it in every month from a month to December, with
+    /// the shares given.
     /// </summary>
-    internal bool RentalSharesFit(RentalUnitId rentalUnitId, int fromMonth, decimal percent)
+    private static bool Fits(
+        IReadOnlyList<RentalShare> dated,
+        IReadOnlyList<TriggeredRentalShare> triggered,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        int fromMonth)
     {
-        List<RentalShare> after = [.. _rentalShares.Where(share => share.RentalUnitId != rentalUnitId || share.FromMonth != fromMonth)];
-        after.Add(new RentalShare(rentalUnitId, fromMonth, percent));
-
+        List<RentalUnitId> units = [.. dated.Select(share => share.RentalUnitId).Concat(triggered.Select(share => share.RentalUnitId)).Distinct()];
         for (int month = fromMonth; month <= PlanCalculator.MonthsInYear; month++)
         {
-            decimal shared = after
-                .GroupBy(share => share.RentalUnitId)
-                .Sum(unit => unit.Where(share => share.FromMonth <= month).OrderByDescending(share => share.FromMonth).Select(share => share.Percent).FirstOrDefault());
-            if (shared > RentalShare.MaxPercent)
+            if (units.Sum(unit => ShareIn(dated, triggered, triggerMonths, unit, month)) > RentalShare.MaxPercent)
             {
                 return false;
             }
@@ -467,6 +578,41 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
         return true;
     }
+
+    /// <summary>
+    /// Whether setting a rental unit's share would still leave the line's rental units with 100 percent or less of it
+    /// in every month from that month to December, triggered shares included.
+    /// </summary>
+    internal bool RentalSharesFit(RentalUnitId rentalUnitId, int fromMonth, decimal percent, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        List<RentalShare> after = [.. _rentalShares.Where(share => share.RentalUnitId != rentalUnitId || share.FromMonth != fromMonth)];
+        after.Add(new RentalShare(rentalUnitId, fromMonth, percent));
+
+        return Fits(after, _triggeredRentalShares, triggerMonths, fromMonth);
+    }
+
+    /// <summary>
+    /// Whether adding a triggered share would still leave the line's rental units with 100 percent or less of it in
+    /// every month from a month to December.
+    /// </summary>
+    internal bool TriggeredRentalShareFits(
+        TriggerId triggerId,
+        RentalUnitId rentalUnitId,
+        decimal percent,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths,
+        int fromMonth) =>
+        Fits(
+            _rentalShares,
+            [.. _triggeredRentalShares, new TriggeredRentalShare(TriggeredRentalShareId.NewId(), triggerId, rentalUnitId, percent, NextShareSequence())],
+            triggerMonths,
+            fromMonth);
+
+    /// <summary>
+    /// Whether the line's rental units would still carry 100 percent or less of it in every month from a month to
+    /// December if the triggers were in other months.
+    /// </summary>
+    internal bool RentalSharesFitWhen(IReadOnlyDictionary<TriggerId, int> triggerMonths, int fromMonth) =>
+        Fits(_rentalShares, _triggeredRentalShares, triggerMonths, fromMonth);
 
     /// <summary>
     /// Sets a rental unit's share from a month onwards, replacing the share already starting in that month. A share
@@ -484,6 +630,118 @@ public sealed class Line : IEntity<LineId>, IAuditable
             existing.Percent = percent;
         }
     }
+
+    /// <summary>
+    /// Whether any of the line's effects follow a trigger: a conditional change, a triggered who-pays change or a
+    /// triggered rental share.
+    /// </summary>
+    internal bool HasEffectsOf(TriggerId triggerId) =>
+        _conditionalChanges.Exists(c => c.TriggerId == triggerId)
+        || _triggeredPayers.Exists(p => p.TriggerId == triggerId)
+        || _triggeredRentalShares.Exists(s => s.TriggerId == triggerId);
+
+    /// <summary>
+    /// Adds a triggered who-pays change. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal TriggeredPayerChange AddTriggeredPayers(TriggerId triggerId, IEnumerable<Payer> payers)
+    {
+        TriggeredPayerChangeId id = TriggeredPayerChangeId.NewId();
+        int sequence = (_triggeredPayers.Count == 0 ? 0 : _triggeredPayers.Max(p => p.Sequence)) + 1;
+        _triggeredPayers.AddRange(payers.Select(payer => new TriggeredPayer(id, triggerId, payer.UserId, payer.Percent, sequence)));
+        return TriggeredPayerChanges.Single(change => change.Id == id);
+    }
+
+    /// <summary>
+    /// Removes a triggered who-pays change. Only the budget calls this.
+    /// </summary>
+    /// <returns>Whether the line had it.</returns>
+    internal bool RemoveTriggeredPayers(TriggeredPayerChangeId id) => _triggeredPayers.RemoveAll(p => p.ChangeId == id) > 0;
+
+    /// <summary>
+    /// Adds a triggered rental share. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal TriggeredRentalShare AddTriggeredRentalShare(TriggerId triggerId, RentalUnitId rentalUnitId, decimal percent)
+    {
+        TriggeredRentalShare share = new(TriggeredRentalShareId.NewId(), triggerId, rentalUnitId, percent, NextShareSequence());
+        _triggeredRentalShares.Add(share);
+        return share;
+    }
+
+    /// <summary>
+    /// Removes a triggered rental share. Only the budget calls this.
+    /// </summary>
+    /// <returns>Whether the line had it.</returns>
+    internal bool RemoveTriggeredRentalShare(TriggeredRentalShareId id) => _triggeredRentalShares.RemoveAll(s => s.Id == id) > 0;
+
+    private int NextShareSequence() => (_triggeredRentalShares.Count == 0 ? 0 : _triggeredRentalShares.Max(s => s.Sequence)) + 1;
+
+    /// <summary>
+    /// Takes note of who paid and each unit's share in every month before the current month, as they stand now. A
+    /// change to the line's triggers or effects follows with <see cref="KeepFrozen"/>, so those months keep what they
+    /// were planned with.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="currentMonth">The current month.</param>
+    /// <param name="triggerMonths">The month each trigger is expected in, as it is now.</param>
+    internal FrozenMonths Freeze(int year, DateOnly currentMonth, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        List<int> months = [.. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+            .Where(month => BudgetCalendar.StateOf(year, month, currentMonth) == BudgetMonthState.Frozen)];
+        Dictionary<RentalUnitId, Dictionary<int, decimal>> shares = [];
+        foreach (RentalUnitId unit in KnownUnits())
+        {
+            shares[unit] = months.ToDictionary(month => month, month => RentalShareFor(unit, month, triggerMonths));
+        }
+
+        return new FrozenMonths(months, months.ToDictionary(month => month, month => PayersFor(month, triggerMonths)), shares);
+    }
+
+    /// <summary>
+    /// Keeps the months noted by <see cref="Freeze"/> as they were: where a change has altered who paid or a unit's
+    /// share in one of them, the old value is kept for that month alone.
+    /// </summary>
+    /// <param name="frozen">The months, as they were before the change.</param>
+    /// <param name="triggerMonths">The month each trigger is expected in, after the change.</param>
+    internal void KeepFrozen(FrozenMonths frozen, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        foreach (int month in frozen.Months)
+        {
+            IReadOnlyList<Payer> before = frozen.Payers[month];
+            IReadOnlyList<Payer> now = PayersFor(month, triggerMonths);
+            if (before.Count != now.Count || before.Any(b => !now.Contains(b)))
+            {
+                _keptPayers.RemoveAll(k => k.Month == month);
+                _keptPayers.AddRange(before.Select(payer => new KeptPayer(month, payer.UserId, payer.Percent)));
+            }
+        }
+
+        foreach (RentalUnitId unit in frozen.Shares.Keys.Concat(KnownUnits()).Distinct().ToList())
+        {
+            foreach (int month in frozen.Months)
+            {
+                decimal before = frozen.Shares.TryGetValue(unit, out Dictionary<int, decimal>? known) ? known[month] : 0m;
+                if (RentalShareFor(unit, month, triggerMonths) != before)
+                {
+                    _keptRentalShares.RemoveAll(k => k.RentalUnitId == unit && k.Month == month);
+                    _keptRentalShares.Add(new KeptRentalShare(unit, month, before));
+                }
+            }
+        }
+    }
+
+    private IEnumerable<RentalUnitId> KnownUnits() => _rentalShares.Select(s => s.RentalUnitId)
+        .Concat(_triggeredRentalShares.Select(s => s.RentalUnitId))
+        .Concat(_keptRentalShares.Select(s => s.RentalUnitId))
+        .Distinct()
+        .ToList();
+
+    /// <summary>
+    /// Who paid and each rental unit's share in the months before the current month, as noted by <see cref="Freeze"/>.
+    /// </summary>
+    internal sealed record FrozenMonths(
+        IReadOnlyList<int> Months,
+        IReadOnlyDictionary<int, IReadOnlyList<Payer>> Payers,
+        IReadOnlyDictionary<RentalUnitId, Dictionary<int, decimal>> Shares);
 
     /// <summary>
     /// Adds a yearly change. Only the budget calls this, once it has checked its rules.

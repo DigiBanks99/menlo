@@ -536,7 +536,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         void ItShouldRemoveATriggerNothingFollowsAndRefuseTheRest() => removed.ShouldSatisfyAllConditions(
             r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["refused", "ok", "refused", "refused"]),
-            r => r.Items[0].GetProperty("code").GetString().ShouldBe("Budget.TriggerHasConditionalChanges"),
+            r => r.Items[0].GetProperty("code").GetString().ShouldBe("Budget.TriggerHasEffects"),
             r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.TriggerNotFound"),
             _ => modifiedBy.ShouldBe(session.Member.Id.Value));
 

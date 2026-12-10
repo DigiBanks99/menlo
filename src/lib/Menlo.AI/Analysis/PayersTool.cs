@@ -52,20 +52,23 @@ public sealed class PayersTool(
         }
 
         int firstOpen = Math.Min(BudgetCalendar.FirstOpenMonth(budget.Year, currentMonth), PlanCalculator.MonthsInYear);
-        IReadOnlyList<Payer> current = found.PayersFor(firstOpen);
+        IReadOnlyList<Payer> current = found.PayersFor(firstOpen, budget.TriggerMonths);
         HashSet<UserId> paying = [.. current.Select(p => p.UserId)];
         IReadOnlyList<int> laterMonths =
         [
             .. found.PayerChanges
-                .Where(c => c.FromMonth > firstOpen)
                 .Select(c => c.FromMonth)
+                .Concat(found.TriggeredPayerChanges
+                    .Where(c => budget.TriggerMonths.ContainsKey(c.TriggerId))
+                    .Select(c => budget.TriggerMonths[c.TriggerId]))
+                .Where(month => month > firstOpen)
                 .Distinct()
                 .Order()
         ];
         lookups?.Record(
             id,
             current.Select(p => p.UserId)
-                .Concat(laterMonths.SelectMany(m => found.PayersFor(m).Select(p => p.UserId)))
+                .Concat(laterMonths.SelectMany(m => found.PayersFor(m, budget.TriggerMonths).Select(p => p.UserId)))
                 .Concat(members.Keys.Where(m => !paying.Contains(m))));
 
         return Serialize(new Answer(
@@ -75,7 +78,7 @@ public sealed class PayersTool(
             found.Direction.ToString(),
             firstOpen,
             Shares(current),
-            [.. laterMonths.Select(m => new Change(m, Shares(found.PayersFor(m))))],
+            [.. laterMonths.Select(m => new Change(m, Shares(found.PayersFor(m, budget.TriggerMonths))))],
             [.. members.Where(m => !paying.Contains(m.Key)).Select(m => m.Value).Order()]));
     }
 

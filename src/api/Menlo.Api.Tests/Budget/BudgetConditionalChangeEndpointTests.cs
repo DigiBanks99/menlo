@@ -115,7 +115,7 @@ public sealed class BudgetConditionalChangeEndpointTests(PostgresApiFixture fixt
 
         void ItShouldRefuseWith409() => refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
 
-        void ItShouldSayWhy() => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.TriggerHasConditionalChanges");
+        void ItShouldSayWhy() => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.TriggerHasEffects");
 
         void ItShouldAllowItOnceTheChangeIsGone() => new[] { removedChange, removedTrigger }.ShouldSatisfyAllConditions(
             r => r.ShouldAllBe(x => x.StatusCode == HttpStatusCode.NoContent),

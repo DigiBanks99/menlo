@@ -64,6 +64,9 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// line has any.</param>
 /// <param name="PayerChanges">Changes of who pays, each from a month onwards, earliest month first. A month before
 /// the first is paid by <paramref name="Payers"/>.</param>
+/// <param name="TriggeredPayers">Who pays from a trigger's month, in the order they were added.</param>
+/// <param name="TriggeredRentalShares">The rental units' shares that start in a trigger's month, in the order they were
+/// added. Only an expense line has any.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -78,7 +81,9 @@ public sealed record LineDto(
     PayslipKind? PayslipKind = null,
     bool TakesPayments = true,
     IReadOnlyList<LineRentalShareDto>? RentalShares = null,
-    IReadOnlyList<LinePayersDto>? PayerChanges = null);
+    IReadOnlyList<LinePayersDto>? PayerChanges = null,
+    IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
+    IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null);
 
 /// <summary>
 /// Who pays for a line from a month onwards.

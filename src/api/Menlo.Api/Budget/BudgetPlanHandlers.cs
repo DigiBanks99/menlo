@@ -282,6 +282,188 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Adds a triggered who-pays change to a line: a whole split that starts in the trigger's month and moves with it.
+    /// Planned amounts don't change, so only the split is saved.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The trigger and the payers.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
+    /// <returns>The change, or why it is refused: the year has no budget, no such line or trigger, the payers are wrong,
+    /// or a payer hasn't signed in.</returns>
+    public async Task<Result<TriggeredPayersDto, BudgetError>> AddTriggeredPayersAsync(
+        int year,
+        Guid lineId,
+        TriggeredPayersRequest request,
+        CancellationToken cancellationToken,
+        bool save = true)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        List<Payer> payers = BudgetLineHandlers.ToPayers(request.Payers);
+        List<UserId> named = [.. payers.Select(payer => payer.UserId)];
+        HashSet<UserId> members = (await users.Users
+                .AsNoTracking()
+                .Where(user => named.Contains(user.Id))
+                .Select(user => user.Id)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+        Result<TriggeredPayerChange, BudgetError> added = budget.AddTriggeredPayers(
+            new LineId(lineId),
+            new TriggerId(request.TriggerId),
+            payers,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            members);
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(added.Value, budget.Lines.Single(l => l.Id.Value == lineId));
+    }
+
+    /// <summary>
+    /// Removes a triggered who-pays change from a line. Months before the current month keep who paid.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="effectId">The change's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
+    /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
+    /// such change.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveTriggeredPayersAsync(
+        int year,
+        Guid lineId,
+        Guid effectId,
+        CancellationToken cancellationToken,
+        bool save = true)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> removed = budget.RemoveTriggeredPayers(
+            new LineId(lineId),
+            new TriggeredPayerChangeId(effectId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
+    /// Adds a triggered rental share to an expense line: a rental unit's percentage of the line from the trigger's
+    /// month, moving with it. A rental share changes no planned amount, so only the share is saved.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="request">The trigger, the rental unit and the percentage.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
+    /// <returns>The share, or why it is refused: the year has no budget, no such line or trigger, the percentage isn't
+    /// from 0 to 100 or would give the line's rental units more than all of it, the line is income, or the rental unit
+    /// doesn't exist.</returns>
+    public async Task<Result<TriggeredRentalShareDto, BudgetError>> AddTriggeredRentalShareAsync(
+        int year,
+        Guid lineId,
+        TriggeredRentalShareRequest request,
+        CancellationToken cancellationToken,
+        bool save = true)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        RentalUnitId unitId = new(request.RentalUnitId);
+        HashSet<RentalUnitId> existing = await context.RentalUnits.AsNoTracking().AnyAsync(unit => unit.Id == unitId, cancellationToken)
+            ? [unitId]
+            : [];
+
+        Result<TriggeredRentalShare, BudgetError> added = budget.AddTriggeredRentalShare(
+            new LineId(lineId),
+            new TriggerId(request.TriggerId),
+            unitId,
+            request.Percent,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            existing);
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(added.Value, budget.Lines.Single(l => l.Id.Value == lineId));
+    }
+
+    /// <summary>
+    /// Removes a triggered rental share from a line. Months before the current month keep each unit's share.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line's ID.</param>
+    /// <param name="effectId">The share's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
+    /// <returns>Success, or why it is refused: the year has no budget, or the budget has no such line or the line no
+    /// such share.</returns>
+    public async Task<UnitResult<BudgetError>> RemoveTriggeredRentalShareAsync(
+        int year,
+        Guid lineId,
+        Guid effectId,
+        CancellationToken cancellationToken,
+        bool save = true)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> removed = budget.RemoveTriggeredRentalShare(
+            new LineId(lineId),
+            new TriggeredRentalShareId(effectId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (removed.IsFailure)
+        {
+            return removed.Error;
+        }
+
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
     /// Sets a rental unit's share of an expense line from a month onwards. A rental share changes no planned amount, so
     /// only the share is saved.
     /// </summary>
@@ -1061,8 +1243,23 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             Bands: [.. lineActuals.Select((actual, i) => BandOf(line.Direction, months[i], actual, BudgetCalendar.StateOf(year, i + 1, currentMonth)))],
             Payers: previewed is { Payers.Count: > 0 } && previewed.Payers.Any(p => p.IsProposed)
                 ? [.. previewed.Payers.Select(p => new PlanPayersDto(p.Month, [.. p.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))], p.IsProposed))]
-                : null);
+                : null,
+            TriggeredPayers: [.. line.TriggeredPayerChanges.OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(c => c.Sequence).Select(c => ToDto(c, line))],
+            TriggeredRentalShares: [.. line.TriggeredRentalShares.OrderBy(s => triggerMonths.GetValueOrDefault(s.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(s => s.Sequence).Select(s => ToDto(s, line))]);
     }
+
+    internal static TriggeredPayersDto ToDto(TriggeredPayerChange change, Line line) => new(
+        change.Id.Value,
+        line.Id.Value,
+        change.TriggerId.Value,
+        [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]);
+
+    internal static TriggeredRentalShareDto ToDto(TriggeredRentalShare share, Line line) => new(
+        share.Id.Value,
+        line.Id.Value,
+        share.TriggerId.Value,
+        share.RentalUnitId.Value,
+        share.Percent);
 
     // Only a recorded actual is judged: a stand-in or nothing is not known yet, and an open month shows what is certain
     private static VarianceBand BandOf(LineDirection direction, decimal planned, LineActual? actual, BudgetMonthState state)

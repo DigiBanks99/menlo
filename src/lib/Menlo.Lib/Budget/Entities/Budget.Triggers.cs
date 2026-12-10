@@ -19,6 +19,12 @@ public sealed partial class Budget
     public IReadOnlyCollection<Trigger> Triggers => _triggers.AsReadOnly();
 
     /// <summary>
+    /// Gets the month each of the budget's triggers is expected in. Who pays and a rental unit's share are worked out
+    /// against it, so it is what <see cref="Line.PayersFor"/> and <see cref="Line.RentalShareFor"/> are given.
+    /// </summary>
+    public IReadOnlyDictionary<TriggerId, int> TriggerMonths => _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
+
+    /// <summary>
     /// Adds a trigger that is still expected, in a month that is the current month or later.
     /// </summary>
     /// <param name="name">The trigger's name. Spaces around it are trimmed.</param>
@@ -87,6 +93,24 @@ public sealed partial class Budget
 
         bool renamed = trimmed is not null && trimmed != trigger.Name;
         bool moved = expectedMonth is { } to && to != trigger.ExpectedMonth;
+
+        // The triggered effects move with the trigger, so the lines' rental units mustn't end up with more than all of a line
+        List<Line> followers = [.. _lines.Where(l => l.TriggeredPayers.Any(p => p.TriggerId == triggerId)
+            || l.TriggeredRentalShares.Any(s => s.TriggerId == triggerId))];
+        Dictionary<TriggerId, int> before = _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
+        if (moved)
+        {
+            Dictionary<TriggerId, int> after = new(before) { [triggerId] = expectedMonth!.Value };
+            int firstOpen = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
+            if (followers.Any(l => !l.RentalSharesFitWhen(after, firstOpen)))
+            {
+                return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
+            }
+        }
+
+        List<Line.FrozenMonths> frozen = moved
+            ? [.. followers.Select(l => l.Freeze(Year, currentMonth, before))]
+            : [];
         if (renamed)
         {
             trigger.Rename(trimmed!);
@@ -95,6 +119,13 @@ public sealed partial class Budget
         if (moved)
         {
             trigger.MoveTo(expectedMonth!.Value);
+
+            // The months before the current one keep who paid and each unit's share, wherever the trigger has gone
+            IReadOnlyDictionary<TriggerId, int> movedMonths = TriggerMonths;
+            for (int i = 0; i < followers.Count; i++)
+            {
+                followers[i].KeepFrozen(frozen[i], movedMonths);
+            }
 
             // Moving a trigger is a commit: the lines that follow it are recalculated from the current month
             foreach (Line line in _lines.Where(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId)))
@@ -135,12 +166,12 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Removes a trigger from the budget, for good. A trigger that conditional changes follow can't go: they have to be
-    /// removed first.
+    /// Removes a trigger from the budget, for good. A trigger that has effects can't go: conditional changes, triggered
+    /// who-pays changes and triggered rental shares have to be removed first.
     /// </summary>
     /// <param name="triggerId">The trigger to remove.</param>
-    /// <returns>Nothing on success, or why it can't be removed: the budget has no such trigger, or conditional changes
-    /// still follow it.</returns>
+    /// <returns>Nothing on success, or why it can't be removed: the budget has no such trigger, or effects still follow
+    /// it.</returns>
     public UnitResult<BudgetError> RemoveTrigger(TriggerId triggerId)
     {
         Trigger? trigger = _triggers.Find(t => t.Id == triggerId);
@@ -149,10 +180,10 @@ public sealed partial class Budget
             return new TriggerNotFoundError(triggerId);
         }
 
-        if (_lines.Exists(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId))
+        if (_lines.Exists(l => l.HasEffectsOf(triggerId))
             || _proposals.Exists(p => p.Changes.Any(c => c.TriggerId == triggerId)))
         {
-            return new TriggerHasConditionalChangesError(triggerId);
+            return new TriggerHasEffectsError(triggerId);
         }
 
         _triggers.Remove(trigger);

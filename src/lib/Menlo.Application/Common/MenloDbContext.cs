@@ -97,6 +97,14 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<ConditionalChangeIdValueConverter>();
 
         configurationBuilder
+            .Properties<TriggeredPayerChangeId>()
+            .HaveConversion<TriggeredPayerChangeIdValueConverter>();
+
+        configurationBuilder
+            .Properties<TriggeredRentalShareId>()
+            .HaveConversion<TriggeredRentalShareIdValueConverter>();
+
+        configurationBuilder
             .Properties<TriggerId>()
             .HaveConversion<TriggerIdValueConverter>();
 

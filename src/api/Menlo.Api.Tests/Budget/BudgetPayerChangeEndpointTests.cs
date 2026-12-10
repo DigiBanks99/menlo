@@ -49,8 +49,8 @@ public sealed class BudgetPayerChangeEndpointTests(PostgresApiFixture fixture) :
         changed.ShouldNotBeNull().ShouldSatisfyAllConditions(
             c => c.FromMonth.ShouldBe(7),
             c => c.Payers.ShouldBe(split, ignoreOrder: true));
-        stored.PayersFor(6).ShouldHaveSingleItem().UserId.Value.ShouldBe(first);
-        stored.PayersFor(7).Select(p => (p.UserId.Value, p.Percent)).ShouldBe([(first, 60), (second, 40)], ignoreOrder: true);
+        stored.PayersFor(6, new Dictionary<TriggerId, int>()).ShouldHaveSingleItem().UserId.Value.ShouldBe(first);
+        stored.PayersFor(7, new Dictionary<TriggerId, int>()).Select(p => (p.UserId.Value, p.Percent)).ShouldBe([(first, 60), (second, 40)], ignoreOrder: true);
         line.ShouldNotBeNull().PayerChanges.ShouldNotBeNull().ShouldHaveSingleItem().FromMonth.ShouldBe(7);
     }
 

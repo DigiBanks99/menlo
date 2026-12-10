@@ -62,7 +62,7 @@ public sealed partial class Budget
             return new RentalUnitNotFoundError(rentalUnitId);
         }
 
-        if (!line.RentalSharesFit(rentalUnitId, fromMonth, percent))
+        if (!line.RentalSharesFit(rentalUnitId, fromMonth, percent, TriggerMonths))
         {
             return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
         }

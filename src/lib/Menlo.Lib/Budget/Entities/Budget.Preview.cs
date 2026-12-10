@@ -142,7 +142,7 @@ public sealed partial class Budget
             currentMonth,
             line.SeasonalVariations);
         HashSet<int> changed = [.. changes.Where(c => !c.ChangesPayers).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
-        IReadOnlyList<ProposedPayers> payers = PreviewPayers(line, changes, firstOpenMonth);
+        IReadOnlyList<ProposedPayers> payers = PreviewPayers(line, changes, firstOpenMonth, triggerMonths);
 
         List<PreviewedMonth> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
@@ -194,32 +194,43 @@ public sealed partial class Budget
         };
     }
 
-    // Who pays in each month with the who-pays changes on top of the stored splits: a change replaces the split starting
-    // in its month, a commit starts one staged earlier in the first open month, and a split stands until a later one
+    // Who pays in each month with the who-pays changes on top of the stored splits: a change replaces the dated split
+    // starting in its month, a commit starts one staged earlier in the first open month, and a split stands until a
+    // later one. Triggered splits start in their trigger's month and beat a dated one of the same month, as stored
     private static List<ProposedPayers> PreviewPayers(
         Line line,
         IReadOnlyList<ProposalChange> changes,
-        int firstOpenMonth)
+        int firstOpenMonth,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
-        Dictionary<int, IReadOnlyList<Payer>> splits = line.PayerChanges
-            .GroupBy(change => change.FromMonth)
-            .ToDictionary(group => group.Key, group => (IReadOnlyList<Payer>)[.. group.Select(change => new Payer(change.UserId, change.Percent))]);
-        HashSet<int> changed = []; // the months a proposed split starts in
+        List<(Line.PayerStart Start, bool Proposed)> starts = [.. line.PayerStarts(triggerMonths).Select(start => (start, false))];
         foreach (ProposalChange change in changes.Where(c => c.ChangesPayers).OrderBy(c => c.Month).ThenBy(c => c.Position))
         {
             int from = Math.Max(change.Month!.Value, firstOpenMonth);
             if (from <= PlanCalculator.MonthsInYear)
             {
-                splits[from] = [.. change.Payers.Select(payer => payer with { })];
-                changed.Add(from);
+                starts.RemoveAll(s => s.Start.Month == from && s.Start.Tier == Line.DatedTier);
+                starts.Add((new Line.PayerStart(from, Line.DatedTier, 0, [.. change.Payers.Select(payer => payer with { })]), true));
             }
         }
 
         List<ProposedPayers> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
-            int? start = splits.Keys.Where(key => key <= month).Select(key => (int?)key).Max();
-            months.Add(new ProposedPayers(month, start is { } key ? splits[key] : line.Payers, start is { } begun && changed.Contains(begun)));
+            if (line.KeptPayers.Any(k => k.Month == month))
+            {
+                months.Add(new ProposedPayers(month, line.PayersFor(month, triggerMonths), false));
+                continue;
+            }
+
+            (Line.PayerStart Start, bool Proposed)? latest = starts
+                .Where(s => s.Start.Month <= month)
+                .OrderByDescending(s => s.Start.Month)
+                .ThenByDescending(s => s.Start.Tier)
+                .ThenByDescending(s => s.Start.Sequence)
+                .Select(s => ((Line.PayerStart, bool)?)s)
+                .FirstOrDefault();
+            months.Add(new ProposedPayers(month, latest?.Start.Payers ?? line.Payers, latest?.Proposed ?? false));
         }
 
         return months;

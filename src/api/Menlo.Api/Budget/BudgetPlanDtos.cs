@@ -141,6 +141,8 @@ public sealed record PlanCategoryDto(
 /// shows only what is certain. <see langword="null"/> altogether for a line a proposal stages.</param>
 /// <param name="Payers">In a preview, for a line a switched-on proposal changes who pays for, who pays in each of the
 /// twelve months, January first; otherwise <see langword="null"/>.</param>
+/// <param name="TriggeredPayers">The line's triggered who-pays changes, earliest trigger month first.</param>
+/// <param name="TriggeredRentalShares">The line's triggered rental shares, earliest trigger month first.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -157,7 +159,9 @@ public sealed record PlanLineDto(
     IReadOnlyList<decimal?>? Actuals = null,
     IReadOnlyList<bool>? StandIns = null,
     IReadOnlyList<VarianceBand>? Bands = null,
-    IReadOnlyList<PlanPayersDto>? Payers = null);
+    IReadOnlyList<PlanPayersDto>? Payers = null,
+    IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
+    IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null);
 
 /// <summary>
 /// Who pays for a line in one month of a preview.
@@ -294,6 +298,42 @@ public sealed record ConditionalChangeDto(
     decimal? Percent,
     decimal? Amount,
     IReadOnlyList<PlannedMonthDto> Months);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/triggered-payers</c>: a whole split of who pays that starts in a
+/// trigger's month and moves with the trigger.
+/// </summary>
+/// <param name="TriggerId">The trigger whose month the split starts in.</param>
+/// <param name="Payers">The payers, with whole percentage shares from 1 to 100 that add up to 100.</param>
+public sealed record TriggeredPayersRequest(Guid TriggerId, IReadOnlyList<PayerDto>? Payers);
+
+/// <summary>
+/// A triggered who-pays change on a line.
+/// </summary>
+/// <param name="Id">The change's ID.</param>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="TriggerId">The trigger whose month the split starts in.</param>
+/// <param name="Payers">The split.</param>
+public sealed record TriggeredPayersDto(Guid Id, Guid LineId, Guid TriggerId, IReadOnlyList<PayerDto> Payers);
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/lines/{id}/triggered-rental-shares</c>: a rental unit's share of an expense
+/// line that starts in a trigger's month and moves with the trigger.
+/// </summary>
+/// <param name="TriggerId">The trigger whose month the share starts in.</param>
+/// <param name="RentalUnitId">The rental unit the share belongs to.</param>
+/// <param name="Percent">The percentage of the line, from 0 to 100. 0 ends the unit's share.</param>
+public sealed record TriggeredRentalShareRequest(Guid TriggerId, Guid RentalUnitId, decimal Percent);
+
+/// <summary>
+/// A triggered rental share on a line.
+/// </summary>
+/// <param name="Id">The share's ID.</param>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="TriggerId">The trigger whose month the share starts in.</param>
+/// <param name="RentalUnitId">The rental unit the share belongs to.</param>
+/// <param name="Percent">The percentage of the line.</param>
+public sealed record TriggeredRentalShareDto(Guid Id, Guid LineId, Guid TriggerId, Guid RentalUnitId, decimal Percent);
 
 /// <summary>
 /// What adding one conditional change of a list did: the change (new, or the identical one already on the line) and

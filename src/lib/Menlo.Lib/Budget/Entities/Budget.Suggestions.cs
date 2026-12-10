@@ -51,7 +51,7 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.RentalShares.Count > 0)
+        if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.HasRentalShares)
         {
             return new SuggestionNotAllowedError(lineId);
         }

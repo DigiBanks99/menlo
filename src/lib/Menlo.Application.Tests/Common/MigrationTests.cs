@@ -505,6 +505,42 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheTriggeredEffectsAndKeptMonthsHangOffTheirLine()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> payers = await ColumnsAsync(ctx, "line_triggered_payer_changes", ct);
+        List<string> shares = await ColumnsAsync(ctx, "line_triggered_rental_shares", ct);
+        List<string> keptPayers = await ColumnsAsync(ctx, "line_kept_payers", ct);
+        List<string> keptShares = await ColumnsAsync(ctx, "line_kept_rental_shares", ct);
+        List<string> payerKeys = await ForeignKeysAsync(ctx, "line_triggered_payer_changes", ct);
+
+        ItShouldHaveTheTriggeredPayerColumns();
+        ItShouldHaveTheTriggeredShareColumns();
+        ItShouldHaveTheKeptMonthColumns();
+        ItShouldPointEachTriggeredPayerToItsLineTriggerAndMember();
+
+        void ItShouldHaveTheTriggeredPayerColumns() => payers.ShouldBe(["change_id", "line_id", "percent", "sequence", "trigger_id", "user_id"]);
+
+        void ItShouldHaveTheTriggeredShareColumns() => shares.ShouldBe(["id", "line_id", "percent", "rental_unit_id", "sequence", "trigger_id"]);
+
+        void ItShouldHaveTheKeptMonthColumns()
+        {
+            keptPayers.ShouldBe(["line_id", "month", "percent", "user_id"]);
+            keptShares.ShouldBe(["line_id", "month", "percent", "rental_unit_id"]);
+        }
+
+        void ItShouldPointEachTriggeredPayerToItsLineTriggerAndMember() => payerKeys.ShouldBe(
+            [
+                "fk_line_triggered_payer_changes_lines_line_id",
+                "fk_line_triggered_payer_changes_triggers_trigger_id",
+                "fk_line_triggered_payer_changes_users_user_id"
+            ]);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineConditionalChanges_ThenTheConditionalChangesAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;

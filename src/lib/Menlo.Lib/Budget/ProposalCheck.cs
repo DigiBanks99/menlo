@@ -383,7 +383,7 @@ public sealed class ProposalCheck
         PlanPreview? preview = proposals.Count == 0 ? null : _budget.Preview(proposals, _currentMonth).Value;
         PreviewedLine? previewed = preview?.Lines.FirstOrDefault(l => l.Id == line.Id && !l.IsNew);
 
-        return previewed is { Payers.Count: > 0 } ? previewed.Payers[month - 1].Payers : line.PayersFor(month);
+        return previewed is { Payers.Count: > 0 } ? previewed.Payers[month - 1].Payers : line.PayersFor(month, _budget.TriggerMonths);
     }
 
     private Result<CheckedCandidate, CandidateRefusal> Accept(
@@ -579,7 +579,7 @@ public sealed class ProposalCheck
             return Refuse(RefusalReason.UtilityRecoveryLine, $"{line.Name} is utility recovery, and those lines are never changed.");
         }
 
-        if (line.RentalShares.Count > 0)
+        if (line.HasRentalShares)
         {
             return Refuse(RefusalReason.RentalShareLine, $"{line.Name} takes a rental share, and those lines are never changed.");
         }

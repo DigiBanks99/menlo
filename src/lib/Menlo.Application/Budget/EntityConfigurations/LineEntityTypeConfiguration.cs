@@ -195,6 +195,65 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             conditional.Property(change => change.Amount).HasRandAmount().IsRequired(false);
         });
 
+        // A triggered who-pays change holds one row per payer; the rows of one change are its whole split, which starts in
+        // its trigger's month. Its trigger can't be removed while it follows it
+        builder.OwnsMany(line => line.TriggeredPayers, payers =>
+        {
+            payers.ToTable("line_triggered_payer_changes", "budget", table =>
+                table.HasCheckConstraint("ck_line_triggered_payer_changes_percent", "percent >= 1 AND percent <= 100"));
+            payers.WithOwner().HasForeignKey("LineId");
+            payers.HasKey("LineId", nameof(TriggeredPayer.ChangeId), nameof(TriggeredPayer.UserId)).HasName("pk_line_triggered_payer_changes");
+            payers.Property(payer => payer.ChangeId).ValueGeneratedNever();
+            payers.Property(payer => payer.UserId).ValueGeneratedNever();
+            payers.Property(payer => payer.TriggerId).IsRequired();
+            payers.Property(payer => payer.Percent).IsRequired();
+            payers.Property(payer => payer.Sequence).IsRequired();
+            payers.HasOne<Trigger>().WithMany().HasForeignKey(payer => payer.TriggerId).OnDelete(DeleteBehavior.NoAction);
+            payers.HasOne<User>().WithMany().HasForeignKey(payer => payer.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // A triggered rental share is a rental unit's share of an expense line from its trigger's month
+        builder.OwnsMany(line => line.TriggeredRentalShares, share =>
+        {
+            share.ToTable("line_triggered_rental_shares", "budget", table =>
+                table.HasCheckConstraint("ck_line_triggered_rental_shares_percent", "percent >= 0 AND percent <= 100"));
+            share.WithOwner().HasForeignKey("LineId");
+            share.HasKey(item => item.Id);
+            share.Property(item => item.Id).ValueGeneratedNever();
+            share.Property(item => item.TriggerId).IsRequired();
+            share.Property(item => item.RentalUnitId).IsRequired();
+            share.Property(item => item.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+            share.Property(item => item.Sequence).IsRequired();
+            share.HasOne<Trigger>().WithMany().HasForeignKey(item => item.TriggerId).OnDelete(DeleteBehavior.NoAction);
+            share.HasOne<RentalUnit>().WithMany().HasForeignKey(item => item.RentalUnitId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // Who paid in a month before the current one, kept as planned when a trigger or its effects changed
+        builder.OwnsMany(line => line.KeptPayers, kept =>
+        {
+            kept.ToTable("line_kept_payers", "budget", table =>
+                table.HasCheckConstraint("ck_line_kept_payers_percent", "percent >= 1 AND percent <= 100"));
+            kept.WithOwner().HasForeignKey("LineId");
+            kept.HasKey("LineId", nameof(KeptPayer.Month), nameof(KeptPayer.UserId)).HasName("pk_line_kept_payers");
+            kept.Property(item => item.Month).ValueGeneratedNever();
+            kept.Property(item => item.UserId).ValueGeneratedNever();
+            kept.Property(item => item.Percent).IsRequired();
+            kept.HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // A rental unit's share in a month before the current one, kept as planned
+        builder.OwnsMany(line => line.KeptRentalShares, kept =>
+        {
+            kept.ToTable("line_kept_rental_shares", "budget", table =>
+                table.HasCheckConstraint("ck_line_kept_rental_shares_percent", "percent >= 0 AND percent <= 100"));
+            kept.WithOwner().HasForeignKey("LineId");
+            kept.HasKey("LineId", nameof(KeptRentalShare.RentalUnitId), nameof(KeptRentalShare.Month)).HasName("pk_line_kept_rental_shares");
+            kept.Property(item => item.RentalUnitId).ValueGeneratedNever();
+            kept.Property(item => item.Month).ValueGeneratedNever();
+            kept.Property(item => item.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+            kept.HasOne<RentalUnit>().WithMany().HasForeignKey(item => item.RentalUnitId).OnDelete(DeleteBehavior.NoAction);
+        });
+
         // A seasonal variation raises or lowers the amount in its chosen months only, by a percentage or an amount (never both)
         builder.OwnsMany(line => line.SeasonalVariations, seasonal =>
         {
@@ -245,5 +304,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
         builder.HasAuditInfo(line => line.AuditInfo);
 
         builder.Ignore(line => line.Beneficiary);
+        builder.Ignore(line => line.TriggeredPayerChanges);
+        builder.Ignore(line => line.HasRentalShares);
     }
 }

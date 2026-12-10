@@ -113,7 +113,7 @@ public sealed class BudgetProposalHandlers(
         foreach (Finding finding in RulesPass.Run(year, currentMonth, budget.Lines, actuals))
         {
             Line line = budget.Lines.Single(l => l.Id == finding.LineId);
-            if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.RentalShares.Count > 0)
+            if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.HasRentalShares)
             {
                 continue;
             }

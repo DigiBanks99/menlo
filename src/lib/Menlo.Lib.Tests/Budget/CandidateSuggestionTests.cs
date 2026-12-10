@@ -67,7 +67,7 @@ public sealed class CandidateSuggestionTests
         change.Kind.ShouldBe(ProposalChangeKind.PayersChange);
         change.Month.ShouldBe(7);
         change.Payers.Select(p => (p.UserId, p.Percent)).ShouldBe([(Wilma, 50), (Anna, 50)], ignoreOrder: true);
-        home.Budget.Lines.Single(l => l.Id == home.Food.Id).PayersFor(7).Single().UserId.ShouldBe(Wilma);
+        home.Budget.Lines.Single(l => l.Id == home.Food.Id).PayersFor(7, new Dictionary<TriggerId, int>()).Single().UserId.ShouldBe(Wilma);
     }
 
     [Test]

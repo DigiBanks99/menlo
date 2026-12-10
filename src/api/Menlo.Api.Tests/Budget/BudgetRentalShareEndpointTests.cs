@@ -88,8 +88,8 @@ public sealed class BudgetRentalShareEndpointTests(PostgresApiFixture fixture) :
         Line stored = await StoredLineAsync(factory, year, water.Id);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
-        stored.RentalShareFor(new RentalUnitId(unit.Id), 9).ShouldBe(30m);
-        stored.RentalShareFor(new RentalUnitId(unit.Id), 10).ShouldBe(0m);
+        stored.RentalShareFor(new RentalUnitId(unit.Id), 9, new Dictionary<TriggerId, int>()).ShouldBe(30m);
+        stored.RentalShareFor(new RentalUnitId(unit.Id), 10, new Dictionary<TriggerId, int>()).ShouldBe(0m);
     }
 
     [Test]

@@ -224,7 +224,12 @@ public sealed partial class Budget
 internal sealed record TriggerCopy(
     IReadOnlySet<TriggerId> Realized,
     IReadOnlyDictionary<TriggerId, int> Months,
-    IReadOnlyDictionary<TriggerId, (TriggerId Id, int Month)> Carried);
+    IReadOnlyDictionary<TriggerId, (TriggerId Id, int Month)> Carried)
+{
+    /// <summary>The month of each trigger that has happened, which year copy folds into next year's payers and shares.</summary>
+    public IReadOnlyDictionary<TriggerId, int> RealizedMonths { get; } =
+        Months.Where(m => Realized.Contains(m.Key)).ToDictionary(m => m.Key, m => m.Value);
+}
 
 /// <summary>
 /// The checklist's answer for one event line: whether to keep it.
