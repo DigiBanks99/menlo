@@ -1004,6 +1004,14 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
         }
       },
+      "menlo.evalhost": {
+        "type": "Project",
+        "dependencies": {
+          "Menlo.Api": "[1.0.0, )",
+          "Microsoft.AspNetCore.Mvc.Testing": "[11.0.0, )",
+          "Testcontainers.PostgreSql": "[4.17.0, )"
+        }
+      },
       "menlo.lib": {
         "type": "Project",
         "dependencies": {
