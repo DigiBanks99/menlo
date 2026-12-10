@@ -29,6 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Menlo.EvalHost" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\lib\Menlo.Lib\Menlo.Lib.csproj" />
     <ProjectReference Include="..\..\lib\Menlo.AI\Menlo.AI.csproj" />
     <ProjectReference Include="..\..\lib\Menlo.Application\Menlo.Application.csproj" />
