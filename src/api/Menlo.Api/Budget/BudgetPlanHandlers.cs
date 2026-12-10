@@ -234,13 +234,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="request">The month the split starts in, and the payers.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The split, or why it is refused: the year has no budget or no such line, the month isn't a month or is
     /// before the current month, the payers are wrong, or a payer hasn't signed in.</returns>
     public async Task<Result<PayersChangeDto, BudgetError>> ChangePayersAsync(
         int year,
         Guid lineId,
         PayersChangeRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -268,7 +270,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return changed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return new PayersChangeDto(
             lineId,

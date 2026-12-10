@@ -1696,6 +1696,64 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             r => r.Items[0].GetProperty("code").GetString().ShouldBe("Budget.RentalShareMonthFrozen"));
     }
 
+    [Test]
+    public async Task GivenALineTheOwnerPays_WhenSplittingItFromAMonthWithValidAndInvalidSplits()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 3, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid partner = await session.AddMemberAsync("Partner");
+        Guid category = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        Guid rent = (await session.AddLineAsync(category, "Rent", Payers(owner, 100), new { household = true })).Id;
+        Guid water = (await session.AddLineAsync(category, "Water", Payers(owner, 100), new { household = true })).Id;
+        (await session.CommitAsync(3, new[] { new { lineId = rent, amount = "1000" }, new { lineId = water, amount = "200" } })).IsError.ShouldBeFalse();
+
+        ToolResult result = await session.CallListAsync("change_payers", new object[]
+        {
+            new { lineId = rent, fromMonth = 5, payers = new[] { new { userId = owner, percent = 60 }, new { userId = partner, percent = 40 } } },
+            new { lineId = water, fromMonth = 5, payers = new[] { new { userId = owner, percent = 50 }, new { userId = partner, percent = 40 } } },
+            new { lineId = water, fromMonth = 2, payers = Payers(partner, 100) },
+            new { lineId = Guid.NewGuid(), fromMonth = 5, payers = Payers(partner, 100) },
+            new { lineId = water, fromMonth = 5, payers = Payers(Guid.NewGuid(), 100) },
+            new { lineId = water, fromMonth = 7, payers = Payers(partner, 100) },
+        });
+        BudgetViewDto ownerView = await session.ReadMemberViewAsync(owner);
+        BudgetViewDto partnerView = await session.ReadMemberViewAsync(partner);
+        BudgetViewDto household = await session.ReadHouseholdViewAsync();
+        (LineDto line, Guid? modifiedBy) = await session.ReadLineAsync(rent);
+        Guid? changedBy = await session.ReadModifiedByAsync(rent);
+
+        ItShouldSaveTheValidSplitsAndRefuseTheRest();
+        ItShouldFollowTheSplitInEachMembersTotals();
+        ItShouldKeepTheHouseholdTotalAndRecordTheMember();
+
+        void ItShouldSaveTheValidSplitsAndRefuseTheRest() => result.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused", "refused", "ok"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.InvalidPayers"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.PayerChangeMonthFrozen"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.LineNotFound"),
+            r => r.Items[4].GetProperty("code").GetString().ShouldNotBeNullOrEmpty());
+
+        void ItShouldFollowTheSplitInEachMembersTotals()
+        {
+            decimal[] ownerExpenses = [.. ownerView.Totals.ExpensesPlanned];
+            decimal[] partnerExpenses = [.. partnerView.Totals.ExpensesPlanned];
+            ownerExpenses.Skip(2).Take(2).ShouldAllBe(m => m == 1200m);
+            partnerExpenses.Take(4).ShouldAllBe(m => m == 0m);
+            ownerExpenses.Skip(4).Take(2).ShouldAllBe(m => m == 600m + 200m);
+            partnerExpenses.Skip(4).Take(2).ShouldAllBe(m => m == 400m);
+            ownerExpenses.Skip(6).ShouldAllBe(m => m == 600m);
+            partnerExpenses.Skip(6).ShouldAllBe(m => m == 400m + 200m);
+        }
+
+        void ItShouldKeepTheHouseholdTotalAndRecordTheMember() => household.ShouldSatisfyAllConditions(
+            h => h.Totals.ExpensesPlanned.Skip(2).ShouldAllBe(m => m == 1200m),
+            _ => line.Payers.Select(p => (p.UserId, p.Percent)).ShouldBe([(owner, 100)]),
+            _ => line.PayerChanges!.Single().FromMonth.ShouldBe(5),
+            _ => line.PayerChanges!.Single().Payers.Select(p => (p.UserId, p.Percent)).ShouldBe([(owner, 60), (partner, 40)], ignoreOrder: true),
+            _ => changedBy.ShouldBe(owner));
+    }
+
     private static Guid OnlyId(ToolResult result)
     {
         result.IsError.ShouldBeFalse(result.Text);
@@ -1953,6 +2011,21 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
             BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == Year, Cancellation);
             return budget.Lines.Single(l => l.Id == new LineId(lineId)).ModifiedBy?.Value;
+        }
+
+        public async Task<Guid> AddMemberAsync(string name) =>
+            (await _factory.AddMemberAsync(Guid.NewGuid().ToString(), name, Cancellation)).Id.Value;
+
+        public async Task<BudgetViewDto> ReadMemberViewAsync(Guid userId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<BudgetViewHandlers>().GetMemberAsync(Year, userId, Cancellation)).Value;
+        }
+
+        public async Task<BudgetViewDto> ReadHouseholdViewAsync()
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<BudgetViewHandlers>().GetHouseholdAsync(Year, Cancellation)).Value;
         }
 
         public async Task<RentalViewDto> ReadRentalViewAsync(Guid rentalUnitId)
