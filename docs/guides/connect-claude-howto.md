@@ -44,14 +44,16 @@ Anything in front of Menlo, such as Cloudflare Access or a WAF rule, must let `/
 
 ## Importing a budget
 
-Create the year's budget in Menlo first: the tools never create one. Then, in a chat with the connector on, say how to read the workbook: which sheet belongs to which household member, and what each column means. Claude can then:
+In a chat with the connector on, say which year to import and how to read the workbook: which sheet belongs to which household member, and what each column means. Claude can make the year's budget with `create_budget` when it has none, and can delete a year's budget with `delete_budget` to import it again. Then Claude can:
 
-1. Read what exists with `get_budget`, `list_categories`, `list_members` and `list_beneficiary_tags`.
-2. Add categories, beneficiary tags and lines. Adding one that already exists returns the existing one, so a dropped import can be run again.
-3. Commit the amounts with `commit_amounts`, one call per start month, passing the `version` from `get_budget`. If a member changes the budget in Menlo in between, the call is refused and Claude reads the budget again. A line that is R2,000 from January and R2,200 from March is committed in January and again from March. Only the current month or later can be committed.
-4. Add seasonal amounts with `add_seasonal_variations`: for a line that differs from its monthly amount in only some months (for example +25% in June to August), pass the `version` from `get_budget` and the months with a percent or an amount. Adding the same variation again changes nothing. It isn't for event lines.
-5. Add changes that begin when something happens with `add_triggered_changes`: for lines that rise or fall from a trigger such as a new job in September, pass the `version` from `get_budget`, the trigger's `name` and `expectedMonth`, and each line with a percent or an amount. The trigger is created if the budget has none; a trigger of the same name in another month is refused. One call is one trigger, and adding the same change again changes nothing. It isn't for event lines.
-6. Correct a seasonal variation or triggered change with `remove_budget_adjustments`: pass the `version` and the ids Claude read from `get_budget`, then add the right one again with `add_seasonal_variations` or `add_triggered_changes`. A trigger stays in the budget even when nothing follows it; remove it in Menlo.
-7. Compare totals with the workbook using `get_budget`, and tell you where they differ.
+1. Read what exists with `get_budget`, `list_categories`, `list_members`, `list_beneficiary_tags`, `list_rental_units`, `list_triggers` and `list_payslips`.
+2. Add categories, beneficiary tags, rental units, payslips and lines. Adding one that already exists returns the existing one, so a dropped import can be run again.
+3. Commit the amounts with `commit_amounts`, one call per start month. A line that is R2,000 from January and R2,200 from March is committed in January and again from March. Only the current month or later can be committed. Event lines get their amounts with `set_event_amounts`, and a single month can be fixed with `set_overrides`.
+4. Add what changes the amounts: `add_seasonal_variations` for a line that differs from its monthly amount in only some months (for example +25% in June to August), `add_yearly_changes` for a change that comes round every year, and `add_triggers` with `add_conditional_changes` for lines that rise or fall from a trigger such as a new job in September.
+5. Set who pays and rental shares with `change_payers` and `set_rental_shares`, or from a trigger's month with `add_triggered_payers` and `add_triggered_rental_shares`.
+6. Correct anything with the matching `remove_*` or `change_*` tool, using the ids Claude read from `get_budget`. A trigger can be removed only once nothing follows it.
+7. Compare totals with the workbook using `get_totals` and `get_budget`, and tell you where they differ.
+
+Every tool that changes the budget takes the `version` from `get_budget`, or from the last answer, and answers each item as saved or refused with the reason; Claude fixes the refused items and sends them again. If a member changes the budget in Menlo in between, the call is refused and Claude reads the budget again. The [MCP API](../reference/mcp-api.md) lists every tool.
 
 Review the result in the budget page. An import never marks a category set up, so the set-up checklist in the rail lists every imported category: open each one, check it, and save its form to mark it set up. Fix anything wrong by hand in the page.

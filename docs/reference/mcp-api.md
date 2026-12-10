@@ -45,37 +45,139 @@ Anonymous. RFC 9728 metadata:
 
 ## Tools
 
+Menlo offers 45 tools. The ones that change a budget share one convention, described first; the reads and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetTools`, `MenloTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
+
+Call the `list_*` tools and `get_budget` first to get IDs. `direction` is `income` or `expense`, and `lineType` is `fixed`, `variable`, `provision` or `event`. A `fixed` line has the same amount every month, a `variable` line is spending that moves from month to month, a `provision` line is a yearly amount set aside, and an `event` line has amounts in only the months chosen for it. A line's direction, payers and beneficiary are not changed after it is added; `change_payers` changes who pays from a month.
+
+### The list convention
+
+Every tool that changes a budget takes `{ year, version, items }`, with the tool's own fields in each item.
+
+- `year` is the calendar year of the budget. A year with no budget is refused with `Budget.NotFound`: make it with `create_budget`.
+- `version` is an opaque string: the `version` of `get_budget`, or the `version` the last write answered, so the next call needs no read in between. It is compared with the budget's version when the items are saved, in the same transaction. A `version` that is missing, or isn't the budget's current one, refuses the **whole call** with `Budget.Changed` ("The budget changed since you read it. Call get_budget again. Nothing was saved."), and nothing is saved.
+- `items` is a list of at least one item, none of them empty. Each item is checked on its own, against the budget as the items before it left it. The accepted items are saved together in one save, and a refused item changes nothing.
+
+Every such tool answers the same way:
+
+```json
+{
+  "version": "<the budget's new version>",
+  "accepted": 1,
+  "refused": 1,
+  "items": [
+    { "position": 0, "status": "ok", "id": "<id>", "created": true, "months": [{ "month": 3, "planned": 450.0 }] },
+    { "position": 1, "status": "refused", "id": "<id>", "code": "Budget.CommitMonthFrozen", "reason": "Month 1 is before the current month. Use the current month or later." }
+  ]
+}
+```
+
+- `items` has an answer for each item, in the order sent. `position` counts from 0.
+- `status` is `ok` (saved) or `refused` (nothing changed). A refused item has a `reason` that says how to correct it, and a `code` when the domain refused it. Its `id` is the one it named. Fix the refused items and send them again.
+- `created` is `false` when an add found what it names already there. `months` is what the line now plans for each month the item changed, from the current month, where the item sets amounts.
+- `version` is the budget's version after the call. A change to a household-owned record only (a beneficiary tag or rental unit) leaves it as it was.
+- A frozen month (before the current month, Africa/Johannesburg) is never changed: an item that would change one is refused, or applies to the open months only where its tool says so.
+
+An add whose name already exists in the same place returns the existing record with `created: false`, so an import can be run again. Names are compared trimmed and ignoring case. "The same place" is sibling categories under the same parent (or the root) of that year, beneficiary tags and rental units by name, triggers by name and month, and lines by name in one category; an existing line comes back as it is, even if its other fields differ. An import never marks a category set up: that happens only when a member saves the category's form in Menlo, so `get_budget` lists imported categories as not set up until then.
+
+A failed call, as opposed to refused items, is an MCP tool result with `isError: true`, so Claude can read it. Transport and sign-in failures stay HTTP statuses.
+
+### Tools that change a budget
+
+In the tables, a field with `?` is optional.
+
+**Categories**
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `add_categories` | `{ name, parentId? }` | At the root, or under a root category; two levels only. A category that has lines can't have subcategories. |
+| `change_categories` | `{ categoryId, name?, parentId?, toRoot? }` | Give at least one, and not both `parentId` and `toRoot`. A category keeps its id and lines. |
+| `remove_categories` | category id | Only an empty category: no lines and no subcategories. |
+
+**Household records** (they belong to the household, not to a year; `year` and `version` name the budget the version is read from)
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `add_beneficiary_tags` | `{ name }` | Stand-ins for people who don't sign in, such as a child. |
+| `rename_beneficiary_tags` | `{ tagId, name }` | A tag once per list. |
+| `add_rental_units` | `{ name }` | The parts of the property let to a tenant. |
+| `rename_rental_units` | `{ rentalUnitId, name }` | A unit once per list. |
+
+**Payslips**
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `add_payslips` | `{ ownerId, name, categoryId? }` | Made with its net pay line, `<name> net pay`, whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Without `categoryId` it goes in the root category "Payslips", made when the budget has none. The answer's `id` is the payslip's. |
+| `rename_payslips` | `{ payslipId, name }` | The net pay line is renamed too. |
+| `remove_payslips` | payslip id | Refused while it has lines, or while its net pay has payments or an amount in a frozen month. |
+
+Payslip lines are added with `add_lines` and joined to a payslip with `change_lines`. `list_payslips` reads them.
+
+**Lines**
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `add_lines` | `{ categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary: { memberId } or { tagId } or { household: true }, canBeCut, rentalUnitId? }` | In a lowest-level category. Payers are members who have signed in, with whole-number percents adding to 100. `rentalUnitId` ties an income line to a rental unit. No amounts are set here. |
+| `change_lines` | `{ lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind?, taxRate? }` | What an item leaves out stays. `payslipId` goes with `payslipKind`: `earning`, `companyContribution`, `deductionBeforeTax`, `tax` or `deductionAfterTax`. `taxRate` is for a payslip's tax line: a percentage from 0 to 100 with up to four decimals, and `null` clears it. |
+| `remove_lines` | line id | Refused with payments or an amount in a frozen month; end the line with `commit_amounts` and `"0"` instead. |
+| `change_payers` | `{ lineId, fromMonth, payers: [{ userId, percent }] }` | The whole split from a month (1 to 12, the current month or later); earlier months keep their payers. It changes no amount. A line can be in the list again for a later month. |
+| `set_rental_shares` | `{ lineId, rentalUnitId, percent, fromMonth }` | A rental unit's share of an expense line from a month, 0 to 100, where 0 ends it. The units that share a line can't have more than 100 percent between them in any month. It changes no amount. |
+
+**Amounts**
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `commit_amounts` | `{ lineId, amount }`, with `fromMonth` beside `items` | The monthly amount from `fromMonth` onwards, for fixed, variable and provision lines. `amount` is a decimal string in rands with at most two decimal places, such as `"2200.00"`, and `"0"` ends a line. A `fromMonth` before the current month refuses every item. An event line, and a payslip tax line that has a tax rate, are refused for that item alone. A line is in the list once. For an amount that differs between months, commit the first month's amounts, then the later month's for just those lines (stacked commits). |
+| `set_event_amounts` | `{ lineId, month, amount }` | An event line's amount in a month, not below zero. A month that has one is replaced. |
+| `remove_event_amounts` | `{ lineId, month }` | The month is R0 again; a month with no amount is refused. |
+| `set_overrides` | `{ lineId, month, amount }` | One month's amount, whatever the line's other amounts and changes would make it. |
+| `remove_overrides` | `{ lineId, month }` | The month has its calculated amount again; a month with no override is refused. |
+| `add_yearly_changes` | `{ lineId, fromMonth, percent or amount }` | A change the line gets every year from a month, such as +7% from July. |
+| `remove_yearly_changes` | yearly change id | Ids from a line's `yearlyChanges` in `get_budget`. |
+| `add_seasonal_variations` | `{ lineId, months, percent or amount }` | For a line that differs from its monthly amount in only some months (`months` 1 to 12, none twice). A month before the current month is left alone, and an item whose months are all before it is refused. The same months at the same rate as a variation on the line answers `created: false`; a different rate stacks. The answer's `id` is the variation's. |
+| `remove_seasonal_variations` | variation id | Ids from a line's `seasonalVariations`. |
+
+Give exactly one of `percent` (a number such as `25` for +25%, not below -100) or `amount` (a decimal string in rands with at most two decimal places, negative for a fall). Event lines take amounts only through `set_event_amounts`: `commit_amounts`, `add_seasonal_variations` and `add_conditional_changes` refuse one. A payslip tax line with a tax rate takes no commits, yearly changes, seasonal variations or conditional changes. Each removal by id answers the line's months from the current month, and months before it keep what they planned.
+
+**Triggers and what follows them**
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `add_triggers` | `{ name, expectedMonth }` | Something expected to happen, such as a new job. `expectedMonth` is 1 to 12, not before the current month. A name that exists in the same month answers `created: false`; in another month it is refused, naming that trigger and its month. The answer's `id` is the trigger's. |
+| `change_triggers` | `{ triggerId, name?, expectedMonth? }` | Moving a trigger recalculates every line that follows it from the current month; months before it keep their amounts, payers and rental shares. A trigger once per list. |
+| `realize_triggers` | trigger id | Marks it as having happened. No month or amount changes. |
+| `remove_triggers` | trigger id | Refused with `Budget.TriggerHasEffects` while a conditional change, triggered who-pays change or triggered rental share follows it, and while a proposal uses it. |
+| `add_conditional_changes` | `{ lineId, triggerId, percent or amount }` | The line rises or falls from the trigger's month and moves with the trigger. The same trigger and rate as one on the line answers `created: false`. |
+| `remove_conditional_changes` | change id | Ids from a line's `conditionalChanges`. |
+| `add_triggered_payers` | `{ lineId, triggerId, payers: [{ userId, percent }] }` | The whole split from the trigger's month, with whole-number percents adding to 100. It changes no amount. A dated `change_payers` that starts in the same month loses to it. |
+| `remove_triggered_payers` | effect id | Ids from a line's `triggeredPayers`. |
+| `add_triggered_rental_shares` | `{ lineId, triggerId, rentalUnitId, percent }` | A unit's share of an expense line from the trigger's month, 0 to 100. The 100 percent limit counts triggered shares. |
+| `remove_triggered_rental_shares` | effect id | Ids from a line's `triggeredRentalShares`. |
+
+Remove a trigger's effects with the three `remove_*` tools above, in earlier calls, before `remove_triggers`. Months before the current month keep who paid and each unit's share when an effect is added or removed.
+
+### Reads
+
 | Tool | Input | Result |
 | --- | --- | --- |
 | `who_am_i` | none | `{ userId, displayName, email }` of the matched `User` |
-| `list_categories` | `{ year }` | The category tree: `[{ id, name, parentId, children }]` |
 | `list_members` | none | `[{ userId, displayName }]` of the members who have signed in |
 | `list_beneficiary_tags` | none | `[{ id, name }]` |
-| `add_category` | `{ year, name, parentId? }` | `{ id, created }` |
-| `add_beneficiary_tag` | `{ name }` | `{ id, created }` |
-| `add_line` | `{ year, categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary: { memberId } \| { tagId } \| { household: true }, canBeCut }` | `{ id, created }` |
-| `commit_amounts` | `{ year, version, fromMonth, changes: [{ lineId, amount }] }` | The recalculated months: `[{ lineId, months: [{ month, planned }] }]` |
-| `add_seasonal_variations` | `{ year, version, items: [{ lineId, months, percent \| amount }] }` | One answer per item, in order: `[{ id, lineId, created, months: [{ month, planned }] }]` |
-| `add_triggered_changes` | `{ year, version, trigger: { name, expectedMonth }, items: [{ lineId, percent \| amount }] }` | `{ triggerId, triggerCreated, items: [{ id, lineId, created, months: [{ month, planned }] }] }`, one item per item sent, in order |
-| `remove_budget_adjustments` | `{ year, version, ids: [id] }` | One answer per distinct id, in order: `[{ id, lineId, kind, months: [{ month, planned }] }]` |
-| `get_budget` | `{ year }` | The budget: `categories` (each with `isSetUp`) and their lines, each with its amount for the twelve months (January first), seasonal variations and triggered changes; `triggers` (`id`, `name`, `expectedMonth`, `state`; earliest month first); and `version`, an opaque string that changes whenever the budget is changed, read in the same load as the rest |
+| `list_rental_units` | none | `[{ id, name }]` |
+| `list_categories` | `{ year }` | The category tree: `[{ id, name, parentId, children }]` |
+| `list_triggers` | `{ year }` | `[{ id, name, expectedMonth, state }]`, earliest month first; `state` says whether the trigger is still expected or has happened |
+| `list_payslips` | `{ year }` | `[{ id, name, ownerId, netPay: { lineId, name, months }, lines }]`. `netPay.months` is `[{ month, planned }]`. Each of `lines` is `{ lineId, name, direction, kind, taxRate? }`: a payslip line with its kind and, for a tax line with a rate, its `taxRate`. The net pay line is not among them, and `get_budget` doesn't show a payslip's lines or kinds. |
+| `get_budget` | `{ year, categoryIds?, lineIds? }` | The budget: `categories` (each with `isSetUp`) and their lines, each with its amount for the twelve months (January first, as JSON numbers), its total, seasonal variations, conditional changes, `triggeredPayers` (`{ id, triggerId, payers }`) and `triggeredRentalShares` (`{ id, triggerId, rentalUnitId, percent }`); the `triggers` (earliest month first); and `version`. |
+| `get_totals` | `{ year, memberId?, household?, rentalUnitId? }` | Budgeted totals for each month: `{ year, household: [{ month, income, expenses, net }] or null, members: [{ memberId, name, months }], rentalUnits: [{ rentalUnitId, name, months: [{ month, income, expenses, profit }] }] }`. Amounts are rand strings with two decimals. Name at most one of `memberId`, `household: true` and `rentalUnitId`; with none, the answer holds the household, every member who has signed in and every rental unit. A member's income includes the net pay of their payslips. Budgeted figures only, no payments. |
 
-The `add_*` tools call the same handlers as the JSON endpoints, as the signed-in member. `direction` is `income` or `expense`, and `lineType` is `fixed`, `variable`, `provision` or `event`. Call the `list_*` tools first to get IDs.
+`get_budget` reads everything unless it is narrowed. `categoryIds` brings each category's lines, and its subcategories' too; `lineIds` brings only those lines (in their categories); when both are given a line must match both. An id that isn't in the year's budget is refused with the reason, and nothing is read. `triggers` and `version` always come back whole, and `version` is read in the same load as the rest.
 
-A `fixed` line has the same amount every month, a `variable` line is spending that moves from month to month, and a `provision` line is a yearly amount set aside. An `event` line has its amounts in months chosen in Menlo, so `commit_amounts`, `add_seasonal_variations` and `add_triggered_changes` refuse it and its amounts are entered in the app only. A line's type can't be changed, and adding the same name again returns the existing line. `commit_amounts` answers an `event` line by saying to remove it from the batch and set its amounts in the Menlo app.
+A read of a year with no budget, or of an unknown member or rental unit, is a failed call.
 
-An add whose name already exists in the same place returns the existing record's ID with `created: false`, so an import can be run again. Names are compared trimmed and ignoring case. "The same place" means sibling categories under the same parent (or the root) of that year, beneficiary tags by name, and lines in the same category. An existing line is returned as it is, even if its other fields differ. The JSON endpoints still answer `409` for a duplicate.
+### Making and deleting a budget
 
-`commit_amounts` calls the same handler as `POST /api/budgets/{year}/commits`, for any lines of the year in one call. `fromMonth` is 1 to 12 and can't be before the current month (Africa/Johannesburg). `amount` is a decimal string in rands with at most two decimal places, such as `"2200.00"`; more precision, a negative amount or a non-number is a tool error, and `"0"` ends a line from that month. An amount that differs between months is a stacked commit: commit the first month, then commit the later month for just those lines. `version` is the one `get_budget` returned. It is compared with the budget's version when the amounts are saved, in the same transaction, so a change made in between is refused too. A `version` that is missing or isn't the budget's current one is refused with "The budget changed since you read it. Call get_budget again.", and nothing is saved. A commit through the connector never marks a category set up: that happens only when a member saves the category's form in Menlo, so `get_budget` lists every imported category as not set up until then.
+| Tool | Input | Result |
+| --- | --- | --- |
+| `create_budget` | `{ year }` | `{ id, year, version }`. A year that has a budget is refused with `Budget.YearTaken`. |
+| `delete_budget` | `{ year, version }` | `{ year, deleted: true }`. Marked destructive. |
 
-`add_seasonal_variations` applies the same rules as `POST /api/budgets/{year}/lines/{lineId}/seasonal-variations`, for any lines of the year in one call, as the signed-in member. Use it for a line whose amount differs from its monthly amount in only some months (`months` are 1 to 12, none twice); use `commit_amounts` for an amount that changes from a month onwards. Give exactly one of `percent` (a number such as `25` for +25%, not below -100) or `amount` (a decimal string in rands with at most two decimal places, negative for a fall, such as `"-150.00"`). A month before the current month is left alone: the variation applies to its open months only, and an item whose months are all before the current month is refused. An item with the same months and the same rate as a variation already on the line is skipped and answered with the existing variation's `id` and `created: false`; a different rate on the same months is added and stacks. `months` in the answer is what the line now plans from the current month to December. `version` works as for `commit_amounts`. It refuses an `event` line, a line the year doesn't have, no months, a repeated month, a `percent` below -100, and both or neither of `percent` and `amount` in the shared refused-batch shape below, so one refused item saves nothing.
-
-`add_triggered_changes` applies the same rules as `POST /api/budgets/{year}/lines/{lineId}/conditional-changes`, for any lines of the year in one call, as the signed-in member. Use it for a change that begins when something happens, such as +10% from the month a new job starts: the line follows the trigger from its month onwards and moves when the trigger moves. One call names one trigger, so several triggers are several calls; `commit_amounts` is for an amount that changes from a month onwards and `add_seasonal_variations` for months that don't depend on something happening. The trigger is found by `name` (trimmed, ignoring case): used if it is expected in `expectedMonth`, created if the budget has none, and the call refused, naming the existing trigger and its month, if the budget has one of that name in another month. `expectedMonth` is 1 to 12 and can't be before the current month (Africa/Johannesburg). Give exactly one of `percent` (a number such as `10` for +10%, not below -100) or `amount` (a decimal string in rands with at most two decimal places, negative for a fall). An item with the same trigger and the same rate as a change already on the line is skipped and answered with the existing change's `id` and `created: false`; a different rate on the same trigger is added and stacks. `months` in the answer is what the line now plans from the current month to December. `version` works as for `commit_amounts`. It refuses an `event` line, a line the year doesn't have, a `percent` below -100, and both or neither of `percent` and `amount` in the shared refused-batch shape below (a trigger problem is listed against the call, with the month), so a refused item or trigger saves nothing, including a trigger the call would have created.
-
-`remove_budget_adjustments` removes seasonal variations and triggered changes by id, the same removals as `DELETE /api/budgets/{year}/lines/{lineId}/seasonal-variations/{id}` and `DELETE /api/budgets/{year}/lines/{lineId}/conditional-changes/{id}`, for any lines of the year in one call, as the signed-in member. It is marked destructive. Use it only for ids read from `get_budget` (a line's `seasonalVariations` and `conditionalChanges`); a correction is a removal followed by `add_seasonal_variations` or `add_triggered_changes`. Each line is recalculated from the current month to December, and months before the current month keep what they planned. `kind` in the answer is `seasonalVariation` or `triggeredChange`, and `months` is what the line now plans from the current month; an id repeated in `ids` is removed and answered once. A trigger is never removed, even when no line follows it any more: triggers are removed in Menlo. `version` works as for `commit_amounts`. An id that is not a seasonal variation or triggered change of that year's budget (unknown, or from another budget) is refused, named in the shared refused-batch shape below with `lineId` and `month` absent, and every such id is listed, so one bad id removes nothing.
-
-A batch with refused items is a tool result with `isError: true` that lists every refused item, not only the first: its text has one line for each (the line, the month where one matters, and the reason) followed by the same list as JSON, `{ "refused": [{ "lineId", "month", "reason" }] }`, and nothing in the batch is saved. `commit_amounts` refuses an `event` line, a line the year doesn't have, and a `fromMonth` that isn't 1 to 12 or is before the current month (listed against each line, with the month) this way.
-
-A domain refusal (a third category level, a category with children, a payer who isn't a member, payers not adding to 100) is a tool result with `isError: true` and the problem code and message. A year with no budget is refused with "Create the budget in Menlo first": the tools never create a budget.
-
-A failed tool call is an MCP result with `isError: true`, so Claude can read it. Transport and sign-in failures stay HTTP statuses.
+`delete_budget` calls the same handler as `DELETE /api/budgets/{year}`, after the same version check as the list tools: a missing or stale `version` is refused with `Budget.Changed` and nothing is deleted. It is refused with `Budget.HasPayments` when any line has a payment, and with `Budget.YearStarted` when the year has started. It deletes the categories, lines, payslips, triggers and proposals; beneficiary tags and rental units stay. See [Deleting a budget](../explanations/budget-domain.md#deleting-a-budget).
