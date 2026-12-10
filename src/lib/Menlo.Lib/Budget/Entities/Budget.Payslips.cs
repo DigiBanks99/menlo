@@ -189,4 +189,56 @@ public sealed partial class Budget
 
         return UnitResult.Success<BudgetError>();
     }
+
+    /// <summary>
+    /// Sets, changes or clears the tax rate of a payslip's tax line. With a rate, the line plans that percentage of the
+    /// payslip's gross each month, and is recalculated, with net pay, from the current month to December. Cleared, it
+    /// plans its own dated changes again from the current month. Months before the current month are frozen and keep
+    /// what they planned. Nothing changes when it is refused.
+    /// </summary>
+    /// <param name="lineId">The line, which must be a payslip's tax line.</param>
+    /// <param name="taxRate">The percentage, from 0 to 100 with up to four decimals, or <see langword="null"/> to clear it.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The line, or why it was refused: the budget has no such line, it isn't a payslip's tax line, or the rate
+    /// is out of range or has too many decimals.</returns>
+    public Result<Line, BudgetError> SetTaxRate(LineId lineId, decimal? taxRate, DateOnly currentMonth)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (CheckTaxRate(line, taxRate, line.PayslipId, line.PayslipKind) is { } problem)
+        {
+            return problem;
+        }
+
+        if (taxRate is null && line.TaxRate is null)
+        {
+            return line;
+        }
+
+        line.SetTaxRate(taxRate);
+        Replan(line, currentMonth);
+        AddDomainEvent(new LineTaxRateChangedEvent(Id, lineId, taxRate));
+
+        return line;
+    }
+
+    // Why a rate can't be given to a line that is, or becomes, on the payslip with the kind given; nothing when it can
+    private static BudgetError? CheckTaxRate(Line line, decimal? taxRate, PayslipId? payslipId, PayslipKind? kind)
+    {
+        if (taxRate is { } rate && (rate is < 0m or > 100m || decimal.Round(rate, 4) != rate))
+        {
+            return new InvalidTaxRateError();
+        }
+
+        if (taxRate is not null && (kind != PayslipKind.Tax || payslipId is null))
+        {
+            return new TaxRateNotTaxLineError(line.Id);
+        }
+
+        return null;
+    }
 }

@@ -246,6 +246,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public PayslipKind? PayslipKind { get; private set; }
 
     /// <summary>
+    /// Gets the tax rate of a payslip's tax line: the percentage of the payslip's gross it plans each month, from 0 to
+    /// 100 with up to four decimals. <see langword="null"/> when the line plans its own dated changes.
+    /// </summary>
+    public decimal? TaxRate { get; private set; }
+
+    /// <summary>
     /// Gets the line of last year's budget this line was copied from, so a line can be followed across years, or
     /// <see langword="null"/> when it was added to this year's budget.
     /// </summary>
@@ -398,6 +404,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             payslipId: payslipId,
             payslipKind: PayslipKind,
             copiedFromLineId: Id);
+        copy.TaxRate = TaxRate;
         copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear, triggers.RealizedMonths).Select(payer => payer with { }));
 
         // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
@@ -467,6 +474,11 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
         return copy;
     }
+
+    /// <summary>
+    /// Sets or clears the tax rate. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal void SetTaxRate(decimal? taxRate) => TaxRate = taxRate;
 
     /// <summary>
     /// Renames the line. Only the budget calls this, once it has checked the name.
@@ -870,13 +882,13 @@ public sealed class Line : IEntity<LineId>, IAuditable
             _seasonalVariations));
 
     /// <summary>
-    /// Plans a payslip's net pay from the current month to December: each open month plans what the payslip's lines
-    /// work out, with an override on top. A frozen month is never written. Only the budget calls this.
+    /// Plans a line a payslip works out, its net pay or a tax line with a rate, from the current month to December: each
+    /// open month plans what the payslip's lines work out, with an override on top. A frozen month is never written. Only the budget calls this.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month.</param>
-    /// <param name="netPayFor">What the payslip's lines work out for a month, from 1 to 12.</param>
-    internal IReadOnlyList<PlannedAmount> ReplanNetPay(int year, DateOnly currentMonth, Func<int, Money> netPayFor)
+    /// <param name="calculatedFor">What the payslip's lines work out for a month, from 1 to 12.</param>
+    internal IReadOnlyList<PlannedAmount> ReplanCalculated(int year, DateOnly currentMonth, Func<int, Money> calculatedFor)
     {
         List<PlannedMonth> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
@@ -886,7 +898,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
                 continue;
             }
 
-            Money calculated = netPayFor(month);
+            Money calculated = calculatedFor(month);
             months.Add(new PlannedMonth(month, _overrides.Find(o => o.Month == month)?.Amount ?? calculated, calculated));
         }
 

@@ -1,4 +1,5 @@
 using Menlo.Lib.Budget.Entities;
+using System.Text.Json.Serialization;
 
 namespace Menlo.Api.Budget;
 
@@ -67,6 +68,8 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// <param name="TriggeredPayers">Who pays from a trigger's month, in the order they were added.</param>
 /// <param name="TriggeredRentalShares">The rental units' shares that start in a trigger's month, in the order they were
 /// added. Only an expense line has any.</param>
+/// <param name="TaxRate">The percentage of its payslip's gross a payslip's tax line plans each month, or
+/// <see langword="null"/> when the line has no rate.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -83,7 +86,8 @@ public sealed record LineDto(
     IReadOnlyList<LineRentalShareDto>? RentalShares = null,
     IReadOnlyList<LinePayersDto>? PayerChanges = null,
     IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
-    IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null);
+    IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
+    decimal? TaxRate = null);
 
 /// <summary>
 /// Who pays for a line from a month onwards.
@@ -114,6 +118,9 @@ public sealed record LineRentalShareDto(Guid RentalUnitId, int FromMonth, decima
 /// too, and the line takes no payments. A line can move to another payslip but can't leave its payslip.</param>
 /// <param name="PayslipKind">What the line is on its payslip: <c>earning</c>, <c>companyContribution</c>,
 /// <c>deductionBeforeTax</c>, <c>tax</c> or <c>deductionAfterTax</c>.</param>
+/// <param name="TaxRate">A payslip tax line's tax rate: a number from 0 to 100 with up to four decimals, or
+/// <see langword="null"/> to clear it. Left out, the rate stays. While it has one, the line plans that percentage of its
+/// payslip's gross each month.</param>
 public sealed record EditLineRequest(
     Guid? CategoryId = null,
     string? Name = null,
@@ -122,7 +129,8 @@ public sealed record EditLineRequest(
     BeneficiaryDto? Beneficiary = null,
     bool? CanBeCut = null,
     Guid? PayslipId = null,
-    PayslipKind? PayslipKind = null);
+    PayslipKind? PayslipKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaxRateValue? TaxRate = null);
 
 /// <summary>
 /// A household member: someone who has signed in, who can pay for a line or be its beneficiary.

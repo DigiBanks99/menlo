@@ -182,7 +182,7 @@ public static class BudgetPlanEndpoints
         return committed.Error switch
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(committed.Error, "The year has no budget", StatusCodes.Status404NotFound),
-            CommitMonthFrozenError or LineNotFoundError =>
+            CommitMonthFrozenError or LineNotFoundError or LineIsCalculatedError =>
                 BudgetEndpoints.Problem(committed.Error, "The amounts can't be committed", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(committed.Error, "The amounts can't be committed", StatusCodes.Status400BadRequest)
         };
@@ -253,7 +253,7 @@ public static class BudgetPlanEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such line", StatusCodes.Status404NotFound),
-            YearlyChangeMonthFrozenError =>
+            YearlyChangeMonthFrozenError or LineIsCalculatedError =>
                 BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The yearly change can't be added", StatusCodes.Status400BadRequest)
         };
@@ -467,6 +467,8 @@ public static class BudgetPlanEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             TriggerNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
+            LineIsCalculatedError =>
+                BudgetEndpoints.Problem(added.Error, "The conditional change can't be added", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The conditional change can't be added", StatusCodes.Status400BadRequest)
         };
     }
@@ -509,7 +511,7 @@ public static class BudgetPlanEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(added.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(added.Error, "The budget has no such line", StatusCodes.Status404NotFound),
-            SeasonalVariationMonthsFrozenError =>
+            SeasonalVariationMonthsFrozenError or LineIsCalculatedError =>
                 BudgetEndpoints.Problem(added.Error, "The seasonal variation can't be added", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(added.Error, "The seasonal variation can't be added", StatusCodes.Status400BadRequest)
         };

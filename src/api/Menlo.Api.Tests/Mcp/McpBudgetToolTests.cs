@@ -1650,6 +1650,65 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
+    public async Task GivenAPayslipTaxLine_WhenSettingATaxRateAndCommittingAmounts()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid pay = (await session.AddCategoryAsync("Pay", parentId: null)).Id;
+        Guid salary = (await session.AddLineAsync(pay, "Salary", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        Guid paye = (await session.AddLineAsync(pay, "PAYE", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        ToolResult added = await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" } });
+        Guid payslip = added.Items.Single().GetProperty("id").GetGuid();
+        (await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = salary, payslipId = payslip, payslipKind = "earning" },
+            new { lineId = paye, payslipId = payslip, payslipKind = "tax" },
+        })).IsError.ShouldBeFalse();
+        Guid netPay = (await session.CallAsync("list_payslips", new { year = session.Year })).Json.EnumerateArray().Single().GetProperty("netPay").GetProperty("lineId").GetGuid();
+        (await session.CommitAsync(1, new[] { new { lineId = salary, amount = "10000" } })).IsError.ShouldBeFalse();
+
+        ToolResult rated = await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = paye, taxRate = 25 },
+            new { lineId = salary, taxRate = 10 },
+            new { lineId = paye, taxRate = 101 },
+            new { lineId = paye, taxRate = "high" },
+        });
+        ToolResult committed = await session.CommitAsync(1, new[] { new { lineId = paye, amount = "1" }, new { lineId = salary, amount = "12000" } });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult listed = await session.CallAsync("list_payslips", new { year = session.Year });
+        ToolResult cleared = await session.CallListAsync("change_lines", new object?[] { new { lineId = paye, taxRate = (decimal?)null } });
+        ToolResult after = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldSetTheRateAndRefuseTheRest();
+        ItShouldRefuseToCommitToTheRatedLineButCommitTheEarning();
+        ItShouldPlanTaxAndNetPayFromTheGross();
+        ItShouldShowTheRateOnThePayslipLine();
+        ItShouldClearTheRate();
+
+        void ItShouldSetTheRateAndRefuseTheRest() => rated.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.TaxRateNotTaxLine"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.InvalidTaxRate"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.InvalidTaxRate"));
+
+        void ItShouldRefuseToCommitToTheRatedLineButCommitTheEarning() => committed.ShouldSatisfyAllConditions(
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["refused", "ok"]),
+            r => r.Items[0].GetProperty("reason").GetString().ShouldContain("tax rate"));
+
+        void ItShouldPlanTaxAndNetPayFromTheGross() => (session.Months(plan, paye), session.Months(plan, netPay)).ShouldSatisfyAllConditions(
+            m => m.Item1.ShouldAllBe(a => a == 3000m),
+            m => m.Item2.ShouldAllBe(a => a == 9000m));
+
+        void ItShouldShowTheRateOnThePayslipLine() => listed.Json.EnumerateArray().Single().GetProperty("lines").EnumerateArray()
+            .Single(l => l.GetProperty("name").GetString() == "PAYE").GetProperty("taxRate").GetDecimal().ShouldBe(25m);
+
+        void ItShouldClearTheRate() => (cleared.Items.Single().GetProperty("status").GetString(), session.Months(after, paye).All(a => a == 0m))
+            .ShouldBe(("ok", true));
+    }
+
+    [Test]
     public async Task GivenRentalUnits_WhenAddingRenamingAndListingThem()
     {
         await using Session session = await Session.StartAsync(fixture);

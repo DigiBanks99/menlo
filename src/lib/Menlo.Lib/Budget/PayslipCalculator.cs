@@ -49,4 +49,20 @@ public static class PayslipCalculator
 
         return Money.Create(taxable, PlanCalculator.Currency).Value;
     }
+
+    /// <summary>
+    /// A payslip's gross pay for a month: what its earnings lines plan. Company contributions and deductions aren't
+    /// part of it.
+    /// </summary>
+    /// <param name="lines">The payslip's lines for the month, each with its kind and what it plans.</param>
+    public static Money Gross(IEnumerable<(PayslipKind Kind, Money Amount)> lines) =>
+        Money.Create(lines.Where(l => l.Kind == PayslipKind.Earning).Sum(l => l.Amount.Amount), PlanCalculator.Currency).Value;
+
+    /// <summary>
+    /// A tax line's amount for a month: its rate, a percentage, of the payslip's gross, rounded to the cent.
+    /// </summary>
+    /// <param name="taxRate">The percentage, from 0 to 100.</param>
+    /// <param name="gross">The payslip's gross for the month.</param>
+    public static Money TaxAt(decimal taxRate, Money gross) =>
+        Money.Create(decimal.Round(taxRate * gross.Amount / 100m, 2, MidpointRounding.AwayFromZero), PlanCalculator.Currency).Value;
 }

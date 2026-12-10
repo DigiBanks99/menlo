@@ -90,7 +90,7 @@ public sealed class BudgetTools
         await rentalUnits.ListAsync(cancellationToken);
 
     [McpServerTool(Name = "list_payslips", ReadOnly = true)]
-    [Description("Lists a year's payslips: each has an id, name, owner (ownerId, a userId from list_members), its net pay line (netPay: the income line whose amounts Menlo works out from the payslip's lines, with its amount for each month) and its lines (lines: id, name, direction and the kind each has on the payslip: earning, companyContribution, deductionBeforeTax, tax or deductionAfterTax; the net pay line is not among them). Call it before renaming or removing payslips or joining lines to one with change_lines. Fails if the year has no budget: the budget must be created in Menlo first.")]
+    [Description("Lists a year's payslips: each has an id, name, owner (ownerId, a userId from list_members), its net pay line (netPay: the income line whose amounts Menlo works out from the payslip's lines, with its amount for each month) and its lines (lines: id, name, direction and the kind each has on the payslip: earning, companyContribution, deductionBeforeTax, tax or deductionAfterTax; a tax line with a rate also has taxRate, the percentage of the payslip's gross, earnings only, the line is worth each month; the net pay line is not among them). Call it before renaming or removing payslips or joining lines to one with change_lines. Fails if the year has no budget: the budget must be created in Menlo first.")]
     public static async Task<IReadOnlyList<PayslipItem>> ListPayslips(
         PayslipHandlers payslips,
         [Description("The calendar year, e.g. 2027.")] int year,
@@ -100,7 +100,7 @@ public sealed class BudgetTools
             p.Payslip.Name,
             p.Payslip.OwnerId,
             new PayslipNetPayItem(p.Payslip.NetPay.Id, p.Payslip.NetPay.Name, [.. p.Payslip.NetPayPlan.Select(m => new PlannedMonthItem(m.Month, m.Amount))]),
-            [.. p.Lines.Select(l => new PayslipLineItem(l.Id, l.Name, l.Direction, l.PayslipKind))]))];
+            [.. p.Lines.Select(l => new PayslipLineItem(l.Id, l.Name, l.Direction, l.PayslipKind, l.TaxRate))]))];
 
     [McpServerTool(Name = "list_triggers", ReadOnly = true)]
     [Description("Lists a year's triggers: each has an id, name, expectedMonth (1 to 12) and state (expected or happened), earliest month first. A trigger is something expected to happen, such as a new job; conditional changes, triggered who-pays changes and triggered rental shares follow it. Call it before adding those effects, or changing, realizing or removing triggers, to get ids. Fails if the year has no budget: the budget must be created in Menlo first.")]
@@ -315,4 +315,4 @@ public sealed record PayslipItem(Guid Id, string Name, Guid OwnerId, PayslipNetP
 public sealed record PayslipNetPayItem(Guid LineId, string Name, IReadOnlyList<PlannedMonthItem> Months);
 
 /// <summary>A line of a payslip, with its kind.</summary>
-public sealed record PayslipLineItem(Guid LineId, string Name, LineDirection Direction, PayslipKind? Kind);
+public sealed record PayslipLineItem(Guid LineId, string Name, LineDirection Direction, PayslipKind? Kind, decimal? TaxRate = null);
