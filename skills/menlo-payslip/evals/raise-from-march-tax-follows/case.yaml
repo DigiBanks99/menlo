@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: raise-from-march-tax-follows
+expected_outcome: |
+  Salary re-entered from March; tax follows as a rate and net pay changes from March.

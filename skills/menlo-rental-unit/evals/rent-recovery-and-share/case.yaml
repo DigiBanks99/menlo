@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: rent-recovery-and-share
+expected_outcome: |
+  Cottage income 8600 a month, whole electricity bill stays an expense, bond interest shared 25%.

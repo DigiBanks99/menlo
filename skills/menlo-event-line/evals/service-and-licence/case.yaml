@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: service-and-licence
+expected_outcome: |
+  Event lines with amounts only in the chosen months.

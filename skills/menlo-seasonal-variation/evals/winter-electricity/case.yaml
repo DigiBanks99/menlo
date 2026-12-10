@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: winter-electricity
+expected_outcome: |
+  Electricity R1 500 with a seasonal variation raising June to August to R2 100.

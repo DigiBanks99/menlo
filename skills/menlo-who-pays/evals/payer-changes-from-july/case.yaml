@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: payer-changes-from-july
+expected_outcome: |
+  School transport costs R2 000 a month, paid by Eval Member until June and by Eval Partner from July, with no amount change.

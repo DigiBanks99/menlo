@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pay-re-entered-is-dated
+expected_outcome: |
+  A re-entered income amount is a dated amount: committed twice, no yearly change.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: remove-trigger-effects-first
+expected_outcome: |
+  To remove a trigger Claude first removes its effect, in an earlier call.

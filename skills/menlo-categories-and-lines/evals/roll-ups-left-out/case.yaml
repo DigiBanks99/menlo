@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: roll-ups-left-out
+expected_outcome: |
+  Housing holds Rent and Rates as fixed lines. The total row is left out and the budget plans R13 500 a month.

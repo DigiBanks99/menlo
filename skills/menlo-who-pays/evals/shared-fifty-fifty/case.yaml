@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: shared-fifty-fifty
+expected_outcome: |
+  Groceries are split 50/50 and Phone is paid by Eval Partner, so Eval Member's expenses are 3 000 and Eval Partner's 3 800.
