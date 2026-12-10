@@ -4,6 +4,7 @@ using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -110,12 +111,189 @@ public sealed class BudgetTools
         await triggers.ListAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
 
     [McpServerTool(Name = "get_budget", ReadOnly = true)]
-    [Description("Reads a year's whole budget: every category (with isSetUp, whether the member has saved its form) and its lines, each with its amount for the twelve months (months, January first), its total, its seasonal variations and its triggered changes (with ids, rates, months and the trigger's id), then the budget's triggers (id, name, expectedMonth, state; earliest month first) and its version, an opaque string that changes whenever the budget is changed. Call it before changing the budget, and after an import to compare totals with the workbook. Fails if the year has no budget.")]
+    [Description("Reads a year's budget: every category (with isSetUp, whether the member has saved its form) and its lines, each with its amount for the twelve months (months, January first), its total, its seasonal variations and its triggered changes (with ids, rates, months and the trigger's id), then the budget's triggers (id, name, expectedMonth, state; earliest month first) and its version, an opaque string that changes whenever the budget is changed. Pass categoryIds and/or lineIds to read only part of it: a category id brings its subcategories too, lineIds bring only those lines (in their categories), and when both are given a line must match both. With neither, everything comes back. An id that isn't in the year's budget is refused with the reason and nothing is read. The triggers and version always come back whole. Call it before changing the budget, and after an import to compare lines with the workbook. Fails if the year has no budget.")]
     public static async Task<BudgetReadDto> GetBudget(
         BudgetPlanHandlers plan,
         [Description("The calendar year, e.g. 2027.")] int year,
-        CancellationToken cancellationToken) =>
-        await plan.GetBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        [Description("Optional: only these categories' lines. A category includes its subcategories. Ids from list_categories.")] IReadOnlyList<Guid>? categoryIds = null,
+        [Description("Optional: only these lines. Ids from get_budget.")] IReadOnlyList<Guid>? lineIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        BudgetReadDto budget = await plan.GetBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
+        return BudgetReadFilter.Apply(budget, categoryIds, lineIds);
+    }
+
+    [McpServerTool(Name = "get_totals", ReadOnly = true)]
+    [Description("Reads a year's budgeted totals for each month, 1 to 12, as the budget page's views work them out; amounts are rand strings with two decimals. A member's totals (memberId, from list_members) are income (their payslips' net pay among it), expenses and net. The household's (household: true) are income, expenses and net of all members together. A rental unit's (rentalUnitId, from list_rental_units) are its income, expenses and rental profit. Give at most one of memberId, household and rentalUnitId; with none, the answer holds the household, every member who has signed in and every rental unit. Budgeted figures only, no payments. An unknown member or rental unit is refused with the reason. Fails if the year has no budget.")]
+    public static async Task<TotalsAnswer> GetTotals(
+        BudgetViewHandlers views,
+        RentalViewHandlers rentals,
+        RentalUnitHandlers rentalUnits,
+        MemberHandlers members,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("Optional: only this member's totals. A userId from list_members.")] Guid? memberId = null,
+        [Description("Optional: true for only the household's totals.")] bool? household = null,
+        [Description("Optional: only this rental unit's totals. An id from list_rental_units.")] Guid? rentalUnitId = null,
+        CancellationToken cancellationToken = default)
+    {
+        bool householdOnly = household == true;
+        if ((memberId is not null ? 1 : 0) + (householdOnly ? 1 : 0) + (rentalUnitId is not null ? 1 : 0) > 1)
+        {
+            throw new McpException("Give at most one of memberId, household and rentalUnitId, or none for all of them.");
+        }
+
+        bool all = memberId is null && !householdOnly && rentalUnitId is null;
+        IReadOnlyList<MemberDto> signedIn = memberId is not null || all ? await members.ListAsync(cancellationToken) : [];
+        IReadOnlyList<TotalsMonthItem>? householdMonths = null;
+        List<MemberTotalsItem> memberTotals = [];
+        List<RentalUnitTotalsItem> unitTotals = [];
+
+        if (householdOnly || all)
+        {
+            BudgetViewDto view = Read(await views.GetHouseholdAsync(year, cancellationToken), year);
+            householdMonths = Months(view);
+        }
+
+        if (memberId is not null)
+        {
+            BudgetViewDto view = Read(await views.GetMemberAsync(year, memberId.Value, cancellationToken), year);
+            memberTotals.Add(new MemberTotalsItem(memberId.Value, signedIn.FirstOrDefault(m => m.Id == memberId.Value)?.DisplayName ?? "Member", Months(view)));
+        }
+        else if (all)
+        {
+            foreach (MemberDto member in signedIn)
+            {
+                BudgetViewDto view = Read(await views.GetMemberAsync(year, member.Id, cancellationToken), year);
+                memberTotals.Add(new MemberTotalsItem(member.Id, member.DisplayName, Months(view)));
+            }
+        }
+
+        if (rentalUnitId is not null || all)
+        {
+            IReadOnlyList<RentalUnitDto> units = all ? await rentalUnits.ListAsync(cancellationToken) : [new RentalUnitDto(rentalUnitId!.Value, string.Empty)];
+            foreach (RentalUnitDto unit in units)
+            {
+                RentalViewDto view = Read(await rentals.GetAsync(year, unit.Id, cancellationToken), year);
+                unitTotals.Add(new RentalUnitTotalsItem(
+                    view.RentalUnitId,
+                    view.Name,
+                    [.. view.Months.Select(m => new RentalTotalsMonthItem(m.Month, Rand(m.IncomePlanned), Rand(m.ExpensesPlanned), Rand(m.ProfitPlanned)))]));
+            }
+        }
+
+        return new TotalsAnswer(year, householdMonths, memberTotals, unitTotals);
+    }
+
+    private static T Read<T>(Result<T, BudgetError> read, int year)
+    {
+        if (read.IsSuccess)
+        {
+            return read.Value;
+        }
+
+        throw read.Error is BudgetNotFoundError
+            ? BudgetImport.NoBudget(year)
+            : new McpException($"{read.Error.Code}: {read.Error.Message}");
+    }
+
+    private static IReadOnlyList<TotalsMonthItem> Months(BudgetViewDto view) =>
+        [.. Enumerable.Range(0, 12).Select(i => new TotalsMonthItem(
+            i + 1,
+            Rand(view.Totals.IncomePlanned[i]),
+            Rand(view.Totals.ExpensesPlanned[i]),
+            Rand(view.Totals.NetPlanned[i])))];
+
+    private static string Rand(decimal amount) => amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>What <c>get_totals</c> answers: the household's totals, each member's and each rental unit's, as asked.</summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="Household">The household's twelve months, or <see langword="null"/> when a member or rental unit was asked for.</param>
+/// <param name="Members">The members' totals; empty when the household or a rental unit was asked for.</param>
+/// <param name="RentalUnits">The rental units' totals; empty when the household or a member was asked for.</param>
+public sealed record TotalsAnswer(
+    int Year,
+    IReadOnlyList<TotalsMonthItem>? Household,
+    IReadOnlyList<MemberTotalsItem> Members,
+    IReadOnlyList<RentalUnitTotalsItem> RentalUnits);
+
+/// <summary>A month's budgeted income, expenses and net, in rand with two decimals.</summary>
+public sealed record TotalsMonthItem(int Month, string Income, string Expenses, string Net);
+
+/// <summary>A member's twelve months.</summary>
+public sealed record MemberTotalsItem(Guid MemberId, string Name, IReadOnlyList<TotalsMonthItem> Months);
+
+/// <summary>A rental unit's month: its income, expenses and rental profit, in rand with two decimals.</summary>
+public sealed record RentalTotalsMonthItem(int Month, string Income, string Expenses, string Profit);
+
+/// <summary>A rental unit's twelve months.</summary>
+public sealed record RentalUnitTotalsItem(Guid RentalUnitId, string Name, IReadOnlyList<RentalTotalsMonthItem> Months);
+
+/// <summary>Narrows what <c>get_budget</c> reads to some categories or lines.</summary>
+public static class BudgetReadFilter
+{
+    /// <summary>
+    /// Keeps the categories asked for (with their subcategories) and the lines asked for.
+    /// </summary>
+    /// <param name="budget">The whole budget.</param>
+    /// <param name="categoryIds">The categories to keep, or none for all.</param>
+    /// <param name="lineIds">The lines to keep, or none for all.</param>
+    /// <returns>The budget with only those categories and lines; triggers and version are kept whole.</returns>
+    /// <exception cref="McpException">An id is not in the budget.</exception>
+    public static BudgetReadDto Apply(BudgetReadDto budget, IReadOnlyList<Guid>? categoryIds, IReadOnlyList<Guid>? lineIds)
+    {
+        bool byCategory = categoryIds is { Count: > 0 };
+        bool byLine = lineIds is { Count: > 0 };
+        if (!byCategory && !byLine)
+        {
+            return budget;
+        }
+
+        if (byCategory)
+        {
+            HashSet<Guid> known = [.. budget.Categories.Select(c => c.Id)];
+            Guid[] unknown = [.. categoryIds!.Where(id => !known.Contains(id)).Distinct()];
+            if (unknown.Length > 0)
+            {
+                throw new McpException($"{new CategoryNotFoundError(new CategoryId(unknown[0])).Code}: No such category in this year's budget: {string.Join(", ", unknown)}. Use ids from list_categories for this year.");
+            }
+        }
+
+        if (byLine)
+        {
+            HashSet<Guid> known = [.. budget.Categories.SelectMany(c => c.Lines).Select(l => l.Id)];
+            Guid[] unknown = [.. lineIds!.Where(id => !known.Contains(id)).Distinct()];
+            if (unknown.Length > 0)
+            {
+                throw new McpException($"{new LineNotFoundError(new LineId(unknown[0])).Code}: No such line in this year's budget: {string.Join(", ", unknown)}. Use ids from get_budget for this year.");
+            }
+        }
+
+        HashSet<Guid> categories = byCategory ? [.. categoryIds!] : [];
+        HashSet<Guid> lines = byLine ? [.. lineIds!] : [];
+        List<PlanCategoryDto> kept = [];
+        foreach (PlanCategoryDto category in budget.Categories)
+        {
+            if (byCategory && !categories.Contains(category.Id) && !(category.ParentId is { } parent && categories.Contains(parent)))
+            {
+                continue;
+            }
+
+            if (!byLine)
+            {
+                kept.Add(category);
+                continue;
+            }
+
+            PlanLineDto[] matching = [.. category.Lines.Where(l => lines.Contains(l.Id))];
+            if (matching.Length > 0)
+            {
+                kept.Add(category with { Lines = matching });
+            }
+        }
+
+        return budget with { Categories = kept };
+    }
 }
 
 /// <summary>A budget as <c>create_budget</c> answers it.</summary>

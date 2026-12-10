@@ -1841,6 +1841,178 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             _ => changedBy.ShouldBe(owner));
     }
 
+    [Test]
+    public async Task GivenCategoriesWithSubcategories_WhenReadingTheBudgetFiltered()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid home = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        Guid rentCategory = (await session.AddCategoryAsync("Rent", home)).Id;
+        Guid utilities = (await session.AddCategoryAsync("Utilities", home)).Id;
+        Guid food = (await session.AddCategoryAsync("Food", parentId: null)).Id;
+        Guid owner = session.Member.Id.Value;
+        Guid homeLine = (await session.AddLineAsync(utilities, "Insurance", Payers(owner, 100), new { household = true })).Id;
+        Guid rentLine = (await session.AddLineAsync(rentCategory, "Rent", Payers(owner, 100), new { household = true })).Id;
+        Guid foodLine = (await session.AddLineAsync(food, "Groceries", Payers(owner, 100), new { household = true })).Id;
+
+        ToolResult everything = await session.CallAsync("get_budget", new { year = session.Year });
+        ToolResult topLevel = await session.CallAsync("get_budget", new { year = session.Year, categoryIds = new[] { home } });
+        ToolResult subcategory = await session.CallAsync("get_budget", new { year = session.Year, categoryIds = new[] { rentCategory } });
+        ToolResult byLines = await session.CallAsync("get_budget", new { year = session.Year, lineIds = new[] { rentLine, foodLine } });
+        ToolResult both = await session.CallAsync("get_budget", new { year = session.Year, categoryIds = new[] { home }, lineIds = new[] { homeLine, foodLine } });
+        ToolResult noFilter = await session.CallAsync("get_budget", new { year = session.Year, categoryIds = Array.Empty<Guid>(), lineIds = Array.Empty<Guid>() });
+
+        ItShouldReadEverythingWithNoFilter();
+        ItShouldReadATopLevelCategoryWithItsSubcategoriesLinesOnly();
+        ItShouldReadASubcategoryAlone();
+        ItShouldReadOnlyTheLinesAsked();
+        ItShouldKeepOnlyLinesThatMatchBothFilters();
+        ItShouldKeepTheVersionAndTriggersWhole();
+        ItShouldTreatEmptyFiltersAsNone();
+
+        void ItShouldReadEverythingWithNoFilter() => LineIds(everything).ShouldBe([homeLine, rentLine, foodLine], ignoreOrder: true);
+
+        void ItShouldReadATopLevelCategoryWithItsSubcategoriesLinesOnly() => LineIds(topLevel).ShouldBe([homeLine, rentLine], ignoreOrder: true);
+
+        void ItShouldReadASubcategoryAlone() => LineIds(subcategory).ShouldBe([rentLine]);
+
+        void ItShouldReadOnlyTheLinesAsked() => byLines.ShouldSatisfyAllConditions(
+            r => LineIds(r).ShouldBe([rentLine, foodLine], ignoreOrder: true),
+            r => r.Json.GetProperty("categories").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ShouldBe([rentCategory, food], ignoreOrder: true));
+
+        void ItShouldKeepOnlyLinesThatMatchBothFilters() => LineIds(both).ShouldBe([homeLine]);
+
+        void ItShouldKeepTheVersionAndTriggersWhole() => topLevel.Json.GetProperty("version").GetString().ShouldBe(everything.Json.GetProperty("version").GetString());
+
+        void ItShouldTreatEmptyFiltersAsNone() => LineIds(noFilter).Count().ShouldBe(3);
+
+        static IEnumerable<Guid> LineIds(ToolResult plan) => plan.Json.GetProperty("categories").EnumerateArray()
+            .SelectMany(c => c.GetProperty("lines").EnumerateArray()).Select(l => l.GetProperty("id").GetGuid());
+    }
+
+    [Test]
+    public async Task GivenIdsNotInTheBudget_WhenReadingTheBudgetFilteredAndReadingTotals()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        Guid category = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        Guid line = (await session.AddLineAsync(category, "Rent", Payers(session.Member.Id.Value, 100), new { household = true })).Id;
+        Guid missing = Guid.NewGuid();
+
+        ToolResult unknownCategory = await session.CallAsync("get_budget", new { year = session.Year, categoryIds = new[] { category, missing } });
+        ToolResult unknownLine = await session.CallAsync("get_budget", new { year = session.Year, lineIds = new[] { line, missing } });
+        ToolResult unknownMember = await session.CallAsync("get_totals", new { year = session.Year, memberId = missing });
+        ToolResult unknownUnit = await session.CallAsync("get_totals", new { year = session.Year, rentalUnitId = missing });
+        ToolResult twoFilters = await session.CallAsync("get_totals", new { year = session.Year, memberId = session.Member.Id.Value, household = true });
+        ToolResult noBudget = await session.CallAsync("get_totals", new { year = session.Year + 1000 });
+
+        ItShouldRefuseEachWithTheReason();
+
+        void ItShouldRefuseEachWithTheReason() => new[] { unknownCategory, unknownLine, unknownMember, unknownUnit, twoFilters, noBudget }.ShouldSatisfyAllConditions(
+            r => r.ShouldAllBe(x => x.IsError),
+            r => r[0].Text.ShouldContain("Budget.CategoryNotFound"),
+            r => r[0].Text.ShouldContain(missing.ToString()),
+            r => r[1].Text.ShouldContain("Budget.LineNotFound"),
+            r => r[1].Text.ShouldContain(missing.ToString()),
+            r => r[2].Text.ShouldContain("Member"),
+            r => r[3].Text.ShouldContain("RentalUnit.NotFound"),
+            r => r[4].Text.ShouldContain("at most one"),
+            r => r[5].Text.ShouldContain("Budget.NotFound"));
+    }
+
+    [Test]
+    public async Task GivenMembersPayslipsAndARentalUnit_WhenReadingTotals()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid partner = await session.AddMemberAsync("Partner");
+        Guid unit = OnlyId(await session.CallListAsync("add_rental_units", new[] { new { name = Unique("Cottage") } }));
+        Guid pay = (await session.AddCategoryAsync("Pay", parentId: null)).Id;
+        Guid home = (await session.AddCategoryAsync("Home", parentId: null)).Id;
+        Guid salary = (await session.AddLineAsync(pay, "Salary", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        Guid paye = (await session.AddLineAsync(pay, "PAYE", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        Guid payslip = OnlyId(await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" } }));
+        (await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = salary, payslipId = payslip, payslipKind = "earning" },
+            new { lineId = paye, payslipId = payslip, payslipKind = "tax" },
+        })).IsError.ShouldBeFalse();
+        Guid rent = OnlyId(await session.CallListAsync("add_lines", new[]
+        {
+            new { categoryId = home, name = "Rent", direction = "income", lineType = "fixed", payers = Payers(owner, 100), beneficiary = new { household = true }, rentalUnitId = (Guid?)unit },
+        }));
+        Guid electricity = (await session.AddLineAsync(home, "Electricity", [new { userId = owner, percent = 60 }, new { userId = partner, percent = 40 }], new { household = true })).Id;
+        Guid groceries = (await session.AddLineAsync(home, "Groceries", Payers(partner, 100), new { household = true })).Id;
+        (await session.CallListAsync("set_rental_shares", new[] { new { lineId = electricity, rentalUnitId = unit, percent = 25m, fromMonth = 1 } })).IsError.ShouldBeFalse();
+        (await session.CommitAsync(1, new[]
+        {
+            new { lineId = salary, amount = "30000.50" },
+            new { lineId = paye, amount = "6000.25" },
+            new { lineId = rent, amount = "4500" },
+            new { lineId = electricity, amount = "1333.33" },
+            new { lineId = groceries, amount = "2000" },
+        })).IsError.ShouldBeFalse();
+        (await session.CommitAsync(7, new[] { new { lineId = salary, amount = "33000" }, new { lineId = electricity, amount = "1500" } })).IsError.ShouldBeFalse();
+
+        BudgetViewDto ownerView = await session.ReadMemberViewAsync(owner);
+        BudgetViewDto partnerView = await session.ReadMemberViewAsync(partner);
+        BudgetViewDto householdView = await session.ReadHouseholdViewAsync();
+        RentalViewDto unitView = await session.ReadRentalViewAsync(unit);
+        ToolResult member = await session.CallAsync("get_totals", new { year = session.Year, memberId = owner });
+        ToolResult household = await session.CallAsync("get_totals", new { year = session.Year, household = true });
+        ToolResult rental = await session.CallAsync("get_totals", new { year = session.Year, rentalUnitId = unit });
+        ToolResult all = await session.CallAsync("get_totals", new { year = session.Year });
+
+        ItShouldGiveAMembersTotalsAsTheirPersonalViewHasThem();
+        ItShouldIncludeThePayslipsNetPay();
+        ItShouldGiveTheHouseholdsTotalsAsTheHouseholdViewHasThem();
+        ItShouldGiveARentalUnitsTotalsAsTheRentalViewHasThem();
+        ItShouldGiveEverythingWithNoFilter();
+
+        void ItShouldGiveAMembersTotalsAsTheirPersonalViewHasThem() => member.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetProperty("household").ValueKind.ShouldBe(JsonValueKind.Null),
+            r => r.Json.GetProperty("rentalUnits").GetArrayLength().ShouldBe(0),
+            r => Members(r).ShouldBe([owner]),
+            r => MonthsOf(r.Json.GetProperty("members")[0]).ShouldBe(Expected(ownerView)));
+
+        void ItShouldIncludeThePayslipsNetPay() => member.Json.GetProperty("members")[0].GetProperty("months")[0].GetProperty("income").GetString()
+            .ShouldBe(Rand(ownerView.Payslips.Single().NetPay[0] + ownerView.Lines.Where(l => l.Direction == "Income").Sum(l => l.Planned[0])));
+
+        void ItShouldGiveTheHouseholdsTotalsAsTheHouseholdViewHasThem() => household.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetProperty("members").GetArrayLength().ShouldBe(0),
+            r => MonthsOf(r.Json.GetProperty("household")).ShouldBe(Expected(householdView)));
+
+        void ItShouldGiveARentalUnitsTotalsAsTheRentalViewHasThem() => rental.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Json.GetProperty("household").ValueKind.ShouldBe(JsonValueKind.Null),
+            r => r.Json.GetProperty("members").GetArrayLength().ShouldBe(0),
+            r => r.Json.GetProperty("rentalUnits").EnumerateArray().Single().GetProperty("rentalUnitId").GetGuid().ShouldBe(unit),
+            r => r.Json.GetProperty("rentalUnits")[0].GetProperty("months").EnumerateArray()
+                .Select(m => (m.GetProperty("month").GetInt32(), m.GetProperty("income").GetString(), m.GetProperty("expenses").GetString(), m.GetProperty("profit").GetString()))
+                .ShouldBe(unitView.Months.Select(m => (m.Month, (string?)Rand(m.IncomePlanned), (string?)Rand(m.ExpensesPlanned), (string?)Rand(m.ProfitPlanned)))));
+
+        void ItShouldGiveEverythingWithNoFilter() => all.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => MonthsOf(r.Json.GetProperty("household")).ShouldBe(Expected(householdView)),
+            r => Members(r).ShouldContain(owner),
+            r => Members(r).ShouldContain(partner),
+            r => MonthsOf(r.Json.GetProperty("members").EnumerateArray().Single(m => m.GetProperty("memberId").GetGuid() == partner)).ShouldBe(Expected(partnerView)),
+            r => r.Json.GetProperty("rentalUnits").EnumerateArray().Select(u => u.GetProperty("rentalUnitId").GetGuid()).ShouldContain(unit));
+
+        static IEnumerable<Guid> Members(ToolResult r) => r.Json.GetProperty("members").EnumerateArray().Select(m => m.GetProperty("memberId").GetGuid());
+
+        static IEnumerable<(int, string?, string?, string?)> MonthsOf(JsonElement element) =>
+            (element.ValueKind == JsonValueKind.Array ? element : element.GetProperty("months")).EnumerateArray()
+                .Select(m => (m.GetProperty("month").GetInt32(), m.GetProperty("income").GetString(), m.GetProperty("expenses").GetString(), m.GetProperty("net").GetString()))
+                .ToArray();
+
+        static IEnumerable<(int, string?, string?, string?)> Expected(BudgetViewDto view) => Enumerable.Range(0, 12)
+            .Select(i => (i + 1, (string?)Rand(view.Totals.IncomePlanned[i]), (string?)Rand(view.Totals.ExpensesPlanned[i]), (string?)Rand(view.Totals.NetPlanned[i])))
+            .ToArray();
+    }
+
+    private static string Rand(decimal amount) => amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+
     private static Guid OnlyId(ToolResult result)
     {
         result.IsError.ShouldBeFalse(result.Text);
