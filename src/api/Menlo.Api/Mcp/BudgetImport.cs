@@ -23,7 +23,7 @@ public sealed class BudgetImport(
     /// Finds a record, else adds it. When the add is refused as a duplicate (someone else added it in between), the
     /// record is read again and returned.
     /// </summary>
-    public static async Task<AddResult> FindOrAddAsync(
+    public static async Task<Result<AddResult, BudgetError>> FindOrAddAsync(
         Func<Task<Guid?>> find,
         Func<Task<Result<Guid, BudgetError>>> add,
         Func<BudgetError, bool> isDuplicate)
@@ -44,7 +44,7 @@ public sealed class BudgetImport(
             return new AddResult(raced, Created: false);
         }
 
-        throw Refused(added.Error);
+        return added.Error;
     }
 
     /// <summary>
@@ -92,11 +92,12 @@ public sealed class BudgetImport(
         return budget.Categories;
     }
 
-    public async Task<AddResult> AddCategoryAsync(int year, string? name, Guid? parentId, CancellationToken cancellationToken)
-    {
-        await ListCategoriesAsync(year, cancellationToken); // an unknown year is refused before anything is added
-
-        return await FindOrAddAsync(
+    /// <summary>
+    /// Adds a category, or finds the sibling of that name, in the loaded budget without saving: the list the call is
+    /// part of saves once.
+    /// </summary>
+    public Task<Result<AddResult, BudgetError>> AddCategoryAsync(int year, string? name, Guid? parentId, CancellationToken cancellationToken) =>
+        FindOrAddAsync(
             find: async () =>
             {
                 IReadOnlyList<CategoryDto> current = await ListCategoriesAsync(year, cancellationToken);
@@ -107,39 +108,34 @@ public sealed class BudgetImport(
             },
             add: async () =>
             {
-                Result<CategoryDto, BudgetError> added = await budgets.AddCategoryAsync(year, name, parentId, cancellationToken);
+                Result<CategoryDto, BudgetError> added = await budgets.AddCategoryAsync(year, name, parentId, cancellationToken, save: false);
                 return added.IsSuccess ? added.Value.Id : added.Error;
             },
             isDuplicate: error => error is CategoryNameTakenError);
-    }
 
-    public Task<AddResult> AddTagAsync(string? name, CancellationToken cancellationToken) =>
+    /// <summary>Adds a beneficiary tag, or finds the one of that name, without saving.</summary>
+    public Task<Result<AddResult, BudgetError>> AddTagAsync(string? name, CancellationToken cancellationToken) =>
         FindOrAddAsync(
-            find: async () => (await tags.ListAsync(cancellationToken)).FirstOrDefault(t => SameName(t.Name, name))?.Id,
+            find: async () => (await tags.ListAsync(cancellationToken)).FirstOrDefault(t => SameName(t.Name, name))?.Id
+                ?? tags.FindPending(name),
             add: async () =>
             {
-                Result<BeneficiaryTagDto, BudgetError> created = await tags.CreateAsync(name, cancellationToken);
+                Result<BeneficiaryTagDto, BudgetError> created = await tags.CreateAsync(name, cancellationToken, save: false);
                 return created.IsSuccess ? created.Value.Id : created.Error;
             },
             isDuplicate: error => error is BeneficiaryTagNameTakenError);
 
-    public async Task<AddResult> AddLineAsync(int year, AddLineRequest request, CancellationToken cancellationToken)
-    {
-        if (await budgets.GetAsync(year, cancellationToken) is null)
-        {
-            throw NoBudget(year);
-        }
-
+    /// <summary>Adds a line, or finds the one of that name in its category, without saving.</summary>
+    public Task<Result<AddResult, BudgetError>> AddLineAsync(int year, AddLineRequest request, CancellationToken cancellationToken) =>
         // Lines have no duplicate refusal in the domain, so there is no race path to re-read for
-        return await FindOrAddAsync(
+        FindOrAddAsync(
             find: async () => (await lines.FindLineByNameAsync(year, request.CategoryId, request.Name, cancellationToken))?.Id,
             add: async () =>
             {
-                Result<LineDto, BudgetError> added = await lines.AddLineAsync(year, request, cancellationToken);
+                Result<LineDto, BudgetError> added = await lines.AddLineAsync(year, request, cancellationToken, save: false);
                 return added.IsSuccess ? added.Value.Id : added.Error;
             },
             isDuplicate: _ => false);
-    }
 
     public static McpException NoBudget(int year) =>
         new($"{new BudgetNotFoundError(year).Code}: {year} has no budget. Create the budget in Menlo first.");

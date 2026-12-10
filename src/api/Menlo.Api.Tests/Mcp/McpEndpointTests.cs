@@ -106,7 +106,7 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
 
         ItShouldHaveSucceeded(response);
         tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
-            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_category", "add_beneficiary_tag", "add_line", "commit_amounts", "add_seasonal_variations", "add_triggered_changes", "remove_budget_adjustments", "get_budget"],
+            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "commit_amounts", "add_seasonal_variations", "add_triggered_changes", "remove_budget_adjustments", "get_budget"],
             ignoreOrder: true);
     }
 
@@ -126,15 +126,15 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
     }
 
     [Test]
-    public async Task GivenAValidToken_WhenReadingTheAddLineDescription()
+    public async Task GivenAValidToken_WhenReadingTheAddLinesDescription()
     {
         HttpResponseMessage response = await Post(
             _issuer.Issue(),
             """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""");
         JsonElement tools = (await ReadRpc(response)).GetProperty("result").GetProperty("tools");
-        JsonElement addLine = tools.EnumerateArray().Single(t => t.GetProperty("name").GetString() == "add_line");
+        JsonElement addLine = tools.EnumerateArray().Single(t => t.GetProperty("name").GetString() == "add_lines");
         string description = addLine.GetProperty("description").GetString()!;
-        string lineType = addLine.GetProperty("inputSchema").GetProperty("properties").GetProperty("lineType").GetProperty("description").GetString()!;
+        string lineType = addLine.GetProperty("inputSchema").GetProperty("properties").GetProperty("items").GetProperty("items").GetProperty("properties").GetProperty("lineType").GetProperty("description").GetString()!;
 
         ItShouldExplainEachLineType();
         ItShouldSayEventAmountsAreEnteredInTheApp();

@@ -33,6 +33,16 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
     }
 
     /// <summary>
+    /// Finds a tag this request added or renamed and has not saved yet, by name, trimmed and ignoring case.
+    /// </summary>
+    /// <param name="name">The tag's name.</param>
+    /// <returns>The tag's ID, or <see langword="null"/> when this request has no such unsaved tag.</returns>
+    public Guid? FindPending(string? name) =>
+        context.BeneficiaryTags.Local
+            .FirstOrDefault(tag => string.Equals(tag.Name.Trim(), (name ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
+            ?.Id.Value;
+
+    /// <summary>
     /// Gets a beneficiary tag.
     /// </summary>
     /// <param name="id">The tag's ID.</param>
@@ -53,9 +63,11 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
     /// </summary>
     /// <param name="name">The tag's name.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself, and a name taken at that save is its to handle.</param>
     /// <returns>The new tag, or why it can't be created: the name is blank, too long or taken by another tag, ignoring
     /// case.</returns>
-    public async Task<Result<BeneficiaryTagDto, BudgetError>> CreateAsync(string? name, CancellationToken cancellationToken)
+    public async Task<Result<BeneficiaryTagDto, BudgetError>> CreateAsync(string? name, CancellationToken cancellationToken, bool save = true)
     {
         Result<BeneficiaryTag, BudgetError> created = BeneficiaryTag.Create(name);
         if (created.IsFailure)
@@ -69,6 +81,11 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
         }
 
         context.BeneficiaryTags.Add(created.Value);
+        if (!save)
+        {
+            return ToDto(created.Value);
+        }
+
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -124,12 +141,15 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
     /// <param name="id">The tag's ID.</param>
     /// <param name="name">The new name.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself, and a name taken at that save is its to handle.</param>
     /// <returns>The renamed tag, or why it can't be renamed: there is no such tag, or the name is blank, too long or
     /// taken by another tag, ignoring case.</returns>
     public async Task<Result<BeneficiaryTagDto, BudgetError>> RenameAsync(
         Guid id,
         string? name,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BeneficiaryTagId tagId = new(id);
         BeneficiaryTag? tag = await context.BeneficiaryTags.SingleOrDefaultAsync(t => t.Id == tagId, cancellationToken);
@@ -151,6 +171,11 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
             return new BeneficiaryTagNameTakenError(tag.Name);
         }
 
+        if (!save)
+        {
+            return ToDto(tag);
+        }
+
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -169,9 +194,11 @@ public sealed class BeneficiaryTagHandlers(IBudgetContext context)
     {
         string lowered = name.ToLowerInvariant();
 
-        return await context.BeneficiaryTags
-            .AsNoTracking()
-            .AnyAsync(tag => tag.Name.ToLower() == lowered && tag.Id != except, cancellationToken);
+        // Tags added or renamed in this request and not yet saved count too
+        return context.BeneficiaryTags.Local.Any(tag => tag.Name.ToLower() == lowered && tag.Id != except)
+            || await context.BeneficiaryTags
+                .AsNoTracking()
+                .AnyAsync(tag => tag.Name.ToLower() == lowered && tag.Id != except, cancellationToken);
     }
 
     private static bool IsTheNameTaken(DbUpdateException exception) =>

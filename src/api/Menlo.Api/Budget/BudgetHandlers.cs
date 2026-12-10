@@ -214,13 +214,16 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// <param name="name">The category's name.</param>
     /// <param name="parentId">The top-level category it sits under, or <see langword="null"/> for a top-level one.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The new category, or why it can't be added: the year has no budget, the name is blank, too long or
     /// taken among its siblings, or the parent isn't in the budget or is itself a subcategory.</returns>
     public async Task<Result<CategoryDto, BudgetError>> AddCategoryAsync(
         int year,
         string? name,
         Guid? parentId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -236,7 +239,10 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
             return added.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(added.Value, children: []);
     }
@@ -251,6 +257,8 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// <param name="parentId">The top-level category to move it under, or <see langword="null"/> for the top level.
     /// Ignored unless <paramref name="move"/>.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>The changed category with its subcategories, or why it can't change: the year has no budget, the
     /// budget has no such category, the name is blank, too long or taken among its new siblings, or the move would
     /// break the two-level rule.</returns>
@@ -260,7 +268,8 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
         string? name,
         bool move,
         Guid? parentId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -278,7 +287,10 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
             return updated.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         List<CategoryDto> children = CategoryTree.ByName(budget.Categories.Where(c => c.ParentId == updated.Value.Id))
             .Select(c => ToDto(c, []))
@@ -292,12 +304,15 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="categoryId">The category to remove.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself.</param>
     /// <returns>Nothing on success, or why it can't be removed: the year has no budget, the budget has no such
     /// category, or the category isn't empty.</returns>
     public async Task<UnitResult<BudgetError>> RemoveCategoryAsync(
         int year,
         Guid categoryId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -311,7 +326,10 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time)
             return removed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return removed;
     }
