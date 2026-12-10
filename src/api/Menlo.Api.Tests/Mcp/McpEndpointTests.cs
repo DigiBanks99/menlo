@@ -106,7 +106,7 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
 
         ItShouldHaveSucceeded(response);
         tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
-            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "list_payslips", "add_payslips", "rename_payslips", "remove_payslips", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "commit_amounts", "add_seasonal_variations", "add_triggered_changes", "remove_budget_adjustments", "get_budget"],
+            ["who_am_i", "list_categories", "list_members", "list_beneficiary_tags", "list_rental_units", "add_rental_units", "rename_rental_units", "set_rental_shares", "list_payslips", "add_payslips", "rename_payslips", "remove_payslips", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "commit_amounts", "add_seasonal_variations", "add_triggered_changes", "remove_budget_adjustments", "get_budget"],
             ignoreOrder: true);
     }
 
