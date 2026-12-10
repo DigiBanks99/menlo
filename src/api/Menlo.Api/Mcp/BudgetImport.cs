@@ -47,29 +47,11 @@ public sealed class BudgetImport(
         return added.Error;
     }
 
-    /// <summary>
-    /// Turns a domain refusal into a tool error carrying its code and message, and what was refused and how to
-    /// correct it, so the caller can try again without guessing. Nothing was changed.
-    /// </summary>
-    public static McpException Refused(BudgetError error) => new($"{error.Code}: {error.Message}{Detail(error)}");
-
     /// <summary>The words of the refusal for a version that isn't the budget's current one, or isn't there.</summary>
     public const string StaleVersion = "The budget changed since you read it. Call get_budget again.";
 
     /// <summary>The refusal for a change made with a stale or missing version. Nothing was changed.</summary>
     public static McpException StaleVersionRefused() => new($"{new BudgetChangedError().Code}: {StaleVersion} Nothing was saved.");
-
-    private static string Detail(BudgetError error) => error switch
-    {
-        LineNotFoundError e =>
-            $" Nothing was saved. No line {e.LineId.Value} exists in this year's budget. Use ids from get_budget or add_line for this year.",
-        CommitMonthFrozenError e =>
-            $" Nothing was saved. fromMonth {e.Month} is before the current month. Use the current month or later.",
-        InvalidMonthError e =>
-            $" Nothing was saved. Month {e.Month} is not valid; use 1 to 12.",
-        InvalidCommitError => " Nothing was saved. Fix the change and retry the whole call.",
-        _ => string.Empty,
-    };
 
     public async Task<IReadOnlyList<CategoryDto>> ListCategoriesAsync(int year, CancellationToken cancellationToken)
     {

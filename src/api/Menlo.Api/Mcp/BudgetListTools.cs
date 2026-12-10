@@ -342,6 +342,28 @@ public sealed class BudgetListTools
                 : ItemAnswer.Refused(position, lineId, null, removed.Error);
         }, cancellationToken);
 
+    [McpServerTool(Name = "change_payers", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Changes who pays for a line from a month onwards (fromMonth 1 to 12, not before the current month), for any lines of the year in one call. payers is the whole split from that month: members (userId from list_members) with whole-number percents that add up to 100, replacing the payers the line had from that month; earlier months keep their payers. Only members who have signed in can pay. It changes no amount, only whose total the amount counts in. The line can be in the list again for a later month.")]
+    public static async Task<ListAnswer> ChangePayers(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The splits: { lineId, fromMonth, payers: [{ userId, percent }] }.")] IReadOnlyList<ChangePayersItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            Result<PayersChangeDto, BudgetError> changed = await plan.ChangePayersAsync(
+                year,
+                item.LineId,
+                new PayersChangeRequest(item.FromMonth, item.Payers),
+                cancellationToken,
+                save: false);
+            return changed.IsSuccess
+                ? ItemAnswer.Ok(position, item.LineId)
+                : ItemAnswer.Refused(position, item.LineId, null, changed.Error);
+        }, cancellationToken);
+
     [McpServerTool(Name = "commit_amounts", ReadOnly = false, Idempotent = false, Destructive = false)]
     [Description(Convention + "Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month refuses every item, and so does an 'event' line (event lines have amounts in chosen months: set them with set_event_amounts) for that item alone. A line can be in the list once. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Each accepted item answers the line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
     public static async Task<ListAnswer> CommitAmounts(
@@ -824,6 +846,12 @@ public sealed record ChangeLineItem(
     [property: Description("Whether the line may be suggested for cutting. Leave out to keep it.")] bool? CanBeCut = null,
     [property: Description("The payslip to make the line part of, from list_payslips. Give it with payslipKind. Leave out to keep it.")] Guid? PayslipId = null,
     [property: Description("What the line is on its payslip: 'earning', 'companyContribution', 'deductionBeforeTax', 'tax' or 'deductionAfterTax'. Give it with payslipId.")] PayslipKind? PayslipKind = null);
+
+/// <summary>One split of a <c>change_payers</c> list: <c>{ lineId, fromMonth, payers }</c>.</summary>
+public sealed record ChangePayersItem(
+    [property: Description("The line, from get_budget.")] Guid LineId,
+    [property: Description("The month, 1 to 12, the split starts in. Not before the current month.")] int FromMonth,
+    [property: Description("Who pays from that month, with whole-number percents adding to 100.")] IReadOnlyList<PayerDto>? Payers);
 
 /// <summary>The amount a line is committed at.</summary>
 public sealed record CommitChange(
