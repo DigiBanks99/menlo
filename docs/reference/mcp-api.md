@@ -85,7 +85,7 @@ A failed call, as opposed to refused items, is an MCP tool result with `isError:
 
 In the tables, a field with `?` is optional.
 
-**Categories**
+#### Categories
 
 | Tool | Item | Notes |
 | --- | --- | --- |
@@ -93,7 +93,9 @@ In the tables, a field with `?` is optional.
 | `change_categories` | `{ categoryId, name?, parentId?, toRoot? }` | Give at least one, and not both `parentId` and `toRoot`. A category keeps its id and lines. |
 | `remove_categories` | category id | Only an empty category: no lines and no subcategories. |
 
-**Household records** (they belong to the household, not to a year; `year` and `version` name the budget the version is read from)
+#### Household records
+
+These belong to the household, not to a year; `year` and `version` name the budget the version is read from.
 
 | Tool | Item | Notes |
 | --- | --- | --- |
@@ -102,7 +104,7 @@ In the tables, a field with `?` is optional.
 | `add_rental_units` | `{ name }` | The parts of the property let to a tenant. |
 | `rename_rental_units` | `{ rentalUnitId, name }` | A unit once per list. |
 
-**Payslips**
+#### Payslips
 
 | Tool | Item | Notes |
 | --- | --- | --- |
@@ -112,7 +114,7 @@ In the tables, a field with `?` is optional.
 
 Payslip lines are added with `add_lines` and joined to a payslip with `change_lines`. `list_payslips` reads them.
 
-**Lines**
+#### Lines
 
 | Tool | Item | Notes |
 | --- | --- | --- |
@@ -122,7 +124,7 @@ Payslip lines are added with `add_lines` and joined to a payslip with `change_li
 | `change_payers` | `{ lineId, fromMonth, payers: [{ userId, percent }] }` | The whole split from a month (1 to 12, the current month or later); earlier months keep their payers. It changes no amount. A line can be in the list again for a later month. |
 | `set_rental_shares` | `{ lineId, rentalUnitId, percent, fromMonth }` | A rental unit's share of an expense line from a month, 0 to 100, where 0 ends it. The units that share a line can't have more than 100 percent between them in any month. It changes no amount. |
 
-**Amounts**
+#### Amounts
 
 | Tool | Item | Notes |
 | --- | --- | --- |
@@ -138,7 +140,7 @@ Payslip lines are added with `add_lines` and joined to a payslip with `change_li
 
 Give exactly one of `percent` (a number such as `25` for +25%, not below -100) or `amount` (a decimal string in rands with at most two decimal places, negative for a fall). Event lines take amounts only through `set_event_amounts`: `commit_amounts`, `add_seasonal_variations` and `add_conditional_changes` refuse one. A payslip tax line with a tax rate takes no commits, yearly changes, seasonal variations or conditional changes. Each removal by id answers the line's months from the current month, and months before it keep what they planned.
 
-**Triggers and what follows them**
+#### Triggers and what follows them
 
 | Tool | Item | Notes |
 | --- | --- | --- |
