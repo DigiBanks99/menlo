@@ -136,6 +136,75 @@ public sealed class BudgetListTools
         }, cancellationToken);
     }
 
+    [McpServerTool(Name = "add_rental_units", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Adds rental units: the parts of the property the household lets to a tenant. Rental units belong to the household, not to a year, and year is only the budget the version is read from. A unit whose name already exists (ignoring case) is not added again: its id is returned with created=false. Tie an income line to a unit with rentalUnitId in add_lines, and give a unit a share of an expense line with set_rental_shares.")]
+    public static async Task<ListAnswer> AddRentalUnits(
+        ToolList list,
+        BudgetImport import,
+        [Description("The calendar year of the budget the version is from, e.g. 2027.")] int year,
+        [Description("The rental units to add: { name }.")] IReadOnlyList<RentalUnitNameItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            Result<AddResult, BudgetError> added = await import.AddRentalUnitAsync(item.Name, cancellationToken);
+            return added.IsSuccess
+                ? ItemAnswer.Ok(position, added.Value.Id, item.Name?.Trim(), added.Value.Created)
+                : ItemAnswer.Refused(position, null, item.Name, added.Error);
+        }, cancellationToken);
+
+    [McpServerTool(Name = "rename_rental_units", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Renames rental units (from list_rental_units). A unit keeps its id, so its income lines and shares follow. The new name can't be one another unit has (ignoring case). A unit can be in the list once. Rental units belong to the household, not to a year, and year is only the budget the version is read from.")]
+    public static async Task<ListAnswer> RenameRentalUnits(
+        ToolList list,
+        RentalUnitHandlers rentalUnits,
+        [Description("The calendar year of the budget the version is from, e.g. 2027.")] int year,
+        [Description("The renames: { rentalUnitId, name }.")] IReadOnlyList<RenameRentalUnitItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default)
+    {
+        HashSet<Guid> seen = [];
+        return await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            if (!seen.Add(item.RentalUnitId))
+            {
+                return ItemAnswer.Refused(position, item.RentalUnitId, item.Name, "This rental unit is in the list more than once. Rename it once.");
+            }
+
+            if (item.Name is null)
+            {
+                return ItemAnswer.Refused(position, item.RentalUnitId, null, "Give the rental unit's new name.");
+            }
+
+            Result<RentalUnitDto, BudgetError> renamed = await rentalUnits.UpdateAsync(item.RentalUnitId, item.Name, cancellationToken, save: false);
+            return renamed.IsSuccess
+                ? ItemAnswer.Ok(position, renamed.Value.Id, renamed.Value.Name)
+                : ItemAnswer.Refused(position, item.RentalUnitId, item.Name, renamed.Error);
+        }, cancellationToken);
+    }
+
+    [McpServerTool(Name = "set_rental_shares", ReadOnly = false, Idempotent = true, Destructive = false)]
+    [Description(Convention + "Sets the share of an expense line that belongs to a rental unit (rentalUnitId, from list_rental_units or add_rental_units), from a month onwards (fromMonth 1 to 12, not before the current month). percent is 0 to 100 and a percent of 0 ends the unit's share from that month. The units that share a line can't have more than 100 percent of it between them from any month. Only an expense line can have shares; an income line is tied to a unit with rentalUnitId in add_lines. A share changes no amount of the line. An item names one line, one unit and one month, so the same line and unit can be in the list again for a later month.")]
+    public static async Task<ListAnswer> SetRentalShares(
+        ToolList list,
+        BudgetPlanHandlers plan,
+        [Description("The calendar year, e.g. 2027.")] int year,
+        [Description("The shares: { lineId, rentalUnitId, percent, fromMonth }.")] IReadOnlyList<RentalShareItem> items,
+        [Description(VersionHelp)] string? version = null,
+        CancellationToken cancellationToken = default) =>
+        await list.RunAsync(year, version, items, async (item, position) =>
+        {
+            Result<RentalShareDto, BudgetError> set = await plan.SetRentalShareAsync(
+                year,
+                item.LineId,
+                new RentalShareRequest(item.RentalUnitId, item.Percent, item.FromMonth),
+                cancellationToken,
+                save: false);
+            return set.IsSuccess
+                ? ItemAnswer.Ok(position, item.LineId)
+                : ItemAnswer.Refused(position, item.LineId, null, set.Error);
+        }, cancellationToken);
+
     [McpServerTool(Name = "add_payslips", ReadOnly = false, Idempotent = false, Destructive = false)]
     [Description(Convention + "Adds payslips, each for a member who has signed in (ownerId, from list_members). A payslip is made with its net pay line, called '<name> net pay', an income line whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Its lines are added with add_lines and then joined to the payslip with change_lines (payslipId and payslipKind). categoryId is a lowest-level category for the net pay; leave it out to use the root category 'Payslips', which is made when the budget has none. A member can't have two payslips of the same name (ignoring case); that item is refused. The answer's id is the payslip's id.")]
     public static async Task<ListAnswer> AddPayslips(
@@ -205,19 +274,19 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "add_lines", ReadOnly = false, Idempotent = true, Destructive = false)]
-    [Description(Convention + "Adds budget lines, each to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed' (the same amount every month), 'variable' (spending that moves from month to month), 'provision' (a yearly amount set aside) or 'event' (amounts in months chosen in Menlo; commit_amounts, add_seasonal_variations and add_triggered_changes all refuse an event line, so its amounts can only be entered in the Menlo app). Use 'event' only for a line whose months a member will enter in the app. For an amount that applies in only some months, use 'variable' (or 'fixed'), commit a baseline of \"0\" with commit_amounts, and give the active months an amount with add_seasonal_variations (a percent of 0 stays 0). payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }; add_beneficiary_tags first for a person who doesn't sign in. canBeCut says whether the line may be suggested for cutting. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
+    [Description(Convention + "Adds budget lines, each to a lowest-level category (one with no children) of a year. direction is 'income' or 'expense'; lineType is 'fixed' (the same amount every month), 'variable' (spending that moves from month to month), 'provision' (a yearly amount set aside) or 'event' (amounts in months chosen in Menlo; commit_amounts, add_seasonal_variations and add_triggered_changes all refuse an event line, so its amounts can only be entered in the Menlo app). Use 'event' only for a line whose months a member will enter in the app. For an amount that applies in only some months, use 'variable' (or 'fixed'), commit a baseline of \"0\" with commit_amounts, and give the active months an amount with add_seasonal_variations (a percent of 0 stays 0). payers are members (userId from list_members) with whole-number percents that add up to 100. beneficiary is exactly one of { memberId }, { tagId } or { household: true }; add_beneficiary_tags first for a person who doesn't sign in. canBeCut says whether the line may be suggested for cutting. rentalUnitId (from list_rental_units or add_rental_units) ties an income line to a rental unit, for rent and utility recovery; only an income line can be. If a line with the same name already exists in the category, it is returned as is (its other fields are not changed) with created=false. Amounts are not set here.")]
     public static async Task<ListAnswer> AddLines(
         ToolList list,
         BudgetImport import,
         [Description("The calendar year, e.g. 2027.")] int year,
-        [Description("The lines to add: { categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary, canBeCut }. categoryId is a lowest-level category from list_categories.")] IReadOnlyList<AddLineItem> items,
+        [Description("The lines to add: { categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary, canBeCut, rentalUnitId? }. categoryId is a lowest-level category from list_categories.")] IReadOnlyList<AddLineItem> items,
         [Description(VersionHelp)] string? version = null,
         CancellationToken cancellationToken = default) =>
         await list.RunAsync(year, version, items, async (item, position) =>
         {
             Result<AddResult, BudgetError> added = await import.AddLineAsync(
                 year,
-                new AddLineRequest(item.CategoryId, item.Name, item.Direction, item.LineType, item.Payers, item.Beneficiary, item.CanBeCut),
+                new AddLineRequest(item.CategoryId, item.Name, item.Direction, item.LineType, item.Payers, item.Beneficiary, item.CanBeCut, item.RentalUnitId),
                 cancellationToken);
             return added.IsSuccess
                 ? ItemAnswer.Ok(position, added.Value.Id, item.Name?.Trim(), added.Value.Created)
@@ -414,7 +483,23 @@ public sealed record AddLineItem(
     [property: Description("'fixed', 'variable', 'provision' or 'event'. An 'event' line has its amounts entered in the Menlo app only: the amount tools refuse it, and the type can't be changed later.")] LineType? LineType,
     [property: Description("Who pays, with percents adding to 100.")] IReadOnlyList<PayerDto>? Payers,
     [property: Description("Who the line is for: { memberId } or { tagId } or { household: true }.")] BeneficiaryDto? Beneficiary,
-    [property: Description("Whether the line may be suggested for cutting.")] bool CanBeCut = false);
+    [property: Description("Whether the line may be suggested for cutting.")] bool CanBeCut = false,
+    [property: Description("The rental unit an income line belongs to, from list_rental_units. Leave out for a line that isn't one.")] Guid? RentalUnitId = null);
+
+/// <summary>One rental unit of an <c>add_rental_units</c> list.</summary>
+public sealed record RentalUnitNameItem([property: Description("The rental unit's name.")] string? Name);
+
+/// <summary>One rename of a <c>rename_rental_units</c> list.</summary>
+public sealed record RenameRentalUnitItem(
+    [property: Description("The rental unit, from list_rental_units.")] Guid RentalUnitId,
+    [property: Description("The rental unit's new name.")] string? Name);
+
+/// <summary>One share of a <c>set_rental_shares</c> list.</summary>
+public sealed record RentalShareItem(
+    [property: Description("The expense line, from get_budget.")] Guid LineId,
+    [property: Description("The rental unit, from list_rental_units.")] Guid RentalUnitId,
+    [property: Description("The unit's share of the line, 0 to 100. 0 ends its share.")] decimal Percent,
+    [property: Description("The month, 1 to 12, the share starts in.")] int FromMonth);
 
 /// <summary>One change of a <c>change_lines</c> list: <c>{ lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind? }</c>.</summary>
 public sealed record ChangeLineItem(

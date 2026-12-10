@@ -19,9 +19,11 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     /// </summary>
     /// <param name="name">Its name.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself, and a name taken at that save is its to handle.</param>
     /// <returns>The new rental unit, or why it can't be added: the name is blank, too long or another unit's, ignoring
     /// case.</returns>
-    public async Task<Result<RentalUnitDto, BudgetError>> CreateAsync(string? name, CancellationToken cancellationToken)
+    public async Task<Result<RentalUnitDto, BudgetError>> CreateAsync(string? name, CancellationToken cancellationToken, bool save = true)
     {
         Result<RentalUnit, BudgetError> created = RentalUnit.Create(name);
         if (created.IsFailure)
@@ -35,6 +37,11 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
         }
 
         context.RentalUnits.Add(created.Value);
+        if (!save)
+        {
+            return ToDto(created.Value);
+        }
+
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -66,6 +73,16 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     }
 
     /// <summary>
+    /// Finds a rental unit this request added or renamed and has not saved yet, by name, trimmed and ignoring case.
+    /// </summary>
+    /// <param name="name">The rental unit's name.</param>
+    /// <returns>The rental unit's ID, or <see langword="null"/> when this request has no such unsaved unit.</returns>
+    public Guid? FindPending(string? name) =>
+        context.RentalUnits.Local
+            .FirstOrDefault(unit => string.Equals(unit.Name.Trim(), (name ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
+            ?.Id.Value;
+
+    /// <summary>
     /// Gets a rental unit.
     /// </summary>
     /// <param name="id">The rental unit's ID.</param>
@@ -87,6 +104,8 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     /// <param name="id">The rental unit's ID.</param>
     /// <param name="name">Its new name, or <see langword="null"/> to keep the name it has.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>
+    /// and saves the context itself, and a name taken at that save is its to handle.</param>
     /// <returns>
     /// The changed rental unit, or why it can't be changed: there is no such rental unit, or the name is blank, too long
     /// or another unit's, ignoring case.
@@ -94,7 +113,8 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     public async Task<Result<RentalUnitDto, BudgetError>> UpdateAsync(
         Guid id,
         string? name,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         RentalUnitId unitId = new(id);
         RentalUnit? unit = await context.RentalUnits.SingleOrDefaultAsync(u => u.Id == unitId, cancellationToken);
@@ -119,6 +139,11 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
             }
         }
 
+        if (!save)
+        {
+            return ToDto(unit);
+        }
+
         try
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -137,9 +162,11 @@ public sealed class RentalUnitHandlers(IBudgetContext context)
     {
         string lowered = name.ToLowerInvariant();
 
-        return await context.RentalUnits
-            .AsNoTracking()
-            .AnyAsync(unit => unit.Name.ToLower() == lowered && unit.Id != except, cancellationToken);
+        // Units added or renamed in this request and not yet saved count too
+        return context.RentalUnits.Local.Any(unit => unit.Name.ToLower() == lowered && unit.Id != except)
+            || await context.RentalUnits
+                .AsNoTracking()
+                .AnyAsync(unit => unit.Name.ToLower() == lowered && unit.Id != except, cancellationToken);
     }
 
     private static bool IsTheNameTaken(DbUpdateException exception) =>

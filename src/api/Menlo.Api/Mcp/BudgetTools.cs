@@ -32,6 +32,11 @@ public sealed class BudgetTools
     public static async Task<IReadOnlyList<BeneficiaryTagDto>> ListBeneficiaryTags(BeneficiaryTagHandlers tags, CancellationToken cancellationToken) =>
         await tags.ListAsync(cancellationToken);
 
+    [McpServerTool(Name = "list_rental_units", ReadOnly = true)]
+    [Description("Lists the rental units (id and name): the parts of the property the household lets to a tenant. They belong to the household, not to a year. Call it before add_lines with a rentalUnitId, set_rental_shares or rename_rental_units.")]
+    public static async Task<IReadOnlyList<RentalUnitDto>> ListRentalUnits(RentalUnitHandlers rentalUnits, CancellationToken cancellationToken) =>
+        await rentalUnits.ListAsync(cancellationToken);
+
     [McpServerTool(Name = "list_payslips", ReadOnly = true)]
     [Description("Lists a year's payslips: each has an id, name, owner (ownerId, a userId from list_members), its net pay line (netPay: the income line whose amounts Menlo works out from the payslip's lines, with its amount for each month) and its lines (lines: id, name, direction and the kind each has on the payslip: earning, companyContribution, deductionBeforeTax, tax or deductionAfterTax; the net pay line is not among them). Call it before renaming or removing payslips or joining lines to one with change_lines. Fails if the year has no budget: the budget must be created in Menlo first.")]
     public static async Task<IReadOnlyList<PayslipItem>> ListPayslips(

@@ -13,7 +13,8 @@ namespace Menlo.Api.Mcp;
 public sealed class BudgetImport(
     BudgetHandlers budgets,
     BudgetLineHandlers lines,
-    BeneficiaryTagHandlers tags)
+    BeneficiaryTagHandlers tags,
+    RentalUnitHandlers rentalUnits)
 {
     /// <summary>Whether two names are the same: trimmed, ignoring case.</summary>
     public static bool SameName(string? left, string? right) =>
@@ -124,6 +125,18 @@ public sealed class BudgetImport(
                 return created.IsSuccess ? created.Value.Id : created.Error;
             },
             isDuplicate: error => error is BeneficiaryTagNameTakenError);
+
+    /// <summary>Adds a rental unit, or finds the one of that name, without saving.</summary>
+    public Task<Result<AddResult, BudgetError>> AddRentalUnitAsync(string? name, CancellationToken cancellationToken) =>
+        FindOrAddAsync(
+            find: async () => (await rentalUnits.ListAsync(cancellationToken)).FirstOrDefault(u => SameName(u.Name, name))?.Id
+                ?? rentalUnits.FindPending(name),
+            add: async () =>
+            {
+                Result<RentalUnitDto, BudgetError> created = await rentalUnits.CreateAsync(name, cancellationToken, save: false);
+                return created.IsSuccess ? created.Value.Id : created.Error;
+            },
+            isDuplicate: error => error is RentalUnitNameTakenError);
 
     /// <summary>Adds a line, or finds the one of that name in its category, without saving.</summary>
     public Task<Result<AddResult, BudgetError>> AddLineAsync(int year, AddLineRequest request, CancellationToken cancellationToken) =>

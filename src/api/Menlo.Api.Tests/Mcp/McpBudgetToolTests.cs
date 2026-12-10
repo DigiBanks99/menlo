@@ -8,11 +8,11 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.AspNetCore.Hosting;
-using ModelContextProtocol;
-using ModelContextProtocol;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using ModelContextProtocol;
+using ModelContextProtocol;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -1555,6 +1555,148 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         void ItShouldRefuseToRemoveAPayslipThatHasLines() => removed.Items.Single().GetProperty("status").GetString().ShouldBe("refused");
     }
 
+    [Test]
+    public async Task GivenRentalUnits_WhenAddingRenamingAndListingThem()
+    {
+        await using Session session = await Session.StartAsync(fixture);
+        string cottage = Unique("Cottage");
+        string flat = Unique("Flat");
+        string untouched = Unique("Garage");
+
+        ToolResult added = await session.CallListAsync("add_rental_units", new object[]
+        {
+            new { name = cottage },
+            new { name = flat },
+            new { name = cottage.ToUpperInvariant() },
+            new { name = "  " },
+            new { name = untouched },
+        });
+        Guid cottageId = added.Items[0].GetProperty("id").GetGuid();
+        Guid flatId = added.Items[1].GetProperty("id").GetGuid();
+        Guid garageId = added.Items[4].GetProperty("id").GetGuid();
+        ToolResult again = await session.CallListAsync("add_rental_units", new[] { new { name = $" {flat} " } });
+        string renamedCottage = Unique("Big cottage");
+        ToolResult renamed = await session.CallListAsync("rename_rental_units", new object[]
+        {
+            new { rentalUnitId = cottageId, name = renamedCottage },
+            new { rentalUnitId = cottageId, name = Unique("Again") },
+            new { rentalUnitId = flatId, name = flat.ToUpperInvariant() },
+            new { rentalUnitId = garageId, name = renamedCottage.ToLowerInvariant() },
+            new { rentalUnitId = Guid.NewGuid(), name = "Nowhere" },
+            new { rentalUnitId = garageId, name = (string?)null },
+        });
+        ToolResult listed = await session.CallAsync("list_rental_units", new { });
+
+        ItShouldAddTheValidUnitsAndRefuseTheOthers();
+        ItShouldReturnAnExistingUnitWithoutAddingItAgain();
+        ItShouldRenameAndRefuseWhatTheHandlerRefuses();
+        ItShouldListTheUnitsWithTheirNewNames();
+
+        void ItShouldAddTheValidUnitsAndRefuseTheOthers() => added.ShouldSatisfyAllConditions(
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "ok", "ok", "refused", "ok"]),
+            r => r.Items[2].GetProperty("id").GetGuid().ShouldBe(cottageId),
+            r => r.Items[2].GetProperty("created").GetBoolean().ShouldBeFalse(),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("RentalUnit.InvalidName"));
+
+        void ItShouldReturnAnExistingUnitWithoutAddingItAgain() => again.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("id").GetGuid().ShouldBe(flatId),
+            i => i.GetProperty("created").GetBoolean().ShouldBeFalse());
+
+        void ItShouldRenameAndRefuseWhatTheHandlerRefuses() => renamed.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "ok", "refused", "refused", "refused"]),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("RentalUnit.NameTaken"),
+            r => r.Items[4].GetProperty("code").GetString().ShouldBe("RentalUnit.NotFound"));
+
+        void ItShouldListTheUnitsWithTheirNewNames() => listed.Json.EnumerateArray()
+            .Where(u => u.GetProperty("id").GetGuid() == cottageId || u.GetProperty("id").GetGuid() == flatId || u.GetProperty("id").GetGuid() == garageId)
+            .ToDictionary(u => u.GetProperty("id").GetGuid(), u => u.GetProperty("name").GetString())
+            .ShouldBe(new Dictionary<Guid, string?> { [cottageId] = renamedCottage, [flatId] = flat.ToUpperInvariant(), [garageId] = untouched });
+    }
+
+    [Test]
+    public async Task GivenRentAndSharedExpenses_WhenTyingLinesAndSettingSharesThenCommittingAmounts()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid unit = OnlyId(await session.CallListAsync("add_rental_units", new[] { new { name = Unique("Cottage") } }));
+        Guid category = (await session.AddCategoryAsync("Rental", parentId: null)).Id;
+
+        ToolResult income = await session.CallListAsync("add_lines", new object[]
+        {
+            new { categoryId = category, name = "Rent", direction = "income", lineType = "fixed", payers = Payers(owner, 100), beneficiary = new { household = true }, rentalUnitId = unit },
+            new { categoryId = category, name = "Unknown unit", direction = "income", lineType = "fixed", payers = Payers(owner, 100), beneficiary = new { household = true }, rentalUnitId = Guid.NewGuid() },
+            new { categoryId = category, name = "Expense with unit", direction = "expense", lineType = "fixed", payers = Payers(owner, 100), beneficiary = new { household = true }, rentalUnitId = unit },
+        });
+        Guid rent = income.Items[0].GetProperty("id").GetGuid();
+        Guid electricity = (await session.AddLineAsync(category, "Electricity", Payers(owner, 100), new { household = true })).Id;
+        ToolResult shares = await session.CallListAsync("set_rental_shares", new object[]
+        {
+            new { lineId = electricity, rentalUnitId = unit, percent = 40m, fromMonth = 1 },
+            new { lineId = electricity, rentalUnitId = unit, percent = 0m, fromMonth = 7 },
+            new { lineId = electricity, rentalUnitId = unit, percent = 150m, fromMonth = 1 },
+            new { lineId = electricity, rentalUnitId = Guid.NewGuid(), percent = 10m, fromMonth = 1 },
+            new { lineId = rent, rentalUnitId = unit, percent = 10m, fromMonth = 1 },
+            new { lineId = Guid.NewGuid(), rentalUnitId = unit, percent = 10m, fromMonth = 1 },
+            new { lineId = electricity, rentalUnitId = unit, percent = 10m, fromMonth = 13 },
+        });
+        ToolResult committed = await session.CommitAsync(1, new[] { new { lineId = rent, amount = "500" }, new { lineId = electricity, amount = "1000" } });
+        (LineDto line, _) = await session.ReadLineAsync(rent);
+        (LineDto shared, _) = await session.ReadLineAsync(electricity);
+        RentalViewDto view = await session.ReadRentalViewAsync(unit);
+
+        ItShouldTieTheIncomeLineToTheUnitAndRefuseTheRest();
+        ItShouldSetAndEndTheShareAndRefuseTheRest();
+        ItShouldShowTheProfitInTheRentalView();
+
+        void ItShouldTieTheIncomeLineToTheUnitAndRefuseTheRest() => income.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("RentalUnit.NotFound"),
+            _ => line.RentalUnitId.ShouldBe(unit));
+
+        void ItShouldSetAndEndTheShareAndRefuseTheRest() => shares.ShouldSatisfyAllConditions(
+            r => r.IsError.ShouldBeFalse(r.Text),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "ok", "refused", "refused", "refused", "refused", "refused"]),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("RentalUnit.NotFound"),
+            r => r.Items[5].GetProperty("code").GetString().ShouldBe("Budget.LineNotFound"),
+            _ => shared.RentalShares!.Select(s => (s.RentalUnitId, s.FromMonth, s.Percent)).ShouldBe([(unit, 1, 40m), (unit, 7, 0m)]));
+
+        void ItShouldShowTheProfitInTheRentalView() => view.ShouldSatisfyAllConditions(
+            v => committed.IsError.ShouldBeFalse(committed.Text),
+            v => v.Months.Where(m => m.Month <= 6).ShouldAllBe(m => m.IncomePlanned == 500m && m.ExpensesPlanned == 400m && m.ProfitPlanned == 100m),
+            v => v.Months.Where(m => m.Month >= 7).ShouldAllBe(m => m.IncomePlanned == 500m && m.ExpensesPlanned == 0m && m.ProfitPlanned == 500m));
+    }
+
+    [Test]
+    public async Task GivenAMonthThatIsOver_WhenSettingARentalShareFromIt()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year, 6, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid unit = OnlyId(await session.CallListAsync("add_rental_units", new[] { new { name = Unique("Cottage") } }));
+        Guid category = (await session.AddCategoryAsync("Rental", parentId: null)).Id;
+        Guid electricity = (await session.AddLineAsync(category, "Electricity", Payers(session.Member.Id.Value, 100), new { household = true })).Id;
+
+        ToolResult result = await session.CallListAsync("set_rental_shares", new object[]
+        {
+            new { lineId = electricity, rentalUnitId = unit, percent = 40m, fromMonth = 3 },
+            new { lineId = electricity, rentalUnitId = unit, percent = 40m, fromMonth = 6 },
+        });
+
+        ItShouldRefuseTheFrozenMonthAndSaveTheCurrentOne();
+
+        void ItShouldRefuseTheFrozenMonthAndSaveTheCurrentOne() => result.ShouldSatisfyAllConditions(
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["refused", "ok"]),
+            r => r.Items[0].GetProperty("code").GetString().ShouldBe("Budget.RentalShareMonthFrozen"));
+    }
+
+    private static Guid OnlyId(ToolResult result)
+    {
+        result.IsError.ShouldBeFalse(result.Text);
+        JsonElement item = result.Items.ShouldHaveSingleItem();
+        item.GetProperty("status").GetString().ShouldBe("ok", result.Text);
+        return item.GetProperty("id").GetGuid();
+    }
+
     private static IEnumerable<JsonElement> RefusedItems(ToolResult result)
     {
         const string marker = "Refused as JSON: ";
@@ -1841,6 +1983,13 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
             BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == Year, Cancellation);
             return budget.Lines.Single(l => l.Id == new LineId(lineId)).ModifiedBy?.Value;
+        }
+
+        public async Task<RentalViewDto> ReadRentalViewAsync(Guid rentalUnitId)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            Result<RentalViewDto, BudgetError> view = await scope.ServiceProvider.GetRequiredService<RentalViewHandlers>().GetAsync(Year, rentalUnitId, Cancellation);
+            return view.Value;
         }
 
         public async Task<(LineDto Line, Guid? CreatedBy)> ReadLineAsync(Guid lineId)

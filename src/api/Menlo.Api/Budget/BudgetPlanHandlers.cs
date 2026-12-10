@@ -269,6 +269,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line's ID.</param>
     /// <param name="request">The rental unit, the percentage, and the month it starts in.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save now. A caller that saves once for a list of changes passes <see langword="false"/>.</param>
     /// <returns>The share, or why it is refused: the year has no budget or no such line, the month isn't a month or is
     /// before the current month, the percentage isn't from 0 to 100 or would give the line's rental units more than all
     /// of it, the line is income, or the rental unit doesn't exist.</returns>
@@ -276,7 +277,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         int year,
         Guid lineId,
         RentalShareRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -301,7 +303,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return set.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return new RentalShareDto(lineId, set.Value.RentalUnitId.Value, set.Value.FromMonth, set.Value.Percent);
     }
