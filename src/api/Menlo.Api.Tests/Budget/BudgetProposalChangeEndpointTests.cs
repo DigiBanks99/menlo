@@ -4,6 +4,7 @@ using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -372,8 +373,8 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         previewed.Where(p => p.Month < 7).ShouldAllBe(p => !p.Proposed && p.Payers.Single().UserId == s.Member.Id.Value);
         previewed.Where(p => p.Month >= 7).ShouldAllBe(p => p.Proposed && p.Payers.Single().UserId == other.Id.Value);
         commit.StatusCode.ShouldBe(HttpStatusCode.OK);
-        committed.PayersFor(6).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(s.Member.Id, 100)]);
-        committed.PayersFor(7).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(other.Id, 100)]);
+        committed.PayersFor(6, new Dictionary<TriggerId, int>()).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(s.Member.Id, 100)]);
+        committed.PayersFor(7, new Dictionary<TriggerId, int>()).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(other.Id, 100)]);
         committed.PlannedAmounts.Where(p => p.Month >= 5).ShouldAllBe(p => p.Amount.Amount == 500m);
     }
 

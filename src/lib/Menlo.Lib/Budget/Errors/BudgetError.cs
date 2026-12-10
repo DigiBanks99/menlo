@@ -716,12 +716,12 @@ public sealed class ConditionalChangeNotFoundError(ConditionalChangeId condition
 }
 
 /// <summary>
-/// Error indicating a trigger can't be removed because lines still have conditional changes that follow it. They
-/// have to be removed first.
+/// Error indicating a trigger can't be removed because lines still have effects that follow it: conditional changes,
+/// triggered who-pays changes or triggered rental shares. They have to be removed first.
 /// </summary>
 /// <param name="triggerId">The trigger given.</param>
-public sealed class TriggerHasConditionalChangesError(TriggerId triggerId)
-    : BudgetError("Budget.TriggerHasConditionalChanges", "A trigger with conditional changes can't be removed. Remove its changes first.")
+public sealed class TriggerHasEffectsError(TriggerId triggerId)
+    : BudgetError("Budget.TriggerHasEffects", "A trigger with effects can't be removed. Remove its effects first.")
 {
     /// <summary>
     /// Gets the trigger given.
@@ -870,4 +870,17 @@ public sealed class ModelPassError(ModelPassFailure failure)
     /// Gets why the pass failed.
     /// </summary>
     public ModelPassFailure Failure { get; } = failure;
+}
+
+/// <summary>
+/// Error indicating the line has no triggered who-pays change or triggered rental share with the ID given.
+/// </summary>
+/// <param name="effectId">The ID given.</param>
+public sealed class TriggerEffectNotFoundError(Guid effectId)
+    : BudgetError("Budget.TriggerEffectNotFound", "The line has no such trigger effect.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public Guid EffectId { get; } = effectId;
 }

@@ -144,7 +144,7 @@ public sealed class BudgetConditionalChangeTests
         budget.RemoveConditionalChange(water.Id, change.Id, May2027);
         UnitResult<BudgetError> allowed = budget.RemoveTrigger(school.Id);
 
-        refused.Error.ShouldBeOfType<TriggerHasConditionalChangesError>().TriggerId.ShouldBe(school.Id);
+        refused.Error.ShouldBeOfType<TriggerHasEffectsError>().TriggerId.ShouldBe(school.Id);
         allowed.IsSuccess.ShouldBeTrue();
         budget.Triggers.ShouldBeEmpty();
     }

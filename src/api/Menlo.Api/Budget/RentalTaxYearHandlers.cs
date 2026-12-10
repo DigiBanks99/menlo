@@ -46,8 +46,8 @@ public sealed class RentalTaxYearHandlers(IBudgetContext context, TimeProvider t
         RentalTaxYearReport report = RentalTaxYearReport.Of(
             startYear,
             id,
-            new TaxYearBudget(first.Year, first.Lines, await context.ReadActualsAsync(first.Id, cancellationToken)),
-            second is null ? null : new TaxYearBudget(second.Year, second.Lines, await context.ReadActualsAsync(second.Id, cancellationToken)),
+            new TaxYearBudget(first.Year, first.Lines, await context.ReadActualsAsync(first.Id, cancellationToken), first.TriggerMonths),
+            second is null ? null : new TaxYearBudget(second.Year, second.Lines, await context.ReadActualsAsync(second.Id, cancellationToken), second.TriggerMonths),
             BudgetCalendar.CurrentMonth(time.GetUtcNow()));
 
         return new RentalTaxYearDto(

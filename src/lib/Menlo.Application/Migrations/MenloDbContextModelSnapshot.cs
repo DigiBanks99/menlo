@@ -1166,6 +1166,89 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_event_amounts_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.KeptPayer", "KeptPayers", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<int>("Month")
+                                .HasColumnType("integer")
+                                .HasColumnName("month");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("LineId", "Month", "UserId")
+                                .HasName("pk_line_kept_payers");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_line_kept_payers_user_id");
+
+                            b1.ToTable("line_kept_payers", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_kept_payers_percent", "percent >= 1 AND percent <= 100");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_kept_payers_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_kept_payers_users_user_id");
+                        });
+
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.KeptRentalShare", "KeptRentalShares", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<Guid>("RentalUnitId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rental_unit_id");
+
+                            b1.Property<int>("Month")
+                                .HasColumnType("integer")
+                                .HasColumnName("month");
+
+                            b1.Property<decimal>("Percent")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("LineId", "RentalUnitId", "Month")
+                                .HasName("pk_line_kept_rental_shares");
+
+                            b1.HasIndex("RentalUnitId")
+                                .HasDatabaseName("ix_line_kept_rental_shares_rental_unit_id");
+
+                            b1.ToTable("line_kept_rental_shares", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_kept_rental_shares_percent", "percent >= 0 AND percent <= 100");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_kept_rental_shares_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                                .WithMany()
+                                .HasForeignKey("RentalUnitId")
+                                .OnDelete(DeleteBehavior.NoAction)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_kept_rental_shares_rental_units_rental_unit_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Override", "Overrides", b1 =>
                         {
                             b1.Property<Guid>("LineId")
@@ -1351,6 +1434,128 @@ namespace Menlo.Application.Migrations
                                 .HasConstraintName("fk_line_seasonal_variations_lines_line_id");
                         });
 
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.TriggeredPayer", "TriggeredPayers", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<Guid>("ChangeId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("change_id");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.Property<int>("Sequence")
+                                .HasColumnType("integer")
+                                .HasColumnName("sequence");
+
+                            b1.Property<Guid>("TriggerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("trigger_id");
+
+                            b1.HasKey("LineId", "ChangeId", "UserId")
+                                .HasName("pk_line_triggered_payer_changes");
+
+                            b1.HasIndex("TriggerId")
+                                .HasDatabaseName("ix_line_triggered_payer_changes_trigger_id");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_line_triggered_payer_changes_user_id");
+
+                            b1.ToTable("line_triggered_payer_changes", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_triggered_payer_changes_percent", "percent >= 1 AND percent <= 100");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_triggered_payer_changes_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.Trigger", null)
+                                .WithMany()
+                                .HasForeignKey("TriggerId")
+                                .OnDelete(DeleteBehavior.NoAction)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_triggered_payer_changes_triggers_trigger_id");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_triggered_payer_changes_users_user_id");
+                        });
+
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.TriggeredRentalShare", "TriggeredRentalShares", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<decimal>("Percent")
+                                .HasPrecision(9, 4)
+                                .HasColumnType("numeric(9,4)")
+                                .HasColumnName("percent");
+
+                            b1.Property<Guid>("RentalUnitId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("rental_unit_id");
+
+                            b1.Property<int>("Sequence")
+                                .HasColumnType("integer")
+                                .HasColumnName("sequence");
+
+                            b1.Property<Guid>("TriggerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("trigger_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_line_triggered_rental_shares");
+
+                            b1.HasIndex("LineId")
+                                .HasDatabaseName("ix_line_triggered_rental_shares_line_id");
+
+                            b1.HasIndex("RentalUnitId")
+                                .HasDatabaseName("ix_line_triggered_rental_shares_rental_unit_id");
+
+                            b1.HasIndex("TriggerId")
+                                .HasDatabaseName("ix_line_triggered_rental_shares_trigger_id");
+
+                            b1.ToTable("line_triggered_rental_shares", "budget", t =>
+                                {
+                                    t.HasCheckConstraint("ck_line_triggered_rental_shares_percent", "percent >= 0 AND percent <= 100");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_triggered_rental_shares_lines_line_id");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                                .WithMany()
+                                .HasForeignKey("RentalUnitId")
+                                .OnDelete(DeleteBehavior.NoAction)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_triggered_rental_shares_rental_units_rental_unit_id");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.Trigger", null)
+                                .WithMany()
+                                .HasForeignKey("TriggerId")
+                                .OnDelete(DeleteBehavior.NoAction)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_triggered_rental_shares_triggers_trigger_id");
+                        });
+
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.YearlyChange", "YearlyChanges", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1397,6 +1602,10 @@ namespace Menlo.Application.Migrations
 
                     b.Navigation("EventAmounts");
 
+                    b.Navigation("KeptPayers");
+
+                    b.Navigation("KeptRentalShares");
+
                     b.Navigation("Overrides");
 
                     b.Navigation("PayerChanges");
@@ -1408,6 +1617,10 @@ namespace Menlo.Application.Migrations
                     b.Navigation("RentalShares");
 
                     b.Navigation("SeasonalVariations");
+
+                    b.Navigation("TriggeredPayers");
+
+                    b.Navigation("TriggeredRentalShares");
 
                     b.Navigation("YearlyChanges");
                 });

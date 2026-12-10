@@ -39,7 +39,7 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
         }
 
         Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
-        RentalView view = RentalView.Of(year, id, budget.Lines, actuals, BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        RentalView view = RentalView.Of(year, id, budget.Lines, actuals, BudgetCalendar.CurrentMonth(time.GetUtcNow()), budget.TriggerMonths);
 
         return new RentalViewDto(
             year,

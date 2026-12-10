@@ -38,10 +38,10 @@ public sealed class BudgetRentalShareTests
             s => s.Percent.ShouldBe(30m),
             _ => water.RentalShares.ShouldHaveSingleItem());
 
-        void ItShouldHaveNoShareBeforeIt() => Enumerable.Range(1, 5).Select(m => water.RentalShareFor(Flat, m))
+        void ItShouldHaveNoShareBeforeIt() => Enumerable.Range(1, 5).Select(m => water.RentalShareFor(Flat, m, new Dictionary<TriggerId, int>()))
             .ShouldAllBe(percent => percent == 0m);
 
-        void ItShouldStandFromThatMonthOnwards() => Enumerable.Range(6, 7).Select(m => water.RentalShareFor(Flat, m))
+        void ItShouldStandFromThatMonthOnwards() => Enumerable.Range(6, 7).Select(m => water.RentalShareFor(Flat, m, new Dictionary<TriggerId, int>()))
             .ShouldAllBe(percent => percent == 30m);
 
         void ItShouldAnnounceIt() => budget.DomainEvents.OfType<LineRentalShareSetEvent>().ShouldHaveSingleItem()
@@ -60,7 +60,7 @@ public sealed class BudgetRentalShareTests
 
         budget.SetRentalShare(water.Id, Flat, 9, 40m, May2027, Units);
 
-        Enumerable.Range(1, 12).Select(m => water.RentalShareFor(Flat, m))
+        Enumerable.Range(1, 12).Select(m => water.RentalShareFor(Flat, m, new Dictionary<TriggerId, int>()))
             .ShouldBe([0m, 0m, 0m, 0m, 30m, 30m, 30m, 30m, 40m, 40m, 40m, 40m]);
     }
 
@@ -84,7 +84,7 @@ public sealed class BudgetRentalShareTests
         Result<RentalShare, BudgetError> result = budget.SetRentalShare(water.Id, Flat, 10, 0m, May2027, Units);
 
         result.IsSuccess.ShouldBeTrue();
-        Enumerable.Range(1, 12).Select(m => water.RentalShareFor(Flat, m))
+        Enumerable.Range(1, 12).Select(m => water.RentalShareFor(Flat, m, new Dictionary<TriggerId, int>()))
             .ShouldBe([0m, 0m, 0m, 0m, 30m, 30m, 30m, 30m, 30m, 0m, 0m, 0m]);
     }
 
@@ -96,7 +96,7 @@ public sealed class BudgetRentalShareTests
         budget.SetRentalShare(water.Id, Flat, 5, 30m, May2027, Units);
         budget.SetRentalShare(water.Id, Cottage, 5, 20m, May2027, Units);
 
-        (water.RentalShareFor(Flat, 7), water.RentalShareFor(Cottage, 7)).ShouldBe((30m, 20m));
+        (water.RentalShareFor(Flat, 7, new Dictionary<TriggerId, int>()), water.RentalShareFor(Cottage, 7, new Dictionary<TriggerId, int>())).ShouldBe((30m, 20m));
     }
 
     [Test]
@@ -123,7 +123,7 @@ public sealed class BudgetRentalShareTests
 
         result.Error.ShouldBeOfType<InvalidRentalShareError>();
         water.RentalShares.Count.ShouldBe(2);
-        water.RentalShareFor(Flat, 6).ShouldBe(60m);
+        water.RentalShareFor(Flat, 6, new Dictionary<TriggerId, int>()).ShouldBe(60m);
         budget.DomainEvents.ShouldBeEmpty();
     }
 
@@ -234,7 +234,7 @@ public sealed class BudgetRentalShareTests
         BudgetAggregate next = CopyOf(budget);
 
         Line copied = next.Lines.Single();
-        (copied.RentalShareFor(Flat, 1), copied.RentalShareFor(Flat, 12), copied.RentalShareFor(Cottage, 1)).ShouldBe((40m, 40m, 0m));
+        (copied.RentalShareFor(Flat, 1, new Dictionary<TriggerId, int>()), copied.RentalShareFor(Flat, 12, new Dictionary<TriggerId, int>()), copied.RentalShareFor(Cottage, 1, new Dictionary<TriggerId, int>())).ShouldBe((40m, 40m, 0m));
         copied.RentalShares.ShouldHaveSingleItem();
     }
 

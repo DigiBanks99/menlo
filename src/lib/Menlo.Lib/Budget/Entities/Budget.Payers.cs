@@ -58,6 +58,6 @@ public sealed partial class Budget
 
         AddDomainEvent(new LinePayersChangedEvent(Id, lineId, fromMonth));
 
-        return line.PayersFor(fromMonth).ToList();
+        return line.PayersFor(fromMonth, TriggerMonths).ToList();
     }
 }

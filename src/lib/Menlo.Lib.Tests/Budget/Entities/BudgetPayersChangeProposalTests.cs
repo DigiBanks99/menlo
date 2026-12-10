@@ -247,9 +247,9 @@ public sealed class BudgetPayersChangeProposalTests
         Result<IReadOnlyList<CommittedLine>, BudgetError> result = f.Budget.CommitProposal(f.Proposal.Id, May2027);
 
         result.Value.ShouldHaveSingleItem().LineId.ShouldBe(f.Water.Id);
-        f.Water.PayersFor(5).ShouldBe([new Payer(Anna, 100)]);
-        f.Water.PayersFor(6).ShouldBe([new Payer(Anna, 50), new Payer(Ben, 50)]);
-        f.Water.PayersFor(12).ShouldBe([new Payer(Anna, 50), new Payer(Ben, 50)]);
+        f.Water.PayersFor(5, new Dictionary<TriggerId, int>()).ShouldBe([new Payer(Anna, 100)]);
+        f.Water.PayersFor(6, new Dictionary<TriggerId, int>()).ShouldBe([new Payer(Anna, 50), new Payer(Ben, 50)]);
+        f.Water.PayersFor(12, new Dictionary<TriggerId, int>()).ShouldBe([new Payer(Anna, 50), new Payer(Ben, 50)]);
         f.Water.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 500m);
         f.Budget.Proposals.ShouldBeEmpty();
         f.Budget.DomainEvents.OfType<LinePayersChangedEvent>().ShouldHaveSingleItem().ShouldSatisfyAllConditions(
@@ -265,8 +265,8 @@ public sealed class BudgetPayersChangeProposalTests
 
         f.Budget.CommitProposal(f.Proposal.Id, May2027).IsSuccess.ShouldBeTrue();
 
-        f.Water.PayersFor(4).ShouldBe([new Payer(Anna, 100)]);
-        f.Water.PayersFor(5).ShouldBe([new Payer(Ben, 100)]);
+        f.Water.PayersFor(4, new Dictionary<TriggerId, int>()).ShouldBe([new Payer(Anna, 100)]);
+        f.Water.PayersFor(5, new Dictionary<TriggerId, int>()).ShouldBe([new Payer(Ben, 100)]);
     }
 
     [Test]
@@ -279,7 +279,7 @@ public sealed class BudgetPayersChangeProposalTests
         f.Budget.CommitProposal(f.Proposal.Id, May2027).IsSuccess.ShouldBeTrue();
 
         f.Water.PlannedAmounts.First(p => p.Month == 6).Amount.Amount.ShouldBe(900m);
-        f.Water.PayersFor(6).ShouldBe([new Payer(Ben, 100)]);
+        f.Water.PayersFor(6, new Dictionary<TriggerId, int>()).ShouldBe([new Payer(Ben, 100)]);
     }
 
     [Test]

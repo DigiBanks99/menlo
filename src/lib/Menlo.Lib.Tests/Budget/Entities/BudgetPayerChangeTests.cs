@@ -34,10 +34,10 @@ public sealed class BudgetPayerChangeTests
 
         void ItShouldAnswerWithTheNewSplit() => result.Value.ShouldBe([new Payer(Wilma, 60), new Payer(Anna, 40)], ignoreOrder: true);
 
-        void ItShouldKeepTheOldPayersBeforeIt() => Enumerable.Range(1, 6).ShouldAllBe(m => water.PayersFor(m).SequenceEqual(new[] { new Payer(Wilma, 100) }));
+        void ItShouldKeepTheOldPayersBeforeIt() => Enumerable.Range(1, 6).ShouldAllBe(m => water.PayersFor(m, new Dictionary<TriggerId, int>()).SequenceEqual(new[] { new Payer(Wilma, 100) }));
 
         void ItShouldSplitFromThatMonthOnwards() => Enumerable.Range(7, 6)
-            .ShouldAllBe(m => water.PayersFor(m).Count == 2 && water.PayersFor(m).Single(p => p.UserId == Anna).Percent == 40);
+            .ShouldAllBe(m => water.PayersFor(m, new Dictionary<TriggerId, int>()).Count == 2 && water.PayersFor(m, new Dictionary<TriggerId, int>()).Single(p => p.UserId == Anna).Percent == 40);
 
         void ItShouldAnnounceIt() => budget.DomainEvents.OfType<LinePayersChangedEvent>().ShouldHaveSingleItem()
             .ShouldSatisfyAllConditions(e => e.LineId.ShouldBe(water.Id), e => e.FromMonth.ShouldBe(7));
@@ -51,7 +51,7 @@ public sealed class BudgetPayerChangeTests
         budget.SetPayers(water.Id, 9, [new Payer(Wilma, 50), new Payer(Anna, 50)], May2027, Members);
         budget.SetPayers(water.Id, 9, [new Payer(Wilma, 100)], May2027, Members);
 
-        Enumerable.Range(1, 12).Select(m => water.PayersFor(m).Single())
+        Enumerable.Range(1, 12).Select(m => water.PayersFor(m, new Dictionary<TriggerId, int>()).Single())
             .ShouldBe([
                 new Payer(Wilma, 100), new Payer(Wilma, 100), new Payer(Wilma, 100), new Payer(Wilma, 100), new Payer(Wilma, 100),
                 new Payer(Anna, 100), new Payer(Anna, 100), new Payer(Anna, 100),

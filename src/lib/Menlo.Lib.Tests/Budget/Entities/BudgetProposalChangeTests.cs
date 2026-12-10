@@ -669,7 +669,7 @@ public sealed class BudgetProposalChangeTests
 
         UnitResult<BudgetError> result = f.Budget.RemoveTrigger(f.School.Id);
 
-        result.Error.ShouldBeOfType<TriggerHasConditionalChangesError>();
+        result.Error.ShouldBeOfType<TriggerHasEffectsError>();
         f.Budget.Triggers.ShouldContain(f.School);
     }
 

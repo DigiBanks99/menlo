@@ -25,7 +25,13 @@ public enum TaxYearMonthLabel
 /// <param name="Year">The budget's calendar year.</param>
 /// <param name="Lines">The budget's lines, with their planned amounts, rental shares and yearly changes.</param>
 /// <param name="Actuals">What the year's payments add up to.</param>
-public sealed record TaxYearBudget(int Year, IReadOnlyCollection<Line> Lines, Actuals Actuals);
+/// <param name="TriggerMonths">The month each of the budget's triggers is expected in, from
+/// <see cref="Budget.Entities.Budget.TriggerMonths"/>, or <see langword="null"/> when the budget has none.</param>
+public sealed record TaxYearBudget(
+    int Year,
+    IReadOnlyCollection<Line> Lines,
+    Actuals Actuals,
+    IReadOnlyDictionary<TriggerId, int>? TriggerMonths = null);
 
 /// <summary>
 /// A rental unit's rental profit in one month of a tax year.
@@ -74,10 +80,10 @@ public sealed record RentalTaxYearReport(
         TaxYearBudget? second,
         DateOnly currentMonth)
     {
-        RentalView firstView = RentalView.Of(first.Year, rentalUnitId, first.Lines, first.Actuals, currentMonth);
+        RentalView firstView = RentalView.Of(first.Year, rentalUnitId, first.Lines, first.Actuals, currentMonth, first.TriggerMonths);
         RentalView? secondView = second is null
             ? null
-            : RentalView.Of(second.Year, rentalUnitId, second.Lines, second.Actuals, currentMonth);
+            : RentalView.Of(second.Year, rentalUnitId, second.Lines, second.Actuals, currentMonth, second.TriggerMonths);
         TaxYearBudget last = second ?? first;
 
         List<RentalTaxYearMonth> months = [];
@@ -104,6 +110,8 @@ public sealed record RentalTaxYearReport(
     // A month beyond the last budget: each line's December plan, raised or lowered by the yearly changes that have
     // started by the month, as year copy would plan them again. Event lines plan their own amounts, so they have no
     // December amount to carry.
+    private static readonly IReadOnlyDictionary<TriggerId, int> NoTriggers = new Dictionary<TriggerId, int>();
+
     private static decimal ProjectedProfit(TaxYearBudget last, RentalUnitId rentalUnitId, int month)
     {
         decimal profit = 0m;
@@ -111,7 +119,7 @@ public sealed record RentalTaxYearReport(
         {
             decimal share = line.Direction == LineDirection.Income
                 ? (line.RentalUnitId == rentalUnitId ? Whole : 0m)
-                : line.RentalShareFor(rentalUnitId, PlanCalculator.MonthsInYear);
+                : line.RentalShareFor(rentalUnitId, PlanCalculator.MonthsInYear, last.TriggerMonths ?? NoTriggers);
             if (share == 0m)
             {
                 continue;

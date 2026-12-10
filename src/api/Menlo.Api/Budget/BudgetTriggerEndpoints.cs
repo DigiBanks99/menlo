@@ -145,7 +145,7 @@ public static class BudgetTriggerEndpoints
             : removed.Error switch
             {
                 BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
-                TriggerHasConditionalChangesError =>
+                TriggerHasEffectsError =>
                     BudgetEndpoints.Problem(removed.Error, "The trigger can't be removed", StatusCodes.Status409Conflict),
                 _ => BudgetEndpoints.Problem(removed.Error, "The budget has no such trigger", StatusCodes.Status404NotFound)
             };

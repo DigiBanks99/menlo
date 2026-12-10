@@ -79,6 +79,34 @@ public static class BudgetPlanEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        budgets.MapPost("/lines/{lineId:guid}/triggered-payers", AddTriggeredPayers)
+            .WithName("AddBudgetLineTriggeredPayers")
+            .WithSummary("Adds a who-pays split that starts in a trigger's month and moves with the trigger. Months before the current one keep who paid.")
+            .Produces<TriggeredPayersDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapDelete("/lines/{lineId:guid}/triggered-payers/{effectId:guid}", RemoveTriggeredPayers)
+            .WithName("RemoveBudgetLineTriggeredPayers")
+            .WithSummary("Removes a triggered who-pays change. Months before the current one keep who paid.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        budgets.MapPost("/lines/{lineId:guid}/triggered-rental-shares", AddTriggeredRentalShare)
+            .WithName("AddBudgetLineTriggeredRentalShare")
+            .WithSummary("Adds a rental unit's share of an expense line that starts in a trigger's month and moves with the trigger.")
+            .Produces<TriggeredRentalShareDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        budgets.MapDelete("/lines/{lineId:guid}/triggered-rental-shares/{effectId:guid}", RemoveTriggeredRentalShare)
+            .WithName("RemoveBudgetLineTriggeredRentalShare")
+            .WithSummary("Removes a triggered rental share. Months before the current one keep each unit's share.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         budgets.MapPut("/lines/{lineId:guid}/event-amounts/{month:int}", SetEventAmount)
             .WithName("SetBudgetLineEventAmount")
             .WithSummary("Gives an event line an amount in one month, the current month or later. Months without an amount plan R0.")
@@ -276,6 +304,81 @@ public static class BudgetPlanEndpoints
             _ => BudgetEndpoints.Problem(set.Error, "The rental share can't be set", StatusCodes.Status400BadRequest)
         };
     }
+
+    private static async Task<IResult> AddTriggeredPayers(
+        int year,
+        Guid lineId,
+        TriggeredPayersRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<TriggeredPayersDto, BudgetError> added = await handlers.AddTriggeredPayersAsync(year, lineId, request, cancellationToken);
+        if (added.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/triggered-payers/{added.Value.Id}", added.Value);
+        }
+
+        return added.Error switch
+        {
+            BudgetNotFoundError or LineNotFoundError or TriggerNotFoundError => NotFound(added.Error),
+            PayerNotAMemberError =>
+                BudgetEndpoints.Problem(added.Error, "The triggered who-pays change can't be added", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(added.Error, "The triggered who-pays change can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveTriggeredPayers(
+        int year,
+        Guid lineId,
+        Guid effectId,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveTriggeredPayersAsync(year, lineId, effectId, cancellationToken);
+        return removed.IsSuccess ? Results.NoContent() : NotFound(removed.Error);
+    }
+
+    private static async Task<IResult> AddTriggeredRentalShare(
+        int year,
+        Guid lineId,
+        TriggeredRentalShareRequest request,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<TriggeredRentalShareDto, BudgetError> added = await handlers.AddTriggeredRentalShareAsync(year, lineId, request, cancellationToken);
+        if (added.IsSuccess)
+        {
+            return Results.Created($"/api/budgets/{year}/lines/{lineId}/triggered-rental-shares/{added.Value.Id}", added.Value);
+        }
+
+        return added.Error switch
+        {
+            BudgetNotFoundError or LineNotFoundError or TriggerNotFoundError => NotFound(added.Error),
+            RentalShareNotExpenseError or RentalUnitNotFoundError =>
+                BudgetEndpoints.Problem(added.Error, "The triggered rental share can't be added", StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(added.Error, "The triggered rental share can't be added", StatusCodes.Status400BadRequest)
+        };
+    }
+
+    private static async Task<IResult> RemoveTriggeredRentalShare(
+        int year,
+        Guid lineId,
+        Guid effectId,
+        BudgetPlanHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveTriggeredRentalShareAsync(year, lineId, effectId, cancellationToken);
+        return removed.IsSuccess ? Results.NoContent() : NotFound(removed.Error);
+    }
+
+    // The year, line, trigger or effect a request names isn't there
+    private static IResult NotFound(BudgetError error) => error switch
+    {
+        BudgetNotFoundError => BudgetEndpoints.Problem(error, "The year has no budget", StatusCodes.Status404NotFound),
+        LineNotFoundError => BudgetEndpoints.Problem(error, "The budget has no such line", StatusCodes.Status404NotFound),
+        TriggerNotFoundError => BudgetEndpoints.Problem(error, "The budget has no such trigger", StatusCodes.Status404NotFound),
+        _ => BudgetEndpoints.Problem(error, "The line has no such trigger effect", StatusCodes.Status404NotFound)
+    };
 
     private static async Task<IResult> RemoveYearlyChange(
         int year,

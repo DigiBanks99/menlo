@@ -345,5 +345,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             .OrderBy(month => month.Key)
             .Select(month => new LinePayersDto(
                 month.Key,
-                [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))]);
+                [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))],
+        [.. line.TriggeredPayerChanges.Select(change => BudgetPlanHandlers.ToDto(change, line))],
+        [.. line.TriggeredRentalShares.OrderBy(share => share.Sequence).Select(share => BudgetPlanHandlers.ToDto(share, line))]);
 }
