@@ -60,6 +60,9 @@ A payslip line the employer pays on a member's behalf, such as an employer pensi
 **Taxable income**:
 A payslip's earnings plus company contributions, minus deductions before tax. It is a plain sum to help plan the tax line, not a tax calculation.
 
+**Tax rate**:
+The percentage of a payslip's gross pay that a tax line is worth each month, from 0 to 100. Gross is the payslip's earnings lines only. A tax line with a tax rate is calculated, so it takes no committed amounts, and net pay follows it.
+
 **Net pay**:
 A payslip's earnings minus its deductions and tax: what the employer pays into the bank. It is a budget line whose plan is worked out from the payslip, and the salary payment is recorded on it.
 _Avoid_: Take-home pay, salary (for the amount paid in)
@@ -117,10 +120,13 @@ A relative change to a budget line in the same months every year, expressed as a
 A relative change to one or more budget lines that applies from a trigger's expected date onwards.
 
 **Trigger**:
-An expected household event with a date that may move, such as a tenant moving in. Moving the date moves every conditional change tied to it, and the date can only be set to the current month or later. A trigger is still expected until it is realized.
+An expected household event with a date that may move, such as a tenant moving in. Moving the date moves every trigger effect tied to it, and the date can only be set to the current month or later. A trigger is still expected until it is realized.
+
+**Trigger effect**:
+What a trigger changes on a budget line from its date onwards: a conditional change to the amount, a change of who pays, or a rental unit's share of an expense line. A trigger with effects can't be removed until they are. A frozen month keeps what it had when an effect is added, removed or moved with its trigger, and where a dated change and a triggered one start in the same month, the triggered one wins.
 
 **Realized trigger**:
-A trigger whose expected event has actually happened. At year copy, a realized trigger's conditional changes fold into the new baseline; a trigger not yet realized carries over, and a date already past moves to January.
+A trigger whose expected event has actually happened. At year copy, a realized trigger's effects fold into the new baseline, payers and rental shares; a trigger not yet realized carries over, and a date already past moves to January.
 
 **Override**:
 An amount typed over a budget line's calculated planned amount for one month. It is rare and always visible. It stays in place when the plan beneath it changes, and can only be set on the current month or later.
