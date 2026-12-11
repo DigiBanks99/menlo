@@ -1,0 +1,28 @@
+/* The layers shaping a planned amount are small chips under it, one per letter */
+.budget-grid__layers {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px;
+    margin-block-start: 2px;
+}
+
+.budget-grid__chip {
+    display: inline-block;
+    min-inline-size: 0.9rem;
+    padding: 0 2px;
+    border-radius: var(--mnl-radius-sm);
+    background: var(--mnl-surface-muted);
+    color: var(--mnl-text);
+    font-size: 0.6rem;
+    font-weight: var(--mnl-weight-bold);
+    line-height: 1.4;
+    text-align: center;
+}
+
+.budget-grid__chip[data-mark="B"] { background: var(--mnl-accent-soft); color: var(--mnl-accent-strong); }
+.budget-grid__chip[data-mark="Y"] { background: var(--mnl-success-soft); color: var(--mnl-success); }
+.budget-grid__chip[data-mark="S"] { background: var(--mnl-info-soft); color: var(--mnl-info); }
+.budget-grid__chip[data-mark="C"] { background: var(--mnl-surface-muted); color: var(--mnl-text); outline: 1px solid var(--mnl-border); }
+.budget-grid__chip[data-mark="O"] { background: var(--mnl-warning-soft); color: var(--mnl-warning); }
+.budget-grid__chip[data-mark="E"] { background: var(--mnl-surface-muted); color: var(--mnl-subtext); outline: 1px solid var(--mnl-border); }

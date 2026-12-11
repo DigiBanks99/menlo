@@ -8,6 +8,7 @@
       hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
       aria-labelledby="budget-plan-form-title" data-testid="budget-plan-form">
     <input type="hidden" name="panel" value="@Model.Panel" />
+    <input type="hidden" name="open" value="@Model.Open" />
     <input type="hidden" name="shown" value="@Model.FromMonth" />
     <MnlFormLayout>
         <ChildContent>
@@ -16,7 +17,22 @@
             {
                 <MnlAlert Tone="MnlTone.Error" data-testid="budget-plan-form-error">@problem</MnlAlert>
             }
-            @if (Model.Message is { } message)
+            <MnlCluster Gap="MnlGap.Sm" data-testid="budget-category-actions">
+                @if (Model.AddChildUrl is { } addChildUrl)
+                {
+                    <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
+                               hx-get="@addChildUrl" hx-target="@BudgetCategoryFormModel.HostSelector" hx-swap="outerHTML"
+                               data-testid="budget-category-add-child">@Model.AddChildLabel</MnlButton>
+                }
+                <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Pencil" aria-haspopup="dialog"
+                           hx-get="@Model.MenuUrl" hx-target="@MnlPanel.HostSelector"
+                           data-testid="budget-category-menu">@Model.MenuLabel</MnlButton>
+            </MnlCluster>
+            @if (!Model.HoldsLines)
+            {
+                @* A category with subcategories holds no lines: its form is these actions alone *@
+            }
+            else if (Model.Message is { } message)
             {
                 <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-plan-form-message">@message</MnlText>
             }

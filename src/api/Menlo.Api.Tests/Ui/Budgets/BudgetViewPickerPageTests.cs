@@ -31,7 +31,7 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (int year, User anna, User ben) = await SetUpSharedRatesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
         IElement[] choices = [.. document.ByTestId("budget-view-picker").QuerySelectorAll("[data-testid='budget-view-choice']")];
 
         ItShouldStartWithTheWholePlanSelected();
@@ -54,9 +54,9 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
             () => Net(MemberChoice(choices, ben)).ShouldContain(MoneyFormat.Number(-24_000m)));
 
         void ItShouldLinkEachChoiceToItsView() => document.ShouldSatisfyAllConditions(
-            () => choices[1].GetAttribute("href").ShouldBe($"/budgets?year={year}&view=household"),
-            () => MemberChoice(choices, anna).GetAttribute("href").ShouldBe($"/budgets?year={year}&view={anna.Id.Value}"),
-            () => choices[0].GetAttribute("href").ShouldBe($"/budgets?year={year}"));
+            () => choices[1].GetAttribute("href").ShouldBe($"/budgets?year={year}&view=household&open=all"),
+            () => MemberChoice(choices, anna).GetAttribute("href").ShouldBe($"/budgets?year={year}&view={anna.Id.Value}&open=all"),
+            () => choices[0].GetAttribute("href").ShouldBe($"/budgets?year={year}&open=all"));
     }
 
     [Test]
@@ -66,7 +66,7 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (int year, User anna, _) = await SetUpSharedRatesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={year}&view={anna.Id.Value}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={year}&view={anna.Id.Value}&open=all", Cancellation)).DocumentAsync();
 
         ItShouldSelectOnlyThatMember();
         ItShouldShowHalfOfTheLineInEachMonth();
@@ -103,7 +103,7 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (int year, _, _) = await SetUpSharedRatesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={year}&view=household", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={year}&view=household&open=all", Cancellation)).DocumentAsync();
 
         IElement row = document.QuerySelectorAll("[data-testid='budget-line-row']").Single();
         document.ShouldSatisfyAllConditions(
@@ -119,8 +119,8 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (int year, _, _) = await SetUpSharedRatesAsync(factory, client);
 
-        IHtmlDocument unknown = await (await client.GetAsync($"/budgets?year={year}&view=nobody", Cancellation)).DocumentAsync();
-        HttpResponseMessage stranger = await client.GetAsync($"/budgets?year={year}&view={Guid.NewGuid()}", Cancellation);
+        IHtmlDocument unknown = await (await client.GetAsync($"/budgets?year={year}&view=nobody&open=all", Cancellation)).DocumentAsync();
+        HttpResponseMessage stranger = await client.GetAsync($"/budgets?year={year}&view={Guid.NewGuid()}&open=all", Cancellation);
         IHtmlDocument strangerPage = await stranger.DocumentAsync();
 
         unknown.QuerySelector("[data-testid='budget-view-choice'][aria-current='true']")!.ByTestId("budget-view-name").TextContent.ShouldBe("Whole plan");
@@ -133,7 +133,7 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={TestYears.Next()}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={TestYears.Next()}&open=all", Cancellation)).DocumentAsync();
 
         document.FindByTestId("budget-view-picker").ShouldBeNull();
     }
@@ -143,7 +143,7 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
     private static string Net(IElement choice) => choice.ByTestId("budget-view-net").TextContent;
 
     private static IElement MemberChoice(IElement[] choices, User member) =>
-        choices.Single(choice => choice.GetAttribute("href")!.EndsWith($"view={member.Id.Value}", StringComparison.Ordinal));
+        choices.Single(choice => choice.GetAttribute("href")!.Contains($"view={member.Id.Value}", StringComparison.Ordinal));
 
     // A year whose one line, Rates at R4 000 a month, is shared by two members, from January
     private async Task<(int Year, User Anna, User Ben)> SetUpSharedRatesAsync(PostgresTestWebApplicationFactory factory, HttpClient client)

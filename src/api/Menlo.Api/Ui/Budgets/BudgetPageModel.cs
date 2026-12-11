@@ -21,7 +21,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="View">"household", a member's ID, or "rental:" and a rental unit's ID for that view of the year, or null for the whole plan.</param>
 /// <param name="Who">The "Who it is for" filter: "household", "member:{id}" or "tag:{id}", or null for every line.</param>
 /// <param name="TaxYear">Whether a rental unit's view shows its tax-year report, March of the year to the next February, in place of the grid.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false)
+/// <param name="Open">The categories opened in the grid, as their IDs joined by commas; every category is folded by default.</param>
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false, string? Open = null)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -31,13 +32,13 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"]);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"], request.Query["open"]);
 
     /// <summary>
     /// Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid, and a
     /// view that is neither "household", a member's ID nor a rental unit's shows the whole plan. A filter that names no one shows every line.
     /// </summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null)
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null, string? open = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
@@ -55,7 +56,43 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
                 : null,
             parsedView,
             BudgetWhoFilter.Normalise(who),
-            taxYear == "1" && parsedView?.StartsWith(BudgetViewPickerModel.RentalPrefix, StringComparison.Ordinal) == true);
+            taxYear == "1" && parsedView?.StartsWith(BudgetViewPickerModel.RentalPrefix, StringComparison.Ordinal) == true,
+            OpenOf(open));
+    }
+
+    /// <summary>The value of <c>open</c> that opens every category.</summary>
+    public const string AllOpen = "all";
+
+    // Only category IDs are kept, each once and in the order given, so one set of open categories has one spelling
+    private static string? OpenOf(string? open)
+    {
+        if (open == AllOpen)
+        {
+            return AllOpen;
+        }
+
+        string[] ids =
+        [
+            .. (open ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(id => Guid.TryParse(id, out Guid parsed) ? parsed.ToString() : null)
+                .OfType<string>()
+                .Distinct()
+        ];
+        return ids.Length == 0 ? null : string.Join(',', ids);
+    }
+
+    /// <summary>Whether the query opens a category in the grid.</summary>
+    public bool IsOpen(Guid categoryId) =>
+        Open == AllOpen || (Open is not null && Open.Split(',').Contains(categoryId.ToString()));
+
+    /// <summary>The address with a category opened in the grid, or folded again when it is open.</summary>
+    public string ToggleOpen(Guid categoryId)
+    {
+        string[] open = (Open == AllOpen ? string.Empty : Open ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+        string id = categoryId.ToString();
+        string[] next = [.. open.Contains(id) ? open.Where(other => other != id) : open.Append(id)];
+        return (this with { Open = next.Length == 0 ? null : string.Join(',', next) }).Url();
     }
 
     // The household's, a member's or a rental unit's: each ID is kept as the ID alone, so one address has one spelling
@@ -103,6 +140,11 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
         if (TaxYear && RentalUnitView is not null)
         {
             url += "&taxyear=1";
+        }
+
+        if (Open is not null)
+        {
+            url += $"&open={Open}";
         }
 
         return Edit is { } edit ? $"{url}&edit={edit}" : url;
@@ -584,6 +626,12 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// the plan has no actuals for it.</param>
 /// <param name="Unsorted">For each month, what is unsorted on it, such as "500.00", or null for a month with none;
 /// null altogether for a category with no unsorted split in the year.</param>
+/// <param name="HasChildren">Whether the category has subcategories.</param>
+/// <param name="Open">Whether the category shows what is under it: its subcategories, or its lines. Categories are
+/// folded unless the address opens them or their form is open.</param>
+/// <param name="Shown">Whether the category's own row shows: a top-level category always does, a subcategory while
+/// its parent is open.</param>
+/// <param name="ToggleUrl">The address that opens the category, or folds it when it is open.</param>
 public sealed record BudgetCategoryRow(
     Guid Id,
     string Name,
@@ -597,8 +645,21 @@ public sealed record BudgetCategoryRow(
     string? EditLabel = null,
     BudgetPlanFormModel? Form = null,
     IReadOnlyList<string?>? Actuals = null,
-    IReadOnlyList<string?>? Unsorted = null)
+    IReadOnlyList<string?>? Unsorted = null,
+    bool HasChildren = false,
+    bool Open = false,
+    bool Shown = true,
+    string? ToggleUrl = null)
 {
+    /// <summary>Whether the category has anything to fold: subcategories, or lines.</summary>
+    public bool Foldable => HasChildren || Lines.Count > 0 || HasUnsorted;
+
+    /// <summary>Whether the rows under the category show: its own row shows and it is open.</summary>
+    public bool ShowsContent => Shown && Open;
+
+    /// <summary>The value of the fold link's aria-expanded: whether the category shows what is under it.</summary>
+    public string OpenText => Open ? "true" : "false";
+
     /// <summary>The category's amount in a month, or null when there is none to show. See <see cref="Actuals"/>.</summary>
     public string? ActualIn(int index) => Actuals is { } actuals && index < actuals.Count ? actuals[index] : null;
 
@@ -650,28 +711,49 @@ public sealed record BudgetCategoryRow(
                 ? [.. category.Lines.Select(line => BudgetLineRow.From(line, level))]
                 : [];
 
-        // Only a category with no subcategories holds lines, so only it has a form
-        BudgetCategoryRow WithForm(BudgetCategoryRow row, bool holdsLines)
+        // A category whose form is open, or has one open under it, folds by closing the form too: it would stay open otherwise
+        string ToggleOf(Guid categoryId, bool editInside)
         {
-            if (!holdsLines)
+            if (!editInside)
             {
-                return row;
+                return query.ToggleOpen(categoryId);
             }
 
+            BudgetQuery withoutForm = query with { Edit = null };
+            return withoutForm.IsOpen(categoryId) ? withoutForm.ToggleOpen(categoryId) : withoutForm.Url();
+        }
+
+        // Every category has a form, opened by its pencil: a category with lines plans them there, and every category
+        // adds lines or subcategories, and is renamed, moved or removed there. The category the form is open for is
+        // open, and so is the category above it.
+        BudgetCategoryRow WithForm(BudgetCategoryRow row, bool holdsLines, bool open, bool shown, bool editInside)
+        {
             BudgetPlanFormModel? form = query.Edit == row.Id
-                ? BudgetPlanFormModel.For(query, formPlanned.GetValueOrDefault(row.Id) ?? new PlanCategoryDto(row.Id, row.Name, null, false, []), currentMonth)
+                ? BudgetPlanFormModel.For(
+                    query,
+                    formPlanned.GetValueOrDefault(row.Id) ?? new PlanCategoryDto(row.Id, row.Name, row.Level == "child" ? Guid.Empty : null, false, []),
+                    currentMonth,
+                    holdsLines: holdsLines)
                 : null;
             return row with
             {
                 EditUrl = query.ToggleEdit(row.Id),
-                EditLabel = form is null ? $"Plan the lines of {row.Name}" : $"Close the form of {row.Name}",
-                Form = form
+                EditLabel = form is null ? $"Edit {row.Name}" : $"Close the form of {row.Name}",
+                Form = form,
+                Open = open,
+                Shown = shown,
+                ToggleUrl = ToggleOf(row.Id, editInside)
             };
         }
 
         return
         [
-            .. categories.SelectMany(category => new[]
+            .. categories.SelectMany(category =>
+            {
+                bool topOpen = query.IsOpen(category.Id) || query.Edit == category.Id
+                    || category.Children.Any(child => query.Edit == child.Id);
+
+                return new[]
                 {
                     WithForm(
                         WithActuals(new BudgetCategoryRow(
@@ -682,9 +764,13 @@ public sealed record BudgetCategoryRow(
                             $"Add a subcategory to {category.Name}",
                             BudgetCategoryPanelModel.Url(year, category.Id),
                             MenuLabelFor(category.Name),
-                            LinesOf(category.Id, "top")),
+                            LinesOf(category.Id, "top"),
+                            HasChildren: category.Children.Count > 0),
                             [category.Id, .. category.Children.Select(child => child.Id)]),
-                        category.Children.Count == 0)
+                        category.Children.Count == 0,
+                        topOpen,
+                        true,
+                        query.Edit == category.Id || category.Children.Any(child => query.Edit == child.Id))
                 }
                 .Concat(category.Children.Select(child => WithForm(
                     WithActuals(new BudgetCategoryRow(
@@ -697,7 +783,11 @@ public sealed record BudgetCategoryRow(
                         MenuLabelFor(child.Name),
                         LinesOf(child.Id, "child")),
                         child.Id),
-                    true))))
+                    true,
+                    query.IsOpen(child.Id) || query.Edit == child.Id,
+                    topOpen,
+                    query.Edit == child.Id)));
+            })
         ];
     }
 
@@ -750,6 +840,8 @@ public sealed record BudgetCategoryRow(
 /// through, such as "2 000.00"; null for a month the preview leaves as it is.</param>
 /// <param name="WasTotal">In a preview, the plan's own total for the year when a proposal changes it; otherwise null.</param>
 /// <param name="ProposedLabel">"New in the proposal" for a line that exists only in a proposal; otherwise null.</param>
+/// <param name="TypeLabel">The line type, "Fixed", "Variable", "Event" or "Provision", for the tag beside its name; null when not known.</param>
+/// <param name="Note">A short note under its name on what shapes it, such as "Yearly change, seasonal variation"; null when nothing does.</param>
 /// <param name="Actuals">For each month, what was recorded against its plan, or null for a month with no actual to show;
 /// null altogether for a line a proposal stages.</param>
 public sealed record BudgetLineRow(
@@ -765,7 +857,9 @@ public sealed record BudgetLineRow(
     IReadOnlyList<string?>? Was = null,
     string? WasTotal = null,
     string? ProposedLabel = null,
-    IReadOnlyList<BudgetActualCell?>? Actuals = null)
+    IReadOnlyList<BudgetActualCell?>? Actuals = null,
+    string? TypeLabel = null,
+    string? Note = null)
 {
     /// <summary>The actual in a month, or null when there is none to show. See <see cref="Actuals"/>.</summary>
     public BudgetActualCell? ActualIn(int index) => Actuals is { } actuals && index < actuals.Count ? actuals[index] : null;
@@ -794,7 +888,28 @@ public sealed record BudgetLineRow(
         WasOf(line),
         line.StoredMonths is { } stored && stored.Sum() != line.Total ? MoneyFormat.Number(stored.Sum()) : null,
         line.ProposalId is null ? null : "New in the proposal",
-        BudgetActualCell.For(line));
+        BudgetActualCell.For(line),
+        line.LineType?.ToString(),
+        NoteOf(line));
+
+    // The note under a line's name says what shapes it beyond its baseline: the layers its months report, by name
+    private static string? NoteOf(PlanLineDto line)
+    {
+        string[] shaping =
+        [
+            .. BudgetLayerKey.Entries
+                .Where(entry => entry.Layer is not ("Baseline" or "Event"))
+                .Where(entry => line.MonthLayers?.Any(month => month.Layers.Contains(entry.Layer)) == true)
+                .Select(entry => entry.Name.ToLowerInvariant())
+        ];
+        if (shaping.Length == 0)
+        {
+            return null;
+        }
+
+        string text = string.Join(", ", shaping);
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
 
     // A month shows the plan's own amount struck through only where the preview changes what it plans
     private static IReadOnlyList<string?>? WasOf(PlanLineDto line)

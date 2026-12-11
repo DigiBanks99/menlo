@@ -223,7 +223,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         await setup.WorkAsync(setup.Proposal);
         using HttpClient otherBrowser = await setup.Factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
 
-        IHtmlDocument page = await (await otherBrowser.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await otherBrowser.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         await otherBrowser.HtmxAsync(HttpMethod.Post, setup.AdjustUrl("from-month"), [new("fromMonth", "9"), new("amount", "1 500.00")]);
 
         page.FindByTestId("budget-work-banner").ShouldBeNull();
@@ -254,7 +254,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         (await setup.Client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(otherYear), Cancellation)).EnsureSuccessStatusCode();
         await setup.WorkAsync(setup.Proposal);
 
-        IHtmlDocument other = await (await setup.Client.GetAsync($"/budgets?year={otherYear}", Cancellation)).DocumentAsync();
+        IHtmlDocument other = await (await setup.Client.GetAsync($"/budgets?year={otherYear}&open=all", Cancellation)).DocumentAsync();
 
         other.FindByTestId("budget-work-banner").ShouldBeNull();
     }
@@ -918,7 +918,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         public string AdjustUrl(string kind, Guid? line = null) => $"/budgets/{year}/lines/{line ?? rates}/adjust/{kind}";
 
         public async Task<IHtmlDocument> PageAsync(string query = "") =>
-            await (await client.GetAsync($"/budgets?year={year}{query}", Cancellation)).DocumentAsync();
+            await (await client.GetAsync($"/budgets?year={year}{query}&open=all", Cancellation)).DocumentAsync();
 
         public Task<HttpResponseMessage> WorkAsync(Guid proposalId) =>
             client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/proposals/{proposalId}/work");

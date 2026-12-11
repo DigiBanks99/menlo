@@ -1,10 +1,12 @@
 @*
-    The budget page's year grid: a row per category, with a row per line under it, and a column per month, with the
-    year at the end. Line amounts are read-only text: they change through the category's form, which a category's
-    pencil opens in a row under it (the open form is in the URL, ?edit=). While a proposal is worked on, an amount it
-    changes shows the plan's own amount struck through above it, and a line new in it says so. Frozen months
-    are shaded and the current month is marked, as in the month strip. The table scrolls sideways on its own; the
-    empty state sits below it, outside the scroll, so it stays in view on a phone.
+    The budget page's year grid: a group row per top-level category on a muted band, folded by default; its chevron opens
+    it to its subcategories and lines (the open categories are in the URL, ?open=), a column per month, and the year at the
+    end. A category's only other control is its pencil, which opens its form in a row under it (?edit=): the form holds
+    the lines' amounts and the actions to add a line or subcategory and to rename, move or remove the category. A line shows
+    its name, a small type tag and a muted note on what shapes it; the layers shaping a planned amount are chips under it.
+    While a proposal is worked on, an amount it changes shows the plan's own amount struck through above it, and a line new
+    in it says so. Frozen months are shaded and the current month is marked, as in the month strip. The table scrolls
+    sideways on its own; the empty state sits below it, outside the scroll, so it stays in view on a phone.
 *@
 <div class="budget-grid" data-testid="budget-grid">
     <div class="budget-grid__scroll" role="region" aria-label="@($"{Model.Title} grid")" tabindex="0">
@@ -28,17 +30,24 @@
             <tbody>
                 @foreach (BudgetCategoryRow row in Model.Rows)
                 {
-                    <tr data-level="@row.Level" data-editing="@row.Expanded" data-testid="budget-category-row">
+                    @if (row.Shown)
+                    {
+                    <tr data-level="@row.Level" data-open="@row.OpenText" data-editing="@row.Expanded" data-testid="budget-category-row">
                         <th scope="row" class="budget-grid__name">
                             <span class="budget-grid__label">
-                                <span data-testid="budget-category-name">@row.Name</span>
-                                <span class="budget-grid__actions">
-                                @if (row.AddChildUrl is { } addChildUrl)
+                                @if (row.Foldable)
                                 {
-                                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
-                                               aria-label="@row.AddChildLabel" title="@row.AddChildLabel"
-                                               hx-get="@addChildUrl" hx-target="@BudgetCategoryFormModel.HostSelector" hx-swap="outerHTML"
-                                               data-testid="budget-category-add-child" />
+                                    <a href="@row.ToggleUrl" class="budget-grid__toggle" aria-expanded="@row.OpenText"
+                                       data-testid="budget-category-toggle" @attributes="BudgetRegion.GoTo(row.ToggleUrl!)">
+                                        <MnlIcon Name="@(row.Open ? MnlIconName.ChevronDown : MnlIconName.ChevronRight)" Size="MnlSize.Sm" />
+                                        <span data-testid="budget-category-name">@row.Name</span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="budget-grid__toggle budget-grid__toggle--empty">
+                                        <span data-testid="budget-category-name">@row.Name</span>
+                                    </span>
                                 }
                                 @if (row.EditUrl is { } editUrl)
                                 {
@@ -46,11 +55,6 @@
                                                aria-label="@row.EditLabel" title="@row.EditLabel" aria-expanded="@row.Expanded"
                                                data-testid="budget-category-edit" @attributes="BudgetRegion.GoTo(editUrl)" />
                                 }
-                                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Ellipsis"
-                                           aria-label="@row.MenuLabel" title="@row.MenuLabel" aria-haspopup="dialog"
-                                           hx-get="@row.MenuUrl" hx-target="@MnlPanel.HostSelector"
-                                           data-testid="budget-category-menu" />
-                                </span>
                             </span>
                         </th>
                         @for (int i = 0; i < Model.Months.Count; i++)
@@ -59,6 +63,7 @@
                         }
                         <td data-month="@Model.YearTile.State"></td>
                     </tr>
+                    }
                     @if (row.Form is { } form)
                     {
                         <tr data-level="form" data-testid="budget-plan-form-row">
@@ -69,21 +74,25 @@
                             </td>
                         </tr>
                     }
-                    @foreach (BudgetLineRow line in row.Lines)
+                    @foreach (BudgetLineRow line in row.ShowsContent ? row.Lines : [])
                     {
                         <tr data-level="line" data-under="@line.Under" data-direction="@line.Direction" data-proposed="@line.Proposed" data-testid="budget-line-row">
                             <th scope="row" class="budget-grid__name">
                                 <span class="budget-grid__label">
                                     <span data-testid="budget-line-name">@line.Name</span>
-                                    @if (line.DirectionLabel is not null)
+                                    @if (line.TypeLabel is not null)
                                     {
-                                        <span class="budget-grid__direction" data-testid="budget-line-direction">@line.DirectionLabel</span>
+                                        <span class="budget-grid__type" data-testid="budget-line-type">@line.TypeLabel</span>
                                     }
                                     @if (line.ProposedLabel is not null)
                                     {
                                         <span class="budget-grid__proposed" data-testid="budget-line-proposed">@line.ProposedLabel</span>
                                     }
                                 </span>
+                                @if (line.Note is not null)
+                                {
+                                    <span class="budget-grid__note" data-testid="budget-line-note">@line.Note</span>
+                                }
                             </th>
                             @for (int i = 0; i < Model.Months.Count; i++)
                             {
@@ -123,7 +132,7 @@
                             }
                         </tr>
                     }
-                    @if (row.HasUnsorted)
+                    @if (row.ShowsContent && row.HasUnsorted)
                     {
                         <tr data-level="unsorted" data-under="@row.Level" data-testid="budget-unsorted-row">
                             <th scope="row" class="budget-grid__name">

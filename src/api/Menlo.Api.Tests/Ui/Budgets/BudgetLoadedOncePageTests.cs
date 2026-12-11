@@ -33,7 +33,7 @@ public sealed class BudgetLoadedOncePageTests(PostgresApiFixture fixture) : Test
         await using Household household = await HouseholdAsync();
 
         household.Loads.Reset();
-        HttpResponseMessage response = await household.Client.GetAsync($"/budgets?year={household.Year}&edit={household.Water}", Cancellation);
+        HttpResponseMessage response = await household.Client.GetAsync($"/budgets?year={household.Year}&edit={household.Water}&open=all", Cancellation);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         household.Loads.Count.ShouldBe(1);
@@ -110,8 +110,8 @@ public sealed class BudgetLoadedOncePageTests(PostgresApiFixture fixture) : Test
         await using Household household = await HouseholdAsync();
 
         household.Loads.Reset();
-        (await household.Client.GetAsync($"/budgets?year={household.Year}", Cancellation)).EnsureSuccessStatusCode();
-        (await household.Client.GetAsync($"/budgets?year={household.Year}", Cancellation)).EnsureSuccessStatusCode();
+        (await household.Client.GetAsync($"/budgets?year={household.Year}&open=all", Cancellation)).EnsureSuccessStatusCode();
+        (await household.Client.GetAsync($"/budgets?year={household.Year}&open=all", Cancellation)).EnsureSuccessStatusCode();
 
         household.Loads.Count.ShouldBe(2);
     }

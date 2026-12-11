@@ -225,7 +225,7 @@ public sealed class BudgetProposalCommitPageTests(PostgresApiFixture fixture) : 
         public Guid Proposal => proposal;
 
         public async Task<IHtmlDocument> PageAsync() =>
-            await (await client.GetAsync($"/budgets?year={year}&panel=proposals", Cancellation)).DocumentAsync();
+            await (await client.GetAsync($"/budgets?year={year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
 
         public async Task<ProposalChangeDto> StageAsync(int month, decimal amount)
         {

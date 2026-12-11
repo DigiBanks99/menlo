@@ -94,7 +94,7 @@ public sealed class BudgetAdjustConditionalPageTests(PostgresApiFixture fixture)
 
         HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, Url(setup), Form(job.Id.ToString(), "percent", "10"));
         PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
 
         saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -209,7 +209,7 @@ public sealed class BudgetAdjustConditionalPageTests(PostgresApiFixture fixture)
 
         HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{Url(setup)}/{change}");
         PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, Url(setup))).DocumentAsync();
         using JsonDocument triggers = JsonDocument.Parse(removed.Triggers());
 

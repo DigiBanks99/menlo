@@ -32,7 +32,7 @@ public sealed class BudgetRentalPageTests(PostgresApiFixture fixture) : TestFixt
         await using Setup setup = await SetupAsync();
         string name = await setup.AddUnitAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=year", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=year&open=all", Cancellation)).DocumentAsync();
 
         IElement units = page.ByTestId("budget-rental-units");
         units.QuerySelectorAll("[data-testid='budget-rental-unit-name']").Select(e => e.TextContent.Trim()).ShouldContain(name);
@@ -46,7 +46,7 @@ public sealed class BudgetRentalPageTests(PostgresApiFixture fixture) : TestFixt
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-rental-units").ShouldBeNull();
     }

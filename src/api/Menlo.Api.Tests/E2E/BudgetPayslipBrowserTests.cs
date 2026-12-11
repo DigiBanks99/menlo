@@ -33,14 +33,14 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         ILocator payslip = page.GetByTestId("budget-payslip");
         ILocator panel = page.GetByTestId("budget-line-panel");
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         await ItShouldShowNoPayslipInTheWholePlan();
 
         await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = anna }).ClickAsync();
         await ItShouldShowThePayslipWithItsNetPay();
 
-        await page.GotoAsync($"/budgets?year={year}&edit={category}");
+        await page.GotoAsync($"/budgets?year={year}&edit={category}&open=all");
         await page.GetByTestId("budget-plan-form").GetByTestId("plan-add-line").ClickAsync();
         await panel.GetByTestId("line-name").FillAsync("Bonus");
         await panel.GetByTestId("line-direction").SelectOptionAsync("income");
@@ -53,7 +53,7 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         await panel.GetByTestId("line-save").ClickAsync();
         await Expect(panel).ToBeHiddenAsync();
 
-        await page.GotoAsync($"/budgets?year={year}&view={await ViewOfAsync(page, anna)}");
+        await page.GotoAsync($"/budgets?year={year}&view={await ViewOfAsync(page, anna)}&open=all");
         await ItShouldShowTheBonusAmongTheEarnings();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();

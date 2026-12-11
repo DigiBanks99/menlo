@@ -29,15 +29,15 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&panel=who", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&panel=who&open=all", Cancellation)).DocumentAsync();
         IElement[] choices = [.. document.ByTestId("budget-who").QuerySelectorAll("[data-testid='budget-who-choice']")];
 
         document.ShouldSatisfyAllConditions(
             () => choices[0].TextContent.ShouldBe("Everyone"),
             () => choices[0].GetAttribute("aria-current").ShouldBe("true"),
             () => choices[1].TextContent.ShouldBe("Household"),
-            () => choices[1].GetAttribute("href").ShouldBe($"/budgets?year={lines.Year}&panel=who&who=household"),
-            () => choices.ShouldContain(choice => choice.GetAttribute("href")!.EndsWith($"who=member%3A{lines.Anna.Id.Value}", StringComparison.Ordinal)),
+            () => choices[1].GetAttribute("href").ShouldBe($"/budgets?year={lines.Year}&panel=who&who=household&open=all"),
+            () => choices.ShouldContain(choice => choice.GetAttribute("href")!.Contains($"who=member%3A{lines.Anna.Id.Value}", StringComparison.Ordinal)),
             () => choices.ShouldContain(choice => choice.TextContent == lines.Tag.Name));
     }
 
@@ -48,12 +48,12 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=member:{lines.Anna.Id.Value}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=member:{lines.Anna.Id.Value}&open=all", Cancellation)).DocumentAsync();
 
         document.ShouldSatisfyAllConditions(
             () => LineNames(document).ShouldBe(["Gym"]),
             () => document.ByTestId("budget-who-notice").TextContent.ShouldContain(lines.Anna.DisplayName),
-            () => document.ByTestId("budget-who-clear").GetAttribute("href").ShouldBe($"/budgets?year={lines.Year}"));
+            () => document.ByTestId("budget-who-clear").GetAttribute("href").ShouldBe($"/budgets?year={lines.Year}&open=all"));
     }
 
     [Test]
@@ -63,7 +63,7 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=tag:{lines.Tag.Id}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=tag:{lines.Tag.Id}&open=all", Cancellation)).DocumentAsync();
 
         document.ShouldSatisfyAllConditions(
             () => LineNames(document).ShouldBe(["School fees"]),
@@ -77,7 +77,7 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=household", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=household&open=all", Cancellation)).DocumentAsync();
 
         LineNames(document).ShouldBe(["Rates"]);
     }
@@ -89,7 +89,7 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&view={lines.Anna.Id.Value}&who=household", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&view={lines.Anna.Id.Value}&who=household&open=all", Cancellation)).DocumentAsync();
 
         LineNames(document).ShouldBe(["Rates"]);
     }
@@ -101,8 +101,8 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument unknown = await (await client.GetAsync($"/budgets?year={lines.Year}&who=nobody", Cancellation)).DocumentAsync();
-        IHtmlDocument badId = await (await client.GetAsync($"/budgets?year={lines.Year}&who=member:nobody", Cancellation)).DocumentAsync();
+        IHtmlDocument unknown = await (await client.GetAsync($"/budgets?year={lines.Year}&who=nobody&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument badId = await (await client.GetAsync($"/budgets?year={lines.Year}&who=member:nobody&open=all", Cancellation)).DocumentAsync();
 
         unknown.ShouldSatisfyAllConditions(
             () => LineNames(unknown).Length.ShouldBe(3),
@@ -117,7 +117,7 @@ public sealed class BudgetWhoPageTests(PostgresApiFixture fixture) : TestFixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Lines lines = await SetUpLinesAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=member:{Guid.NewGuid()}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={lines.Year}&who=member:{Guid.NewGuid()}&open=all", Cancellation)).DocumentAsync();
 
         document.ShouldSatisfyAllConditions(
             () => LineNames(document).ShouldBeEmpty(),

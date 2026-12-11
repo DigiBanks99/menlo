@@ -31,11 +31,11 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&open=all", Cancellation)).DocumentAsync();
         IElement toggle = document.ByTestId("budget-tax-year-switch");
 
         toggle.TextContent.Trim().ShouldBe("Tax year");
-        toggle.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&taxyear=1");
+        toggle.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&taxyear=1&open=all");
         toggle.GetAttribute("aria-pressed").ShouldBe("false");
         document.QuerySelector("[data-testid='budget-tax-year-month']").ShouldBeNull();
         document.QuerySelector("[data-testid='budget-line-row']").ShouldNotBeNull();
@@ -48,7 +48,7 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&taxyear=1", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&taxyear=1&open=all", Cancellation)).DocumentAsync();
         IElement[] months = [.. document.QuerySelectorAll("[data-testid='budget-tax-year-month']")];
 
         ItShouldTitleTheTaxYear();
@@ -91,7 +91,7 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
         void ItShouldLinkBackToTheGrid()
         {
             IElement toggle = document.ByTestId("budget-tax-year-switch");
-            toggle.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}");
+            toggle.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&open=all");
             toggle.GetAttribute("aria-pressed").ShouldBe("true");
         }
     }
@@ -103,7 +103,7 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        foreach (string address in new[] { $"/budgets?year={setup.Year}&taxyear=1", $"/budgets?year={setup.Year}&view=household&taxyear=1", $"/budgets?year={setup.Year}&view=rental:{Guid.NewGuid()}&taxyear=1" })
+        foreach (string address in new[] { $"/budgets?year={setup.Year}&taxyear=1&open=all", $"/budgets?year={setup.Year}&view=household&taxyear=1&open=all", $"/budgets?year={setup.Year}&view=rental:{Guid.NewGuid()}&taxyear=1&open=all" })
         {
             IHtmlDocument document = await (await client.GetAsync(address, Cancellation)).DocumentAsync();
 
@@ -119,10 +119,10 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&taxyear=1", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&taxyear=1&open=all", Cancellation)).DocumentAsync();
         IElement whole = document.QuerySelectorAll("[data-testid='budget-view-choice']").Single(choice => choice.ByTestId("budget-view-name").TextContent == "Whole plan");
 
-        whole.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}");
+        whole.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&open=all");
     }
 
     [GeneratedRegex("[^0-9.-]")]

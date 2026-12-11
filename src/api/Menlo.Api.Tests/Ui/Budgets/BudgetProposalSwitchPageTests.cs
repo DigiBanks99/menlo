@@ -271,7 +271,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{other}/proposals/{setup.Raise}/on");
 
         ToastTone(response).ShouldBe("error");
-        (await (await setup.Client.GetAsync($"/budgets?year={other}", Cancellation)).DocumentAsync()).FindByTestId("budget-preview-banner").ShouldBeNull();
+        (await (await setup.Client.GetAsync($"/budgets?year={other}&open=all", Cancellation)).DocumentAsync()).FindByTestId("budget-preview-banner").ShouldBeNull();
     }
 
     [Test]
@@ -296,7 +296,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         await setup.SwitchOnAsync(setup.WaterBill);
 
         await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/proposals/{setup.Raise}");
-        HttpResponseMessage response = await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation);
+        HttpResponseMessage response = await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation);
         IHtmlDocument page = await response.DocumentAsync();
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -312,7 +312,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         await setup.SwitchOnAsync(setup.Raise);
 
         (await setup.Client.DeleteAsync($"/api/budgets/{setup.Year}/proposals/{setup.Raise}", Cancellation)).EnsureSuccessStatusCode();
-        HttpResponseMessage response = await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation);
+        HttpResponseMessage response = await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation);
         IHtmlDocument page = await response.DocumentAsync();
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -609,7 +609,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         public Guid WaterBill { get; set; }
 
         public async Task<IHtmlDocument> PageAsync(string query = "") =>
-            await (await client.GetAsync($"/budgets?year={year}{query}", Cancellation)).DocumentAsync();
+            await (await client.GetAsync($"/budgets?year={year}{query}&open=all", Cancellation)).DocumentAsync();
 
         public Task<HttpResponseMessage> SwitchOnAsync(Guid proposalId) =>
             client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/proposals/{proposalId}/on");

@@ -92,7 +92,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         await CommitAsync(client, year, 5, (water, 300m), (rates, 800m));
         await RecordAsync(factory, year, member, 6, (null, home, 1100m));
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
         IElement[] ratesCells = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
 
         ratesCells[5].FindByTestId("budget-actual").ShouldBeNull();
@@ -108,7 +108,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         await SetUpHomeAsync(factory, client, year);
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
 
         IElement key = page.ByTestId("budget-key-line");
         key.TextContent.ShouldContain("Top: planned");
@@ -127,7 +127,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-key-line").ShouldBeNull();
     }
@@ -143,7 +143,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         await RecordAsync(factory, year, member, 5, (water, null, 400m));
         await RecordAsync(factory, year, member, 6, (null, home, 1100m));
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
 
         IElement unsorted = page.ByTestId("budget-unsorted-row");
         IElement[] unsortedCells = [.. unsorted.QuerySelectorAll("[data-testid='budget-unsorted-amount']")];
@@ -182,7 +182,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         (_, Guid water, _, User member) = await SetUpHomeAsync(factory, client, year);
         await RecordAsync(factory, year, member, 3, (water, null, 600m));
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-unsorted-row").ShouldBeNull();
     }
@@ -197,7 +197,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
 
     private static async Task<IElement[]> WaterCellsAsync(HttpClient client, int year)
     {
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
         return [.. LineRow(page, "Water").QuerySelectorAll("[data-testid='budget-line-amount']")];
     }
 

@@ -296,19 +296,19 @@ public sealed class BudgetPageModelTests
         BudgetCategoryRow[] rows = [.. model.Rows];
         BudgetPlanFormModel form = rows[1].Form!;
 
-        ItShouldOfferAFormOnlyToCategoriesThatHoldLines();
-        ItShouldOpenOnlyTheOneInTheAddress();
+        ItShouldOfferAFormToEveryCategory();
+        ItShouldOpenOnlyTheFormInTheAddress();
         ItShouldOfferTheMonthsFromThisMonthToDecember();
         ItShouldShowEachLinesAmountInThisMonth();
         ItShouldCloseToThePageWithoutIt();
 
-        void ItShouldOfferAFormOnlyToCategoriesThatHoldLines() => rows.Select(r => r.EditUrl).ShouldBe(
-            [null, "/budgets?year=2026", $"/budgets?year=2026&edit={salary}"]);
+        void ItShouldOfferAFormToEveryCategory() => rows.Select(r => r.EditUrl).ShouldBe(
+            [$"/budgets?year=2026&edit={home}", "/budgets?year=2026", $"/budgets?year=2026&edit={salary}"]);
 
-        void ItShouldOpenOnlyTheOneInTheAddress() => rows.ShouldSatisfyAllConditions(
+        void ItShouldOpenOnlyTheFormInTheAddress() => rows.ShouldSatisfyAllConditions(
             r => r.Select(row => row.Expanded).ShouldBe(["false", "true", "false"]),
             r => r[1].EditLabel.ShouldBe("Close the form of Water"),
-            r => r[2].EditLabel.ShouldBe("Plan the lines of Salary"));
+            r => r[2].EditLabel.ShouldBe("Edit Salary"));
 
         void ItShouldOfferTheMonthsFromThisMonthToDecember() => form.ShouldSatisfyAllConditions(
             f => f.Months.Select(m => m.Label).ShouldBe(["July 2026", "August 2026", "September 2026", "October 2026", "November 2026", "December 2026"]),
@@ -546,5 +546,54 @@ public sealed class BudgetPageModelTests
 
         model.Rows.Single().Lines.Single().Months[0].ShouldBe(Money(1200m));
         model.Rows.Single().Form!.Lines.Single().Amount.ShouldBe(1000m);
+    }
+
+    [Test]
+    public void CategoriesAreFoldedUntilTheAddressOpensThem()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        Guid salary = Guid.NewGuid();
+        CategoryDto[] categories =
+        [
+            new(home, "Home", null, [new CategoryDto(water, "Water", home, [])]),
+            new(salary, "Salary", null, [])
+        ];
+        PlanDto plan = new(2026,
+        [
+            new(home, "Home", null, false, []),
+            new(water, "Water", home, false, [new PlanLineDto(Guid.NewGuid(), "Municipal water", LineDirection.Expense, new decimal[12], 0)]),
+            new(salary, "Salary", null, false, [])
+        ]);
+
+        BudgetCategoryRow[] folded = [.. BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, categories, plan: plan).Rows];
+        BudgetCategoryRow[] opened = [.. BudgetPageModel.Create(new BudgetQuery(2026, Open: home.ToString()), exists: true, July2026, categories, plan: plan).Rows];
+        BudgetCategoryRow[] formOpen = [.. BudgetPageModel.Create(new BudgetQuery(2026, Edit: water), exists: true, July2026, categories, plan: plan).Rows];
+
+        ItShouldFoldEveryCategoryByDefault();
+        ItShouldShowASubcategoryOnlyWhileItsParentIsOpen();
+        ItShouldOpenTheCategoriesAboveAnOpenForm();
+        ItShouldKeepTheOpenCategoriesInTheAddress();
+
+        void ItShouldFoldEveryCategoryByDefault() => folded.ShouldSatisfyAllConditions(
+            r => r.Select(row => row.Open).ShouldBe([false, false, false]),
+            r => r.Select(row => row.Shown).ShouldBe([true, false, true]));
+
+        void ItShouldShowASubcategoryOnlyWhileItsParentIsOpen() => opened.ShouldSatisfyAllConditions(
+            r => r.Select(row => row.Open).ShouldBe([true, false, false]),
+            r => r.Select(row => row.Shown).ShouldBe([true, true, true]),
+            r => r[1].ShowsContent.ShouldBeFalse());
+
+        void ItShouldOpenTheCategoriesAboveAnOpenForm() => formOpen.ShouldSatisfyAllConditions(
+            r => r.Select(row => row.Open).ShouldBe([true, true, false]),
+            r => r[1].ShowsContent.ShouldBeTrue());
+
+        void ItShouldKeepTheOpenCategoriesInTheAddress()
+        {
+            folded[0].ToggleUrl.ShouldBe($"/budgets?year=2026&open={home}");
+            opened[0].ToggleUrl.ShouldBe("/budgets?year=2026");
+            new BudgetQuery(2026, Open: home.ToString()).ToggleOpen(salary).ShouldBe($"/budgets?year=2026&open={home},{salary}");
+            BudgetQuery.From("2026", null, null, 2026, open: $"{salary},nonsense,{salary}").Open.ShouldBe(salary.ToString());
+        }
     }
 }

@@ -32,7 +32,7 @@ public sealed class BudgetViewPickerBrowserTests(PostgresApiFixture fixture, Bro
         IPage page = app.Page;
         string anna = await SharedRatesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(2);
         await ItShouldShowTheWholePlan();
 
@@ -52,14 +52,14 @@ public sealed class BudgetViewPickerBrowserTests(PostgresApiFixture fixture, Bro
 
         async Task ItShouldShowTheWholeLine()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&view=household$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&view=household$");
             await Expect(page.GetByTestId("budget-view-choice").Filter(new() { HasText = "Household" })).ToHaveAttributeAsync("aria-current", "true");
             await Expect(rates).ToContainTextAsync(MoneyFormat.Number(4_000m));
         }
 
         async Task ItShouldShowTheirShare()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&view=[0-9a-f-]{{36}}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&view=[0-9a-f-]{{36}}$");
             await Expect(rates).ToContainTextAsync(MoneyFormat.Number(2_000m));
             await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Number(-2_000m));
         }
