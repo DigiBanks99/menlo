@@ -10,7 +10,7 @@
     <span class="key-line__chip" data-tone="error" data-testid="budget-key-line-chip">15%+ worse</span>
     <span class="key-line__chip" data-tone="info" data-testid="budget-key-line-chip">better</span>
     <span class="key-line__letters" data-testid="budget-key-line-letters">
-        @foreach (BudgetLayerKeyEntry entry in BudgetLayerKey.Entries.Where(entry => entry.Layer != "Baseline"))
+        @foreach (BudgetLayerKeyEntry entry in BudgetLayerKey.Entries)
         {
             <abbr class="key-line__letter" title="@entry.Name">@entry.Letter</abbr>
         }

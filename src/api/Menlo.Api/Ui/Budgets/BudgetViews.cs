@@ -13,7 +13,7 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Name">What it is called.</param>
 /// <param name="Url">The address of the page showing this view.</param>
 /// <param name="IsSelected">Whether it is the view the page shows.</param>
-/// <param name="Net">The view's net for the year, such as "-1 200.00", or null for the whole plan, which has no view.</param>
+/// <param name="Net">The view's net for the year, such as "-1 200.00", or null while the plan has no lines.</param>
 /// <param name="Icon">The icon the view button shows while this is the view.</param>
 public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, string? Net, MnlIconName Icon)
 {
@@ -48,9 +48,10 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
     /// <param name="query">The page's state: each choice keeps it, and changes the view.</param>
     /// <param name="household">The household view, whose member nets fill the picker.</param>
     /// <param name="rentalUnits">The household's rental units' views, each listed after the members with its rental profit.</param>
-    public static BudgetViewPickerModel For(BudgetQuery query, BudgetViewDto household, IReadOnlyList<RentalViewDto>? rentalUnits = null) => new(
+    /// <param name="planNet">The whole plan's net for the year, shown on its choice; null while the plan has no lines.</param>
+    public static BudgetViewPickerModel For(BudgetQuery query, BudgetViewDto household, IReadOnlyList<RentalViewDto>? rentalUnits = null, string? planNet = null) => new(
     [
-        new BudgetViewChoice("Whole plan", (query with { View = null }).Url(), query.View is null, null, MnlIconName.Wallet),
+        new BudgetViewChoice("Whole plan", (query with { View = null }).Url(), query.View is null, planNet, MnlIconName.Wallet),
         new BudgetViewChoice(
             "Household",
             (query with { View = Household }).Url(),

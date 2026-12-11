@@ -84,3 +84,20 @@
   document.addEventListener('htmx:afterSettle', apply);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
 })();
+
+// On a phone the month strip scrolls sideways: bring the selected tile (the open month, or the year) into view, centred,
+// on load and after the frame swaps.
+(function () {
+  if (window.__budgetStrip) return;
+  window.__budgetStrip = true;
+
+  function reveal() {
+    var strip = document.querySelector('.month-strip');
+    var tile = strip && strip.querySelector('[data-selected="true"]');
+    if (!tile || strip.scrollWidth <= strip.clientWidth) return;
+    strip.scrollLeft = Math.max(0, tile.offsetLeft - (strip.clientWidth - tile.offsetWidth) / 2);
+  }
+
+  document.addEventListener('htmx:afterSettle', reveal);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reveal); else reveal();
+})();

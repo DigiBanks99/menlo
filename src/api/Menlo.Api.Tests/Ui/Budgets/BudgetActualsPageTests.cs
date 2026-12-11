@@ -115,7 +115,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         key.TextContent.ShouldContain("Below: actual");
         key.QuerySelectorAll("[data-testid='budget-key-line-chip']").Select(e => e.TextContent.Trim()).ShouldBe(
             ["on plan", "worse", "15%+ worse", "better"]);
-        key.QuerySelectorAll("abbr").Select(e => e.TextContent.Trim()).ShouldBe(["Y", "C", "S", "E", "O"]);
+        key.QuerySelectorAll("abbr").Select(e => e.TextContent.Trim()).ShouldBe([.. BudgetLayerKey.Entries.Select(entry => entry.Letter)]);
         key.TextContent.ShouldContain("More in the");
     }
 
