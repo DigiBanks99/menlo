@@ -198,6 +198,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await AddCategory("Home");
         await ItShouldShowTheCategory();
 
+        await page.GetByTestId("budget-rail-close").ClickAsync();
         await rows.First.GetByTestId("budget-category-edit").ClickAsync();
         await page.GetByTestId("budget-category-add-child").ClickAsync();
         await ItShouldChooseHomeAsTheParent();
@@ -215,6 +216,11 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task AddCategory(string name)
         {
+            if (await page.GetByTestId("category-name").CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-rail-year").ClickAsync();
+            }
+
             await page.GetByTestId("category-name").FillAsync(name);
             await page.GetByTestId("category-add").ClickAsync();
         }
@@ -839,6 +845,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await page.GetByTestId("budget-create").ClickAsync();
         await AddCategory("Home");
         await Expect(rows).ToHaveCountAsync(1);
+        await page.GetByTestId("budget-rail-close").ClickAsync();
         await rows.First.GetByTestId("budget-category-edit").ClickAsync();
         await page.GetByTestId("budget-category-add-child").ClickAsync();
         await Expect(page.GetByTestId("category-parent").Locator("option:checked")).ToHaveTextAsync("Home");
@@ -877,6 +884,11 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task AddCategory(string name)
         {
+            if (await page.GetByTestId("category-name").CountAsync() == 0)
+            {
+                await page.GetByTestId("budget-rail-year").ClickAsync();
+            }
+
             await page.GetByTestId("category-name").FillAsync(name);
             await page.GetByTestId("category-add").ClickAsync();
         }

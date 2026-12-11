@@ -458,7 +458,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
             c => c.ByTestId("budget-checklist-summary").TextContent.ShouldContain("0 of 0 set up"),
             c => c.QuerySelector("progress")!.GetAttribute("value").ShouldBe("0"),
             c => c.ByTestId("budget-checklist-message").TextContent.Trim()
-                .ShouldBe("No categories yet. Add one in the grid, then plan its lines."),
+                .ShouldBe("No categories yet. Add one in Year tools, then plan its lines."),
             c => c.QuerySelector("ul").ShouldBeNull());
     }
 

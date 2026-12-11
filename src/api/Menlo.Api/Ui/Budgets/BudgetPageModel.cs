@@ -570,7 +570,7 @@ public sealed record BudgetChecklistModel(string Summary, decimal Percent, IRead
 
         string? message = (holding.Length, items.Length) switch
         {
-            (0, _) => "No categories yet. Add one in the grid, then plan its lines.",
+            (0, _) => "No categories yet. Add one in Year tools, then plan its lines.",
             (_, 0) => "Every category is set up.",
             _ => null
         };

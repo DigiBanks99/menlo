@@ -448,7 +448,7 @@ public sealed class BudgetPageModelTests
         void ItShouldSayThereAreNoCategoriesYet() => empty.ShouldSatisfyAllConditions(
             c => c.Summary.ShouldBe("0 of 0 set up"),
             c => c.Percent.ShouldBe(0m),
-            c => c.Message.ShouldBe("No categories yet. Add one in the grid, then plan its lines."));
+            c => c.Message.ShouldBe("No categories yet. Add one in Year tools, then plan its lines."));
 
         void ItShouldGiveOnlyTheChecklistSectionAChecklist() =>
             BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: setUp).Rail
