@@ -78,7 +78,7 @@ Endpoints that change data use `MenloPolicies.CanEditBudget`; read-only pages `C
 - **A change that loses a race with someone else's change to the budget needs no handling in the endpoint.** `BudgetConflictHandling` (a middleware for endpoints marked `RequireBudgetFeature`) catches it and answers 204 with an error toast and `budget-changed`, so the panel keeps what the person typed.
 - **Razor reserves `<text>`.** In SVG use `MnlSvgText`.
 - A `@foreach`/`@for` variable used inside a child component's content must be copied to a local first (BL0014).
-- Don't write JavaScript for a feature. If it needs data, it is an htmx request; if it is pure presentation and reusable, it belongs in `menlo.js` via a `data-mnl-*` attribute (see `menlo-ui-components`).
+- Don't write JavaScript for a feature. If it needs data, it is an htmx request; if it is pure presentation and reusable, it belongs in `menlo.js` via a `data-mnl-*` attribute (see `menlo-ui-components`). A page that needs its own script keeps it in `src/api/Menlo.Api/wwwroot/js` and lists it in `AppPage`'s `Scripts` (`Scripts="@(["js/budget-rail.js"])"`), which `MnlDocument` loads deferred.
 
 ## Testing
 
