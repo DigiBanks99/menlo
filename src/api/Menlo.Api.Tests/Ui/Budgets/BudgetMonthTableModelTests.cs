@@ -113,12 +113,33 @@ public sealed class BudgetMonthTableModelTests
         model.Rows[2].Variance.ShouldBeNull();
         model.Rows[2].Judgement.ShouldBe("Not known yet");
         model.Rows[3].Actual!.Text.ShouldBe("R 500.00");
-        model.Rows[4].Variance.ShouldBe("±R 0.00");
+        model.Rows[4].Actual!.IsStandIn.ShouldBeTrue();
+        model.Rows[4].Variance.ShouldBeNull();
         model.Net.ShouldSatisfyAllConditions(
             n => n.Name.ShouldBe("Net"),
             n => n.Band.Band.ShouldBe("better"),
             n => n.Planned.ShouldBe("−R 1 800.00"),
             n => n.Variance.ShouldBe("+R 630.00"));
+    }
+
+    [Test]
+    public void AMonthWhoseActualIsOnlyThePlanStandingInShowsNoVarianceOrJudgement()
+    {
+        Guid home = Guid.NewGuid();
+        MonthTableDto dto = new(
+            2026,
+            9,
+            BudgetMonthState.Ahead,
+            [new MonthLineTypeDto(LineType.Fixed, [Line("Rates", home, planned: 800m, actual: 800m, standIn: true, VarianceBand.NotKnown, null)])],
+            [new MonthCategoryDto(home, "Home", null, LineDirection.Expense, 800m, 800m, 0m, 800m, 800m, null, VarianceBand.NotKnown, null)],
+            new MonthNetDto(-800m, -800m, 0m, -800m, -800m, VarianceBand.NotKnown));
+        BudgetLineRow[] homeLines = [LineRow(dto.LineTypes[0].Lines[0], "Fixed", null)];
+
+        BudgetMonthTableModel model = BudgetMonthTableModel.For(dto, "/budgets?year=2026", [CategoryRow(home, "Home", "top", homeLines, open: true, hasChildren: false)]);
+
+        model.Rows.ShouldAllBe(row => row.Actual!.IsStandIn && row.Variance == null && row.Judgement == null);
+        model.Net.Actual!.IsStandIn.ShouldBeTrue();
+        model.Net.Variance.ShouldBeNull();
     }
 
     [Test]

@@ -59,6 +59,34 @@
     gap: var(--mnl-space-2);
 }
 
+/* A category's name and its pencil stay on one line: a long name is cut short with an ellipsis (its title has the whole
+   name) and the pencil always shows right after it. The pencil is a small square, so it doesn't make the row taller. */
+.budget-grid__table tr[data-level="top"] .budget-grid__name,
+.budget-grid__table tr[data-level="child"] .budget-grid__name {
+    max-inline-size: 16rem;
+}
+
+.budget-grid__table tr[data-level="top"] .budget-grid__label,
+.budget-grid__table tr[data-level="child"] .budget-grid__label {
+    flex-wrap: nowrap;
+    gap: var(--mnl-space-1);
+}
+
+.budget-grid__table .budget-grid__label ::deep .budget-grid__edit {
+    flex: none;
+    min-height: 0;
+    min-inline-size: 0;
+    block-size: 1.5rem;
+    inline-size: 1.5rem;
+    padding: 0;
+}
+
+.budget-grid__category {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* A subcategory sits under its parent, indented */
 .budget-grid__table tr[data-level="child"] .budget-grid__label {
     padding-inline-start: var(--mnl-space-5);
@@ -186,6 +214,7 @@
 
 .budget-grid__toggle {
     display: inline-flex;
+    min-inline-size: 0;
     align-items: center;
     gap: var(--mnl-space-1);
     color: var(--mnl-text);
@@ -355,6 +384,22 @@
 
     .budget-grid__table[data-names="narrow"] .budget-grid__label {
         gap: var(--mnl-space-1);
+    }
+
+    /* The name wraps in the narrow column; the pencil sits beside its first line, not on a line of its own */
+    .budget-grid__table[data-names="narrow"] .budget-grid__category {
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+    }
+
+    .budget-grid__table[data-names="narrow"] .budget-grid__label {
+        align-items: flex-start;
+    }
+
+    .budget-grid__table[data-names="narrow"] .budget-grid__label ::deep .budget-grid__edit {
+        block-size: 1.25rem;
+        inline-size: 1.25rem;
     }
 
     .budget-grid__table[data-names="narrow"] tr[data-level="child"] .budget-grid__label,

@@ -28,9 +28,12 @@
     background: var(--mnl-error-soft);
 }
 
-/* A stand-in is the plan, not something recorded: it is lighter, in italics, with a dashed edge above */
+/* A stand-in is the plan, not something recorded: no band, lighter italic text, and a dashed outline inset in the cell */
 .budget-actual[data-standin="true"] {
+    color: var(--mnl-subtext);
+    background: transparent;
     font-style: italic;
     font-weight: var(--mnl-weight-regular);
-    border-block-start: 1px dashed var(--mnl-border);
+    outline: 1px dashed var(--mnl-border);
+    outline-offset: -3px;
 }

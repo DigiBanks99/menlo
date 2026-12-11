@@ -162,9 +162,15 @@ a.month-table__toggle:hover {
 .month-table__table td[data-tone="warning"] { color: var(--mnl-warning); }
 .month-table__table td[data-tone="error"] { color: var(--mnl-error); }
 
+/* The plan standing in for an actual: lighter italic text in a dashed outline, as in the grid */
 .month-table__actual[data-standin="true"] {
+    display: inline-block;
+    padding: 0 var(--mnl-space-2);
     font-style: italic;
+    font-weight: var(--mnl-weight-regular);
     color: var(--mnl-subtext);
+    outline: 1px dashed var(--mnl-border);
+    outline-offset: 1px;
 }
 
 .month-table__none {
