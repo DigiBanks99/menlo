@@ -2160,4 +2160,135 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             (await WidthInRem(column)).ShouldBeGreaterThan(9);
         }
     }
+
+    private const string LongCategory = "A very long category name that keeps going and going";
+
+    // A budget with a short and a very long category name; the short one plans R99 999 999.00 in December
+    private static async Task LongNameAndHugeNetAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        User member = await UserApiTestData.ProvisionUserAsync(
+            services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Budget Browser Member");
+
+        using IServiceScope scope = services.CreateScope();
+        BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+        BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+
+        (await budgets.CreateAsync(year, cancellation)).IsSuccess.ShouldBeTrue();
+        Guid home = (await budgets.AddCategoryAsync(year, "Home", null, cancellation)).Value.Id;
+        (await budgets.AddCategoryAsync(year, LongCategory, null, cancellation)).IsSuccess.ShouldBeTrue();
+        Result<LineDto, BudgetError> added = await lines.AddLineAsync(
+            year,
+            new AddLineRequest(home, "Bond", LineDirection.Expense, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            cancellation);
+        (await plan.CommitAsync(year, new CommitRequest(12, [new LineAmountDto(added.Value.Id, 99_999_999m)]), cancellation)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task TheStripFitsAHugeNetAndALongCategoryNameKeepsItsPencilOnOneLine()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 1440, Height = 900 });
+        IPage page = app.Page;
+        await LongNameAndHugeNetAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator rows = page.GetByTestId("budget-category-row");
+        ILocator shortRow = rows.Filter(new() { HasText = "Home" });
+        ILocator longRow = rows.Filter(new() { HasText = "A very long" });
+
+        await ItShouldFitEveryTileWithoutClipping();
+        await ItShouldShowOnlyTheNameAndNetOfATileWithTheStateForAScreenReader();
+        await ItShouldKeepTheLongNameAndItsPencilOnOneLineAsHighAsAShortOne();
+        await ItShouldFoldACategoryToOneLine();
+
+        async Task ItShouldFitEveryTileWithoutClipping()
+        {
+            await Expect(page.GetByTestId("budget-month-year")).ToContainTextAsync("99\u00a0999\u00a0999.00");
+            string clipped = await page.EvaluateAsync<string>(
+                @"() => {
+                    const strip = document.querySelector('[data-testid=budget-month-strip]');
+                    const over = [...strip.children].filter(tile => [...tile.querySelectorAll('*')]
+                        .filter(el => !el.closest('.mnl-visually-hidden'))
+                        .some(el => el.getBoundingClientRect().right > tile.getBoundingClientRect().right + 0.5))
+                        .map(tile => tile.innerText.replace(/\\s+/g, ' ') + ' w=' + tile.getBoundingClientRect().width);
+                    return strip.scrollWidth > strip.clientWidth ? 'scrolls ' + strip.scrollWidth + '>' + strip.clientWidth + ' ' + over.join(';') : over.join(';');
+                }");
+            clipped.ShouldBeEmpty();
+        }
+
+        async Task ItShouldShowOnlyTheNameAndNetOfATileWithTheStateForAScreenReader()
+        {
+            ILocator march = page.GetByTestId("budget-month").Nth(2);
+            await Expect(march.GetByTestId("budget-month-state")).ToHaveClassAsync(new Regex("mnl-visually-hidden"));
+            (await march.GetByTestId("budget-month-state").TextContentAsync())!.ShouldContain("This month");
+            await Expect(page.GetByTestId("budget-month").Nth(0).GetByTestId("budget-month-state")).ToHaveClassAsync(new Regex("mnl-visually-hidden"));
+        }
+
+        async Task ItShouldKeepTheLongNameAndItsPencilOnOneLineAsHighAsAShortOne()
+        {
+            ILocator name = longRow.GetByTestId("budget-category-name");
+            await Expect(name).ToHaveAttributeAsync("title", LongCategory);
+            ILocator pencil = longRow.GetByTestId("budget-category-edit");
+            await Expect(pencil).ToBeVisibleAsync();
+            LocatorBoundingBoxResult nameBox = (await name.BoundingBoxAsync())!;
+            LocatorBoundingBoxResult pencilBox = (await pencil.BoundingBoxAsync())!;
+            (pencilBox.Y + pencilBox.Height / 2).ShouldBeInRange(nameBox.Y, nameBox.Y + nameBox.Height);
+            pencilBox.X.ShouldBeGreaterThanOrEqualTo(nameBox.X + nameBox.Width - 1);
+            (await name.EvaluateAsync<bool>("e => e.scrollWidth > e.clientWidth")).ShouldBeTrue("the long name is cut short");
+            (await longRow.BoundingBoxAsync())!.Height.ShouldBe((await shortRow.BoundingBoxAsync())!.Height, 0.5);
+        }
+
+        async Task ItShouldFoldACategoryToOneLine() =>
+            (await shortRow.BoundingBoxAsync())!.Height.ShouldBeLessThan(42);
+    }
+
+    [Test]
+    public async Task APhoneScrollsTheStripToTheSelectedTileAndTheGridShowsAStandInInTheDashedStyle()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 });
+        IPage page = app.Page;
+        await LongNameAndHugeNetAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}&month=12");
+        await ItShouldBringTheSelectedTileIntoView();
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        await ItShouldNotAddALineForThePencilInTheNarrowColumn();
+        await ItShouldDrawAStandInTransparentWithADashedOutline();
+
+        async Task ItShouldBringTheSelectedTileIntoView()
+        {
+            await Expect(page.GetByTestId("budget-month").Nth(11)).ToHaveAttributeAsync("data-selected", "true");
+            (await page.EvaluateAsync<bool>(
+                @"() => {
+                    const strip = document.querySelector('[data-testid=budget-month-strip]').getBoundingClientRect();
+                    const tile = document.querySelector('[data-selected=true]').getBoundingClientRect();
+                    return tile.left >= strip.left - 1 && tile.right <= strip.right + 1;
+                }")).ShouldBeTrue();
+        }
+
+        async Task ItShouldNotAddALineForThePencilInTheNarrowColumn()
+        {
+            ILocator row = page.GetByTestId("budget-category-row").Filter(new() { HasText = "Home" });
+            (await row.BoundingBoxAsync())!.Height.ShouldBeLessThan(42);
+        }
+
+        async Task ItShouldDrawAStandInTransparentWithADashedOutline()
+        {
+            ILocator standIn = page.Locator("[data-testid=budget-actual][data-standin=true]").First;
+            await Expect(standIn).ToHaveCountAsync(1);
+            (await standIn.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor")).ShouldBe("rgba(0, 0, 0, 0)");
+            (await standIn.EvaluateAsync<string>("e => getComputedStyle(e).outlineStyle")).ShouldBe("dashed");
+        }
+    }
 }

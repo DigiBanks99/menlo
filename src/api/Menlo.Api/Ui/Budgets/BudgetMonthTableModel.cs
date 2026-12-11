@@ -57,7 +57,7 @@ public sealed record BudgetMonthTableModel(
                 continue;
             }
 
-            rows.Add(Category(row, category));
+            rows.Add(Category(row, category, StandsIn(table, category)));
             if (!row.ShowsContent)
             {
                 continue;
@@ -76,6 +76,9 @@ public sealed record BudgetMonthTableModel(
                 rows.Add(Unsorted(row.Level, unsorted));
             }
         }
+
+        MonthLineDto[] all = [.. lines.Values];
+        bool netStandIn = all.Length > 0 && all.All(line => line.IsStandIn);
 
         return new BudgetMonthTableModel(
             new DateOnly(table.Year, table.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture),
@@ -97,19 +100,33 @@ public sealed record BudgetMonthTableModel(
                 "net",
                 "Net",
                 MoneyFormat.Rand(table.Net.Planned),
-                BudgetActualCell.Of(table.Net.Actual, table.Net.Band, isStandIn: false),
-                Signed(table.Net.Variance),
+                BudgetActualCell.Of(table.Net.Actual, table.Net.Band, netStandIn),
+                netStandIn ? null : Signed(table.Net.Variance),
                 MoneyFormat.Rand(table.Net.YearToDatePlanned),
                 MoneyFormat.Rand(table.Net.YearToDateActual),
                 BudgetActualCell.Of(0, table.Net.Band, isStandIn: false)));
     }
 
-    private static BudgetMonthTableRow Category(BudgetCategoryRow row, MonthCategoryDto category) => new(
+    // A category's actual is only the plan standing in when every line under it, in it or its subcategories, stands in
+    // and nothing is unsorted on it
+    private static bool StandsIn(MonthTableDto table, MonthCategoryDto category)
+    {
+        if (category.Unsorted is not null)
+        {
+            return false;
+        }
+
+        HashSet<Guid> ids = [category.Id, .. table.Categories.Where(other => other.ParentId == category.Id).Select(other => other.Id)];
+        MonthLineDto[] under = [.. table.LineTypes.SelectMany(group => group.Lines).Where(line => ids.Contains(line.CategoryId))];
+        return under.Length > 0 && under.All(line => line.IsStandIn);
+    }
+
+    private static BudgetMonthTableRow Category(BudgetCategoryRow row, MonthCategoryDto category, bool standIn) => new(
         row.Level,
         category.Name,
         MoneyFormat.Rand(category.Planned),
-        BudgetActualCell.Of(category.Actual, category.Band, isStandIn: false),
-        Signed(category.Variance),
+        BudgetActualCell.Of(category.Actual, category.Band, standIn),
+        standIn ? null : Signed(category.Variance),
         MoneyFormat.Rand(category.YearToDatePlanned),
         MoneyFormat.Rand(category.YearToDateActual),
         BudgetActualCell.Of(0, category.Band, isStandIn: false),
@@ -126,15 +143,15 @@ public sealed record BudgetMonthTableModel(
             line.Name,
             MoneyFormat.Rand(line.Planned),
             line.Actual is { } actual ? BudgetActualCell.Of(actual, line.Band, line.IsStandIn) : null,
-            line.Variance is { } variance ? Signed(variance) : null,
+            line.Variance is { } variance && !line.IsStandIn ? Signed(variance) : null,
             MoneyFormat.Rand(line.YearToDatePlanned),
             MoneyFormat.Rand(line.YearToDateActual),
             band,
             Under: row.Under,
             TypeLabel: row.TypeLabel,
             Note: row.Note,
-            Judgement: line.Text is { } text ? RandsIn(text) : band.BandLabel,
-            HasText: line.Text is not null);
+            Judgement: line.IsStandIn ? null : line.Text is { } text ? RandsIn(text) : band.BandLabel,
+            HasText: !line.IsStandIn && line.Text is not null);
     }
 
     // The judgement's amounts come as "R1 270"; they show as the table's other amounts do, "R 1 270.00"

@@ -47,18 +47,18 @@
                                     <a href="@row.ToggleUrl" class="budget-grid__toggle" aria-expanded="@row.OpenText"
                                        data-testid="budget-category-toggle" @attributes="BudgetRegion.GoTo(row.ToggleUrl!)">
                                         <MnlIcon Name="@(row.Open ? MnlIconName.ChevronDown : MnlIconName.ChevronRight)" Size="MnlSize.Sm" />
-                                        <span data-testid="budget-category-name">@row.Name</span>
+                                        <span class="budget-grid__category" title="@row.Name" data-testid="budget-category-name">@row.Name</span>
                                     </a>
                                 }
                                 else
                                 {
                                     <span class="budget-grid__toggle budget-grid__toggle--empty">
-                                        <span data-testid="budget-category-name">@row.Name</span>
+                                        <span class="budget-grid__category" title="@row.Name" data-testid="budget-category-name">@row.Name</span>
                                     </span>
                                 }
                                 @if (row.EditUrl is { } editUrl)
                                 {
-                                    <MnlButton Href="@editUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+                                    <MnlButton Href="@editUrl" class="budget-grid__edit" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
                                                aria-label="@row.EditLabel" title="@row.EditLabel" aria-expanded="@row.Expanded"
                                                data-testid="budget-category-edit" @attributes="BudgetRegion.GoTo(editUrl)" />
                                 }
