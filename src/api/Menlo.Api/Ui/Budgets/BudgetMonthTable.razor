@@ -9,10 +9,17 @@
     <h2 class="mnl-visually-hidden" id="month-table-heading" data-testid="budget-month-table-title">@Model.Title</h2>
     <span class="mnl-visually-hidden" data-testid="budget-month-table-state">@Model.StateLabel</span>
     <div class="month-table__scroll" role="region" aria-label="@Model.Label" tabindex="0">
-        <table class="month-table__table" aria-labelledby="month-table-heading">
+        <table class="month-table__table" data-names="narrow" aria-labelledby="month-table-heading">
             <thead>
                 <tr>
-                    <th scope="col" class="month-table__name">Category</th>
+                    <th scope="col" class="month-table__name">
+                        <span class="month-table__head">
+                            Category
+                            <button type="button" class="month-table__names-toggle" data-budget-names aria-pressed="false" aria-label="Show full category names" data-testid="budget-names-toggle">
+                                <span aria-hidden="true">↔</span>
+                            </button>
+                        </span>
+                    </th>
                     <th scope="col" class="month-table__type">Type</th>
                     <th scope="col" class="@Model.ColumnClass">Planned</th>
                     <th scope="col" class="@Model.ActualClass">Actual</th>

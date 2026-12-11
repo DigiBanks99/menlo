@@ -187,7 +187,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
             .ShouldBe(months.Select(m => m.GetAttribute("data-month")));
 
         void ItShouldShowAnEmptyGrid() => document.ByTestId("budget-grid").ShouldSatisfyAllConditions(
-            g => g.QuerySelector("th")!.TextContent.Trim().ShouldBe("Category"),
+            g => g.QuerySelector("th")!.TextContent.Trim().ShouldStartWith("Category"),
             g => g.QuerySelectorAll("tbody tr").ShouldBeEmpty(),
             g => g.ByTestId("budget-grid-empty").TextContent.ShouldContain("No categories yet"));
 

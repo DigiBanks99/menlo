@@ -2102,4 +2102,62 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         app.CspViolations.ShouldBeEmpty();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
+
+    [Test]
+    public async Task OnAPhoneTheCategoryColumnIsANarrowStripThatTheToggleWidensAndNarrowsAgain()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 });
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        ILocator header = page.GetByTestId("budget-grid").Locator("thead th").First;
+        ILocator toggle = page.GetByTestId("budget-grid").GetByTestId("budget-names-toggle");
+        await ItShouldFoldTheColumnToAboutSixAndAHalfRem(header);
+        await ItShouldShowTwoMonthsBesideIt();
+
+        await toggle.ClickAsync();
+        await ItShouldWidenTheColumn(header, toggle);
+        await toggle.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await ItShouldFoldTheColumnToAboutSixAndAHalfRem(header);
+
+        await toggle.ClickAsync();
+        await page.GotoAsync($"/budgets?year={year}&month=3&open=all");
+        await ItShouldWidenTheColumn(page.GetByTestId("budget-month-table").Locator("thead th").First, page.GetByTestId("budget-month-table").GetByTestId("budget-names-toggle"));
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task<double> WidthInRem(ILocator column) => await column.EvaluateAsync<double>(
+            "el => el.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize)");
+
+        async Task ItShouldFoldTheColumnToAboutSixAndAHalfRem(ILocator column)
+        {
+            await Expect(toggle).ToHaveAttributeAsync("aria-pressed", "false");
+            (await WidthInRem(column)).ShouldBe(6.5, 0.3);
+        }
+
+        async Task ItShouldShowTwoMonthsBesideIt()
+        {
+            ILocator scroll = page.GetByTestId("budget-grid").Locator(".budget-grid__scroll");
+            double visible = await page.EvaluateAsync<double>(
+                @"() => {
+                    const scroll = document.querySelector('.budget-grid__scroll').getBoundingClientRect();
+                    const months = [...document.querySelectorAll('[data-testid=budget-grid-month]')];
+                    return months.filter(m => m.getBoundingClientRect().right <= scroll.right + 1).length;
+                }");
+            visible.ShouldBeGreaterThanOrEqualTo(2);
+            (await scroll.IsVisibleAsync()).ShouldBeTrue();
+        }
+
+        async Task ItShouldWidenTheColumn(ILocator column, ILocator button)
+        {
+            await Expect(button).ToHaveAttributeAsync("aria-pressed", "true");
+            (await WidthInRem(column)).ShouldBeGreaterThan(9);
+        }
+    }
 }
