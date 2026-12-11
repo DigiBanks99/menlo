@@ -212,7 +212,7 @@ public sealed class BudgetPageModelTests
         ItShouldShowNoSection();
 
         void ItShouldListEverySectionInOrder() => model.Rail.Select(i => i.Section.Label).ShouldBe(
-            ["Payments", "Proposals", "Triggers", "Set-up checklist", "Year tools", "Who it is for", "How to read the grid"]);
+            ["Payments", "Set-up checklist", "Proposals", "Triggers", "Year tools", "Who it is for", "How to read the grid"]);
 
         void ItShouldShowNoSection() => model.ShouldSatisfyAllConditions(
             m => m.OpenSection.ShouldBeNull(),

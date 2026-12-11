@@ -7,10 +7,6 @@
     empty state sits below it, outside the scroll, so it stays in view on a phone.
 *@
 <div class="budget-grid" data-testid="budget-grid">
-    @if (Model.ShowActualsLegend)
-    {
-        <BudgetActualLegend />
-    }
     <div class="budget-grid__scroll" role="region" aria-label="@($"{Model.Title} grid")" tabindex="0">
         <table class="budget-grid__table">
             <thead>

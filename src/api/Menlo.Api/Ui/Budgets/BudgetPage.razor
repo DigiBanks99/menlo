@@ -1,6 +1,6 @@
 @*
-    The budget page: one calendar year. A year with a budget shows its frame: the month strip, the side rail and the
-    grid, or the open month's table in the grid's place. A year without one offers to create it. The year is in the URL (?year=).
+    The budget page: one calendar year. A year with a budget shows its frame: the month strip, the key, and the grid in a card
+    with the side rail, or the open month's table in the grid's place. A year without one offers to create it. The year is in the URL (?year=).
 *@
 <AppPage Page="Page" Title="@Model.Title">
     <MnlStack Gap="MnlGap.Lg" data-testid="budget-page">
@@ -24,19 +24,33 @@
         @if (Model.Exists)
         {
             <BudgetRail Model="Model">
-                <MnlStack Gap="MnlGap.Lg">
+                <Above>
                     <BudgetMonthStrip Model="Model" />
+                    @if (Model.ShowActualsLegend && Model.MonthTable is null && Model.TaxYear is not { IsOn: true })
+                    {
+                        <BudgetActualLegend Plain="true" />
+                    }
+                    @if (Model.Working is { } working)
+                    {
+                        <BudgetWorkBanner Model="working" />
+                    }
+                    @if (Model.Preview is { } preview)
+                    {
+                        <BudgetPreviewBanner Model="preview" />
+                    }
                     @if (Model.Payslips is { Count: > 0 } payslips)
                     {
                         <BudgetPayslips Model="payslips" />
                     }
-                    @if (Model.TaxYear is { } taxYear)
-                    {
-                        <BudgetTaxYear Model="taxYear" />
-                    }
                     @if (Model.Filter is { } filter)
                     {
                         <BudgetWhoNotice Model="filter" />
+                    }
+                </Above>
+                <ChildContent>
+                    @if (Model.TaxYear is { } taxYear)
+                    {
+                        <BudgetTaxYear Model="taxYear" />
                     }
                     @if (Model.TaxYear is not { IsOn: true })
                     {
@@ -49,8 +63,9 @@
                             <BudgetGrid Model="Model" />
                         }
                     }
-                </MnlStack>
+                </ChildContent>
             </BudgetRail>
+            <script src="@MnlAssets.HostUrl("js/budget-rail.js")" defer></script>
         }
         else
         {

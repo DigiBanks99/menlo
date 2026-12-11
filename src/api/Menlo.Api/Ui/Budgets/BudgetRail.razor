@@ -1,14 +1,19 @@
 @*
-    The budget frame: the side rail's column of icons, pinned to the grid's left edge, and the grid beside it.
-    An icon opens its section in a panel over the grid; the open section is in the URL (?panel=), so the icons are
-    plain links that htmx turns into a swap of this frame alone. The Payments, Proposals, Triggers and Set-up checklist sections hold their own content; the others show a short note.
+    The budget frame: what sits above the grid (the month strip, the key and any banners), then the grid's card. The
+    card holds the side rail's column of icons, pinned to its left edge and as tall as it, and the grid beside it.
+    An icon opens its section in a frosted panel over the grid; the open section is in the URL (?panel=), so the icons are
+    plain links that htmx turns into a swap of this frame alone. budget-rail.js folds the panel away when the pointer
+    leaves it, on Escape and on a tap elsewhere. The Payments, Proposals, Triggers and Set-up checklist sections hold
+    their own content; the others show a short note.
 *@
 <div id="@BudgetRegion.Id" class="budget-frame" data-rail="@Model.RailState" data-testid="budget-frame"
      @attributes="BudgetRegion.Reload(Model.Url)">
+    @Above
+    <div class="budget-card" data-testid="budget-card">
     <nav class="budget-rail" aria-label="Budget tools" data-testid="budget-rail">
         @foreach (BudgetRailItem item in Model.Rail)
         {
-            <a class="budget-rail__icon" href="@item.ToggleUrl" title="@item.Section.Label"
+            <a id="@($"budget-rail-icon-{item.Section.Key}")" class="budget-rail__icon" href="@item.ToggleUrl" title="@item.Section.Label"
                aria-expanded="@item.Expanded" aria-controls="@item.Controls"
                data-testid="@($"budget-rail-{item.Section.Key}")" @attributes="BudgetRegion.GoTo(item.ToggleUrl)">
                 <MnlIcon Name="item.Section.Icon" Size="MnlSize.Md" />
@@ -28,7 +33,7 @@
                 <MnlCluster Justify="MnlJustify.Between">
                     <MnlHeading Level="2" Size="MnlTextSize.Md" id="budget-rail-heading">@open.Section.Label</MnlHeading>
                     <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
-                               data-testid="budget-rail-close" @attributes="BudgetRegion.GoTo(Model.CloseUrl)">Close</MnlButton>
+                               data-rail-close data-testid="budget-rail-close" @attributes="BudgetRegion.GoTo(Model.CloseUrl)">Close</MnlButton>
                 </MnlCluster>
                 @if (open.Receipts is { } receipts)
                 {
@@ -66,16 +71,9 @@
         </section>
     }
 
-    <div class="budget-frame__content">
-        @if (Model.Working is { } working)
-        {
-            <BudgetWorkBanner Model="working" />
-        }
-        @if (Model.Preview is { } preview)
-        {
-            <BudgetPreviewBanner Model="preview" />
-        }
+    <div class="budget-card__content">
         @ChildContent
+    </div>
     </div>
 </div>
 
@@ -85,6 +83,10 @@
 
     [Parameter, EditorRequired]
     public BudgetPageModel Model { get; set; } = null!;
+
+    /// <summary>What sits above the grid's card: the month strip, the key and the banners.</summary>
+    [Parameter]
+    public RenderFragment? Above { get; set; }
 
     [Parameter, EditorRequired]
     public RenderFragment ChildContent { get; set; } = null!;

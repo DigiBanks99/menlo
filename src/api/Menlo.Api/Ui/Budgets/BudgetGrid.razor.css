@@ -1,12 +1,7 @@
-/* The grid fills the frame beside the rail; its table scrolls sideways inside it and the Category column stays put. */
+/* The grid fills the card beside the rail (the card draws the border); its table scrolls sideways inside it and the Category column stays put. */
 .budget-grid {
     block-size: 100%;
-    overflow: hidden;
-    border: 1px solid var(--mnl-border);
-    border-start-end-radius: var(--mnl-radius-lg);
-    border-end-end-radius: var(--mnl-radius-lg);
-    background: var(--mnl-surface);
-    box-shadow: var(--mnl-shadow-sm);
+    min-inline-size: 0;
 }
 
 .budget-grid__scroll {

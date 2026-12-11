@@ -1,7 +1,7 @@
 @*
     One line above the grid saying what the bands under each planned amount mean, and how a stand-in looks.
 *@
-<ul class="budget-legend" aria-label="How to read the actuals" data-testid="budget-actuals-legend">
+<ul class="budget-legend" data-plain="@(Plain ? "true" : null)" aria-label="How to read the actuals" data-testid="budget-actuals-legend">
     @foreach (BudgetLegendEntry entry in BudgetLegendEntry.All)
     {
         <li class="budget-legend__entry" data-testid="budget-actuals-legend-entry">
@@ -9,3 +9,9 @@
         </li>
     }
 </ul>
+
+@code {
+    /// <summary>Whether the legend stands on its own as a line between the strip and the grid, with no border or padding.</summary>
+    [Parameter]
+    public bool Plain { get; set; }
+}

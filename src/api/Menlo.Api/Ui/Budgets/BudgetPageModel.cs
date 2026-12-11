@@ -433,9 +433,9 @@ public sealed record BudgetRailSection(string Key, string Label, MnlIconName Ico
     public static IReadOnlyList<BudgetRailSection> All { get; } =
     [
         new(PaymentsKey, "Payments", MnlIconName.Receipt, "Nothing to show yet."),
+        new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
         new(ProposalsKey, "Proposals", MnlIconName.Lightbulb, "No proposals yet. A proposal tries out changes without touching the plan."),
         new(TriggersKey, "Triggers", MnlIconName.Zap, "No triggers yet. A trigger is an expected event whose date may move."),
-        new(ChecklistKey, "Set-up checklist", MnlIconName.ListChecks, "Nothing to check yet."),
         new(YearKey, "Year tools", MnlIconName.Calendar, "Nothing to show yet."),
         new(WhoKey, "Who it is for", MnlIconName.Users, "Nothing to filter yet."),
         new(KeyKey, "How to read the grid", MnlIconName.Info, "Months before this month are frozen and shaded: their plan can no longer change. This month is marked.")

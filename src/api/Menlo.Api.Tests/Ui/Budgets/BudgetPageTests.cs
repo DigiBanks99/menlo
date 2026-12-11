@@ -197,7 +197,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
         {
             IElement rail = document.ByTestId("budget-rail");
             rail.QuerySelectorAll("a").Select(a => a.GetAttribute("title")).ShouldBe(
-                ["Payments", "Proposals", "Triggers", "Set-up checklist", "Year tools", "Who it is for", "How to read the grid"]);
+                ["Payments", "Set-up checklist", "Proposals", "Triggers", "Year tools", "Who it is for", "How to read the grid"]);
             rail.QuerySelectorAll("a").ShouldAllBe(a => a.GetAttribute("aria-expanded") == "false");
             document.FindByTestId("budget-rail-panel").ShouldBeNull();
         }
