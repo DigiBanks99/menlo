@@ -7,7 +7,7 @@
 <ol class="month-strip" aria-label="@($"Months of {Model.Year}")" data-testid="budget-month-strip">
     @foreach (BudgetMonthTile month in Model.Months)
     {
-        <li class="month-strip__month" data-month="@month.State" aria-current="@month.AriaCurrent" title="@month.FullName"
+        <li class="month-strip__month" data-month="@month.State" data-selected="@month.Expanded" aria-current="@month.AriaCurrent" title="@month.FullName"
             data-testid="budget-month">
             <a class="month-strip__link" href="@month.Url" aria-expanded="@month.Expanded" aria-controls="@BudgetRegion.Id"
                data-open="@month.Expanded" data-testid="budget-month-link" @attributes="BudgetRegion.GoTo(month.Url!)">
@@ -20,7 +20,7 @@
             </a>
         </li>
     }
-    <li class="month-strip__month" data-month="@Model.YearTile.State" title="@Model.YearTile.FullName" data-testid="budget-month-year">
+    <li class="month-strip__month" data-month="@Model.YearTile.State" data-selected="@(Model.MonthTable is null ? "true" : "false")" title="@Model.YearTile.FullName" data-testid="budget-month-year">
         <span class="month-strip__name">@Model.YearTile.Name</span>
         <BudgetNet Tile="Model.YearTile" />
     </li>

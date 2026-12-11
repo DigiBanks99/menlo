@@ -10,6 +10,11 @@
     color: var(--mnl-subtext);
 }
 
+.budget-legend[data-plain="true"] {
+    padding: 0;
+    border: none;
+}
+
 .budget-legend__entry {
     display: inline-flex;
     align-items: center;

@@ -8,16 +8,16 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border: 1px solid var(--mnl-border);
+    border: 2px solid var(--mnl-border);
     border-radius: var(--mnl-radius-xl);
     background: var(--mnl-surface);
-    box-shadow: var(--mnl-shadow-sm);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 3px 8px rgb(0 0 0 / 0.07);
 }
 
 .month-strip__month {
     display: flex;
     flex-direction: column;
-    border-inline-start: 1px solid var(--mnl-border-subtle);
+    border-inline-start: 1px solid var(--mnl-border);
     color: var(--mnl-text);
     font-size: var(--mnl-text-xs);
 }
@@ -31,14 +31,26 @@
     color: var(--mnl-subtext);
 }
 
-.month-strip__month[data-month="current"] {
-    background: var(--mnl-accent-soft);
-    box-shadow: inset 0 calc(-1 * var(--mnl-space-1)) 0 var(--mnl-accent);
+/* The current month is underlined in the accent, on a tile that is a link and on one that isn't */
+.month-strip__month[data-month="current"],
+.month-strip__month[data-month="current"] .month-strip__link {
+    box-shadow: inset 0 -3px 0 var(--mnl-accent);
 }
 
 .month-strip__month[data-month="year"] {
     font-weight: var(--mnl-weight-semibold);
-    border-inline-start-color: var(--mnl-border);
+}
+
+/* The selected tile is inverted: the year's, or the month whose table is open */
+.month-strip__month[data-selected="true"] {
+    background: var(--mnl-text);
+    color: var(--mnl-surface);
+}
+
+.month-strip__month[data-selected="true"] .month-strip__state,
+.month-strip__month[data-selected="true"] ::deep .budget-net,
+.month-strip__month[data-selected="true"] ::deep .budget-net__was {
+    color: var(--mnl-surface);
 }
 
 .month-strip__name {
@@ -50,7 +62,7 @@
     white-space: nowrap;
 }
 
-.month-strip__month[data-month="current"] .month-strip__state {
+.month-strip__month[data-month="current"]:not([data-selected="true"]) .month-strip__state {
     color: var(--mnl-accent-strong);
     font-weight: var(--mnl-weight-semibold);
 }
@@ -70,13 +82,13 @@
     background: var(--mnl-surface-alt);
 }
 
+.month-strip__month[data-selected="true"] .month-strip__link:hover {
+    background: transparent;
+}
+
 .month-strip__link:focus-visible {
     outline: 2px solid var(--mnl-focus-ring);
     outline-offset: -2px;
-}
-
-.month-strip__link[data-open="true"] {
-    box-shadow: inset 0 calc(-1 * var(--mnl-space-1)) 0 var(--mnl-text);
 }
 
 /* The year tile has no link: it keeps the tile's padding itself */

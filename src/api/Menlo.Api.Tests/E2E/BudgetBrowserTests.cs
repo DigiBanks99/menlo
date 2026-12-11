@@ -72,8 +72,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             ILocator months = page.GetByTestId("budget-month");
             await Expect(months.Nth(2)).ToHaveAttributeAsync("aria-current", "date");
             await Expect(months.Nth(1)).ToHaveAttributeAsync("data-month", "frozen");
-            string march = await months.Nth(2).EvaluateAsync<string>("tile => getComputedStyle(tile).backgroundColor");
-            string april = await months.Nth(3).EvaluateAsync<string>("tile => getComputedStyle(tile).backgroundColor");
+            string march = await months.Nth(2).EvaluateAsync<string>("tile => getComputedStyle(tile).boxShadow");
+            string april = await months.Nth(3).EvaluateAsync<string>("tile => getComputedStyle(tile).boxShadow");
             march.ShouldNotBe(april);
         }
 
@@ -88,6 +88,94 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         {
             await Expect(page.GetByTestId("budget-rail-panel")).ToHaveCountAsync(0);
             await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task TheBudgetFrameKeepsTheStripAboveAndTheRailInsideTheGridCard()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 1440, Height = 900 });
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}");
+        ILocator strip = page.GetByTestId("budget-month-strip");
+        ILocator card = page.GetByTestId("budget-card");
+        ILocator rail = page.GetByTestId("budget-rail");
+        ILocator panel = page.GetByTestId("budget-rail-panel");
+        await Expect(card).ToBeVisibleAsync();
+
+        await ItShouldShowTheYearTileInFull();
+        await ItShouldKeepTheStripOutsideAndAboveTheCard();
+        await ItShouldPinTheRailToTheCardsLeftEdgeAtItsFullHeight();
+
+        await page.GetByTestId("budget-rail-key").ClickAsync();
+        await ItShouldOpenAFrostedPanelOverTheGridInsideTheCard();
+
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(panel).ToHaveCountAsync(0);
+
+        await page.GetByTestId("budget-rail-key").ClickAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await page.GetByTestId("budget-title").ClickAsync();
+        await Expect(panel).ToHaveCountAsync(0);
+
+        await page.GetByTestId("budget-rail-key").ClickAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await page.Mouse.MoveAsync(5, 5);
+        await Expect(panel).ToHaveCountAsync(0);
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowTheYearTileInFull()
+        {
+            LocatorBoundingBoxResult? tile = await page.GetByTestId("budget-month-year").BoundingBoxAsync();
+            LocatorBoundingBoxResult? bounds = await strip.BoundingBoxAsync();
+            tile.ShouldNotBeNull();
+            bounds.ShouldNotBeNull();
+            (tile.X + tile.Width).ShouldBeLessThanOrEqualTo(bounds.X + bounds.Width + 1);
+            (tile.X + tile.Width).ShouldBeLessThanOrEqualTo(1440);
+            bool scrolls = await strip.EvaluateAsync<bool>("element => element.scrollWidth > element.clientWidth");
+            scrolls.ShouldBeFalse();
+        }
+
+        async Task ItShouldKeepTheStripOutsideAndAboveTheCard()
+        {
+            LocatorBoundingBoxResult? stripBox = await strip.BoundingBoxAsync();
+            LocatorBoundingBoxResult? cardBox = await card.BoundingBoxAsync();
+            (stripBox!.Y + stripBox.Height).ShouldBeLessThanOrEqualTo(cardBox!.Y);
+            (await card.GetByTestId("budget-month-strip").CountAsync()).ShouldBe(0);
+            (await card.GetByTestId("budget-actuals-legend").CountAsync()).ShouldBe(0);
+        }
+
+        async Task ItShouldPinTheRailToTheCardsLeftEdgeAtItsFullHeight()
+        {
+            LocatorBoundingBoxResult? railBox = await rail.BoundingBoxAsync();
+            LocatorBoundingBoxResult? cardBox = await card.BoundingBoxAsync();
+            railBox!.X.ShouldBeInRange(cardBox!.X, cardBox.X + 4);
+            railBox.Y.ShouldBeInRange(cardBox.Y, cardBox.Y + 4);
+            (cardBox.Y + cardBox.Height - (railBox.Y + railBox.Height)).ShouldBeInRange(0, 4);
+        }
+
+        async Task ItShouldOpenAFrostedPanelOverTheGridInsideTheCard()
+        {
+            await Expect(panel).ToBeVisibleAsync();
+            LocatorBoundingBoxResult? panelBox = await panel.BoundingBoxAsync();
+            LocatorBoundingBoxResult? cardBox = await card.BoundingBoxAsync();
+            LocatorBoundingBoxResult? railBox = await rail.BoundingBoxAsync();
+            panelBox!.X.ShouldBeGreaterThanOrEqualTo(railBox!.X + railBox.Width - 1);
+            (panelBox.X + panelBox.Width).ShouldBeLessThanOrEqualTo(cardBox!.X + cardBox.Width);
+            panelBox.Width.ShouldBe(384, 2);
+            string blur = await panel.EvaluateAsync<string>("element => getComputedStyle(element).backdropFilter");
+            blur.ShouldContain("blur(10px)");
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
