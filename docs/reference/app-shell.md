@@ -2,7 +2,7 @@
 
 The app shell is the frame around every signed-in page: the primary navigation, a header and the content area.
 
-The shell is the `MnlAppShell` component in `Menlo.Ui`. Pages don't use it directly: they render inside `AppPage` (`src/api/Menlo.Api/Ui/Shared/AppPage.razor`), which wraps the page in `MnlDocument` and `MnlAppShell` and passes on the `PageContext` the endpoint built.
+The shell is the `MnlAppShell` component in `Menlo.Ui`. Pages don't use it directly: they render inside `AppPage` (`src/api/Menlo.Api/Ui/Shared/AppPage.razor`), which wraps the page in `MnlDocument` and `MnlAppShell` and passes on the `PageContext` the endpoint built. A page's own scripts, under the host's `wwwroot`, go in its `Scripts` parameter, such as `js/budget-rail.js`; `MnlDocument` loads each deferred.
 
 ## When the shell shows
 
