@@ -213,8 +213,8 @@ public sealed record BudgetPageModel(
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
 
-    /// <summary>What the eyebrow above the title says: the view being shown, or the household budget for the whole plan.</summary>
-    public string Eyebrow => Views is { Current: { Net: not null } view } ? $"{view.Name} view" : "Household budget";
+    /// <summary>What the eyebrow above the title says: the view being shown, such as "Whole plan view", or the household budget when there are no views.</summary>
+    public string Eyebrow => Views is { } views ? $"{views.Current.Name} view" : "Household budget";
 
     /// <summary>Whether the grid has an actual to explain, so the legend shows above it.</summary>
     public bool ShowActualsLegend => Rows.Any(row => row.Lines.Any(line => line.Actuals is { } actuals && actuals.Any(actual => actual is not null)));
@@ -370,7 +370,7 @@ public sealed record BudgetPageModel(
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
             month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), rows),
-            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews),
+            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, BudgetMonthTile.ForYear(query.Year, plan).Net),
             view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,

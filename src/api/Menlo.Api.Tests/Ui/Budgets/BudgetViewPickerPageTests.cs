@@ -43,7 +43,8 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
             () => Name(choices[0]).ShouldBe("Whole plan"),
             () => choices[0].GetAttribute("aria-current").ShouldBe("true"),
             () => choices.Count(choice => choice.GetAttribute("aria-current") == "true").ShouldBe(1),
-            () => choices[0].FindByTestId("budget-view-net").ShouldBeNull());
+            () => Net(choices[0]).ShouldContain(MoneyFormat.Rand(-48_000m)),
+            () => document.ByTestId("budget-eyebrow").TextContent.Trim().ShouldBe("Whole plan view"));
 
         void ItShouldShowTheHouseholdsNetForTheYear() => document.ShouldSatisfyAllConditions(
             () => Name(choices[1]).ShouldBe("Household"),

@@ -1,6 +1,6 @@
 @*
     The budget page's month strip: the twelve months and the year, joined into one row. Frozen months are shaded and
-    the current month is marked. Each tile shows its net once the budget has lines: income less expenses. While proposals
+    the current month has an accent underline; neither says so in visible text, only for a screen reader. Each tile shows its net once the budget has lines: income less expenses. While proposals
     are previewed, a net they change shows the stored plan's net struck through. A month is a link that opens its table
     in place of the grid, and closes it again; the open month is in the URL (?month=).
 *@
@@ -14,7 +14,7 @@
                 <span class="month-strip__name">@month.Name</span>
                 @if (month.StateLabel is not null)
                 {
-                    <span class="month-strip__state">@month.StateLabel</span>
+                    <span class="mnl-visually-hidden" data-testid="budget-month-state">, @month.StateLabel</span>
                 }
                 <BudgetNet Tile="month" />
             </a>

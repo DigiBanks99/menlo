@@ -167,17 +167,29 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
             () => document.ByTestId("budget-title").TextContent.Trim().ShouldBe($"{year} budget"),
             () => document.FindByTestId("budget-create-offer").ShouldBeNull());
 
-        void ItShouldShadeJanuaryToJuneAsFrozen() => months.Take(6).ShouldAllBe(m =>
-            m.GetAttribute("data-month") == "frozen" && m.TextContent.Contains("Frozen"));
+        void ItShouldShadeJanuaryToJuneAsFrozen()
+        {
+            months.Take(6).Select(m => m.GetAttribute("data-month")).ShouldAllBe(state => state == "frozen");
+            months.Take(6).Select(HiddenState).ShouldAllBe(text => text == ", Frozen");
+        }
 
         void ItShouldMarkJulyAsTheCurrentMonth()
         {
             months.Length.ShouldBe(12);
             months[6].GetAttribute("data-month").ShouldBe("current");
             months[6].GetAttribute("aria-current").ShouldBe("date");
-            months[6].TextContent.ShouldContain("This month");
+            HiddenState(months[6]).ShouldBe(", This month");
             months.Where(m => m.HasAttribute("aria-current")).ShouldHaveSingleItem();
             months.Skip(7).ShouldAllBe(m => m.GetAttribute("data-month") == "ahead");
+        }
+
+        // The state shows in the tile's shading and underline; its words are only for a screen reader
+        static string HiddenState(IElement tile)
+        {
+            IElement state = tile.ByTestId("budget-month-state");
+            state.ClassList.ShouldContain("mnl-visually-hidden");
+            tile.QuerySelector(".month-strip__state").ShouldBeNull();
+            return state.TextContent;
         }
 
         void ItShouldEndTheStripWithTheYear() => document.ByTestId("budget-month-year").TextContent.Trim().ShouldBe("Year");
