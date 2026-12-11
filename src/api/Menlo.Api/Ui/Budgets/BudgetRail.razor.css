@@ -71,6 +71,50 @@
     box-shadow: var(--mnl-shadow-md);
 }
 
+/* Every section is a row in the panel; the open one shows its body under its head */
+.budget-rail__row,
+.budget-rail__section-head {
+    display: flex;
+    align-items: center;
+    gap: var(--mnl-space-2);
+    padding-block: var(--mnl-space-2);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-rail__row {
+    color: var(--mnl-text);
+    text-decoration: none;
+}
+
+.budget-rail__row:hover {
+    color: var(--mnl-accent-strong);
+}
+
+.budget-rail__row:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+}
+
+.budget-rail__row,
+.budget-rail__section {
+    border-block-end: 1px solid var(--mnl-border-subtle);
+}
+
+.budget-rail__row .budget-rail__marker {
+    margin-inline-start: auto;
+}
+
+.budget-rail__section-head .budget-rail__marker {
+    margin-inline-start: auto;
+}
+
+.budget-rail__marker {
+    color: var(--mnl-subtext);
+}
+
+.budget-rail__section-body {
+    padding-block: var(--mnl-space-2) var(--mnl-space-3);
+}
+
 .budget-card__content {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

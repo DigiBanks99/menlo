@@ -29,45 +29,64 @@
     @if (Model.OpenSection is { } open)
     {
         <section id="@PanelId" class="budget-rail__panel" aria-labelledby="budget-rail-heading" data-testid="budget-rail-panel">
-            <MnlStack Gap="MnlGap.Sm">
-                <MnlCluster Justify="MnlJustify.Between">
-                    <MnlHeading Level="2" Size="MnlTextSize.Md" id="budget-rail-heading">@open.Section.Label</MnlHeading>
-                    <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
-                               data-rail-close data-testid="budget-rail-close" @attributes="BudgetRegion.GoTo(Model.CloseUrl)">Close</MnlButton>
-                </MnlCluster>
-                @if (open.Receipts is { } receipts)
+            @foreach (BudgetRailItem item in Model.Rail)
+            {
+                if (item.IsOpen)
                 {
-                    <ReceiptsRail Model="receipts" />
-                }
-                else if (open.Checklist is { } checklist)
-                {
-                    <BudgetChecklist Model="checklist" />
-                }
-                else if (open.Triggers is { } triggers)
-                {
-                    <BudgetTriggers Model="triggers" />
-                }
-                else if (open.Proposals is { } proposals)
-                {
-                    <BudgetProposals Model="proposals" />
-                }
-                else if (open.YearTools is { } yearTools)
-                {
-                    <BudgetYearTools Model="yearTools" />
-                }
-                else if (open.Who is { } who)
-                {
-                    <BudgetWho Model="who" />
-                }
-                else if (open.Section.Key == BudgetRailSection.KeyKey)
-                {
-                    <BudgetKey />
+                    <div class="budget-rail__section" data-open="true" data-testid="budget-rail-section">
+                        <div class="budget-rail__section-head">
+                            <MnlIcon Name="item.Section.Icon" Size="MnlSize.Sm" />
+                            <MnlHeading Level="2" Size="MnlTextSize.Md" id="budget-rail-heading">@item.Section.Label</MnlHeading>
+                            <span class="budget-rail__marker" aria-hidden="true">▾</span>
+                            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
+                                       data-rail-close data-testid="budget-rail-close" @attributes="BudgetRegion.GoTo(Model.CloseUrl)">Close</MnlButton>
+                        </div>
+                        <div class="budget-rail__section-body">
+                            @if (item.Receipts is { } receipts)
+                            {
+                                <ReceiptsRail Model="receipts" />
+                            }
+                            else if (item.Checklist is { } checklist)
+                            {
+                                <BudgetChecklist Model="checklist" />
+                            }
+                            else if (item.Triggers is { } triggers)
+                            {
+                                <BudgetTriggers Model="triggers" />
+                            }
+                            else if (item.Proposals is { } proposals)
+                            {
+                                <BudgetProposals Model="proposals" />
+                            }
+                            else if (item.YearTools is { } yearTools)
+                            {
+                                <BudgetYearTools Model="yearTools" />
+                            }
+                            else if (item.Who is { } who)
+                            {
+                                <BudgetWho Model="who" />
+                            }
+                            else if (item.Section.Key == BudgetRailSection.KeyKey)
+                            {
+                                <BudgetKey />
+                            }
+                            else
+                            {
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@item.Section.Empty</MnlText>
+                            }
+                        </div>
+                    </div>
                 }
                 else
                 {
-                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@open.Section.Empty</MnlText>
+                    <a class="budget-rail__row" href="@item.ToggleUrl" data-testid="@($"budget-rail-row-{item.Section.Key}")"
+                       @attributes="BudgetRegion.GoTo(item.ToggleUrl)">
+                        <MnlIcon Name="item.Section.Icon" Size="MnlSize.Sm" />
+                        <span>@item.Section.Label</span>
+                        <span class="budget-rail__marker" aria-hidden="true">▸</span>
+                    </a>
                 }
-            </MnlStack>
+            }
         </section>
     }
 

@@ -101,7 +101,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
     }
 
     [Test]
-    public async Task ALegendAboveTheGridExplainsTheBandsAndTheStandIn()
+    public async Task AKeyLineAboveTheGridExplainsPlannedActualAndTheBands()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
@@ -110,10 +110,13 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
 
         IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
 
-        IElement legend = page.ByTestId("budget-actuals-legend");
-        legend.QuerySelectorAll("[data-testid='budget-actuals-legend-entry']").Select(e => e.TextContent.Trim()).ShouldBe(
-            ["On plan", "Better", "Worse", "Well worse", "Not known yet", "Plan standing in, nothing recorded"]);
-        legend.QuerySelector("[data-standin='true']").ShouldNotBeNull();
+        IElement key = page.ByTestId("budget-key-line");
+        key.TextContent.ShouldContain("Top: planned");
+        key.TextContent.ShouldContain("Below: actual");
+        key.QuerySelectorAll("[data-testid='budget-key-line-chip']").Select(e => e.TextContent.Trim()).ShouldBe(
+            ["on plan", "worse", "15%+ worse", "better"]);
+        key.QuerySelectorAll("abbr").Select(e => e.TextContent.Trim()).ShouldBe(["Y", "C", "S", "E", "O"]);
+        key.TextContent.ShouldContain("More in the");
     }
 
     [Test]
@@ -126,7 +129,7 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
 
         IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
 
-        page.FindByTestId("budget-actuals-legend").ShouldBeNull();
+        page.FindByTestId("budget-key-line").ShouldBeNull();
     }
 
     [Test]
