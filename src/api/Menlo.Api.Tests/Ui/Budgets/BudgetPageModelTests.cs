@@ -15,7 +15,7 @@ public sealed class BudgetPageModelTests
     [Test]
     public void TheCurrentYearIsShownInJuly()
     {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2025, 2026], July2026);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026);
 
         ItShouldFreezeJanuaryToJune();
         ItShouldMarkJulyAsTheCurrentMonth();
@@ -43,7 +43,7 @@ public sealed class BudgetPageModelTests
     [Arguments(2027, 0, 0)]
     public void AYearOtherThanTheCurrentOneIsShown(int year, int frozen, int current)
     {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(year), exists: true, [year], July2026);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(year), exists: true, July2026);
 
         ItShouldFreezeOnlyMonthsBeforeTheCurrentMonth();
         ItShouldMarkNoCurrentMonth();
@@ -56,20 +56,42 @@ public sealed class BudgetPageModelTests
     [Test]
     public void AYearWithNoBudgetIsShown()
     {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2027), exists: false, [2025, 2026], July2026);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2027), exists: false, July2026);
 
         ItShouldOfferToCreateIt();
-        ItShouldListItInThePickerAsHavingNoBudget();
+        ItShouldStillLinkToTheYearsEitherSide();
 
         void ItShouldOfferToCreateIt() => model.Offer.ShouldSatisfyAllConditions(
             o => o.Action.ShouldBe("/budgets"),
             o => o.Year.ShouldBe("2027"),
             o => o.Label.ShouldBe("Create the 2027 budget"));
 
-        void ItShouldListItInThePickerAsHavingNoBudget() => model.ShouldSatisfyAllConditions(
-            m => m.ShowYearPicker.ShouldBeTrue(),
-            m => m.Years.Select(o => o.Label).ShouldBe(["2025", "2026", "2027 (no budget yet)"]),
-            m => m.SelectedYear.ShouldBe("2027"));
+        void ItShouldStillLinkToTheYearsEitherSide() => model.YearNav.ShouldSatisfyAllConditions(
+            n => n.PreviousUrl.ShouldBe("/budgets?year=2026"),
+            n => n.NextUrl.ShouldBe("/budgets?year=2028"),
+            n => n.ThisYearUrl.ShouldBe("/budgets?year=2026"));
+    }
+
+    [Test]
+    public void TheTitleLinksToThePreviousAndNextYearsKeepingTheView()
+    {
+        BudgetQuery query = new(2026, Panel: "triggers", Month: 3, View: "household");
+
+        BudgetYearNavModel nav = BudgetPageModel.Create(query, exists: true, July2026).YearNav;
+
+        nav.ShouldSatisfyAllConditions(
+            n => n.PreviousUrl.ShouldBe("/budgets?year=2025&view=household"),
+            n => n.NextUrl.ShouldBe("/budgets?year=2027&view=household"));
+    }
+
+    [Test]
+    public void ThisYearIsOfferedOnlyWhileAnotherYearIsShown()
+    {
+        BudgetYearNavModel current = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026).YearNav;
+        BudgetYearNavModel earlier = BudgetPageModel.Create(new BudgetQuery(2024, View: "household"), exists: true, July2026).YearNav;
+
+        current.ThisYearUrl.ShouldBeNull();
+        earlier.ThisYearUrl.ShouldBe("/budgets?year=2026&view=household");
     }
 
     [Test]
@@ -83,7 +105,7 @@ public sealed class BudgetPageModelTests
             new(Guid.NewGuid(), "Insurance", null, [])
         ];
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, categories);
 
         ItShouldListEachCategoryFollowedByItsSubcategories();
         ItShouldLetOnlyATopLevelCategoryTakeASubcategory();
@@ -125,7 +147,7 @@ public sealed class BudgetPageModelTests
             new(salary, "Salary", null, true, [new(Guid.NewGuid(), "Pay", LineDirection.Income, allYear, 540000m)])
         ]);
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories, plan: plan);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, categories, plan: plan);
         BudgetLineRow waterLine = model.Rows[1].Lines.ShouldHaveSingleItem();
         BudgetLineRow pay = model.Rows[2].Lines.ShouldHaveSingleItem();
 
@@ -162,25 +184,15 @@ public sealed class BudgetPageModelTests
     {
         CategoryDto[] categories = [new(Guid.NewGuid(), "Insurance", null, [])];
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, categories);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, categories);
 
         model.Rows.ShouldHaveSingleItem().Lines.ShouldBeEmpty();
     }
 
     [Test]
-    public void NoYearHasABudget()
-    {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: false, [], July2026);
-
-        ItShouldHideTheYearPicker();
-
-        void ItShouldHideTheYearPicker() => model.ShowYearPicker.ShouldBeFalse();
-    }
-
-    [Test]
     public void ASideRailSectionIsOpen()
     {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, "triggers"), exists: true, [2026], July2026);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, "triggers"), exists: true, July2026);
 
         ItShouldShowTheSection();
         ItShouldMarkItsIconAsExpanded();
@@ -206,7 +218,7 @@ public sealed class BudgetPageModelTests
     [Test]
     public void TheSideRailIsClosed()
     {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026);
 
         ItShouldListEverySectionInOrder();
         ItShouldShowNoSection();
@@ -280,7 +292,7 @@ public sealed class BudgetPageModelTests
             new(salary, "Salary", null, false, [new PlanLineDto(pay, "Pay", LineDirection.Income, new decimal[12], 0)])
         ]);
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Edit: water), exists: true, [2026], July2026, categories, plan: plan);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Edit: water), exists: true, July2026, categories, plan: plan);
         BudgetCategoryRow[] rows = [.. model.Rows];
         BudgetPlanFormModel form = rows[1].Form!;
 
@@ -393,7 +405,7 @@ public sealed class BudgetPageModelTests
         ]);
         BudgetQuery query = new(2026, BudgetRailSection.ChecklistKey, insurance);
 
-        BudgetChecklistModel checklist = BudgetPageModel.Create(query, exists: true, [2026], July2026, plan: plan)
+        BudgetChecklistModel checklist = BudgetPageModel.Create(query, exists: true, July2026, plan: plan)
             .Rail.Single(item => item.Section.Key == BudgetRailSection.ChecklistKey).Checklist!;
 
         ItShouldCountOnlyCategoriesWithNoSubcategories();
@@ -439,7 +451,7 @@ public sealed class BudgetPageModelTests
             c => c.Message.ShouldBe("No categories yet. Add one in the grid, then plan its lines."));
 
         void ItShouldGiveOnlyTheChecklistSectionAChecklist() =>
-            BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: setUp).Rail
+            BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: setUp).Rail
                 .Where(item => item.Checklist is not null)
                 .Select(item => item.Section.Key)
                 .ShouldBe([BudgetRailSection.ChecklistKey]);
@@ -467,7 +479,7 @@ public sealed class BudgetPageModelTests
     {
         PlanDto plan = Plan(Line(LineDirection.Income, 5000m), Line(LineDirection.Expense, 1200m), Line(LineDirection.Expense, 300m));
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: plan);
 
         model.Months.ShouldAllBe(m => m.Net == Money(3500m) && m.WasNet == null && m.Sign == "positive");
         model.YearTile.Net.ShouldBe(Money(42000m));
@@ -478,7 +490,7 @@ public sealed class BudgetPageModelTests
     {
         PlanDto plan = Plan(Line(LineDirection.Income, 800m), Line(LineDirection.Expense, 1300m));
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: plan);
 
         model.Months[0].Net.ShouldBe(Money(-500m));
         model.Months[0].Sign.ShouldBe("negative");
@@ -489,7 +501,7 @@ public sealed class BudgetPageModelTests
     {
         PlanDto plan = Plan(Line(LineDirection.Income, 5000m), Line(LineDirection.Expense, 1200m, stored: 1000m));
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: plan);
 
         model.Months[6].ShouldSatisfyAllConditions(
             m => m.Net.ShouldBe(Money(3800m)),
@@ -502,7 +514,7 @@ public sealed class BudgetPageModelTests
     {
         PlanDto plan = Plan(Line(LineDirection.Income, 5000m), Line(LineDirection.Expense, 1000m, stored: 1000m));
 
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: plan);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: plan);
 
         model.Months.ShouldAllBe(m => m.WasNet == null);
         model.YearTile.WasNet.ShouldBeNull();
@@ -511,8 +523,8 @@ public sealed class BudgetPageModelTests
     [Test]
     public void NoNetsAreShownWhileThePlanHasNoLines()
     {
-        BudgetPageModel none = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026);
-        BudgetPageModel empty = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, [2026], July2026, plan: Plan());
+        BudgetPageModel none = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026);
+        BudgetPageModel empty = BudgetPageModel.Create(new BudgetQuery(2026), exists: true, July2026, plan: Plan());
 
         none.Months.ShouldAllBe(m => m.Net == null);
         empty.Months.ShouldAllBe(m => m.Net == null);
@@ -530,7 +542,7 @@ public sealed class BudgetPageModelTests
         PlanDto plan = new(2026, [new PlanCategoryDto(categoryId, "Home", null, true, [stored])]);
 
         BudgetPageModel model = BudgetPageModel.Create(
-            new BudgetQuery(2026, Edit: categoryId), exists: true, [2026], July2026, categories, plan: preview, formPlan: plan);
+            new BudgetQuery(2026, Edit: categoryId), exists: true, July2026, categories, plan: preview, formPlan: plan);
 
         model.Rows.Single().Lines.Single().Months[0].ShouldBe(Money(1200m));
         model.Rows.Single().Form!.Lines.Single().Amount.ShouldBe(1000m);

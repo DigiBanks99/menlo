@@ -166,8 +166,8 @@ public sealed class BudgetTriggersModelTests
     public void OnlyTheTriggersSectionCarriesTriggersAndOnlyWhenTheyAreLoaded()
     {
         BudgetPageModel loaded = BudgetPageModel.Create(
-            new BudgetQuery(2026, "triggers"), exists: true, [2026], July2026, triggers: [Trigger("New job", 9)]);
-        BudgetPageModel notLoaded = BudgetPageModel.Create(new BudgetQuery(2026, "triggers"), exists: true, [2026], July2026);
+            new BudgetQuery(2026, "triggers"), exists: true, July2026, triggers: [Trigger("New job", 9)]);
+        BudgetPageModel notLoaded = BudgetPageModel.Create(new BudgetQuery(2026, "triggers"), exists: true, July2026);
 
         loaded.Rail.Where(i => i.Triggers is not null).Select(i => i.Section.Key).ShouldBe(["triggers"]);
         notLoaded.Rail.ShouldAllBe(i => i.Triggers == null);

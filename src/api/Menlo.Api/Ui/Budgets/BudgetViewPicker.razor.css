@@ -1,55 +1,85 @@
-/* The picker sits in the header's row: it may shrink to the page's width, and its list scrolls inside it */
-.budget-views {
-    min-inline-size: 0;
-    max-inline-size: 100%;
+.view-menu {
+    position: relative;
 }
 
-/* A row of linked choices; on a narrow screen it scrolls sideways on its own */
-.budget-views__list {
-    display: flex;
+/* The pill: the same 2px border and soft shadow as the month strip */
+.view-menu__button {
+    display: inline-flex;
+    align-items: center;
     gap: var(--mnl-space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    overflow-x: auto;
-    position: relative; /* keeps the visually hidden labels inside the scrolling list */
-}
-
-.budget-views__choice {
-    display: flex;
-    flex-direction: column;
-    padding: var(--mnl-space-2) var(--mnl-space-3);
-    border: 1px solid var(--mnl-border);
-    border-radius: var(--mnl-radius-xl);
+    padding: var(--mnl-space-2) var(--mnl-space-4);
+    border: 2px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-full);
     background: var(--mnl-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 3px 8px rgb(0 0 0 / 0.07);
     color: var(--mnl-text);
-    font-size: var(--mnl-text-xs);
-    text-decoration: none;
-    white-space: nowrap;
+    font-weight: var(--mnl-weight-semibold);
+    cursor: pointer;
+    list-style: none;
 }
 
-.budget-views__choice:hover {
-    background: var(--mnl-surface-alt);
+.view-menu__button::-webkit-details-marker {
+    display: none;
 }
 
-.budget-views__choice:focus-visible {
+.view-menu__button:focus-visible {
     outline: 2px solid var(--mnl-focus-ring);
     outline-offset: 2px;
 }
 
-.budget-views__choice[aria-current="true"] {
-    background: var(--mnl-accent-soft);
+.view-menu[open] .view-menu__button {
     border-color: var(--mnl-accent);
 }
 
-.budget-views__name {
+/* The menu opens under the pill, flush with its right edge, and may not be wider than the screen */
+.view-menu__list {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: calc(100% + var(--mnl-space-1));
+    z-index: 10;
+    min-inline-size: min(16rem, calc(100vw - 2rem));
+    max-block-size: 60vh;
+    overflow-y: auto;
+    margin: 0;
+    padding: var(--mnl-space-1);
+    list-style: none;
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-md);
+    background: var(--mnl-surface);
+    box-shadow: var(--mnl-shadow-md, 0 8px 24px rgb(0 0 0 / 0.25));
+}
+
+.view-menu__choice {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--mnl-space-3);
+    align-items: baseline;
+    padding: var(--mnl-space-2) var(--mnl-space-3);
+    border-radius: var(--mnl-radius-sm);
+    color: var(--mnl-text);
+    font-size: var(--mnl-text-sm);
+    text-decoration: none;
+}
+
+.view-menu__choice:hover {
+    background: var(--mnl-surface-alt);
+}
+
+.view-menu__choice:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+}
+
+.view-menu__choice[aria-current="true"] {
+    background: var(--mnl-accent-soft);
     font-weight: var(--mnl-weight-semibold);
 }
 
-.budget-views__net {
+.view-menu__net {
+    color: var(--mnl-subtext);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.budget-views__net[data-sign="negative"] {
+.view-menu__net[data-sign="negative"] {
     color: var(--mnl-error);
 }

@@ -6,18 +6,12 @@
     <MnlStack Gap="MnlGap.Lg" data-testid="budget-page">
         <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
             <MnlStack Gap="MnlGap.Xs">
-                <MnlEyebrow Tone="MnlTextTone.Subtle">Household budget</MnlEyebrow>
-                <MnlHeading Level="1" data-testid="budget-title">@Model.Title</MnlHeading>
+                <MnlEyebrow Tone="MnlTextTone.Subtle" data-testid="budget-eyebrow">@Model.Eyebrow</MnlEyebrow>
+                <BudgetYearNav Model="Model.YearNav" Title="@Model.Title" />
             </MnlStack>
             @if (Model.Views is { } views)
             {
                 <BudgetViewPicker Model="views" />
-            }
-            @if (Model.ShowYearPicker)
-            {
-                <form action="@BudgetQuery.Path" method="get" hx-get="@BudgetQuery.Path" hx-trigger="change" hx-target="body" hx-push-url="true">
-                    <MnlSelect Name="year" Value="@Model.SelectedYear" Options="Model.Years" aria-label="Budget year" data-testid="budget-year-picker" />
-                </form>
             }
         </MnlCluster>
 

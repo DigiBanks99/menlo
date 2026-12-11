@@ -93,8 +93,8 @@ public sealed class BudgetProposalWorkModelTests
     {
         BudgetQuery query = new(2026);
 
-        BudgetPageModel working = BudgetPageModel.Create(query, true, [2026], July2026, working: Proposal("New school"));
-        BudgetPageModel plan = BudgetPageModel.Create(query, true, [2026], July2026);
+        BudgetPageModel working = BudgetPageModel.Create(query, true, July2026, working: Proposal("New school"));
+        BudgetPageModel plan = BudgetPageModel.Create(query, true, July2026);
 
         working.Working!.Name.ShouldBe("New school");
         plan.Working.ShouldBeNull();
@@ -106,7 +106,7 @@ public sealed class BudgetProposalWorkModelTests
         ProposalDto school = Proposal("New school");
 
         BudgetPageModel page = BudgetPageModel.Create(
-            new BudgetQuery(2026, BudgetRailSection.ProposalsKey), true, [2026], July2026, proposals: [school], working: school);
+            new BudgetQuery(2026, BudgetRailSection.ProposalsKey), true, July2026, proposals: [school], working: school);
 
         page.OpenSection!.Proposals!.Items.Single().IsWorking.ShouldBeTrue();
     }

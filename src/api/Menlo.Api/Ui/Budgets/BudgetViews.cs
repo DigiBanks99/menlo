@@ -1,6 +1,7 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using System.Globalization;
 
@@ -13,7 +14,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Url">The address of the page showing this view.</param>
 /// <param name="IsSelected">Whether it is the view the page shows.</param>
 /// <param name="Net">The view's net for the year, such as "-1 200.00", or null for the whole plan, which has no view.</param>
-public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, string? Net)
+/// <param name="Icon">The icon the view button shows while this is the view.</param>
+public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, string? Net, MnlIconName Icon)
 {
     /// <summary>The value of the choice's aria-current.</summary>
     public string? AriaCurrent => IsSelected ? "true" : null;
@@ -28,6 +30,9 @@ public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, 
 /// <param name="Choices">The choices, in order.</param>
 public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choices)
 {
+    /// <summary>The view the page shows: the selected choice, or the whole plan.</summary>
+    public BudgetViewChoice Current => Choices.FirstOrDefault(choice => choice.IsSelected) ?? Choices[0];
+
     /// <summary>The query value that selects the household view.</summary>
     public const string Household = "household";
 
@@ -45,12 +50,13 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
     /// <param name="rentalUnits">The household's rental units' views, each listed after the members with its rental profit.</param>
     public static BudgetViewPickerModel For(BudgetQuery query, BudgetViewDto household, IReadOnlyList<RentalViewDto>? rentalUnits = null) => new(
     [
-        new BudgetViewChoice("Whole plan", (query with { View = null }).Url(), query.View is null, null),
+        new BudgetViewChoice("Whole plan", (query with { View = null }).Url(), query.View is null, null, MnlIconName.Wallet),
         new BudgetViewChoice(
             "Household",
             (query with { View = Household }).Url(),
             query.View == Household,
-            MoneyFormat.Number(household.Totals.NetPlanned.Sum())),
+            MoneyFormat.Number(household.Totals.NetPlanned.Sum()),
+            MnlIconName.House),
         .. (household.Members ?? []).Select(member =>
         {
             string id = member.MemberId.ToString();
@@ -58,7 +64,8 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
                 member.Name,
                 (query with { View = id }).Url(),
                 string.Equals(query.View, id, StringComparison.OrdinalIgnoreCase),
-                MoneyFormat.Number(member.NetPlanned.Sum()));
+                MoneyFormat.Number(member.NetPlanned.Sum()),
+                MnlIconName.Users);
         }),
         .. (rentalUnits ?? []).Select(unit =>
         {
@@ -67,7 +74,8 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
                 unit.Name,
                 (query with { View = value }).Url(),
                 string.Equals(query.View, value, StringComparison.OrdinalIgnoreCase),
-                MoneyFormat.Number(unit.Months.Sum(month => month.ProfitPlanned)));
+                MoneyFormat.Number(unit.Months.Sum(month => month.ProfitPlanned)),
+                MnlIconName.House);
         })
     ]);
 }

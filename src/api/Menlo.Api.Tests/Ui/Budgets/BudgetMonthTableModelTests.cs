@@ -37,7 +37,7 @@ public sealed class BudgetMonthTableModelTests
     [Test]
     public void TheMonthStripLinksEachMonthAndMarksTheOpenOne()
     {
-        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Month: 2), exists: true, [2026], July2026);
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Month: 2), exists: true, July2026);
 
         model.Months.Select(m => m.Url).ShouldBe([.. Enumerable.Range(1, 12).Select(m => m == 2 ? "/budgets?year=2026" : $"/budgets?year=2026&month={m}")]);
         model.Months.Select(m => m.Expanded).ShouldBe([.. Enumerable.Range(1, 12).Select(m => m == 2 ? "true" : "false")]);

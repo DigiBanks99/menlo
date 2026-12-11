@@ -36,9 +36,11 @@ public sealed class BudgetViewPickerBrowserTests(PostgresApiFixture fixture, Bro
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(2);
         await ItShouldShowTheWholePlan();
 
+        await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = "Household" }).ClickAsync();
         await ItShouldShowTheWholeLine();
 
+        await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = anna }).ClickAsync();
         await ItShouldShowTheirShare();
 

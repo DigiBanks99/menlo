@@ -102,7 +102,7 @@ public sealed class BudgetProposalsModelTests
         BudgetQuery query = new(2026, BudgetRailSection.ProposalsKey);
 
         BudgetPageModel page = BudgetPageModel.Create(
-            query, true, [2026], new DateOnly(2026, 7, 1), proposals: [Proposal("New school")]);
+            query, true, new DateOnly(2026, 7, 1), proposals: [Proposal("New school")]);
 
         page.Rail.Single(i => i.Section.Key == BudgetRailSection.ProposalsKey).Proposals!.Items.Single().Name.ShouldBe("New school");
         page.Rail.Where(i => i.Section.Key != BudgetRailSection.ProposalsKey).ShouldAllBe(i => i.Proposals == null);

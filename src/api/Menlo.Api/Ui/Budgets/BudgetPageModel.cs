@@ -127,8 +127,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Year">The year shown.</param>
 /// <param name="Title">The page heading, such as "2026 budget".</param>
 /// <param name="Exists">Whether the year has a budget. When it hasn't, the page offers to create it.</param>
-/// <param name="Years">The year picker's choices: the years with a budget, and the year shown.</param>
-/// <param name="SelectedYear">The year picker's value.</param>
+/// <param name="YearNav">The title's previous and next year links, and the way back to the current year.</param>
 /// <param name="Months">The month strip: twelve months.</param>
 /// <param name="YearTile">The month strip's last tile, for the whole year.</param>
 /// <param name="Rail">The side rail's sections.</param>
@@ -149,8 +148,7 @@ public sealed record BudgetPageModel(
     int Year,
     string Title,
     bool Exists,
-    IReadOnlyList<MnlOption> Years,
-    string SelectedYear,
+    BudgetYearNavModel YearNav,
     IReadOnlyList<BudgetMonthTile> Months,
     BudgetMonthTile YearTile,
     IReadOnlyList<BudgetRailItem> Rail,
@@ -171,11 +169,11 @@ public sealed record BudgetPageModel(
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
 
+    /// <summary>What the eyebrow above the title says: the view being shown, or the household budget for the whole plan.</summary>
+    public string Eyebrow => Views is { Current: { Net: not null } view } ? $"{view.Name} view" : "Household budget";
+
     /// <summary>Whether the grid has an actual to explain, so the legend shows above it.</summary>
     public bool ShowActualsLegend => Rows.Any(row => row.Lines.Any(line => line.Actuals is { } actuals && actuals.Any(actual => actual is not null)));
-
-    /// <summary>Whether to show the year picker: there is a budget to pick.</summary>
-    public bool ShowYearPicker => Years.Count > 1 || Exists;
 
     /// <summary>"open" while a side rail section is open, otherwise "closed". The CSS lays the frame out by it.</summary>
     public string RailState => OpenSection is null ? "closed" : "open";
@@ -185,7 +183,6 @@ public sealed record BudgetPageModel(
     /// </summary>
     /// <param name="query">The year and open section.</param>
     /// <param name="exists">Whether the year has a budget.</param>
-    /// <param name="years">The years that have a budget.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <param name="categories">The budget's top-level categories, each with its subcategories; empty when the year has no budget.</param>
     /// <param name="receipts">The receipts waiting to be checked, for the Payments section; none when it isn't loaded.</param>
@@ -210,7 +207,6 @@ public sealed record BudgetPageModel(
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
-        IReadOnlyList<int> years,
         DateOnly currentMonth,
         IReadOnlyList<CategoryDto>? categories = null,
         ReceiptListModel? receipts = null,
@@ -235,11 +231,7 @@ public sealed record BudgetPageModel(
         switchedOn ??= [];
         string year = query.Year.ToString(CultureInfo.InvariantCulture);
 
-        List<MnlOption> choices = [.. years.Union([query.Year]).Order().Select(y =>
-        {
-            string value = y.ToString(CultureInfo.InvariantCulture);
-            return new MnlOption(value, y == query.Year && !exists ? $"{value} (no budget yet)" : value);
-        })];
+        BudgetYearNavModel yearNav = BudgetYearNavModel.For(query, currentMonth.Year);
 
         BudgetMonthTile[] months =
         [
@@ -285,8 +277,7 @@ public sealed record BudgetPageModel(
             query.Year,
             $"{year} budget",
             exists,
-            choices,
-            year,
+            yearNav,
             months,
             yearTile,
             rail,
@@ -308,6 +299,31 @@ public sealed record BudgetPageModel(
             view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null);
+    }
+}
+
+/// <summary>
+/// The budget page title's year navigation: "‹ 2027 budget ›", and a way back to the current year.
+/// </summary>
+/// <param name="PreviousUrl">The address of the previous year's budget page; null before the first year a budget can have.</param>
+/// <param name="NextUrl">The address of the next year's budget page; null after the last year a budget can have.</param>
+/// <param name="ThisYearUrl">The address of the current year's page; null while the page shows the current year.</param>
+public sealed record BudgetYearNavModel(string? PreviousUrl, string? NextUrl, string? ThisYearUrl)
+{
+    /// <summary>
+    /// The navigation for a year. A year without a budget is as reachable as one with: its page offers to create it.
+    /// Each link keeps the view and the "Who it is for" filter, and drops what belongs to one year's page.
+    /// </summary>
+    /// <param name="query">The page's state.</param>
+    /// <param name="currentYear">The current year.</param>
+    public static BudgetYearNavModel For(BudgetQuery query, int currentYear)
+    {
+        string? To(int year) =>
+            year is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
+                ? new BudgetQuery(year, View: query.View, Who: query.Who).Url()
+                : null;
+
+        return new BudgetYearNavModel(To(query.Year - 1), To(query.Year + 1), query.Year == currentYear ? null : To(currentYear));
     }
 }
 

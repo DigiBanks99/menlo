@@ -1,0 +1,27 @@
+/* The title between its arrows; the "This year" button follows, and the row wraps on a narrow screen */
+.year-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mnl-space-2);
+}
+
+.year-nav__step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    border-radius: var(--mnl-radius-full);
+    color: var(--mnl-text);
+    text-decoration: none;
+}
+
+.year-nav__step:hover {
+    background: var(--mnl-surface-alt);
+}
+
+.year-nav__step:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: 2px;
+}
