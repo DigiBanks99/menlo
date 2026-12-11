@@ -144,11 +144,9 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
     public async Task AMemberOpensTheCurrentYearsBudgetInJuly()
     {
         int year = TestYears.Next();
-        int other = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MidJuly(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(other), Cancellation)).EnsureSuccessStatusCode();
 
         HttpResponseMessage response = await client.GetAsync("/budgets", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
@@ -162,7 +160,7 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
         ItShouldMarkTheGridsMonthsTheSameWay();
         ItShouldShowAnEmptyGrid();
         ItShouldShowTheSideRailsIcons();
-        ItShouldLetThemPickAnotherYear();
+        ItShouldLinkToTheAdjacentYearsInsteadOfAYearPicker();
 
         void ItShouldShowTheYearsBudget() => document.ShouldSatisfyAllConditions(
             () => response.StatusCode.ShouldBe(HttpStatusCode.OK),
@@ -202,12 +200,11 @@ public sealed class BudgetPageTests(PostgresApiFixture fixture) : TestFixture
             document.FindByTestId("budget-rail-panel").ShouldBeNull();
         }
 
-        void ItShouldLetThemPickAnotherYear()
-        {
-            IHtmlSelectElement picker = (IHtmlSelectElement)document.ByTestId("budget-year-picker");
-            picker.Value.ShouldBe(year.ToString());
-            picker.Options.Select(o => o.Value).ShouldContain(other.ToString());
-        }
+        void ItShouldLinkToTheAdjacentYearsInsteadOfAYearPicker() => document.ShouldSatisfyAllConditions(
+            () => document.FindByTestId("budget-year-picker").ShouldBeNull(),
+            () => document.ByTestId("budget-year-previous").GetAttribute("href").ShouldBe($"/budgets?year={year - 1}"),
+            () => document.ByTestId("budget-year-next").GetAttribute("href").ShouldBe($"/budgets?year={year + 1}"),
+            () => document.FindByTestId("budget-this-year").ShouldBeNull());
     }
 
     [Test]

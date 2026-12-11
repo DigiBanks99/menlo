@@ -70,7 +70,6 @@ internal static class BudgetsEndpoints
         BudgetQuery query = BudgetQuery.From(context.Request, currentMonth.Year);
 
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
-        IReadOnlyList<int> years = await handlers.YearsAsync(cancellationToken);
         // While proposals are switched on, or one is worked on, the grid previews them
         BudgetPageState state = budget is null
             ? new BudgetPageState(null, null, BudgetWorkState.Plan, [])
@@ -157,7 +156,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, years, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear));
+            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

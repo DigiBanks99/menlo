@@ -98,9 +98,11 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         ILocator choice = page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit });
         await ItShouldListTheUnitWithItsRentalProfit();
 
+        await page.GetByTestId("budget-view-button").ClickAsync();
         await choice.ClickAsync();
         await ItShouldShowTheUnitsView();
 
+        await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = "Whole plan" }).ClickAsync();
         await ItShouldShowTheWholePlanAgain();
 
@@ -132,6 +134,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         string unit = await RentedHomeAsync(app.Services, year);
 
         await page.GotoAsync($"/budgets?year={year}");
+        await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit }).ClickAsync();
         await Expect(page.GetByTestId("budget-tax-year-switch")).ToHaveTextAsync("Tax year");
 

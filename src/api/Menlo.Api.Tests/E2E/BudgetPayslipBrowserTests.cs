@@ -36,6 +36,7 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         await page.GotoAsync($"/budgets?year={year}");
         await ItShouldShowNoPayslipInTheWholePlan();
 
+        await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = anna }).ClickAsync();
         await ItShouldShowThePayslipWithItsNetPay();
 

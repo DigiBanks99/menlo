@@ -1,0 +1,28 @@
+@*
+    The budget page's title with its year navigation: "‹ 2027 budget ›". The arrows link to the previous and next
+    year's page, and "This year" returns to the current year while another is shown. The links are plain links, so it
+    works without script.
+*@
+<div class="year-nav" data-testid="budget-year-nav">
+    @if (Model.PreviousUrl is { } previous)
+    {
+        <a class="year-nav__step" href="@previous" aria-label="Previous year" data-testid="budget-year-previous"><MnlIcon Name="MnlIconName.ChevronLeft" /></a>
+    }
+    <MnlHeading Level="1" data-testid="budget-title">@Title</MnlHeading>
+    @if (Model.NextUrl is { } next)
+    {
+        <a class="year-nav__step" href="@next" aria-label="Next year" data-testid="budget-year-next"><MnlIcon Name="MnlIconName.ChevronRight" /></a>
+    }
+    @if (Model.ThisYearUrl is { } thisYear)
+    {
+        <MnlButton Href="@thisYear" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" data-testid="budget-this-year">This year</MnlButton>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetYearNavModel Model { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+}
