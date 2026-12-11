@@ -27,6 +27,13 @@
         <script src="@MnlAssets.Url("vendor/htmx-ext-sse.js")" defer></script>
     }
     <script src="@MnlAssets.Url("js/menlo.js")" defer></script>
+    @if (Scripts is not null)
+    {
+        foreach (string script in Scripts)
+        {
+            <script src="@MnlAssets.HostUrl(script)" defer></script>
+        }
+    }
     @Head
 </head>
 <body hx-boost="@(Boost ? "true" : null)" hx-inherit="@(Boost ? "hx-boost" : null)">
@@ -73,6 +80,10 @@
     /// <summary>Extra head content.</summary>
     [Parameter]
     public RenderFragment? Head { get; set; }
+
+    /// <summary>Paths of the host's own scripts this page needs, such as <c>js/budget-rail.js</c>; each loads deferred.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Scripts { get; set; }
 
     /// <summary>The body content.</summary>
     [Parameter]

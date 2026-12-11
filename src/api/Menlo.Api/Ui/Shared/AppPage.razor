@@ -3,7 +3,7 @@
     A page passes on the PageContext its endpoint built and gives the tab a title.
     Use Bare for pages outside the shell, such as sign-in.
 *@
-<MnlDocument Title="@($"{Title} · Menlo")" StylesBundle="Menlo.Api.styles.css" Toasts="Page.Toasts" ServerSentEvents="Page.LiveReceipts">
+<MnlDocument Title="@($"{Title} · Menlo")" StylesBundle="Menlo.Api.styles.css" Toasts="Page.Toasts" ServerSentEvents="Page.LiveReceipts" Scripts="Scripts">
     @if (Bare)
     {
         @ChildContent
@@ -35,6 +35,10 @@
     /// <summary>The page's name, shown in the browser tab.</summary>
     [Parameter, EditorRequired]
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>Paths of the page's own scripts under the host's wwwroot, such as <c>js/budget-rail.js</c>.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Scripts { get; set; }
 
     /// <summary>Whether to leave out the navigation and header.</summary>
     [Parameter]

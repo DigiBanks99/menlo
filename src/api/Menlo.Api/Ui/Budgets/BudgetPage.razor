@@ -2,7 +2,7 @@
     The budget page: one calendar year. A year with a budget shows its frame: the month strip, the key, and the grid in a card
     with the side rail, or the open month's table in the grid's place. A year without one offers to create it. The year is in the URL (?year=).
 *@
-<AppPage Page="Page" Title="@Model.Title">
+<AppPage Page="Page" Title="@Model.Title" Scripts="@(["js/budget-rail.js"])">
     <MnlStack Gap="MnlGap.Lg" data-testid="budget-page">
         <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
             <MnlStack Gap="MnlGap.Xs">
@@ -28,7 +28,7 @@
                     <BudgetMonthStrip Model="Model" />
                     @if (Model.ShowActualsLegend && Model.MonthTable is null && Model.TaxYear is not { IsOn: true })
                     {
-                        <BudgetActualLegend Plain="true" />
+                        <BudgetKeyLine />
                     }
                     @if (Model.Working is { } working)
                     {
@@ -65,7 +65,6 @@
                     }
                 </ChildContent>
             </BudgetRail>
-            <script src="@MnlAssets.HostUrl("js/budget-rail.js")" defer></script>
         }
         else
         {

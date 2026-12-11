@@ -1,0 +1,19 @@
+@*
+    The one-line key between the month strip and the grid: planned above, actual below, how an actual compares to its
+    plan, the layer letters under a planned amount, and where the full key is.
+*@
+<p class="key-line" data-testid="budget-key-line">
+    <span><strong>Top:</strong> planned</span>
+    <span><strong>Below:</strong> actual</span>
+    <span class="key-line__chip" data-tone="success" data-testid="budget-key-line-chip">on plan</span>
+    <span class="key-line__chip" data-tone="warning" data-testid="budget-key-line-chip">worse</span>
+    <span class="key-line__chip" data-tone="error" data-testid="budget-key-line-chip">15%+ worse</span>
+    <span class="key-line__chip" data-tone="info" data-testid="budget-key-line-chip">better</span>
+    <span class="key-line__letters" data-testid="budget-key-line-letters">
+        @foreach (BudgetLayerKeyEntry entry in BudgetLayerKey.Entries.Where(entry => entry.Layer != "Baseline"))
+        {
+            <abbr class="key-line__letter" title="@entry.Name">@entry.Letter</abbr>
+        }
+    </span>
+    <span>More in the <MnlIcon Name="MnlIconName.Info" Size="MnlSize.Sm" /> panel</span>
+</p>
