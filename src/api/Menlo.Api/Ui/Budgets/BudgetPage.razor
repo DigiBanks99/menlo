@@ -20,7 +20,7 @@
             <BudgetRail Model="Model">
                 <Above>
                     <BudgetMonthStrip Model="Model" />
-                    @if (Model.ShowActualsLegend && Model.MonthTable is null && Model.TaxYear is not { IsOn: true })
+                    @if (Model.ShowActualsLegend && Model.TaxYear is not { IsOn: true })
                     {
                         <BudgetKeyLine />
                     }

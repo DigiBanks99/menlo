@@ -37,6 +37,9 @@ public sealed record BudgetMonthTableModel(
         _ => "month-table__col"
     };
 
+    /// <summary>The class of the month's Actual cells: the frozen backdrop; only the Planned column is framed for the current month.</summary>
+    public string ActualClass => State == "frozen" ? "month-table__col month-table__col--frozen" : "month-table__col";
+
     /// <summary>Builds the table from a month's read and the page's category tree.</summary>
     /// <param name="table">The month as the JSON endpoint reads it.</param>
     /// <param name="closeUrl">The address of the page without the month.</param>
@@ -130,9 +133,15 @@ public sealed record BudgetMonthTableModel(
             Under: row.Under,
             TypeLabel: row.TypeLabel,
             Note: row.Note,
-            Judgement: line.Text ?? band.BandLabel,
+            Judgement: line.Text is { } text ? RandsIn(text) : band.BandLabel,
             HasText: line.Text is not null);
     }
+
+    // The judgement's amounts come as "R1 270"; they show as the table's other amounts do, "R 1 270.00"
+    private static string RandsIn(string text) => System.Text.RegularExpressions.Regex.Replace(
+        text,
+        @"R(\d+(?: \d{3})*(?:\.\d+)?)",
+        match => MoneyFormat.Rand(decimal.Parse(match.Groups[1].Value.Replace(" ", string.Empty), CultureInfo.InvariantCulture)));
 
     // What is unsorted on a category in the month: it counts in the category's actual, but has no plan of its own
     private static BudgetMonthTableRow Unsorted(string under, decimal amount) => new(
