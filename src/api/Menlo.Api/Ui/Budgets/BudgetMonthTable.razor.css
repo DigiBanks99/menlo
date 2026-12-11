@@ -94,6 +94,90 @@
     font-style: italic;
 }
 
+/* A section heading (Income, Expenses) is a stronger band than a category's group row, and its total closes it: as in the grid */
+.month-table__table tr[data-level="section"] th,
+.month-table__table tr[data-level="section"] td {
+    background: var(--mnl-surface-muted);
+    border-block-start: 2px solid var(--mnl-border);
+    border-block-end: 1px solid var(--mnl-border);
+    color: var(--mnl-text);
+}
+
+.month-table__table tr[data-level="section"] .month-table__name {
+    box-shadow: inset 3px 0 0 var(--mnl-accent), inset -1px 0 0 var(--mnl-border);
+}
+
+.month-table__section {
+    font-size: 0.7rem;
+    font-variant-caps: all-small-caps;
+    font-weight: var(--mnl-weight-bold);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding-inline-start: var(--mnl-space-2);
+}
+
+.month-table__table tr[data-level="section-total"] th,
+.month-table__table tr[data-level="section-total"] td {
+    background: var(--mnl-surface-alt);
+    border-block-start: 1px solid var(--mnl-border);
+    border-block-end: 2px solid var(--mnl-border);
+    font-weight: var(--mnl-weight-bold);
+}
+
+.month-table__table tr[data-level="section-total"] td.month-table__col--frozen {
+    background: var(--mnl-surface-muted);
+}
+
+.month-table__table tr[data-level="section-total"] .month-table__label {
+    padding-inline-start: var(--mnl-space-4);
+}
+
+/* A payslip is a row like a line, its net pay; what is under it is information, muted, with totals bold */
+.month-table__table tr[data-level="payslip"] .month-table__label,
+.month-table__table tr[data-level="payslip-heading"] .month-table__label {
+    padding-inline-start: var(--mnl-space-5);
+}
+
+.month-table__table tr[data-level="payslip-line"] .month-table__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+.month-table__table tr[data-level="payslip"][data-under="child"] .month-table__label,
+.month-table__table tr[data-level="payslip-heading"][data-under="child"] .month-table__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+.month-table__table tr[data-level="payslip-line"][data-under="child"] .month-table__label {
+    padding-inline-start: calc(3 * var(--mnl-space-5));
+}
+
+.month-table__table tbody tr[data-level="payslip"] .month-table__name {
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.month-table__table tr[data-level="payslip-heading"] th,
+.month-table__table tr[data-level="payslip-heading"] td,
+.month-table__table tr[data-level="payslip-line"] th,
+.month-table__table tr[data-level="payslip-line"] td {
+    color: var(--mnl-subtext);
+}
+
+.month-table__table tr[data-level="payslip-heading"] .month-table__label {
+    font-size: 0.7rem;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.06em;
+}
+
+.month-table__table tr[data-level="payslip-line"][data-total="true"] th,
+.month-table__table tr[data-level="payslip-line"][data-total="true"] td {
+    font-weight: var(--mnl-weight-bold);
+}
+
+.month-table__table tr[data-level="payslip-line"][data-kind="net"] th,
+.month-table__table tr[data-level="payslip-line"][data-kind="net"] td {
+    color: var(--mnl-text);
+}
+
 .month-table__toggle {
     display: inline-flex;
     align-items: center;
@@ -249,13 +333,27 @@ a.month-table__toggle:hover {
 
     .month-table__table[data-names="narrow"] tr[data-level="child"] .month-table__label,
     .month-table__table[data-names="narrow"] tr[data-level="line"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="payslip"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="payslip-heading"] .month-table__label,
     .month-table__table[data-names="narrow"] tr[data-level="unsorted"] .month-table__label {
         padding-inline-start: var(--mnl-space-2);
     }
 
     .month-table__table[data-names="narrow"] tr[data-level="line"][data-under="child"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="payslip"][data-under="child"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="payslip-heading"][data-under="child"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="payslip-line"] .month-table__label,
     .month-table__table[data-names="narrow"] tr[data-level="unsorted"][data-under="child"] .month-table__label {
         padding-inline-start: var(--mnl-space-4);
+    }
+
+    .month-table__table[data-names="narrow"] tr[data-level="payslip-line"][data-under="child"] .month-table__label {
+        padding-inline-start: var(--mnl-space-5);
+    }
+
+    .month-table__table[data-names="narrow"] .month-table__section,
+    .month-table__table[data-names="narrow"] tr[data-level="section-total"] .month-table__label {
+        padding-inline-start: 0;
     }
 
     .month-table__table[data-names="narrow"] .month-table__tag,

@@ -32,10 +32,6 @@
                     {
                         <BudgetPreviewBanner Model="preview" />
                     }
-                    @if (Model.Payslips is { Count: > 0 } payslips)
-                    {
-                        <BudgetPayslips Model="payslips" />
-                    }
                     @if (Model.Filter is { } filter)
                     {
                         <BudgetWhoNotice Model="filter" />

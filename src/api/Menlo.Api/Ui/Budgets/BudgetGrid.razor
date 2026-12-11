@@ -1,5 +1,10 @@
 @*
-    The budget page's year grid: a group row per top-level category on a muted band, folded by default; its chevron opens
+    The budget page's year grid, in two sections: Income, then Expenses. Each has a heading row, its categories and a total
+    row, and the Net row under the 2px rule is the income total less the expenses total. A category with lines of both
+    directions is in both, with its lines split. Every category row, at every level, shows what is under it added up in
+    each month and in the year, folded or open. A payslip is a foldable row inside Income: folded it shows its net pay, the
+    only part of it that is added; open, it shows its earnings, deductions, taxable income and tax for information.
+    A group row per top-level category on a muted band, folded by default; its chevron opens
     it to its subcategories and lines (the open categories are in the URL, ?open=), a column per month, and the year at the
     end. A category's only other control is its pencil, which opens its form in a row under it (?edit=): the form holds
     the lines' amounts and the actions to add a line or subcategory and to rename, move or remove the category. A line shows
@@ -35,11 +40,21 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (BudgetCategoryRow row in Model.Rows)
+                @foreach (BudgetGridSection section in Model.GridSections)
+                {
+                    <tr data-level="section" data-section="@section.Key" data-testid="budget-section-heading">
+                        <th scope="row" class="budget-grid__name"><span class="budget-grid__section" data-testid="budget-section-name">@section.Heading</span></th>
+                        @for (int i = 0; i < Model.Months.Count; i++)
+                        {
+                            <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State"></td>
+                        }
+                        <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State"></td>
+                    </tr>
+                @foreach (BudgetCategoryRow row in section.Rows)
                 {
                     @if (row.Shown)
                     {
-                    <tr data-level="@row.Level" data-open="@row.OpenText" data-editing="@row.Expanded" data-testid="budget-category-row">
+                    <tr data-level="@row.Level" data-section="@row.Section" data-open="@row.OpenText" data-editing="@row.Expanded" data-testid="budget-category-row">
                         <th scope="row" class="budget-grid__name">
                             <span class="budget-grid__label">
                                 @if (row.Foldable)
@@ -66,9 +81,9 @@
                         </th>
                         @for (int i = 0; i < Model.Months.Count; i++)
                         {
-                            <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-category-amount">@row.ActualIn(i)</td>
+                            <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" title="@(row.ActualIn(i) is { } recorded ? $"Actual {recorded}" : null)" data-testid="budget-category-amount">@row.PlannedIn(i)</td>
                         }
-                        <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State"></td>
+                        <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" title="@(row.Rollup?.ActualYearText is { } recordedYear ? $"Actual {recordedYear}" : null)" data-testid="budget-category-total">@row.Rollup?.PlannedYearText</td>
                     </tr>
                     }
                     @if (row.Form is { } form)
@@ -85,6 +100,46 @@
                                 </div>
                             </td>
                         </tr>
+                    }
+                    @foreach (BudgetPayslipGridRow payslip in row.ShowsContent ? row.PayslipRows : [])
+                    {
+                        <tr data-level="payslip" data-under="@payslip.Under" data-open="@payslip.OpenText" data-section="income" data-testid="budget-payslip">
+                            <th scope="row" class="budget-grid__name">
+                                <span class="budget-grid__label">
+                                    <a href="@payslip.ToggleUrl" class="budget-grid__toggle" aria-expanded="@payslip.OpenText"
+                                       data-testid="budget-payslip-toggle" @attributes="BudgetRegion.GoTo(payslip.ToggleUrl)">
+                                        <MnlIcon Name="@(payslip.Open ? MnlIconName.ChevronDown : MnlIconName.ChevronRight)" Size="MnlSize.Sm" />
+                                        <span class="budget-grid__category" title="@payslip.Name" data-testid="budget-payslip-name">@payslip.Name</span>
+                                    </a>
+                                </span>
+                            </th>
+                            @for (int i = 0; i < Model.Months.Count; i++)
+                            {
+                                <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-testid="budget-payslip-amount"><div class="budget-grid__stack"><span class="budget-grid__plan">@payslip.NetIn(i)</span><BudgetActual Cell="payslip.ActualIn(i)" /></div></td>
+                            }
+                            <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-payslip-year">@payslip.NetYear</td>
+                        </tr>
+                        @foreach (BudgetPayslipGroup group in payslip.Open ? payslip.Block.Groups : [])
+                        {
+                            @if (group.Rows.Count > 0 && !group.Rows[0].IsTotal)
+                            {
+                                <tr data-level="payslip-heading" data-under="@payslip.Under" data-testid="budget-payslip-heading">
+                                    <th scope="row" class="budget-grid__name"><span class="budget-grid__label">@group.Heading</span></th>
+                                    <td colspan="@(Model.Months.Count + 1)"></td>
+                                </tr>
+                            }
+                            @foreach (BudgetPayslipRow detail in group.Rows)
+                            {
+                                <tr data-level="payslip-line" data-under="@payslip.Under" data-kind="@detail.Kind" data-total="@detail.IsTotal.ToString().ToLowerInvariant()" data-testid="budget-payslip-row">
+                                    <th scope="row" class="budget-grid__name"><span class="budget-grid__label" data-testid="budget-payslip-label">@detail.Label</span></th>
+                                    @for (int i = 0; i < Model.Months.Count; i++)
+                                    {
+                                        <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-payslip-line-amount">@detail.Months[i]</td>
+                                    }
+                                    <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-payslip-total">@detail.Total</td>
+                                </tr>
+                            }
+                        }
                     }
                     @foreach (BudgetLineRow line in row.ShowsContent ? row.Lines : [])
                     {
@@ -168,6 +223,19 @@
                         </tr>
                     }
                 }
+                    <tr data-level="section-total" data-section="@section.Key" data-testid="budget-section-total">
+                        <th scope="row" class="budget-grid__name" data-testid="budget-section-total-name">@section.TotalLabel</th>
+                        @for (int i = 0; i < Model.Months.Count; i++)
+                        {
+                            <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-section-amount">
+                                @SectionAmount(Model.YearTile.Net is not null, section.Total.PlannedText(i), section.Total.ActualText(i))
+                            </td>
+                        }
+                        <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-section-amount">
+                            @SectionAmount(Model.YearTile.Net is not null, section.Total.PlannedYearText, section.Total.ActualYearText)
+                        </td>
+                    </tr>
+                }
             </tbody>
             @if (Model.Rows.Count > 0 && Model.YearTile.Net is not null)
             {
@@ -177,7 +245,7 @@
                         @for (int i = 0; i < Model.Months.Count; i++)
                         {
                             <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-net-amount">
-                                <BudgetNet Tile="Model.Months[i]" />
+                                <BudgetNet Tile="Model.NetRow[i]" />
                                 @if (Model.NetActuals?[i] is { } actual)
                                 {
                                     <span class="budget-grid__net-actual" data-testid="budget-net-actual"><span class="mnl-visually-hidden">Actual </span>@actual</span>
@@ -185,7 +253,7 @@
                             </td>
                         }
                         <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-net-amount">
-                            <BudgetNet Tile="Model.YearTile" />
+                            <BudgetNet Tile="Model.NetRow[Model.Months.Count]" />
                             @if (Model.NetActuals?[Model.Months.Count] is { } yearActual)
                             {
                                 <span class="budget-grid__net-actual" data-testid="budget-net-actual"><span class="mnl-visually-hidden">Actual </span>@yearActual</span>
@@ -207,4 +275,19 @@
 @code {
     [Parameter, EditorRequired]
     public BudgetPageModel Model { get; set; } = null!;
+
+    // A section total's plan, with what was recorded muted under it; empty while the plan has no lines
+    private RenderFragment SectionAmount(bool hasPlan, string planned, string? actual) => __builder =>
+    {
+        if (!hasPlan)
+        {
+            return;
+        }
+
+        @planned
+        if (actual is not null)
+        {
+            <span class="budget-grid__net-actual" data-testid="budget-section-actual"><span class="mnl-visually-hidden">Actual </span>@actual</span>
+        }
+    };
 }

@@ -183,10 +183,11 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Preview">The banner over the grid while proposals are switched on; null while none is.</param>
 /// <param name="MonthTable">The open month's table, shown in place of the grid; null while the grid shows.</param>
 /// <param name="Views">The header's view picker; null while the year has no budget.</param>
-/// <param name="Payslips">A member's payslips, shown above the grid in their view; none in any other view.</param>
 /// <param name="Filter">The note above the grid while the "Who it is for" filter is set; null otherwise.</param>
 /// <param name="TaxYear">The "Tax year" switch and, while it is on, the report in the grid's place; null outside a rental unit's view.</param>
-/// <param name="NetActuals">What the grid's Net row shows for actuals: the thirteen columns (twelve months, then the year), each null where nothing is recorded; null outside the household view.</param>
+/// <param name="Sections">The grid's two sections, income then expenses, each with its category rows and its total.</param>
+/// <param name="NetTiles">What the grid's Net row shows: the twelve months, then the year. The strip's tiles, unless the
+/// "Who it is for" filter is set, when the net of the lines it lets through.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -205,11 +206,40 @@ public sealed record BudgetPageModel(
     BudgetPreviewBannerModel? Preview = null,
     BudgetMonthTableModel? MonthTable = null,
     BudgetViewPickerModel? Views = null,
-    IReadOnlyList<BudgetPayslipBlockModel>? Payslips = null,
     BudgetWhoNoticeModel? Filter = null,
     BudgetTaxYearModel? TaxYear = null,
-    IReadOnlyList<string?>? NetActuals = null)
+    IReadOnlyList<BudgetGridSection>? Sections = null,
+    IReadOnlyList<BudgetMonthTile>? NetTiles = null)
 {
+    /// <summary>The grid's sections; none while the year has no budget.</summary>
+    public IReadOnlyList<BudgetGridSection> GridSections => Sections ?? [];
+
+    /// <summary>The grid's Net row: a tile for each month, then the year.</summary>
+    public IReadOnlyList<BudgetMonthTile> NetRow => NetTiles ?? [.. Months, YearTile];
+
+    /// <summary>
+    /// What the grid's Net row shows for actuals: the thirteen columns (twelve months, then the year), each null where
+    /// nothing is recorded; null when nothing is. Income recorded less expenses recorded.
+    /// </summary>
+    public IReadOnlyList<string?>? NetActuals
+    {
+        get
+        {
+            BudgetRollup income = GridSections.FirstOrDefault(section => section.Key == BudgetGridSection.IncomeKey)?.Total ?? BudgetRollup.Empty;
+            BudgetRollup expenses = GridSections.FirstOrDefault(section => section.Key == BudgetGridSection.ExpenseKey)?.Total ?? BudgetRollup.Empty;
+            decimal?[] months =
+            [
+                .. Enumerable.Range(0, 12).Select(index => income.Actual[index] is null && expenses.Actual[index] is null
+                    ? (decimal?)null
+                    : (income.Actual[index] ?? 0m) - (expenses.Actual[index] ?? 0m))
+            ];
+
+            return months.All(net => net is null)
+                ? null
+                : [.. months.Select(net => net is { } value ? MoneyFormat.Rand(value) : null), MoneyFormat.Rand(months.Sum(net => net ?? 0m))];
+        }
+    }
+
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
 
@@ -217,41 +247,12 @@ public sealed record BudgetPageModel(
     public string Eyebrow => Views is { } views ? $"{views.Current.Name} view" : "Household budget";
 
     /// <summary>Whether the grid has an actual to explain, so the legend shows above it.</summary>
-    public bool ShowActualsLegend => Rows.Any(row => row.Lines.Any(line => line.Actuals is { } actuals && actuals.Any(actual => actual is not null)));
+    public bool ShowActualsLegend => GridSections.SelectMany(section => section.Rows).Any(row =>
+        row.Lines.Any(line => line.Actuals is { } actuals && actuals.Any(actual => actual is not null))
+        || row.PayslipRows.Any(payslip => payslip.NetActual.Any(actual => actual is not null)));
 
     /// <summary>"open" while a side rail section is open, otherwise "closed". The CSS lays the frame out by it.</summary>
     public string RailState => OpenSection is null ? "closed" : "open";
-
-    // The recorded net of each month: income actuals less expense actuals, and what is unsorted counts as an expense.
-    // A month with nothing recorded is null, and the year adds the months that have something.
-    private static IReadOnlyList<string?>? NetActualsOf(PlanDto? plan)
-    {
-        PlanCategoryDto[] categories = [.. plan?.Categories ?? []];
-        PlanLineDto[] lines = [.. categories.SelectMany(category => category.Lines).Where(line => line.Actuals is not null)];
-        if (lines.Length == 0)
-        {
-            return null;
-        }
-
-        decimal?[] months =
-        [
-            .. Enumerable.Range(0, 12).Select(index =>
-            {
-                decimal?[] parts =
-                [
-                    .. lines.Select(line => line.Actuals![index] is { } actual ? (line.Direction == LineDirection.Income ? actual : -actual) : (decimal?)null),
-                    .. categories.Select(category => category.Unsorted is { } unsorted && index < unsorted.Count ? -unsorted[index] : null)
-                ];
-                return parts.Any(part => part is not null) ? parts.Sum(part => part ?? 0m) : (decimal?)null;
-            })
-        ];
-
-        return
-        [
-            .. months.Select(net => net is { } value ? MoneyFormat.Rand(value) : null),
-            months.Any(net => net is not null) ? MoneyFormat.Rand(months.Sum(net => net ?? 0m)) : null
-        ];
-    }
 
     /// <summary>
     /// Builds the page for a year.
@@ -308,16 +309,22 @@ public sealed record BudgetPageModel(
 
         BudgetYearNavModel yearNav = BudgetYearNavModel.For(query, currentMonth.Year);
 
+        // The whole plan's net leaves out a payslip's gross, its deductions and its tax: only net pay and other income count
+        IReadOnlyList<ViewPayslipDto> payslips = (view ?? household)?.Payslips ?? [];
+        HashSet<Guid> notCounted = view is null
+            ? [.. payslips.SelectMany(payslip => payslip.Lines.Where(line => !line.IsNetPay).Select(line => line.Line.LineId))]
+            : [];
+
         BudgetMonthTile[] months =
         [
-            .. Enumerable.Range(1, 12).Select(number => BudgetMonthTile.For(query.Year, number, currentMonth, plan) with
+            .. Enumerable.Range(1, 12).Select(number => BudgetMonthTile.For(query.Year, number, currentMonth, plan, notCounted) with
             {
                 Url = query.ToggleMonth(number),
                 IsOpen = query.Month == number
             })
         ];
 
-        BudgetMonthTile yearTile = BudgetMonthTile.ForYear(query.Year, plan);
+        BudgetMonthTile yearTile = BudgetMonthTile.ForYear(query.Year, plan, notCounted);
         if (view is not null)
         {
             months = [.. months.Select((tile, index) => BudgetViewGrid.WithNet(tile, view.Totals.NetPlanned[index]))];
@@ -348,6 +355,14 @@ public sealed record BudgetPageModel(
                 section.Key == BudgetRailSection.WhoKey ? whoModel : null))
         ];
 
+        IReadOnlyList<BudgetCategoryRow> planRows = BudgetPayslipGridRow.Attach(rows, view is null ? payslips : [], query, currentMonth);
+        IReadOnlyList<BudgetCategoryRow> shown = BudgetWhoFilter.Apply(
+            view is null ? planRows : BudgetPayslipGridRow.Attach(BudgetViewGrid.Apply(rows, view, currentMonth), payslips, query, currentMonth),
+            query.Who,
+            beneficiaries);
+        IReadOnlyList<BudgetGridSection> sections = BudgetGridSections.Build(shown);
+        IReadOnlyList<BudgetMonthTile> netRow = NetRowOf(query, [.. months, yearTile], sections);
+
         return new BudgetPageModel(
             query.Year,
             $"{year} budget",
@@ -365,16 +380,40 @@ public sealed record BudgetPageModel(
                 $"A budget plans what the household expects to earn and spend in {year}, month by month.",
                 $"Create the {year} budget"),
             query.Url(),
-            BudgetWhoFilter.Apply(view is null ? rows : BudgetViewGrid.Apply(rows, view, currentMonth), query.Who, beneficiaries),
+            shown,
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
-            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), rows),
-            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, BudgetMonthTile.ForYear(query.Year, plan).Net),
-            view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
+            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), planRows),
+            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, BudgetMonthTile.ForYear(query.Year, plan, notCounted).Net),
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,
-            view is null ? NetActualsOf(plan) : null);
+            sections,
+            netRow);
+    }
+
+    // The strip's tiles, unless the "Who it is for" filter is set: then the net of the lines it lets through, so the
+    // Net row is always the income total less the expenses total of the grid it closes
+    private static IReadOnlyList<BudgetMonthTile> NetRowOf(BudgetQuery query, IReadOnlyList<BudgetMonthTile> tiles, IReadOnlyList<BudgetGridSection> sections)
+    {
+        if (query.Who is null)
+        {
+            return tiles;
+        }
+
+        decimal[] net =
+        [
+            .. Enumerable.Range(0, 12).Select(index =>
+                sections.Where(section => section.Key == BudgetGridSection.IncomeKey).Sum(section => section.Total.Planned[index])
+                - sections.Where(section => section.Key == BudgetGridSection.ExpenseKey).Sum(section => section.Total.Planned[index]))
+        ];
+
+        return
+        [
+            .. tiles.Select((tile, index) => tile.Net is null
+                ? tile
+                : tile with { Net = MoneyFormat.Rand(index < 12 ? net[index] : net.Sum()), WasNet = null })
+        ];
     }
 }
 
@@ -428,9 +467,9 @@ public sealed record BudgetMonthTile(
     public string Sign => Net is not null && Net.StartsWith('\u2212') ? "negative" : "positive";
 
     /// <summary>The year's tile: the nets of the twelve months added.</summary>
-    public static BudgetMonthTile ForYear(int year, PlanDto? plan)
+    public static BudgetMonthTile ForYear(int year, PlanDto? plan, IReadOnlySet<Guid>? notCounted = null)
     {
-        (decimal? net, decimal? was) = NetOf(plan, Enumerable.Range(0, 12));
+        (decimal? net, decimal? was) = NetOf(plan, Enumerable.Range(0, 12), notCounted);
 
         return new BudgetMonthTile("Year", $"All of {year}", "year", null, Format(net), WasOf(net, was));
     }
@@ -440,9 +479,9 @@ public sealed record BudgetMonthTile(
     private static string? WasOf(decimal? net, decimal? was) => was is { } value && value != net ? MoneyFormat.Rand(value) : null;
 
     // Income less expenses over the months, and the same from the stored plan; none while the plan has no lines
-    private static (decimal? Net, decimal? Was) NetOf(PlanDto? plan, IEnumerable<int> indexes)
+    private static (decimal? Net, decimal? Was) NetOf(PlanDto? plan, IEnumerable<int> indexes, IReadOnlySet<Guid>? notCounted)
     {
-        PlanLineDto[] lines = [.. plan?.Categories.SelectMany(category => category.Lines) ?? []];
+        PlanLineDto[] lines = [.. plan?.Categories.SelectMany(category => category.Lines).Where(line => notCounted is null || !notCounted.Contains(line.Id)) ?? []];
         if (lines.Length == 0)
         {
             return (null, null);
@@ -482,11 +521,11 @@ public sealed record BudgetMonthTile(
     public string? AriaCurrent => IsCurrent ? "date" : null;
 
     /// <summary>The tile for a month of a year.</summary>
-    public static BudgetMonthTile For(int year, int month, DateOnly currentMonth, PlanDto? plan = null)
+    public static BudgetMonthTile For(int year, int month, DateOnly currentMonth, PlanDto? plan = null, IReadOnlySet<Guid>? notCounted = null)
     {
         DateOnly first = new(year, month, 1);
         BudgetMonthState state = BudgetCalendar.StateOf(year, month, currentMonth);
-        (decimal? net, decimal? was) = NetOf(plan, [month - 1]);
+        (decimal? net, decimal? was) = NetOf(plan, [month - 1], notCounted);
 
         return new BudgetMonthTile(
             first.ToString("MMM", CultureInfo.InvariantCulture),
@@ -683,6 +722,11 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// <param name="Shown">Whether the category's own row shows: a top-level category always does, a subcategory while
 /// its parent is open.</param>
 /// <param name="ToggleUrl">The address that opens the category, or folds it when it is open.</param>
+/// <param name="Payslips">The payslips whose net pay sits in the category, each a foldable row of its own.</param>
+/// <param name="Rollup">What the category and everything under it plans and records in each month; null until the
+/// grid's sections are worked out.</param>
+/// <param name="UnsortedAmounts">What is unsorted on it in each month, as numbers; null for a category with none.</param>
+/// <param name="Section">"income" or "expense": the section of the grid the row is in.</param>
 public sealed record BudgetCategoryRow(
     Guid Id,
     string Name,
@@ -700,10 +744,20 @@ public sealed record BudgetCategoryRow(
     bool HasChildren = false,
     bool Open = false,
     bool Shown = true,
-    string? ToggleUrl = null)
+    string? ToggleUrl = null,
+    IReadOnlyList<BudgetPayslipGridRow>? Payslips = null,
+    BudgetRollup? Rollup = null,
+    IReadOnlyList<decimal?>? UnsortedAmounts = null,
+    string Section = BudgetGridSection.ExpenseKey)
 {
-    /// <summary>Whether the category has anything to fold: subcategories, or lines.</summary>
-    public bool Foldable => HasChildren || Lines.Count > 0 || HasUnsorted;
+    /// <summary>Whether the category has anything to fold: subcategories, payslips or lines.</summary>
+    public bool Foldable => HasChildren || Lines.Count > 0 || PayslipRows.Count > 0 || HasUnsorted;
+
+    /// <summary>The payslips whose net pay sits in the category.</summary>
+    public IReadOnlyList<BudgetPayslipGridRow> PayslipRows => Payslips ?? [];
+
+    /// <summary>The category's roll-up in a month, or null when there is none to show.</summary>
+    public string? PlannedIn(int index) => Rollup?.PlannedText(index);
 
     /// <summary>Whether the rows under the category show: its own row shows and it is open.</summary>
     public bool ShowsContent => Shown && Open;
@@ -753,7 +807,8 @@ public sealed record BudgetCategoryRow(
             return row with
             {
                 Actuals = AmountsOf(held),
-                Unsorted = own?.Unsorted is { } unsorted ? [.. unsorted.Select(amount => amount is { } a ? MoneyFormat.Rand(a) : null)] : null
+                Unsorted = own?.Unsorted is { } unsorted ? [.. unsorted.Select(amount => amount is { } a ? MoneyFormat.Rand(a) : null)] : null,
+                UnsortedAmounts = own?.Unsorted is { } raw ? [.. raw] : null
             };
         }
 
@@ -895,6 +950,7 @@ public sealed record BudgetCategoryRow(
 /// <param name="Note">A short note under its name on what shapes it, such as "Yearly change, seasonal variation"; null when nothing does.</param>
 /// <param name="Actuals">For each month, what was recorded against its plan, or null for a month with no actual to show;
 /// null altogether for a line a proposal stages.</param>
+/// <param name="Amounts">What it plans for each of the twelve months, as numbers, which the roll-ups add.</param>
 public sealed record BudgetLineRow(
     Guid Id,
     string Name,
@@ -910,8 +966,12 @@ public sealed record BudgetLineRow(
     string? ProposedLabel = null,
     IReadOnlyList<BudgetActualCell?>? Actuals = null,
     string? TypeLabel = null,
-    string? Note = null)
+    string? Note = null,
+    IReadOnlyList<decimal>? Amounts = null)
 {
+    /// <summary>What the line plans in a month, as a number; 0 when it isn't known.</summary>
+    public decimal AmountIn(int index) => Amounts is { } amounts && index < amounts.Count ? amounts[index] : 0m;
+
     /// <summary>The actual in a month, or null when there is none to show. See <see cref="Actuals"/>.</summary>
     public BudgetActualCell? ActualIn(int index) => Actuals is { } actuals && index < actuals.Count ? actuals[index] : null;
 
@@ -941,7 +1001,8 @@ public sealed record BudgetLineRow(
         line.ProposalId is null ? null : "New in the proposal",
         BudgetActualCell.For(line),
         line.LineType?.ToString(),
-        NoteOf(line));
+        NoteOf(line),
+        line.Months);
 
     // The note under a line's name says what shapes it beyond its baseline: the layers its months report, by name
     private static string? NoteOf(PlanLineDto line)
@@ -986,7 +1047,8 @@ public sealed record BudgetLineRow(
 /// <param name="Band">The variance band, for the CSS: "on-plan", "better", "worse", "well-worse" or "not-known".</param>
 /// <param name="BandLabel">What the band means, for a screen reader, such as "Worse than planned".</param>
 /// <param name="IsStandIn">Whether the amount is the plan standing in because nothing is recorded.</param>
-public sealed record BudgetActualCell(string Text, string Band, string BandLabel, bool IsStandIn)
+/// <param name="Amount">The amount itself, which the roll-ups add.</param>
+public sealed record BudgetActualCell(string Text, string Band, string BandLabel, bool IsStandIn, decimal Amount = 0m)
 {
     /// <summary>The value of the cell's data-standin, for the CSS.</summary>
     public string StandIn => IsStandIn ? "true" : "false";
@@ -1032,7 +1094,8 @@ public sealed record BudgetActualCell(string Text, string Band, string BandLabel
             nameof(VarianceBand.WellWorse) => "Well worse than planned",
             _ => "Not known yet"
         },
-        isStandIn);
+        isStandIn,
+        amount);
 }
 
 /// <summary>

@@ -50,7 +50,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         {
             IElement[] pencils = [.. closed.QuerySelectorAll("[data-testid='budget-category-edit']")];
             pencils.Length.ShouldBe(4);
-            pencils[1].ShouldSatisfyAllConditions(
+            pencils[2].ShouldSatisfyAllConditions(
                 p => p.LocalName.ShouldBe("a"),
                 p => p.GetAttribute("href").ShouldBe($"/budgets?year={year}&open=all&edit={household.Water}"),
                 p => p.GetAttribute("aria-label").ShouldBe("Edit Water"),
@@ -67,10 +67,11 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         void ItShouldOpenTheFormUnderTheCategorysRow()
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
-            rows.Select(r => r.GetAttribute("data-level")).ShouldBe(["top", "child", "form", "line", "line", "top", "line", "top", "line"]);
-            rows[1].GetAttribute("data-editing").ShouldBe("true");
-            rows[1].ByTestId("budget-category-edit").GetAttribute("href").ShouldBe($"/budgets?year={year}&open=all");
-            rows[2].QuerySelector("td")!.GetAttribute("colspan").ShouldBe("14");
+            rows.Select(r => r.GetAttribute("data-level")).ShouldBe(
+                ["section", "top", "line", "section-total", "section", "top", "child", "form", "line", "line", "top", "line", "section-total"]);
+            rows[6].GetAttribute("data-editing").ShouldBe("true");
+            rows[6].ByTestId("budget-category-edit").GetAttribute("href").ShouldBe($"/budgets?year={year}&open=all");
+            rows[7].QuerySelector("td")!.GetAttribute("colspan").ShouldBe("14");
             form.ByTestId("budget-plan-form-title").TextContent.Trim().ShouldBe("Water");
         }
 
@@ -105,7 +106,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
 
         IHtmlDocument folded = await (await household.Client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
         IElement[] toggles = [.. folded.QuerySelectorAll("[data-testid='budget-category-toggle']")];
-        string openHome = toggles[0].GetAttribute("href")!;
+        string openHome = toggles[1].GetAttribute("href")!;
         IHtmlDocument opened = await (await household.Client.GetAsync(openHome, Cancellation)).DocumentAsync();
         IElement[] openRows = [.. opened.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
         IHtmlDocument waterOpen = await (await household.Client.GetAsync($"{openHome},{household.Water}", Cancellation)).DocumentAsync();
@@ -125,15 +126,15 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
             toggles.Select(t => t.GetAttribute("aria-expanded")).ShouldAllBe(e => e == "false");
         }
 
-        void ItShouldGiveTheChevronAnOpenAddressThatKeepsTheFrame() => toggles[0].ShouldSatisfyAllConditions(
+        void ItShouldGiveTheChevronAnOpenAddressThatKeepsTheFrame() => toggles[1].ShouldSatisfyAllConditions(
             t => openHome.ShouldStartWith($"/budgets?year={year}&open="),
             t => t.GetAttribute("hx-get").ShouldBe(openHome),
             t => t.GetAttribute("hx-select").ShouldBe("#budget-frame"));
 
         void ItShouldShowTheSubcategoriesAndTheirLinesOnceOpen()
         {
-            openRows.Select(r => r.GetAttribute("data-level")).ShouldBe(["top", "child", "top", "top"]);
-            openRows[0].ByTestId("budget-category-toggle").GetAttribute("aria-expanded").ShouldBe("true");
+            openRows.Select(r => r.GetAttribute("data-level")).ShouldBe(["section", "top", "section-total", "section", "top", "child", "top", "section-total"]);
+            openRows[4].ByTestId("budget-category-toggle").GetAttribute("aria-expanded").ShouldBe("true");
             opened.QuerySelectorAll("[data-testid='budget-line-row']").ShouldBeEmpty(); // Water is still folded
         }
 

@@ -951,7 +951,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldShowEachLineUnderItsCategory()
         {
-            await Expect(page.GetByTestId("budget-grid").Locator("tbody tr")).ToHaveCountAsync(3);
+            await Expect(page.GetByTestId("budget-grid").Locator("tbody tr[data-testid=budget-category-row], tbody tr[data-testid=budget-line-row]")).ToHaveCountAsync(3);
             await Expect(lines.GetByTestId("budget-line-name")).ToHaveTextAsync(["Rates", "Water"]);
         }
 
@@ -1012,7 +1012,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldOpenTheFormUnderTheRowAndKeepItInTheAddress()
         {
             await page.UrlMatchesAsync($"/budgets\\?year={year}&edit={home}$");
-            await Expect(page.GetByTestId("budget-grid").Locator("tbody tr").Nth(1)).ToHaveAttributeAsync("data-level", "form");
+            await Expect(page.GetByTestId("budget-grid").Locator("tbody tr[data-level=top], tbody tr[data-level=form]").Nth(1)).ToHaveAttributeAsync("data-level", "form");
             await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Home");
             await Expect(homeRow.GetByTestId("budget-category-edit")).ToHaveAttributeAsync("aria-expanded", "true");
         }

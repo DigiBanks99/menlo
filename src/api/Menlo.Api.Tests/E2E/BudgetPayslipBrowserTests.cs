@@ -30,11 +30,11 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
         (string anna, Guid category) = await PayslipAsync(app.Services, year);
-        ILocator payslip = page.GetByTestId("budget-payslip");
+        ILocator payslip = page.GetByTestId("budget-grid");
         ILocator panel = page.GetByTestId("budget-line-panel");
 
         await page.GotoAsync($"/budgets?year={year}&open=all");
-        await ItShouldShowNoPayslipInTheWholePlan();
+        await ItShouldShowThePayslipAsARowOfTheGridAndNoTableAboveIt();
 
         await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = anna }).ClickAsync();
@@ -59,8 +59,12 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
         ItShouldHaveLoggedNoBrowserError();
 
-        async Task ItShouldShowNoPayslipInTheWholePlan() =>
+        async Task ItShouldShowThePayslipAsARowOfTheGridAndNoTableAboveIt()
+        {
             await Expect(page.GetByTestId("budget-payslips")).ToHaveCountAsync(0);
+            await Expect(page.Locator("table")).ToHaveCountAsync(1);
+            await Expect(payslip.GetByTestId("budget-payslip-name")).ToHaveTextAsync("Main job");
+        }
 
         async Task ItShouldShowThePayslipWithItsNetPay()
         {
@@ -85,7 +89,7 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
     {
         await page.GotoAsync(page.Url);
         string? href = await page.GetByTestId("budget-view-choice").Filter(new() { HasText = member }).GetAttributeAsync("href");
-        return href!.Split("view=")[1];
+        return href!.Split("view=")[1].Split('&')[0];
     }
 
     // A year with Anna's payslip "Main job": salary R20 000 a month from March, no other lines; returns her name and the
