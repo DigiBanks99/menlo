@@ -46,9 +46,10 @@ public sealed class BudgetMonthTableModelTests
     }
 
     [Test]
-    public void ATableShowsEachLinesFiguresBandAndText()
+    public void ATableShowsTheCategoryTreeWithEachRowsFiguresBandAndText()
     {
         Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
         MonthTableDto dto = new(
             2026,
             3,
@@ -60,40 +61,92 @@ public sealed class BudgetMonthTableModelTests
                         Line("Rates", home, planned: 800m, actual: 1070m, standIn: false, VarianceBand.Worse, "R270 over to date"),
                         Line("Levy", home, planned: 900m, actual: null, standIn: false, VarianceBand.NotKnown, null)
                     ]),
-                new MonthLineTypeDto(LineType.Provision, [Line("Service", home, planned: 100m, actual: 100m, standIn: true, VarianceBand.NotKnown, null)])
+                new MonthLineTypeDto(LineType.Provision, [Line("Service", water, planned: 100m, actual: 100m, standIn: true, VarianceBand.NotKnown, null)])
             ],
             [
-                new MonthCategoryDto(home, "Home", null, LineDirection.Expense, 1800m, 1170m, -630m, 1800m, 1170m, 500m, VarianceBand.NotKnown, "R500 unsorted"),
-                new MonthCategoryDto(Guid.NewGuid(), "Water", home, LineDirection.Expense, 100m, 100m, 0m, 100m, 100m, null, VarianceBand.OnPlan, null)
+                new MonthCategoryDto(home, "Home", null, LineDirection.Expense, 1800m, 1170m, -630m, 1800m, 1170m, 500m, VarianceBand.Better, "R500 unsorted"),
+                new MonthCategoryDto(water, "Water", home, LineDirection.Expense, 100m, 100m, 0m, 100m, 100m, null, VarianceBand.OnPlan, null)
             ],
             new MonthNetDto(-1800m, -1170m, 630m, -1800m, -1170m, VarianceBand.Better));
+        BudgetLineRow[] homeLines = [LineRow(dto.LineTypes[0].Lines[0], "Fixed", "Yearly change"), LineRow(dto.LineTypes[0].Lines[1], "Fixed", null)];
+        BudgetCategoryRow[] tree =
+        [
+            CategoryRow(home, "Home", "top", homeLines, open: true, hasChildren: true),
+            CategoryRow(water, "Water", "child", [LineRow(dto.LineTypes[1].Lines[0], "Provision", null)], open: false, hasChildren: false)
+        ];
 
-        BudgetMonthTableModel model = BudgetMonthTableModel.For(dto, "/budgets?year=2026");
+        BudgetMonthTableModel model = BudgetMonthTableModel.For(dto, "/budgets?year=2026", tree);
 
         model.Title.ShouldBe("March 2026");
         model.State.ShouldBe("frozen");
         model.StateLabel.ShouldBe("Frozen");
         model.CloseUrl.ShouldBe("/budgets?year=2026");
-        model.Groups.Select(g => g.Label).ShouldBe(["Fixed", "Provisions"]);
+        model.ColumnClass.ShouldBe("month-table__col month-table__col--frozen");
+        model.Rows.Select(r => (r.Kind, r.Name)).ShouldBe(
+            [("top", "Home"), ("line", "Rates"), ("line", "Levy"), ("unsorted", "Unsorted"), ("child", "Water")]);
 
-        BudgetMonthTableRow rates = model.Groups[0].Rows[0];
+        BudgetMonthTableRow home1 = model.Rows[0];
+        home1.ShouldSatisfyAllConditions(
+            r => r.Planned.ShouldBe("R 1 800.00"),
+            r => r.Actual!.Text.ShouldBe("R 1 170.00"),
+            r => r.Variance.ShouldBe("−R 630.00"),
+            r => r.YearToDatePlanned.ShouldBe("R 1 800.00"),
+            r => r.YearToDateActual.ShouldBe("R 1 170.00"),
+            r => r.Tone.ShouldBe("info"),
+            r => r.Open.ShouldBeTrue(),
+            r => r.TypeLabel.ShouldBeNull(),
+            r => r.Judgement.ShouldBeNull());
+
+        BudgetMonthTableRow rates = model.Rows[1];
         rates.ShouldSatisfyAllConditions(
-            r => r.Planned.ShouldBe("R\u00a0800.00"),
-            r => r.Actual!.Text.ShouldBe("R\u00a01\u00a0070.00"),
-            r => r.Variance.ShouldBe("R\u00a0270.00"),
-            r => r.Band.ShouldBe("worse"),
-            r => r.BandLabel.ShouldBe("Worse than planned"),
-            r => r.Text.ShouldBe("R270 over to date"));
+            r => r.Planned.ShouldBe("R 800.00"),
+            r => r.Actual!.Text.ShouldBe("R 1 070.00"),
+            r => r.Variance.ShouldBe("+R 270.00"),
+            r => r.Band.BandLabel.ShouldBe("Worse than planned"),
+            r => r.Tone.ShouldBe("warning"),
+            r => r.TypeLabel.ShouldBe("Fixed"),
+            r => r.Note.ShouldBe("Yearly change"),
+            r => r.Judgement.ShouldBe("R270 over to date"),
+            r => r.HasText.ShouldBeTrue());
 
-        model.Groups[0].Rows[1].Actual.ShouldBeNull();
-        model.Groups[0].Rows[1].Variance.ShouldBeNull();
-        model.Groups[1].Rows[0].Actual!.IsStandIn.ShouldBeTrue();
-        model.Categories.Select(c => (c.Name, c.Level)).ShouldBe([("Home", 0), ("Water", 1)]);
-        model.Categories[0].Text.ShouldBe("R500 unsorted");
+        model.Rows[2].Actual.ShouldBeNull();
+        model.Rows[2].Variance.ShouldBeNull();
+        model.Rows[2].Judgement.ShouldBe("Not known yet");
+        model.Rows[3].Actual!.Text.ShouldBe("R 500.00");
+        model.Rows[4].Variance.ShouldBe("±R 0.00");
         model.Net.ShouldSatisfyAllConditions(
             n => n.Name.ShouldBe("Net"),
-            n => n.Band.ShouldBe("better"),
-            n => n.Planned.ShouldBe("−R\u00a01\u00a0800.00"));
+            n => n.Band.Band.ShouldBe("better"),
+            n => n.Planned.ShouldBe("−R 1 800.00"),
+            n => n.Variance.ShouldBe("+R 630.00"));
+    }
+
+    [Test]
+    public void ACategoryThatIsFoldedHidesItsSubcategoriesAndLines()
+    {
+        Guid home = Guid.NewGuid();
+        Guid water = Guid.NewGuid();
+        MonthTableDto dto = new(
+            2026,
+            3,
+            BudgetMonthState.Frozen,
+            [new MonthLineTypeDto(LineType.Fixed, [Line("Rates", water, planned: 800m, actual: 800m, standIn: false, VarianceBand.OnPlan, null)])],
+            [
+                new MonthCategoryDto(home, "Home", null, LineDirection.Expense, 800m, 800m, 0m, 800m, 800m, null, VarianceBand.OnPlan, null),
+                new MonthCategoryDto(water, "Water", home, LineDirection.Expense, 800m, 800m, 0m, 800m, 800m, null, VarianceBand.OnPlan, null)
+            ],
+            new MonthNetDto(-800m, -800m, 0m, -800m, -800m, VarianceBand.OnPlan));
+        BudgetCategoryRow[] tree =
+        [
+            CategoryRow(home, "Home", "top", [], open: false, hasChildren: true),
+            CategoryRow(water, "Water", "child", [LineRow(dto.LineTypes[0].Lines[0], "Fixed", null)], open: true, hasChildren: false) with { Shown = false }
+        ];
+
+        BudgetMonthTableModel model = BudgetMonthTableModel.For(dto, "/budgets?year=2026", tree);
+
+        model.Rows.Select(r => r.Name).ShouldBe(["Home"]);
+        model.Rows[0].Foldable.ShouldBeTrue();
+        model.Rows[0].OpenText.ShouldBe("false");
     }
 
     [Test]
@@ -110,9 +163,15 @@ public sealed class BudgetMonthTableModelTests
             m => m.State.ShouldBe(css),
             m => m.StateLabel.ShouldBe(label),
             m => m.Title.ShouldBe("September 2026"),
-            m => m.HasLines.ShouldBeFalse());
+            m => m.HasRows.ShouldBeFalse());
     }
 
+
+    private static BudgetLineRow LineRow(MonthLineDto line, string type, string? note) =>
+        new(line.Id, line.Name, "top", "expense", null, [], string.Empty, [], [], TypeLabel: type, Note: note);
+
+    private static BudgetCategoryRow CategoryRow(Guid id, string name, string level, IReadOnlyList<BudgetLineRow> lines, bool open, bool hasChildren) =>
+        new(id, name, level, null, null, string.Empty, string.Empty, lines, HasChildren: hasChildren, Open: open, Shown: true, ToggleUrl: $"/budgets?year=2026&open={id}");
     private static MonthLineDto Line(string name, Guid category, decimal planned, decimal? actual, bool standIn, VarianceBand band, string? text) =>
         new(Guid.NewGuid(), name, category, LineDirection.Expense, planned, actual, standIn, actual - planned, planned, actual ?? 0m, band, text);
 }

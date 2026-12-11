@@ -41,7 +41,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         await CommitAsync(client, year, 5, (water, 300m));
         await RecordAsync(factory, year, member, 5, (water, null, 700m));
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=5", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=5&open=all", Cancellation)).DocumentAsync();
         IElement row = Row(page, "budget-month-line", "Water");
 
         ItShouldShowTheTableAndNotTheGrid();
@@ -49,7 +49,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         ItShouldShowTheLinesPlanActualAndVariance();
         ItShouldJudgeTheLineInWordsAndOnItsBand();
         ItShouldShowTheCategoryAndTheNet();
-        ItShouldExplainTheBandsAboveTheTable();
+        ItShouldNotHaveTheBandLegendInTheTable();
 
         void ItShouldShowTheTableAndNotTheGrid()
         {
@@ -67,7 +67,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         {
             row.ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("R\u00a0300.00");
             Plain(row.ByTestId("budget-month-actual").TextContent).ShouldContain("700.00");
-            row.ByTestId("budget-month-variance").TextContent.Trim().ShouldBe("R\u00a0400.00");
+            row.ByTestId("budget-month-variance").TextContent.Trim().ShouldBe("+R\u00a0400.00");
             row.ByTestId("budget-month-ytd-actual").TextContent.Trim().ShouldBe("R\u00a0700.00");
         }
 
@@ -84,7 +84,102 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
             page.ByTestId("budget-month-net").ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("−R\u00a0300.00");
         }
 
-        void ItShouldExplainTheBandsAboveTheTable() => page.ByTestId("budget-month-table").FindByTestId("budget-actuals-legend").ShouldNotBeNull();
+        void ItShouldNotHaveTheBandLegendInTheTable() => page.ByTestId("budget-month-table").FindByTestId("budget-actuals-legend").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AMonthsTableIsGroupedByCategoryAndFoldedUntilACategoryIsOpened()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (Guid home, Guid water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        await CommitAsync(client, year, 5, (water, 300m));
+        await RecordAsync(factory, year, member, 5, (water, null, 700m));
+
+        IHtmlDocument folded = await (await client.GetAsync($"/budgets?year={year}&month=5", Cancellation)).DocumentAsync();
+        IHtmlDocument opened = await (await client.GetAsync($"/budgets?year={year}&month=5&open={home}", Cancellation)).DocumentAsync();
+        IElement group = Row(folded, "budget-month-category", "Home");
+
+        ItShouldShowTheCategoryAsAFoldedGroupRowAndNoLineTypes();
+        ItShouldHaveTheSixColumnsAfterTheCategory();
+        ItShouldSumTheCategoryAndNotJudgeIt();
+        ItShouldOpenTheCategoryWithTheSameLinkAsTheGrid();
+        ItShouldShowItsLinesWithTheirTypeWhenOpened();
+
+        void ItShouldShowTheCategoryAsAFoldedGroupRowAndNoLineTypes()
+        {
+            group.GetAttribute("data-level").ShouldBe("top");
+            group.ByTestId("budget-month-toggle").GetAttribute("aria-expanded").ShouldBe("false");
+            folded.QuerySelectorAll("[data-testid='budget-month-line']").ShouldBeEmpty();
+            folded.ByTestId("budget-month-table").TextContent.ShouldNotContain("Fixed");
+        }
+
+        void ItShouldHaveTheSixColumnsAfterTheCategory() =>
+            folded.QuerySelectorAll("[data-testid='budget-month-table'] thead th").Select(th => Plain(th.TextContent)).ShouldBe(
+                ["Category", "Type", "Planned", "Actual", "Variance", "Year to date (planned / actual)", "How it is doing"]);
+
+        void ItShouldSumTheCategoryAndNotJudgeIt()
+        {
+            group.ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("R 300.00");
+            Plain(group.ByTestId("budget-month-actual").TextContent).ShouldContain("700.00");
+            group.ByTestId("budget-month-variance").TextContent.Trim().ShouldBe("+R 400.00");
+            Plain(group.ByTestId("budget-month-ytd").TextContent).ShouldBe("R 300.00 / R 700.00");
+            group.ByTestId("budget-month-type").TextContent.Trim().ShouldBeEmpty();
+            group.ByTestId("budget-month-judgement").TextContent.Trim().ShouldBeEmpty();
+        }
+
+        void ItShouldOpenTheCategoryWithTheSameLinkAsTheGrid() =>
+            group.ByTestId("budget-month-toggle").GetAttribute("href").ShouldBe($"/budgets?year={year}&month=5&open={home}");
+
+        void ItShouldShowItsLinesWithTheirTypeWhenOpened()
+        {
+            Row(opened, "budget-month-category", "Home").ByTestId("budget-month-toggle").GetAttribute("aria-expanded").ShouldBe("true");
+            IElement water = Row(opened, "budget-month-line", "Water");
+            water.ByTestId("budget-month-tag").TextContent.Trim().ShouldBe("Fixed");
+            water.ByTestId("budget-month-type").TextContent.Trim().ShouldBe("Fixed");
+        }
+    }
+
+    [Test]
+    [Arguments(5, "month-table__col--now")]
+    [Arguments(3, "month-table__col--frozen")]
+    [Arguments(7, null)]
+    public async Task TheCurrentMonthsPlannedAndActualAreFramedAndAFrozenMonthsAreGrey(int month, string? expected)
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await SetUpHomeAsync(factory, client, year);
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month={month}", Cancellation)).DocumentAsync();
+        IElement home = Row(page, "budget-month-category", "Home");
+
+        foreach (string cell in new[] { "budget-month-planned", "budget-month-actual" })
+        {
+            string[] classes = [.. home.ByTestId(cell).ClassList];
+            classes.Where(name => name is "month-table__col--now" or "month-table__col--frozen").ShouldBe(expected is null ? [] : [expected]);
+        }
+    }
+
+    [Test]
+    public async Task TheNetRowSitsInTheFooterWithItsSignedVariance()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, Guid water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        await CommitAsync(client, year, 5, (water, 300m));
+        await RecordAsync(factory, year, member, 5, (water, null, 700m));
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=5", Cancellation)).DocumentAsync();
+        IElement net = page.ByTestId("budget-month-net");
+
+        net.ParentElement!.LocalName.ShouldBe("tfoot");
+        net.ByTestId("budget-month-name").TextContent.Trim().ShouldBe("Net");
+        net.ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("−R 300.00");
+        Plain(net.ByTestId("budget-month-actual").TextContent).ShouldContain("−R 700.00");
+        net.ByTestId("budget-month-variance").TextContent.Trim().ShouldBe("−R 400.00");
     }
 
     [Test]
@@ -96,7 +191,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         (_, Guid water, _, _) = await SetUpHomeAsync(factory, client, year);
         await CommitAsync(client, year, 5, (water, 300m));
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=7", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=7&open=all", Cancellation)).DocumentAsync();
         IElement row = Row(page, "budget-month-line", "Water");
 
         row.ByTestId("budget-month-actual-amount").GetAttribute("data-standin").ShouldBe("true");
@@ -115,11 +210,11 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         await CommitAsync(client, year, 5, (water, 300m), (rates, 800m));
         await RecordAsync(factory, year, member, 3, (water, null, 300m), (null, home, 500m));
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=3", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=3&open=all", Cancellation)).DocumentAsync();
 
         Row(page, "budget-month-line", "Rates").FindByTestId("budget-month-actual-none").ShouldNotBeNull();
         Row(page, "budget-month-line", "Rates").ByTestId("budget-month-judgement").TextContent.ShouldContain("Not known yet");
-        Row(page, "budget-month-category", "Home").ByTestId("budget-month-text").TextContent.Trim().ShouldBe("R500 unsorted");
+        Plain(Row(page, "budget-month-unsorted", "Unsorted").ByTestId("budget-month-actual").TextContent).ShouldContain("500.00");
     }
 
     [Test]
@@ -142,7 +237,6 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         openLinks[1].GetAttribute("aria-expanded").ShouldBe("true");
         openLinks[1].GetAttribute("href").ShouldBe($"/budgets?year={year}");
         openLinks[0].GetAttribute("aria-expanded").ShouldBe("false");
-        open.ByTestId("budget-month-table-close").GetAttribute("href").ShouldBe($"/budgets?year={year}");
     }
 
     [Test]
@@ -169,7 +263,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=5", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=5&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-create-offer").ShouldNotBeNull();
         page.FindByTestId("budget-month-table").ShouldBeNull();

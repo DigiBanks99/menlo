@@ -1,53 +1,78 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
-using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The table of one month that opens in place of the budget grid: each line's plan, actual, variance and year to date
-/// with its judgement and short text, grouped by line type, then each category and the net.
+/// The table of one month that opens in place of the budget grid: the grid's category tree, folded by default, with each
+/// category's and line's plan, actual, variance and year to date, a line's judgement, and the net.
 /// </summary>
 /// <param name="Title">The month, such as "March 2026".</param>
 /// <param name="StateLabel">What the month's state means: "Frozen", "This month" or "Ahead".</param>
 /// <param name="State">"frozen", "current" or "ahead", for the CSS.</param>
 /// <param name="CloseUrl">The address that closes the table and shows the grid again.</param>
-/// <param name="Groups">The lines per line type, in the order fixed, variable, provision, event.</param>
-/// <param name="Categories">Each category, a top-level one followed by its subcategories.</param>
+/// <param name="Rows">The rows that show: each category, its subcategories and its lines while it is open.</param>
 /// <param name="Net">The month's net.</param>
 public sealed record BudgetMonthTableModel(
     string Title,
     string StateLabel,
     string State,
     string CloseUrl,
-    IReadOnlyList<BudgetMonthTableGroup> Groups,
-    IReadOnlyList<BudgetMonthTableRow> Categories,
+    IReadOnlyList<BudgetMonthTableRow> Rows,
     BudgetMonthTableRow Net)
 {
-    /// <summary>The label of the table's own heading, for a screen reader.</summary>
+    /// <summary>The label of the table's own region, for a screen reader.</summary>
     public string Label => $"{Title} table";
 
-    /// <summary>Whether there is a line to show; with none, the table says so instead.</summary>
-    public bool HasLines => Groups.Count > 0;
+    /// <summary>Whether there is a category to show; with none, the table says so instead.</summary>
+    public bool HasRows => Rows.Count > 0;
 
-    /// <summary>Builds the table from a month's read.</summary>
+    /// <summary>The class of the month's Planned and Actual cells: the frozen backdrop, or the current month's borders.</summary>
+    public string ColumnClass => State switch
+    {
+        "frozen" => "month-table__col month-table__col--frozen",
+        "current" => "month-table__col month-table__col--now",
+        _ => "month-table__col"
+    };
+
+    /// <summary>Builds the table from a month's read and the page's category tree.</summary>
     /// <param name="table">The month as the JSON endpoint reads it.</param>
     /// <param name="closeUrl">The address of the page without the month.</param>
-    public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl)
+    /// <param name="tree">The page's category rows, which decide what shows and fold with the same links as the grid.</param>
+    public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl, IReadOnlyList<BudgetCategoryRow>? tree = null)
     {
-        static BudgetMonthTableRow Category(MonthCategoryDto category) => new(
-            category.Name,
-            category.ParentId is null ? 0 : 1,
-            MoneyFormat.Rand(category.Planned),
-            BudgetActualCell.Of(category.Actual, category.Band, isStandIn: false),
-            MoneyFormat.Rand(category.Variance),
-            MoneyFormat.Rand(category.YearToDatePlanned),
-            MoneyFormat.Rand(category.YearToDateActual),
-            BandOf(category.Band).Label,
-            BandOf(category.Band).Band,
-            category.Text);
+        Dictionary<Guid, MonthCategoryDto> categories = table.Categories.ToDictionary(category => category.Id);
+        Dictionary<Guid, MonthLineDto> lines = table.LineTypes.SelectMany(group => group.Lines).ToDictionary(line => line.Id);
+        List<BudgetMonthTableRow> rows = [];
+
+        foreach (BudgetCategoryRow row in tree ?? [])
+        {
+            if (!row.Shown || !categories.TryGetValue(row.Id, out MonthCategoryDto? category))
+            {
+                continue;
+            }
+
+            rows.Add(Category(row, category));
+            if (!row.ShowsContent)
+            {
+                continue;
+            }
+
+            foreach (BudgetLineRow line in row.Lines)
+            {
+                if (lines.TryGetValue(line.Id, out MonthLineDto? read))
+                {
+                    rows.Add(Line(line, read));
+                }
+            }
+
+            if (category.Unsorted is { } unsorted)
+            {
+                rows.Add(Unsorted(row.Level, unsorted));
+            }
+        }
 
         return new BudgetMonthTableModel(
             new DateOnly(table.Year, table.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture),
@@ -64,86 +89,122 @@ public sealed record BudgetMonthTableModel(
                 _ => "ahead"
             },
             closeUrl,
-            [
-                .. table.LineTypes.Select(group => new BudgetMonthTableGroup(
-                    LabelOf(group.LineType),
-                    [.. group.Lines.Select(Line)]))
-            ],
-            [.. table.Categories.Select(Category)],
+            rows,
             new BudgetMonthTableRow(
+                "net",
                 "Net",
-                0,
                 MoneyFormat.Rand(table.Net.Planned),
                 BudgetActualCell.Of(table.Net.Actual, table.Net.Band, isStandIn: false),
-                MoneyFormat.Rand(table.Net.Variance),
+                Signed(table.Net.Variance),
                 MoneyFormat.Rand(table.Net.YearToDatePlanned),
                 MoneyFormat.Rand(table.Net.YearToDateActual),
-                BandOf(table.Net.Band).Label,
-                BandOf(table.Net.Band).Band,
-                null));
+                BudgetActualCell.Of(0, table.Net.Band, isStandIn: false)));
     }
 
-    private static BudgetMonthTableRow Line(MonthLineDto line)
+    private static BudgetMonthTableRow Category(BudgetCategoryRow row, MonthCategoryDto category) => new(
+        row.Level,
+        category.Name,
+        MoneyFormat.Rand(category.Planned),
+        BudgetActualCell.Of(category.Actual, category.Band, isStandIn: false),
+        Signed(category.Variance),
+        MoneyFormat.Rand(category.YearToDatePlanned),
+        MoneyFormat.Rand(category.YearToDateActual),
+        BudgetActualCell.Of(0, category.Band, isStandIn: false),
+        Foldable: row.Foldable,
+        Open: row.Open,
+        ToggleUrl: row.ToggleUrl);
+
+    private static BudgetMonthTableRow Line(BudgetLineRow row, MonthLineDto line)
     {
-        (string band, string label) = BandOf(line.Band);
+        BudgetActualCell band = BudgetActualCell.Of(0, line.Band, isStandIn: false);
 
         return new BudgetMonthTableRow(
+            "line",
             line.Name,
-            0,
             MoneyFormat.Rand(line.Planned),
             line.Actual is { } actual ? BudgetActualCell.Of(actual, line.Band, line.IsStandIn) : null,
-            line.Variance is { } variance ? MoneyFormat.Rand(variance) : null,
+            line.Variance is { } variance ? Signed(variance) : null,
             MoneyFormat.Rand(line.YearToDatePlanned),
             MoneyFormat.Rand(line.YearToDateActual),
-            label,
             band,
-            line.Text);
+            Under: row.Under,
+            TypeLabel: row.TypeLabel,
+            Note: row.Note,
+            Judgement: line.Text ?? band.BandLabel,
+            HasText: line.Text is not null);
     }
 
-    // The band's name for the CSS and its words for a screen reader, as the grid's cells have them
-    private static (string Band, string Label) BandOf(VarianceBand band)
-    {
-        BudgetActualCell cell = BudgetActualCell.Of(0, band, isStandIn: false);
-        return (cell.Band, cell.BandLabel);
-    }
+    // What is unsorted on a category in the month: it counts in the category's actual, but has no plan of its own
+    private static BudgetMonthTableRow Unsorted(string under, decimal amount) => new(
+        "unsorted",
+        "Unsorted",
+        string.Empty,
+        BudgetActualCell.Of(amount, VarianceBand.NotKnown, isStandIn: false),
+        null,
+        string.Empty,
+        string.Empty,
+        BudgetActualCell.Of(0, VarianceBand.NotKnown, isStandIn: false),
+        Under: under);
 
-    private static string LabelOf(LineType type) => type switch
+    // The variance with its sign: "+R 150.00", "−R 150.00" or "±R 0.00" when the actual is the plan
+    private static string Signed(decimal variance) => variance switch
     {
-        LineType.Fixed => "Fixed",
-        LineType.Variable => "Variable",
-        LineType.Provision => "Provisions",
-        _ => "Events"
+        > 0 => "+" + MoneyFormat.Rand(variance),
+        < 0 => MoneyFormat.Rand(variance),
+        _ => "±" + MoneyFormat.Rand(0m)
     };
 }
 
 /// <summary>
-/// The lines of one line type in a month's table.
+/// A row of a month's table: a category, a line, what is unsorted, or the net. Amounts are formatted, ready to show.
 /// </summary>
-/// <param name="Label">The line type, such as "Fixed".</param>
-/// <param name="Rows">Its lines, by name.</param>
-public sealed record BudgetMonthTableGroup(string Label, IReadOnlyList<BudgetMonthTableRow> Rows);
-
-/// <summary>
-/// A row of a month's table: a line, a category or the net. Amounts are formatted, ready to show.
-/// </summary>
-/// <param name="Name">The line's, category's or net's name.</param>
-/// <param name="Level">0, or 1 for a subcategory, which the CSS indents.</param>
-/// <param name="Planned">What it plans for the month.</param>
-/// <param name="Actual">Its actual on its band; null when an unsorted split turns the stand-in off.</param>
-/// <param name="Variance">The actual less the plan; null when there is no actual.</param>
-/// <param name="YearToDatePlanned">What it plans from January to the month.</param>
-/// <param name="YearToDateActual">Its actuals from January to the month.</param>
-/// <param name="BandLabel">What its band means, such as "Worse than planned".</param>
-/// <param name="Band">Its band, for the CSS: "on-plan", "better", "worse", "well-worse" or "not-known".</param>
-/// <param name="Text">What is off, or null when there is nothing to say.</param>
+/// <param name="Kind">"top" or "child" for a category, "line", "unsorted" or "net". The CSS styles each.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Planned">What it plans for the month; empty for what is unsorted.</param>
+/// <param name="Actual">Its actual on its band; null when an unsorted split turns a line's stand-in off.</param>
+/// <param name="Variance">The actual less the plan, signed; null when there is no actual.</param>
+/// <param name="YearToDatePlanned">What it plans from January to the month; empty for what is unsorted.</param>
+/// <param name="YearToDateActual">Its actuals from January to the month; empty for what is unsorted.</param>
+/// <param name="Band">Its band, for the colours, with what it means in words, such as "Worse than planned".</param>
+/// <param name="Foldable">For a category, whether it has anything to fold.</param>
+/// <param name="Open">For a category, whether it shows what is under it.</param>
+/// <param name="ToggleUrl">For a category, the address that opens it, or folds it when it is open.</param>
+/// <param name="Under">For a line or what is unsorted, the level of its category, "top" or "child".</param>
+/// <param name="TypeLabel">For a line, its type, such as "Fixed".</param>
+/// <param name="Note">For a line, a short note on what shapes it.</param>
+/// <param name="Judgement">For a line, how it is doing: what is off, or its band in words when there is nothing to say.</param>
+/// <param name="HasText">Whether <paramref name="Judgement"/> is what is off, not just the band in words.</param>
 public sealed record BudgetMonthTableRow(
+    string Kind,
     string Name,
-    int Level,
     string Planned,
     BudgetActualCell? Actual,
     string? Variance,
     string YearToDatePlanned,
     string YearToDateActual,
-    string BandLabel,
-    string Band,
-    string? Text);
+    BudgetActualCell Band,
+    bool Foldable = false,
+    bool Open = false,
+    string? ToggleUrl = null,
+    string? Under = null,
+    string? TypeLabel = null,
+    string? Note = null,
+    string? Judgement = null,
+    bool HasText = false)
+{
+    /// <summary>The value of the fold link's aria-expanded.</summary>
+    public string OpenText => Open ? "true" : "false";
+
+    /// <summary>Whether the row is a category.</summary>
+    public bool IsCategory => Kind is "top" or "child";
+
+    /// <summary>The colour of the variance and judgement, from the band: "success", "info", "warning" or "error"; none when not known.</summary>
+    public string? Tone => Band.Band switch
+    {
+        "on-plan" => "success",
+        "better" => "info",
+        "worse" => "warning",
+        "well-worse" => "error",
+        _ => null
+    };
+}
