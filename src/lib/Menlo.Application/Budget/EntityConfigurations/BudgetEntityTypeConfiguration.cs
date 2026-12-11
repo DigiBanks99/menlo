@@ -77,6 +77,23 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
         builder.Navigation(budget => budget.Triggers)
             .AutoInclude();
 
+        // ... and the triggers and dismissed proposal changes year copy folded in, which a reversal needs
+        builder.HasMany(budget => budget.FoldedTriggers)
+            .WithOne()
+            .HasForeignKey(trigger => trigger.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.FoldedTriggers)
+            .AutoInclude();
+
+        builder.HasMany(budget => budget.FoldedProposalChanges)
+            .WithOne()
+            .HasForeignKey(change => change.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.FoldedProposalChanges)
+            .AutoInclude();
+
         // ... and its proposals, kept apart from the plan until they are committed
         builder.HasMany(budget => budget.Proposals)
             .WithOne()

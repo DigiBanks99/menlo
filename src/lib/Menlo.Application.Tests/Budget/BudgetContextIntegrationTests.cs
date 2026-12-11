@@ -684,6 +684,133 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         null,
         [new NewPaymentSplit(line.Id, null, Money.Create(amount, "ZAR").Value)]);
 
+    [Test]
+    public async Task WhatYearCopyFoldedIsSavedWithNextYearsBudgetLoadedWithItAndDeletedWithIt()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        User anna = await SaveUserAsync();
+        User ben = await SaveUserAsync();
+        RentalUnit flat = RentalUnit.Create($"Garden flat {Guid.NewGuid():N}").Value;
+        await SaveRentalUnitAsync(flat);
+        HashSet<UserId> members = [anna.Id, ben.Id];
+        HashSet<RentalUnitId> units = [flat.Id];
+        DateOnly january = new(year, 1, 1);
+
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Category home = budget.AddCategory("Home", parentId: null).Value;
+        Line rates = budget.AddLine(
+            new NewLine(home.Id, "Rates", LineDirection.Expense, LineType.Fixed, [new Payer(anna.Id, 100)], Beneficiary.Household),
+            members,
+            new HashSet<BeneficiaryTagId>()).Value;
+        budget.Commit(1, [new LineAmount(rates.Id, Money.Create(1000m, "ZAR").Value)], january);
+        Trigger school = budget.AddTrigger("New school", 8, january).Value;
+        budget.AddConditionalChange(rates.Id, school.Id, 10m, null, january);
+        budget.AddTriggeredPayers(rates.Id, school.Id, [new Payer(anna.Id, 60), new Payer(ben.Id, 40)], january, members);
+        budget.SetRentalShare(rates.Id, flat.Id, 2, 10m, january, units);
+        budget.AddTriggeredRentalShare(rates.Id, school.Id, flat.Id, 25m, january, units);
+        Proposal proposal = budget.CreateProposal("Ideas").Value;
+        budget.StageConditionalChange(proposal.Id, rates.Id, school.Id, 5m, null);
+        await SaveAsync(budget);
+
+        BudgetAggregate next = budget.CopyToNextYear([new TriggerChoice(school.Id, true)]).Value;
+        await SaveAsync(next);
+        BudgetAggregate? stored = await LoadAsync(year + 1);
+        Line copy = stored.ShouldNotBeNull().Lines.Single();
+        FoldedTrigger folded = stored.FoldedTriggers.ShouldHaveSingleItem();
+
+        ItShouldLoadTheFoldedTriggerWithTheBudget();
+        ItShouldLoadTheEffectOnTheLine();
+        ItShouldLoadWhatTheLineStartedFrom();
+        ItShouldLoadTheDismissedProposalChange();
+        ItShouldStampTheRecords();
+        await ItShouldDeleteEveryRecordWithTheBudget();
+
+        void ItShouldLoadTheFoldedTriggerWithTheBudget() => folded.ShouldSatisfyAllConditions(
+            f => f.Name.ShouldBe("New school"),
+            f => f.ExpectedMonth.ShouldBe(8),
+            f => f.SourceTriggerId.ShouldBe(school.Id),
+            f => f.BudgetId.ShouldBe(next.Id));
+
+        void ItShouldLoadTheEffectOnTheLine()
+        {
+            FoldedLineEffect effect = copy.FoldedEffects.ShouldHaveSingleItem();
+            effect.FoldedTriggerId.ShouldBe(folded.Id);
+            effect.ConditionalChanges.ShouldHaveSingleItem().ShouldSatisfyAllConditions(c => c.Position.ShouldBe(0), c => c.Percent.ShouldBe(10m), c => c.Amount.ShouldBeNull());
+            effect.PayerChanges.ShouldHaveSingleItem().Payers.ShouldBe([new Payer(anna.Id, 60), new Payer(ben.Id, 40)], ignoreOrder: true);
+            effect.RentalShares.ShouldHaveSingleItem().ShouldSatisfyAllConditions(s => s.RentalUnitId.ShouldBe(flat.Id), s => s.Percent.ShouldBe(25m));
+        }
+
+        void ItShouldLoadWhatTheLineStartedFrom() => copy.FoldedBase.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            b => b.UnfoldedBaseline.ShouldBe(Money.Create(1000m, "ZAR").Value),
+            b => b.FoldedBaseline.ShouldBe(Money.Create(1100m, "ZAR").Value),
+            b => b.UnfoldedPayers.ShouldBe([new Payer(anna.Id, 100)]),
+            b => b.FoldedPayers.ShouldBe([new Payer(anna.Id, 60), new Payer(ben.Id, 40)], ignoreOrder: true),
+            b => b.UnfoldedRentalShares.ShouldBe(new Dictionary<RentalUnitId, decimal> { [flat.Id] = 10m }),
+            b => b.FoldedRentalShares.ShouldBe(new Dictionary<RentalUnitId, decimal> { [flat.Id] = 25m }));
+
+        void ItShouldLoadTheDismissedProposalChange() => stored.FoldedProposalChanges.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            c => c.ProposalId.ShouldBe(stored.Proposals.Single().Id),
+            c => c.LineId.ShouldBe(copy.Id),
+            c => c.FoldedTriggerId.ShouldBe(folded.Id),
+            c => c.Percent.ShouldBe(5m),
+            c => c.Position.ShouldBe(1));
+
+        void ItShouldStampTheRecords() => folded.ShouldSatisfyAllConditions(
+            f => f.CreatedBy.ShouldBe(TestAuditStampFactory.TestUserId),
+            f => f.CreatedAt.ShouldNotBeNull());
+
+        async Task ItShouldDeleteEveryRecordWithTheBudget()
+        {
+            (await CountFoldedRowsAsync()).ShouldBeGreaterThan(0);
+
+            using (IServiceScope scope = fixture.Services.CreateScope())
+            {
+                IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+                BudgetAggregate toDelete = await context.Budgets.SingleAsync(b => b.Year == year + 1, Cancellation);
+
+                // As the budget's delete does: the lines go first, since they sit in categories
+                foreach (Line line in toDelete.Lines)
+                {
+                    context.Entry(line).State = EntityState.Deleted;
+                }
+
+                context.Budgets.Remove(toDelete);
+                await context.SaveChangesAsync(Cancellation);
+            }
+
+            (await CountFoldedRowsAsync(next.Id)).ShouldBe(0);
+        }
+    }
+
+    private async Task<long> CountFoldedRowsAsync(BudgetId? budgetId = null)
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        Guid id = budgetId?.Value ?? Guid.Empty;
+        return await context.Database.SqlQuery<long>(
+            $"""
+            SELECT (SELECT count(*) FROM budget.folded_triggers WHERE budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.folded_proposal_changes WHERE budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_effects e JOIN budget.lines l ON l.id = e.line_id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_effect_changes c JOIN budget.lines l ON l.id = c.line_id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_effect_payers c JOIN budget.lines l ON l.id = c.line_id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_effect_shares c JOIN budget.lines l ON l.id = c.line_id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_bases c JOIN budget.lines l ON l.id = c.id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_base_payers c JOIN budget.lines l ON l.id = c.line_id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 + (SELECT count(*) FROM budget.line_folded_base_shares c JOIN budget.lines l ON l.id = c.line_id WHERE l.budget_id = {id} OR {id} = '00000000-0000-0000-0000-000000000000')
+                 AS "Value"
+            """).SingleAsync(Cancellation);
+    }
+
+    private async Task SaveRentalUnitAsync(RentalUnit unit)
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        context.RentalUnits.Add(unit);
+        await context.SaveChangesAsync(Cancellation);
+    }
+
     private async Task<(BudgetAggregate Budget, Line Water, Category Transport, User Member)> SaveBudgetWithALineAsync(int? year = null)
     {
         User wilma = await SaveUserAsync();

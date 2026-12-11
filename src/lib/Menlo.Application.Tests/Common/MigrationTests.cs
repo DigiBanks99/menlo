@@ -541,6 +541,112 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheFoldedTriggersAndProposalChangesHangOffTheirBudget()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> triggers = await ColumnsAsync(ctx, "folded_triggers", ct);
+        List<string> triggerKeys = await ForeignKeysAsync(ctx, "folded_triggers", ct);
+        List<string> changes = await ColumnsAsync(ctx, "folded_proposal_changes", ct);
+        List<string> changeKeys = await ForeignKeysAsync(ctx, "folded_proposal_changes", ct);
+        List<string> changeChecks = await ChecksAsync(ctx, "folded_proposal_changes", ct);
+
+        ItShouldHaveTheFoldedTriggerColumnsWithNoKeyToTheSourceTrigger();
+        ItShouldHaveTheProposalChangeColumns();
+        ItShouldPointEachRecordToItsBudgetProposalAndFoldedTrigger();
+
+        void ItShouldHaveTheFoldedTriggerColumnsWithNoKeyToTheSourceTrigger()
+        {
+            triggers.ShouldBe(["budget_id", "created_at", "created_by", "expected_month", "id", "modified_at", "modified_by", "name", "source_trigger_id"]);
+            triggerKeys.ShouldBe(["fk_folded_triggers_budgets_budget_id"]);
+        }
+
+        void ItShouldHaveTheProposalChangeColumns()
+        {
+            changes.ShouldBe(["amount", "budget_id", "created_at", "created_by", "folded_trigger_id", "id", "line_id", "modified_at", "modified_by", "percent", "position", "proposal_id"]);
+            changeChecks.ShouldBe(["ck_folded_proposal_changes_percent_or_amount"]);
+        }
+
+        void ItShouldPointEachRecordToItsBudgetProposalAndFoldedTrigger() => changeKeys.ShouldBe(
+            [
+                "fk_folded_proposal_changes_budgets_budget_id",
+                "fk_folded_proposal_changes_folded_triggers_folded_trigger_id",
+                "fk_folded_proposal_changes_proposals_proposal_id"
+            ]);
+    }
+
+    [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheFoldedEffectsAndBasesHangOffTheirLine()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> effects = await ColumnsAsync(ctx, "line_folded_effects", ct);
+        List<string> effectKeys = await ForeignKeysAsync(ctx, "line_folded_effects", ct);
+        List<string> changes = await ColumnsAsync(ctx, "line_folded_effect_changes", ct);
+        List<string> payers = await ColumnsAsync(ctx, "line_folded_effect_payers", ct);
+        List<string> shares = await ColumnsAsync(ctx, "line_folded_effect_shares", ct);
+        List<string> bases = await ColumnsAsync(ctx, "line_folded_bases", ct);
+        List<string> basePayers = await ColumnsAsync(ctx, "line_folded_base_payers", ct);
+        List<string> baseShares = await ColumnsAsync(ctx, "line_folded_base_shares", ct);
+        List<string> baseShareKeys = await ForeignKeysAsync(ctx, "line_folded_base_shares", ct);
+        List<string> checks = await ChecksAsync(ctx, "line_folded_effect_changes", ct);
+
+        ItShouldHaveTheEffectColumns();
+        ItShouldPointEachEffectToItsLineAndFoldedTrigger();
+        ItShouldHaveTheColumnsOfWhatAnEffectDid();
+        ItShouldHaveTheBaseColumns();
+        ItShouldPointEachBaseShareToItsBaseAndRentalUnit();
+        ItShouldRefuseAChangeWithBothOrNeitherOfAPercentAndAnAmount();
+
+        void ItShouldHaveTheEffectColumns() => effects.ShouldBe(["folded_trigger_id", "line_id"]);
+
+        void ItShouldPointEachEffectToItsLineAndFoldedTrigger() => effectKeys.ShouldBe(
+            ["fk_line_folded_effects_folded_triggers_folded_trigger_id", "fk_line_folded_effects_lines_line_id"]);
+
+        void ItShouldHaveTheColumnsOfWhatAnEffectDid()
+        {
+            changes.ShouldBe(["amount", "folded_trigger_id", "line_id", "percent", "position"]);
+            payers.ShouldBe(["folded_trigger_id", "line_id", "percent", "sequence", "user_id"]);
+            shares.ShouldBe(["folded_trigger_id", "line_id", "percent", "rental_unit_id", "sequence"]);
+        }
+
+        void ItShouldHaveTheBaseColumns()
+        {
+            bases.ShouldBe(["folded_baseline", "id", "unfolded_baseline"]);
+            basePayers.ShouldBe(["folded", "line_id", "percent", "user_id"]);
+            baseShares.ShouldBe(["folded_percent", "line_id", "rental_unit_id", "unfolded_percent"]);
+        }
+
+        void ItShouldPointEachBaseShareToItsBaseAndRentalUnit() => baseShareKeys.ShouldBe(
+            ["fk_line_folded_base_shares_line_folded_bases_line_id", "fk_line_folded_base_shares_rental_units_rental_unit_id"]);
+
+        void ItShouldRefuseAChangeWithBothOrNeitherOfAPercentAndAnAmount() =>
+            checks.ShouldBe(["ck_line_folded_effect_changes_percent_or_amount"]);
+    }
+
+    [Test]
+    public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddFoldedTriggers_ThenTheFoldedTablesAreGone()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+
+        await migrator.MigrateAsync(AddLineTaxRateMigration, ct);
+        List<string> tables = await ctx.Database
+            .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
+                WHERE table_schema = 'budget' ORDER BY table_name")
+            .ToListAsync(ct);
+
+        tables.ShouldNotContain(table => table.Contains("folded"));
+        tables.ShouldContain("triggers");
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineConditionalChanges_ThenTheConditionalChangesAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -895,6 +1001,11 @@ public sealed class MigrationTests : IAsyncDisposable
             WHERE table_schema = 'budget' AND table_name = {table} ORDER BY column_name")
         .ToListAsync(ct);
 
+    private static Task<List<string>> ChecksAsync(MenloDbContext ctx, string table, CancellationToken ct) => ctx.Database
+        .SqlQuery<string>($@"SELECT conname AS ""Value"" FROM pg_constraint
+            WHERE contype = 'c' AND conrelid = ('budget.' || {table})::regclass ORDER BY conname")
+        .ToListAsync(ct);
+
     private static Task<List<string>> ForeignKeysAsync(MenloDbContext ctx, string table, CancellationToken ct) => ctx.Database
         .SqlQuery<string>($@"SELECT constraint_name AS ""Value"" FROM information_schema.table_constraints
             WHERE table_schema = 'budget' AND table_name = {table} AND constraint_type = 'FOREIGN KEY'
@@ -917,6 +1028,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddLineYearlyChangesMigration = "20261201035136_AddLineYearlyChanges";
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
     private const string AddSuggestionNetsMigration = "20261208054625_AddSuggestionNets";
+    private const string AddLineTaxRateMigration = "20261210093803_AddLineTaxRate";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
