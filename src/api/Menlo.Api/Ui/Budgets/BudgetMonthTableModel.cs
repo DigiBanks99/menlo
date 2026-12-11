@@ -1,13 +1,15 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The table of one month that opens in place of the budget grid: the grid's category tree, folded by default, with each
-/// category's and line's plan, actual, variance and year to date, a line's judgement, and the net.
+/// The table of one month that opens in place of the budget grid: the grid's Income and Expenses sections, each with its
+/// category tree, folded by default, and its total, with each row's plan, actual, variance and year to date, a line's
+/// judgement, and the net: income less expenses.
 /// </summary>
 /// <param name="Title">The month, such as "March 2026".</param>
 /// <param name="StateLabel">What the month's state means: "Frozen", "This month" or "Ahead".</param>
@@ -43,42 +45,63 @@ public sealed record BudgetMonthTableModel(
     /// <summary>Builds the table from a month's read and the page's category tree.</summary>
     /// <param name="table">The month as the JSON endpoint reads it.</param>
     /// <param name="closeUrl">The address of the page without the month.</param>
-    /// <param name="tree">The page's category rows, which decide what shows and fold with the same links as the grid.</param>
+    /// <param name="tree">The page's category rows, which decide what shows and fold with the same links as the grid. The
+    /// table splits them into the grid's Income and Expenses sections, and adds up each row, section and the net from
+    /// the month's lines.</param>
     public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl, IReadOnlyList<BudgetCategoryRow>? tree = null)
     {
         Dictionary<Guid, MonthCategoryDto> categories = table.Categories.ToDictionary(category => category.Id);
         Dictionary<Guid, MonthLineDto> lines = table.LineTypes.SelectMany(group => group.Lines).ToDictionary(line => line.Id);
         List<BudgetMonthTableRow> rows = [];
+        Sum income = Sum.None;
+        Sum expenses = Sum.None;
 
-        foreach (BudgetCategoryRow row in tree ?? [])
+        IReadOnlyDictionary<string, IReadOnlyList<BudgetCategoryRow>> sections = BudgetGridSections.Split(tree ?? []);
+        foreach ((string key, string heading) in new[] { (BudgetGridSection.IncomeKey, "Income"), (BudgetGridSection.ExpenseKey, "Expenses") })
         {
-            if (!row.Shown || !categories.TryGetValue(row.Id, out MonthCategoryDto? category))
+            if (tree is not { Count: > 0 })
             {
-                continue;
+                break;
             }
 
-            rows.Add(Category(row, category, StandsIn(table, category)));
-            if (!row.ShowsContent)
+            rows.Add(Heading(heading));
+            Sum total = Sum.None;
+            BudgetCategoryRow[] section = [.. sections[key]];
+            for (int index = 0; index < section.Length; index++)
             {
-                continue;
-            }
-
-            foreach (BudgetLineRow line in row.Lines)
-            {
-                if (lines.TryGetValue(line.Id, out MonthLineDto? read))
+                BudgetCategoryRow row = section[index];
+                if (row.Level != "top")
                 {
-                    rows.Add(Line(line, read));
+                    continue;
+                }
+
+                BudgetCategoryRow[] children = [.. section.Skip(index + 1).TakeWhile(other => other.Level != "top")];
+                Dictionary<Guid, Sum> childSums = children.ToDictionary(child => child.Id, child => SumOf(child, table, categories, lines, key));
+                Sum own = SumOf(row, table, categories, lines, key);
+                Sum all = children.Aggregate(own, (sum, child) => sum + childSums[child.Id]);
+                total += all;
+
+                AddCategory(rows, row, all, categories, lines, table, key);
+                foreach (BudgetCategoryRow child in children)
+                {
+                    AddCategory(rows, child, childSums[child.Id], categories, lines, table, key);
                 }
             }
 
-            if (category.Unsorted is { } unsorted)
+            rows.Add(Total(key == BudgetGridSection.IncomeKey ? "Income total" : "Expenses total", key, total, table.State));
+            if (key == BudgetGridSection.IncomeKey)
             {
-                rows.Add(Unsorted(row.Level, unsorted));
+                income = total;
+            }
+            else
+            {
+                expenses = total;
             }
         }
 
-        MonthLineDto[] all = [.. lines.Values];
-        bool netStandIn = all.Length > 0 && all.All(line => line.IsStandIn);
+        BudgetMonthTableRow net = tree is { Count: > 0 }
+            ? NetOf(income, expenses, table.State)
+            : FromDto(table.Net, lines.Values.ToArray());
 
         return new BudgetMonthTableModel(
             new DateOnly(table.Year, table.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture),
@@ -96,43 +119,240 @@ public sealed record BudgetMonthTableModel(
             },
             closeUrl,
             rows,
-            new BudgetMonthTableRow(
-                "net",
-                "Net",
-                MoneyFormat.Rand(table.Net.Planned),
-                BudgetActualCell.Of(table.Net.Actual, table.Net.Band, netStandIn),
-                netStandIn ? null : Signed(table.Net.Variance),
-                MoneyFormat.Rand(table.Net.YearToDatePlanned),
-                MoneyFormat.Rand(table.Net.YearToDateActual),
-                BudgetActualCell.Of(0, table.Net.Band, isStandIn: false)));
+            net);
     }
 
-    // A category's actual is only the plan standing in when every line under it, in it or its subcategories, stands in
-    // and nothing is unsorted on it
-    private static bool StandsIn(MonthTableDto table, MonthCategoryDto category)
+    // The month's figures of a set of lines added up: what only a net pay counts in, and what a payslip's other lines never do
+    private sealed record Sum(decimal Planned, decimal? Actual, decimal YearToDatePlanned, decimal YearToDateActual, bool Recorded, bool HasLines, bool NotStandIn)
     {
-        if (category.Unsorted is not null)
+        public static Sum None { get; } = new(0m, null, 0m, 0m, false, false, false);
+
+        public bool StandIn => HasLines && !NotStandIn;
+
+        public static Sum operator +(Sum left, Sum right) => new(
+            left.Planned + right.Planned,
+            left.Actual is null && right.Actual is null ? null : (left.Actual ?? 0m) + (right.Actual ?? 0m),
+            left.YearToDatePlanned + right.YearToDatePlanned,
+            left.YearToDateActual + right.YearToDateActual,
+            left.Recorded || right.Recorded,
+            left.HasLines || right.HasLines,
+            left.NotStandIn || right.NotStandIn);
+
+        public static Sum Of(MonthLineDto line) => new(
+            line.Planned,
+            line.Actual,
+            line.YearToDatePlanned,
+            line.YearToDateActual,
+            line.Actual is not null && !line.IsStandIn,
+            true,
+            !line.IsStandIn);
+    }
+
+    // What a row adds up to by itself: its lines, the net pay of its payslips and, in expenses, what is unsorted on it
+    private static Sum SumOf(
+        BudgetCategoryRow row,
+        MonthTableDto table,
+        IReadOnlyDictionary<Guid, MonthCategoryDto> categories,
+        IReadOnlyDictionary<Guid, MonthLineDto> lines,
+        string key)
+    {
+        Sum sum = Sum.None;
+        foreach (Guid id in row.Lines.Select(line => line.Id).Concat(row.PayslipRows.Select(payslip => payslip.NetPayLineId)))
         {
-            return false;
+            if (lines.TryGetValue(id, out MonthLineDto? line))
+            {
+                sum += Sum.Of(line);
+            }
         }
 
-        HashSet<Guid> ids = [category.Id, .. table.Categories.Where(other => other.ParentId == category.Id).Select(other => other.Id)];
-        MonthLineDto[] under = [.. table.LineTypes.SelectMany(group => group.Lines).Where(line => ids.Contains(line.CategoryId))];
-        return under.Length > 0 && under.All(line => line.IsStandIn);
+        if (key == BudgetGridSection.ExpenseKey && categories.TryGetValue(row.Id, out MonthCategoryDto? category) && category.Unsorted is { } unsorted)
+        {
+            decimal toDate = row.UnsortedAmounts is { } months ? months.Take(table.Month).Sum(amount => amount ?? 0m) : unsorted;
+            sum += new Sum(0m, unsorted, 0m, toDate, true, false, true);
+        }
+
+        return sum;
     }
 
-    private static BudgetMonthTableRow Category(BudgetCategoryRow row, MonthCategoryDto category, bool standIn) => new(
-        row.Level,
-        category.Name,
-        MoneyFormat.Rand(category.Planned),
-        BudgetActualCell.Of(category.Actual, category.Band, standIn),
-        standIn ? null : Signed(category.Variance),
-        MoneyFormat.Rand(category.YearToDatePlanned),
-        MoneyFormat.Rand(category.YearToDateActual),
-        BudgetActualCell.Of(0, category.Band, isStandIn: false),
-        Foldable: row.Foldable,
-        Open: row.Open,
-        ToggleUrl: row.ToggleUrl);
+    private static void AddCategory(
+        List<BudgetMonthTableRow> rows,
+        BudgetCategoryRow row,
+        Sum sum,
+        IReadOnlyDictionary<Guid, MonthCategoryDto> categories,
+        IReadOnlyDictionary<Guid, MonthLineDto> lines,
+        MonthTableDto table,
+        string key)
+    {
+        if (!row.Shown || !categories.ContainsKey(row.Id))
+        {
+            return;
+        }
+
+        LineDirection direction = key == BudgetGridSection.IncomeKey ? LineDirection.Income : LineDirection.Expense;
+        rows.Add(Category(row, sum, direction, table.State));
+        if (!row.ShowsContent)
+        {
+            return;
+        }
+
+        foreach (BudgetPayslipGridRow payslip in row.PayslipRows)
+        {
+            if (!lines.TryGetValue(payslip.NetPayLineId, out MonthLineDto? net))
+            {
+                continue;
+            }
+
+            rows.Add(Payslip(payslip, net, row.Level));
+            if (!payslip.Open)
+            {
+                continue;
+            }
+
+            foreach (BudgetPayslipGroup group in payslip.Block.Groups)
+            {
+                if (group.Rows.Count > 0 && !group.Rows[0].IsTotal)
+                {
+                    rows.Add(Info("payslip-heading", group.Heading, string.Empty, row.Level));
+                }
+
+                foreach (BudgetPayslipRow detail in group.Rows)
+                {
+                    rows.Add(Info("payslip-line", detail.Label, detail.Months[table.Month - 1], row.Level, detail.Kind, detail.IsTotal));
+                }
+            }
+        }
+
+        foreach (BudgetLineRow line in row.Lines)
+        {
+            if (lines.TryGetValue(line.Id, out MonthLineDto? read))
+            {
+                rows.Add(Line(line, read));
+            }
+        }
+
+        if (key == BudgetGridSection.ExpenseKey && categories.TryGetValue(row.Id, out MonthCategoryDto? category) && category.Unsorted is { } unsorted)
+        {
+            rows.Add(Unsorted(row.Level, unsorted));
+        }
+    }
+
+    private static BudgetMonthTableRow Heading(string name) => new(
+        "section",
+        name,
+        string.Empty,
+        null,
+        null,
+        string.Empty,
+        string.Empty,
+        BudgetActualCell.Of(0, VarianceBand.NotKnown, isStandIn: false));
+
+    // A band for a total: judged on a month that is over, and by what is certain in the current month
+    private static VarianceBand BandOf(BudgetMonthState state, bool recorded, LineDirection direction, decimal planned, decimal actual) => state switch
+    {
+        BudgetMonthState.Frozen when recorded => VarianceBands.Judge(direction, planned, actual),
+        BudgetMonthState.Current when recorded => VarianceBands.JudgeCurrentMonth(direction, planned, actual),
+        _ => VarianceBand.NotKnown
+    };
+
+    private static BudgetMonthTableRow Category(BudgetCategoryRow row, Sum sum, LineDirection direction, BudgetMonthState state) =>
+        Rolled(row.Level, row.Name, sum, direction, state) with
+        {
+            Foldable = row.Foldable,
+            Open = row.Open,
+            ToggleUrl = row.ToggleUrl
+        };
+
+    private static BudgetMonthTableRow Total(string name, string key, Sum sum, BudgetMonthState state) =>
+        Rolled("section-total", name, sum, key == BudgetGridSection.IncomeKey ? LineDirection.Income : LineDirection.Expense, state);
+
+    private static BudgetMonthTableRow Rolled(string kind, string name, Sum sum, LineDirection direction, BudgetMonthState state)
+    {
+        decimal actual = sum.Actual ?? 0m;
+        VarianceBand band = BandOf(state, sum.Recorded, direction, sum.Planned, actual);
+
+        return new BudgetMonthTableRow(
+            kind,
+            name,
+            MoneyFormat.Rand(sum.Planned),
+            BudgetActualCell.Of(actual, band, sum.StandIn),
+            sum.StandIn ? null : Signed(actual - sum.Planned),
+            MoneyFormat.Rand(sum.YearToDatePlanned),
+            MoneyFormat.Rand(sum.YearToDateActual),
+            BudgetActualCell.Of(0, band, isStandIn: false));
+    }
+
+    // The net: income less expenses, in the month and to date
+    private static BudgetMonthTableRow NetOf(Sum income, Sum expenses, BudgetMonthState state)
+    {
+        decimal planned = income.Planned - expenses.Planned;
+        decimal actual = (income.Actual ?? 0m) - (expenses.Actual ?? 0m);
+        bool recorded = income.Recorded || expenses.Recorded;
+        bool standIn = (income + expenses).StandIn;
+
+        // The net is judged on a month that is over, and stays grey while it is open
+        VarianceBand band = state == BudgetMonthState.Frozen && recorded ? VarianceBands.Judge(LineDirection.Income, planned, actual) : VarianceBand.NotKnown;
+
+        return new BudgetMonthTableRow(
+            "net",
+            "Net",
+            MoneyFormat.Rand(planned),
+            BudgetActualCell.Of(actual, band, standIn),
+            standIn ? null : Signed(actual - planned),
+            MoneyFormat.Rand(income.YearToDatePlanned - expenses.YearToDatePlanned),
+            MoneyFormat.Rand(income.YearToDateActual - expenses.YearToDateActual),
+            BudgetActualCell.Of(0, band, isStandIn: false));
+    }
+
+    // Without a category tree there is nothing to add up: the month's own net, as the read has it
+    private static BudgetMonthTableRow FromDto(MonthNetDto net, MonthLineDto[] all)
+    {
+        bool netStandIn = all.Length > 0 && all.All(line => line.IsStandIn);
+
+        return new BudgetMonthTableRow(
+            "net",
+            "Net",
+            MoneyFormat.Rand(net.Planned),
+            BudgetActualCell.Of(net.Actual, net.Band, netStandIn),
+            netStandIn ? null : Signed(net.Variance),
+            MoneyFormat.Rand(net.YearToDatePlanned),
+            MoneyFormat.Rand(net.YearToDateActual),
+            BudgetActualCell.Of(0, net.Band, isStandIn: false));
+    }
+
+    // A payslip's row is its net pay, judged like a line; the rows under it are its parts, for information
+    private static BudgetMonthTableRow Payslip(BudgetPayslipGridRow payslip, MonthLineDto net, string under)
+    {
+        BudgetActualCell band = BudgetActualCell.Of(0, net.Band, isStandIn: false);
+
+        return new BudgetMonthTableRow(
+            "payslip",
+            payslip.Name,
+            MoneyFormat.Rand(net.Planned),
+            net.Actual is { } actual ? BudgetActualCell.Of(actual, net.Band, net.IsStandIn) : null,
+            net.Variance is { } variance && !net.IsStandIn ? Signed(variance) : null,
+            MoneyFormat.Rand(net.YearToDatePlanned),
+            MoneyFormat.Rand(net.YearToDateActual),
+            band,
+            Foldable: true,
+            Open: payslip.Open,
+            ToggleUrl: payslip.ToggleUrl,
+            Under: under,
+            Judgement: net.IsStandIn ? null : net.Text is { } text ? RandsIn(text) : band.BandLabel,
+            HasText: !net.IsStandIn && net.Text is not null);
+    }
+
+    private static BudgetMonthTableRow Info(string kind, string name, string planned, string under, string? detail = null, bool isTotal = false) => new(
+        kind,
+        name,
+        planned,
+        null,
+        null,
+        string.Empty,
+        string.Empty,
+        BudgetActualCell.Of(0, VarianceBand.NotKnown, isStandIn: false),
+        Under: under,
+        DetailKind: detail,
+        IsTotal: isTotal);
 
     private static BudgetMonthTableRow Line(BudgetLineRow row, MonthLineDto line)
     {
@@ -184,7 +404,9 @@ public sealed record BudgetMonthTableModel(
 /// <summary>
 /// A row of a month's table: a category, a line, what is unsorted, or the net. Amounts are formatted, ready to show.
 /// </summary>
-/// <param name="Kind">"top" or "child" for a category, "line", "unsorted" or "net". The CSS styles each.</param>
+/// <param name="Kind">"section" for the heading of Income or Expenses, "section-total" for its total, "top" or "child" for a
+/// category, "payslip" for a payslip and "payslip-heading" or "payslip-line" for what is in it, "line", "unsorted" or
+/// "net". The CSS styles each.</param>
 /// <param name="Name">The name.</param>
 /// <param name="Planned">What it plans for the month; empty for what is unsorted.</param>
 /// <param name="Actual">Its actual on its band; null when an unsorted split turns a line's stand-in off.</param>
@@ -200,6 +422,8 @@ public sealed record BudgetMonthTableModel(
 /// <param name="Note">For a line, a short note on what shapes it.</param>
 /// <param name="Judgement">For a line, how it is doing: what is off, or its band in words when there is nothing to say.</param>
 /// <param name="HasText">Whether <paramref name="Judgement"/> is what is off, not just the band in words.</param>
+/// <param name="DetailKind">For a payslip's line, its kind, such as "earning"; "taxable" or "net" for its totals.</param>
+/// <param name="IsTotal">For a payslip's line, whether it is a total: taxable income or net pay.</param>
 public sealed record BudgetMonthTableRow(
     string Kind,
     string Name,
@@ -216,8 +440,16 @@ public sealed record BudgetMonthTableRow(
     string? TypeLabel = null,
     string? Note = null,
     string? Judgement = null,
-    bool HasText = false)
+    bool HasText = false,
+    string? DetailKind = null,
+    bool IsTotal = false)
 {
+    /// <summary>Whether the row has figures of its own to judge: a heading and a payslip's information rows have none.</summary>
+    public bool HasFigures => Kind is not ("section" or "payslip-heading" or "payslip-line");
+
+    /// <summary>Whether the row sums up a section, a category or the net: it has no type or judgement of its own.</summary>
+    public bool IsSum => Kind is "top" or "child" or "section-total" or "net";
+
     /// <summary>The value of the fold link's aria-expanded.</summary>
     public string OpenText => Open ? "true" : "false";
 

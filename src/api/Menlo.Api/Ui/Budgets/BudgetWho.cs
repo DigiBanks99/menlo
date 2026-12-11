@@ -98,7 +98,7 @@ internal static class BudgetWhoFilter
             : beneficiary.TagId is { } tag && who == BudgetWhoModel.Tag(tag);
 
     /// <summary>
-    /// The rows with only the lines the filter lets through. A line whose beneficiary isn't known, such as one a
+    /// The rows with only the lines, and the payslips (by their net pay), the filter lets through. A line whose beneficiary isn't known, such as one a
     /// proposal stages, is left out while a filter is set.
     /// </summary>
     /// <param name="rows">The grid's rows.</param>
@@ -111,6 +111,7 @@ internal static class BudgetWhoFilter
         ? rows
         : [.. rows.Select(row => row with
         {
-            Lines = [.. row.Lines.Where(line => beneficiaries is not null && beneficiaries.TryGetValue(line.Id, out BeneficiaryDto? beneficiary) && Matches(who, beneficiary))]
+            Lines = [.. row.Lines.Where(line => beneficiaries is not null && beneficiaries.TryGetValue(line.Id, out BeneficiaryDto? beneficiary) && Matches(who, beneficiary))],
+            Payslips = [.. row.PayslipRows.Where(payslip => beneficiaries is not null && beneficiaries.TryGetValue(payslip.NetPayLineId, out BeneficiaryDto? beneficiary) && Matches(who, beneficiary))]
         })];
 }

@@ -27,12 +27,12 @@ public sealed record BudgetPayslipRow(string Label, string Kind, IReadOnlyList<s
 public sealed record BudgetPayslipGroup(string Heading, IReadOnlyList<BudgetPayslipRow> Rows);
 
 /// <summary>
-/// A member's payslip as the personal view shows it: its earnings, company contributions and deductions before tax,
-/// then taxable income, then tax and deductions after tax, then net pay.
+/// A payslip's rows as the grid shows them under its payslip row: its earnings, company contributions and deductions
+/// before tax, then taxable income, then tax and deductions after tax, then net pay.
 /// </summary>
 /// <param name="Id">The payslip's ID.</param>
 /// <param name="Name">Its name.</param>
-/// <param name="Months">The month heads, such as "Jan".</param>
+/// <param name="Months">The month heads, such as "Jan"; the grid and the month table have their own, so they leave it empty.</param>
 /// <param name="Groups">The rows, grouped, in the order a payslip reads.</param>
 public sealed record BudgetPayslipBlockModel(Guid Id, string Name, IReadOnlyList<string> Months, IReadOnlyList<BudgetPayslipGroup> Groups)
 {

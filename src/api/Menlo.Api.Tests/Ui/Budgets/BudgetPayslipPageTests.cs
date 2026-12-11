@@ -25,39 +25,58 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
-    public async Task AMembersViewShowsTheirPayslipWithTaxableIncomeAndNetPay()
+    public async Task AMembersViewShowsTheirPayslipInsideIncomeWithItsGroupsInTheOrderAPayslipReads()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Household setUp = await SetUpAsync(factory, client);
 
         IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setUp.Year}&view={setUp.Anna.Id.Value}&open=all", Cancellation)).DocumentAsync();
-        IElement payslip = document.ByTestId("budget-payslip");
+        IElement grid = document.ByTestId("budget-grid");
+        IElement payslip = grid.ByTestId("budget-payslip");
 
         ItShouldNameThePayslip();
+        ItShouldSitInsideTheIncomeSection();
         ItShouldGroupTheLinesByKindInTheOrderAPayslipReads();
         ItShouldShowTheRequirementsTaxableIncomeAndNetPay();
         ItShouldShowEachLinesYear();
+        ItShouldShowNoPayslipTableAboveTheGrid();
 
         void ItShouldNameThePayslip() => payslip.ByTestId("budget-payslip-name").TextContent.Trim().ShouldBe("Main job");
 
+        void ItShouldSitInsideTheIncomeSection()
+        {
+            IElement[] rows = [.. grid.QuerySelectorAll("tbody tr")];
+            int heading = Array.FindIndex(rows, row => row.GetAttribute("data-testid") == "budget-section-heading" && row.GetAttribute("data-section") == "income");
+            int total = Array.FindIndex(rows, row => row.GetAttribute("data-testid") == "budget-section-total" && row.GetAttribute("data-section") == "income");
+            int position = Array.IndexOf(rows, payslip);
+
+            position.ShouldBeInRange(heading + 1, total - 1);
+        }
+
         void ItShouldGroupTheLinesByKindInTheOrderAPayslipReads() =>
-            payslip.QuerySelectorAll("[data-testid='budget-payslip-row']").Select(row => row.GetAttribute("data-kind")).ShouldBe(
+            grid.QuerySelectorAll("[data-testid='budget-payslip-row']").Select(row => row.GetAttribute("data-kind")).ShouldBe(
                 ["earning", "companyContribution", "deductionBeforeTax", "taxable", "tax", "deductionAfterTax", "net"]);
 
-        void ItShouldShowTheRequirementsTaxableIncomeAndNetPay() => payslip.ShouldSatisfyAllConditions(
-            p => Row(p, "taxable").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Rand(49_000m)),
-            p => Row(p, "net").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Rand(35_500m)),
-            p => Row(p, "net").QuerySelectorAll("td")[11].TextContent.ShouldBe(MoneyFormat.Rand(35_500m)));
+        void ItShouldShowTheRequirementsTaxableIncomeAndNetPay() => grid.ShouldSatisfyAllConditions(
+            g => Row(g, "taxable").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Rand(49_000m)),
+            g => Row(g, "net").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Rand(35_500m)),
+            g => Row(g, "net").QuerySelectorAll("td")[11].TextContent.ShouldBe(MoneyFormat.Rand(35_500m)));
 
-        void ItShouldShowEachLinesYear() => payslip.ShouldSatisfyAllConditions(
-            p => Row(p, "earning").ByTestId("budget-payslip-label").TextContent.ShouldBe("Salary"),
-            p => Row(p, "earning").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Rand(600_000m)),
-            p => Row(p, "net").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Rand(426_000m)));
+        void ItShouldShowEachLinesYear() => grid.ShouldSatisfyAllConditions(
+            g => Row(g, "earning").ByTestId("budget-payslip-label").TextContent.ShouldBe("Salary"),
+            g => Row(g, "earning").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Rand(600_000m)),
+            g => Row(g, "net").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Rand(426_000m)));
+
+        void ItShouldShowNoPayslipTableAboveTheGrid()
+        {
+            document.FindByTestId("budget-payslips").ShouldBeNull();
+            document.QuerySelectorAll("table").ShouldHaveSingleItem();
+        }
     }
 
     [Test]
-    public async Task OnlyAMembersViewShowsPayslips()
+    public async Task EveryViewShowsAPayslipInsideTheGridAndNoneAsATable()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
@@ -68,9 +87,82 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
         IHtmlDocument household = await (await client.GetAsync($"/budgets?year={setUp.Year}&view=household&open=all", Cancellation)).DocumentAsync();
         IHtmlDocument other = await (await client.GetAsync($"/budgets?year={setUp.Year}&view={ben.Id.Value}&open=all", Cancellation)).DocumentAsync();
 
-        whole.FindByTestId("budget-payslips").ShouldBeNull();
-        household.FindByTestId("budget-payslips").ShouldBeNull();
-        other.FindByTestId("budget-payslips").ShouldBeNull();
+        ItShouldShowThePayslipInTheWholePlanAndTheHouseholdWithItsGroups();
+        ItShouldShowNoPayslipToAMemberWhoHasNone();
+        ItShouldShowNoSeparateTableInAnyView();
+
+        void ItShouldShowThePayslipInTheWholePlanAndTheHouseholdWithItsGroups()
+        {
+            foreach (IHtmlDocument page in new[] { whole, household })
+            {
+                page.ByTestId("budget-payslip").ByTestId("budget-payslip-name").TextContent.Trim().ShouldBe("Main job");
+                page.QuerySelectorAll("[data-testid='budget-payslip-row']").Select(row => row.GetAttribute("data-kind")).ShouldBe(
+                    ["earning", "companyContribution", "deductionBeforeTax", "taxable", "tax", "deductionAfterTax", "net"]);
+            }
+        }
+
+        void ItShouldShowNoPayslipToAMemberWhoHasNone() => other.FindByTestId("budget-payslip").ShouldBeNull();
+
+        void ItShouldShowNoSeparateTableInAnyView() => new[] { whole, household, other }
+            .ShouldAllBe(page => page.FindByTestId("budget-payslips") == null && page.QuerySelectorAll("table").Count() == 1);
+    }
+
+    [Test]
+    public async Task OnlyNetPayCountsTowardIncomeAndNetInEveryView()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Household setUp = await SetUpAsync(factory, client);
+
+        foreach (string view in new[] { string.Empty, "&view=household", $"&view={setUp.Anna.Id.Value}" })
+        {
+            IHtmlDocument page = await (await client.GetAsync($"/budgets?year={setUp.Year}{view}", Cancellation)).DocumentAsync();
+            IElement income = page.QuerySelectorAll("[data-testid='budget-section-total']").Single(row => row.GetAttribute("data-section") == "income");
+            IElement expenses = page.QuerySelectorAll("[data-testid='budget-section-total']").Single(row => row.GetAttribute("data-section") == "expense");
+            IElement[] net = [.. page.ByTestId("budget-net-row").QuerySelectorAll("[data-testid='budget-net']")];
+            IElement payslips = page.QuerySelectorAll("[data-testid='budget-category-row']").Single(row => row.ByTestId("budget-category-name").TextContent.Trim() == "Payslips");
+
+            // Net pay is R35 500 a month; the gross, the deductions and the tax are for information
+            income.QuerySelectorAll("[data-testid='budget-section-amount']")[0].PlannedText().ShouldBe(MoneyFormat.Rand(35_500m), view);
+            income.QuerySelectorAll("[data-testid='budget-section-amount']")[12].PlannedText().ShouldBe(MoneyFormat.Rand(426_000m), view);
+            expenses.QuerySelectorAll("[data-testid='budget-section-amount']")[0].PlannedText().ShouldBe(MoneyFormat.Rand(0m), view);
+            net[0].TextContent.ShouldContain(MoneyFormat.Rand(35_500m), customMessage: view);
+            net[12].TextContent.ShouldContain(MoneyFormat.Rand(426_000m), customMessage: view);
+
+            // Folded, the category adds up the net pay under it and nothing else
+            payslips.QuerySelectorAll("[data-testid='budget-category-amount']")[0].TextContent.Trim().ShouldBe(MoneyFormat.Rand(35_500m), view);
+            payslips.ByTestId("budget-category-total").TextContent.Trim().ShouldBe(MoneyFormat.Rand(426_000m), view);
+        }
+    }
+
+    [Test]
+    public async Task APayslipRowFoldsAndOpensWithItsOwnAddress()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Household setUp = await SetUpAsync(factory, client);
+
+        IHtmlDocument categoryOpen = await (await client.GetAsync($"/budgets?year={setUp.Year}&open={setUp.Category}", Cancellation)).DocumentAsync();
+        IElement toggle = categoryOpen.ByTestId("budget-payslip-toggle");
+        IHtmlDocument payslipOpen = await (await client.GetAsync(toggle.GetAttribute("href")!, Cancellation)).DocumentAsync();
+
+        ItShouldShowAFoldedPayslipAsItsNetPayOnly();
+        ItShouldOpenItToItsGroups();
+
+        void ItShouldShowAFoldedPayslipAsItsNetPayOnly()
+        {
+            toggle.GetAttribute("aria-expanded").ShouldBe("false");
+            categoryOpen.ByTestId("budget-payslip").QuerySelectorAll("[data-testid='budget-payslip-amount']")[0].PlannedText().ShouldBe(MoneyFormat.Rand(35_500m));
+            categoryOpen.QuerySelectorAll("[data-testid='budget-payslip-row']").ShouldBeEmpty();
+        }
+
+        void ItShouldOpenItToItsGroups()
+        {
+            payslipOpen.ByTestId("budget-payslip-toggle").GetAttribute("aria-expanded").ShouldBe("true");
+            payslipOpen.QuerySelectorAll("[data-testid='budget-payslip-heading']").Select(row => row.QuerySelector("th")!.TextContent.Trim())
+                .ShouldBe(["Earnings", "Company contributions", "Deductions before tax", "Tax", "Deductions after tax"]);
+            payslipOpen.QuerySelectorAll("[data-testid='budget-payslip-row']").ShouldNotBeEmpty();
+        }
     }
 
     [Test]
@@ -167,8 +259,8 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
         panel.ByTestId("line-payslip-kind").QuerySelectorAll("option").Single(o => o.HasAttribute("selected")).GetAttribute("value").ShouldBe("Earning");
     }
 
-    private static IElement Row(IElement payslip, string kind) =>
-        payslip.QuerySelectorAll("[data-testid='budget-payslip-row']").First(row => row.GetAttribute("data-kind") == kind);
+    private static IElement Row(IElement grid, string kind) =>
+        grid.QuerySelectorAll("[data-testid='budget-payslip-row']").First(row => row.GetAttribute("data-kind") == kind);
 
     private static async Task<CategoryDto> AddCategoryAsync(HttpClient client, int year, string name)
     {

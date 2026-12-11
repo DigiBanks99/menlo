@@ -68,7 +68,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
 
         HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&panel=year&open=all", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
-        IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
+        IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr[data-testid='budget-category-row']")];
         IHtmlDocument homeForm = await (await client.GetAsync($"/budgets?year={year}&edit={home.Id}", Cancellation)).DocumentAsync();
         IHtmlDocument waterForm = await (await client.GetAsync($"/budgets?year={year}&edit={water.Id}", Cancellation)).DocumentAsync();
 
@@ -153,8 +153,8 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&panel=year&open=all", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
         IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
-        IElement waterLine = rows[2];
-        IElement payLine = rows[4];
+        IElement waterLine = rows[7];
+        IElement payLine = rows[2];
 
         ItShouldPutEachLineUnderItsCategory();
         ItShouldShowTwelvePlannedAmountsAndTheYear();
@@ -164,7 +164,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
 
         void ItShouldPutEachLineUnderItsCategory()
         {
-            rows.Select(r => r.GetAttribute("data-level")).ShouldBe(["top", "child", "line", "top", "line"]);
+            rows.Select(r => r.GetAttribute("data-level")).ShouldBe(["section", "top", "line", "section-total", "section", "top", "child", "line", "section-total"]);
             waterLine.ByTestId("budget-line-name").TextContent.Trim().ShouldBe("Municipal water");
             waterLine.GetAttribute("data-under").ShouldBe("child");
             payLine.GetAttribute("data-under").ShouldBe("top");
@@ -188,7 +188,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
             waterLine.GetAttribute("data-direction").ShouldBe("expense");
         }
 
-        void ItShouldNotLetACellBeEdited() => rows.Skip(2).Take(1).Concat([payLine])
+        void ItShouldNotLetACellBeEdited() => new[] { waterLine, payLine }
             .SelectMany(r => r.QuerySelectorAll("input, select, textarea, button, [contenteditable]"))
             .ShouldBeEmpty();
     }

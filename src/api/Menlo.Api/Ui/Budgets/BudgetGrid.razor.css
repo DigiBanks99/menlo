@@ -259,6 +259,90 @@
 .budget-grid__table tr[data-level="line"][data-under="child"] .budget-grid__note {
     padding-inline-start: calc(2 * var(--mnl-space-5));
 }
+/* A section heading (Income, Expenses) is a stronger band than a category's group row: small capitals on the muted
+   surface, a thick rule above it and an accent bar at its start. */
+.budget-grid__table tr[data-level="section"] th,
+.budget-grid__table tr[data-level="section"] td.budget-grid__col {
+    background: var(--mnl-surface-muted);
+    border-block-start: 2px solid var(--mnl-border);
+    border-block-end: 1px solid var(--mnl-border);
+    color: var(--mnl-text);
+    padding-block: var(--mnl-space-2);
+}
+
+.budget-grid__table tr[data-level="section"] .budget-grid__name {
+    box-shadow: inset 3px 0 0 var(--mnl-accent), inset -1px 0 0 var(--mnl-border);
+}
+
+.budget-grid__section {
+    font-size: 0.7rem;
+    font-variant-caps: all-small-caps;
+    font-weight: var(--mnl-weight-bold);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding-inline-start: var(--mnl-space-2);
+}
+
+/* A section's total closes it, on the surface band, bold, under a rule */
+.budget-grid__table tr[data-level="section-total"] th,
+.budget-grid__table tr[data-level="section-total"] td.budget-grid__col {
+    background: var(--mnl-surface-alt);
+    border-block-start: 1px solid var(--mnl-border);
+    border-block-end: 2px solid var(--mnl-border);
+    font-weight: var(--mnl-weight-bold);
+}
+
+.budget-grid__table tr[data-level="section-total"] .budget-grid__name {
+    padding-inline-start: var(--mnl-space-4);
+}
+
+/* A payslip is a row under its category, one step in like a line; what it holds is information, so it is muted, with
+   its totals bold: taxable income and, in the text colour, the net pay that counts toward the income */
+.budget-grid__table tr[data-level="payslip"] .budget-grid__label,
+.budget-grid__table tr[data-level="payslip-heading"] .budget-grid__label {
+    padding-inline-start: var(--mnl-space-5);
+}
+
+.budget-grid__table tr[data-level="payslip-line"] .budget-grid__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+.budget-grid__table tr[data-level="payslip"][data-under="child"] .budget-grid__label,
+.budget-grid__table tr[data-level="payslip-heading"][data-under="child"] .budget-grid__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+.budget-grid__table tr[data-level="payslip-line"][data-under="child"] .budget-grid__label {
+    padding-inline-start: calc(3 * var(--mnl-space-5));
+}
+
+.budget-grid__table tr[data-level="payslip"] .budget-grid__name {
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-grid__table tr[data-level="payslip-heading"] th,
+.budget-grid__table tr[data-level="payslip-heading"] td,
+.budget-grid__table tr[data-level="payslip-line"] th,
+.budget-grid__table tr[data-level="payslip-line"] td {
+    color: var(--mnl-subtext);
+}
+
+.budget-grid__table tr[data-level="payslip-heading"] .budget-grid__label {
+    font-size: 0.7rem;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.06em;
+}
+
+.budget-grid__table tr[data-level="payslip-line"][data-total="true"] th,
+.budget-grid__table tr[data-level="payslip-line"][data-total="true"] td {
+    font-weight: var(--mnl-weight-bold);
+}
+
+.budget-grid__table tr[data-level="payslip-line"][data-kind="net"] th,
+.budget-grid__table tr[data-level="payslip-line"][data-kind="net"] td {
+    color: var(--mnl-text);
+}
+
 /* Column backdrops, over the group rows' band too: frozen months are grey, the current month has accent borders down
    its whole column, and the Year column has its own backdrop and a border before it */
 .budget-grid__table tr td.budget-grid__col--frozen,
@@ -404,13 +488,30 @@
 
     .budget-grid__table[data-names="narrow"] tr[data-level="child"] .budget-grid__label,
     .budget-grid__table[data-names="narrow"] tr[data-level="line"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="payslip"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="payslip-heading"] .budget-grid__label,
     .budget-grid__table[data-names="narrow"] tr[data-level="unsorted"] .budget-grid__label {
         padding-inline-start: var(--mnl-space-2);
     }
 
     .budget-grid__table[data-names="narrow"] tr[data-level="line"][data-under="child"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="payslip"][data-under="child"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="payslip-heading"][data-under="child"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="payslip-line"] .budget-grid__label,
     .budget-grid__table[data-names="narrow"] tr[data-level="unsorted"][data-under="child"] .budget-grid__label {
         padding-inline-start: var(--mnl-space-4);
+    }
+
+    .budget-grid__table[data-names="narrow"] tr[data-level="payslip-line"][data-under="child"] .budget-grid__label {
+        padding-inline-start: var(--mnl-space-5);
+    }
+
+    .budget-grid__table[data-names="narrow"] .budget-grid__section {
+        padding-inline-start: 0;
+    }
+
+    .budget-grid__table[data-names="narrow"] tr[data-level="section-total"] .budget-grid__name {
+        padding-inline-start: var(--mnl-space-2);
     }
 
     .budget-grid__table[data-names="narrow"] .budget-grid__type,

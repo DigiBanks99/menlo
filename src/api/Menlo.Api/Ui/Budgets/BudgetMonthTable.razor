@@ -1,5 +1,6 @@
 @*
-    One month as a table, in place of the grid: the grid's category tree (each category a group row on a muted band, folded
+    One month as a table, in place of the grid: the grid's Income and Expenses sections, each with a heading, its category
+    tree and a total, and the net under them, income less expenses. The category tree (each category a group row on a muted band, folded
     by default and opened by the same ?open=, its subcategories and lines under it with the line's type tag and note), with
     the month's plan, actual, variance and year to date, and how a line is doing. The month's Planned and Actual columns are
     shaded when it is frozen and framed when it is the current month, as in the grid. The band of an actual is in words, for
@@ -54,6 +55,11 @@
         "line" => "budget-month-line",
         "net" => "budget-month-net",
         "unsorted" => "budget-month-unsorted",
+        "section" => "budget-month-section",
+        "section-total" => "budget-month-section-total",
+        "payslip" => "budget-month-payslip",
+        "payslip-heading" => "budget-month-payslip-heading",
+        "payslip-line" => "budget-month-payslip-line",
         _ => "budget-month-category"
     };
 
@@ -61,10 +67,19 @@
     // unsorted on a category, or the net. A category's and the net's figures are sums; neither has a type or a judgement.
     private RenderFragment RowView(BudgetMonthTableRow row) => __builder =>
     {
-        <tr data-level="@row.Kind" data-under="@row.Under" data-band="@row.Band.Band" data-testid="@TestIdOf(row)">
+        @if (row.Kind == "section")
+        {
+            <tr data-level="section" data-testid="@TestIdOf(row)">
+                <th scope="row" class="month-table__name"><span class="month-table__section" data-testid="budget-month-name">@row.Name</span></th>
+                <td colspan="6"></td>
+            </tr>
+            return;
+        }
+
+        <tr data-level="@row.Kind" data-under="@row.Under" data-kind="@row.DetailKind" data-total="@(row.IsTotal ? "true" : null)" data-band="@row.Band.Band" data-testid="@TestIdOf(row)">
             <th scope="row" class="month-table__name">
                 <span class="month-table__label">
-                    @if (row.IsCategory && row.Foldable)
+                    @if ((row.IsCategory || row.Kind == "payslip") && row.Foldable)
                     {
                         <a href="@row.ToggleUrl" class="month-table__toggle" aria-expanded="@row.OpenText"
                            data-testid="budget-month-toggle" @attributes="BudgetRegion.GoTo(row.ToggleUrl!)">
@@ -95,13 +110,13 @@
                         <span class="mnl-visually-hidden">@actual.Label, @actual.BandLabel: </span>@actual.Text
                     </span>
                 }
-                else
+                else if (row.HasFigures)
                 {
                     <span class="month-table__none" data-testid="budget-month-actual-none">Not known</span>
                 }
             </td>
             <td data-tone="@row.Tone" data-testid="budget-month-variance">@row.Variance</td>
-            @if (row.Kind == "unsorted")
+            @if (row.Kind is "unsorted" or "payslip-heading" or "payslip-line")
             {
                 <td data-testid="budget-month-ytd"></td>
             }
@@ -109,7 +124,7 @@
             {
                 <td data-testid="budget-month-ytd"><span data-testid="budget-month-ytd-planned">@row.YearToDatePlanned</span> / <span data-testid="budget-month-ytd-actual">@row.YearToDateActual</span></td>
             }
-            <td class="month-table__judgement" data-tone="@(row.Kind == "line" ? row.Tone : null)" data-testid="budget-month-judgement">
+            <td class="month-table__judgement" data-tone="@(row.Kind is "line" or "payslip" ? row.Tone : null)" data-testid="budget-month-judgement">
                 @if (row.Judgement is { } judgement)
                 {
                     @if (row.HasText)

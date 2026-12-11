@@ -31,7 +31,7 @@ internal static class UiHtml
     public static string PlannedText(this IElement cell)
     {
         IElement copy = (IElement)cell.Clone(true);
-        foreach (IElement actual in copy.QuerySelectorAll("[data-testid='budget-actual']"))
+        foreach (IElement actual in copy.QuerySelectorAll("[data-testid='budget-actual'], [data-testid='budget-section-actual']"))
         {
             actual.Remove();
         }

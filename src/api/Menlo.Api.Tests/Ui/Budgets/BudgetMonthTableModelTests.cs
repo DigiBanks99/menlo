@@ -83,21 +83,25 @@ public sealed class BudgetMonthTableModelTests
         model.CloseUrl.ShouldBe("/budgets?year=2026");
         model.ColumnClass.ShouldBe("month-table__col month-table__col--frozen");
         model.Rows.Select(r => (r.Kind, r.Name)).ShouldBe(
-            [("top", "Home"), ("line", "Rates"), ("line", "Levy"), ("unsorted", "Unsorted"), ("child", "Water")]);
+            [
+                ("section", "Income"), ("section-total", "Income total"),
+                ("section", "Expenses"), ("top", "Home"), ("line", "Rates"), ("line", "Levy"), ("unsorted", "Unsorted"), ("child", "Water"), ("section-total", "Expenses total")
+            ]);
 
-        BudgetMonthTableRow home1 = model.Rows[0];
+        // A category adds up everything under it: its lines, its subcategory and what is unsorted on it
+        BudgetMonthTableRow home1 = model.Rows[3];
         home1.ShouldSatisfyAllConditions(
             r => r.Planned.ShouldBe("R 1 800.00"),
-            r => r.Actual!.Text.ShouldBe("R 1 170.00"),
-            r => r.Variance.ShouldBe("−R 630.00"),
+            r => r.Actual!.Text.ShouldBe("R 1 670.00"),
+            r => r.Variance.ShouldBe("−R 130.00"),
             r => r.YearToDatePlanned.ShouldBe("R 1 800.00"),
-            r => r.YearToDateActual.ShouldBe("R 1 170.00"),
+            r => r.YearToDateActual.ShouldBe("R 1 670.00"),
             r => r.Tone.ShouldBe("info"),
             r => r.Open.ShouldBeTrue(),
             r => r.TypeLabel.ShouldBeNull(),
             r => r.Judgement.ShouldBeNull());
 
-        BudgetMonthTableRow rates = model.Rows[1];
+        BudgetMonthTableRow rates = model.Rows[4];
         rates.ShouldSatisfyAllConditions(
             r => r.Planned.ShouldBe("R 800.00"),
             r => r.Actual!.Text.ShouldBe("R 1 070.00"),
@@ -109,17 +113,21 @@ public sealed class BudgetMonthTableModelTests
             r => r.Judgement.ShouldBe("R\u00a0270.00 over to date"),
             r => r.HasText.ShouldBeTrue());
 
-        model.Rows[2].Actual.ShouldBeNull();
-        model.Rows[2].Variance.ShouldBeNull();
-        model.Rows[2].Judgement.ShouldBe("Not known yet");
-        model.Rows[3].Actual!.Text.ShouldBe("R 500.00");
-        model.Rows[4].Actual!.IsStandIn.ShouldBeTrue();
-        model.Rows[4].Variance.ShouldBeNull();
+        model.Rows[5].Actual.ShouldBeNull();
+        model.Rows[5].Variance.ShouldBeNull();
+        model.Rows[5].Judgement.ShouldBe("Not known yet");
+        model.Rows[6].Actual!.Text.ShouldBe("R 500.00");
+        model.Rows[7].Actual!.IsStandIn.ShouldBeTrue();
+        model.Rows[7].Variance.ShouldBeNull();
+        model.Rows[1].Planned.ShouldBe("R 0.00");
+        model.Rows[8].ShouldSatisfyAllConditions(
+            r => r.Planned.ShouldBe(home1.Planned),
+            r => r.Actual!.Text.ShouldBe(home1.Actual!.Text));
         model.Net.ShouldSatisfyAllConditions(
             n => n.Name.ShouldBe("Net"),
             n => n.Band.Band.ShouldBe("better"),
             n => n.Planned.ShouldBe("−R 1 800.00"),
-            n => n.Variance.ShouldBe("+R 630.00"));
+            n => n.Variance.ShouldBe("+R 130.00"));
     }
 
     [Test]
@@ -137,7 +145,8 @@ public sealed class BudgetMonthTableModelTests
 
         BudgetMonthTableModel model = BudgetMonthTableModel.For(dto, "/budgets?year=2026", [CategoryRow(home, "Home", "top", homeLines, open: true, hasChildren: false)]);
 
-        model.Rows.ShouldAllBe(row => row.Actual!.IsStandIn && row.Variance == null && row.Judgement == null);
+        model.Rows.Where(row => row.Name is "Home" or "Rates" or "Expenses total")
+            .ShouldAllBe(row => row.Actual!.IsStandIn && row.Variance == null && row.Judgement == null);
         model.Net.Actual!.IsStandIn.ShouldBeTrue();
         model.Net.Variance.ShouldBeNull();
     }
@@ -165,9 +174,10 @@ public sealed class BudgetMonthTableModelTests
 
         BudgetMonthTableModel model = BudgetMonthTableModel.For(dto, "/budgets?year=2026", tree);
 
-        model.Rows.Select(r => r.Name).ShouldBe(["Home"]);
-        model.Rows[0].Foldable.ShouldBeTrue();
-        model.Rows[0].OpenText.ShouldBe("false");
+        model.Rows.Select(r => r.Name).ShouldBe(["Income", "Income total", "Expenses", "Home", "Expenses total"]);
+        model.Rows[3].Foldable.ShouldBeTrue();
+        model.Rows[3].OpenText.ShouldBe("false");
+        model.Rows[3].Planned.ShouldBe("R 800.00"); // folded, it still adds up what is under it
     }
 
     [Test]
