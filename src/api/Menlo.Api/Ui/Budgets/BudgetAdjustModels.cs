@@ -165,8 +165,8 @@ public sealed record BudgetAdjustOneMonthFormModel(
                     .Where(x => x.Layer?.CalculatedAmount is not null)
                     .Select(x => new BudgetAdjustOverride(
                         BudgetPlanFormModel.MonthName(year, x.Month),
-                        MoneyFormat.Number(line.Months[x.Month - 1]),
-                        MoneyFormat.Number(x.Layer!.CalculatedAmount!.Value),
+                        MoneyFormat.Rand(line.Months[x.Month - 1]),
+                        MoneyFormat.Rand(x.Layer!.CalculatedAmount!.Value),
                         RemoveUrl(year, line.Id, x.Month),
                         $"Remove the override on {BudgetPlanFormModel.MonthName(year, x.Month)}"))
             ]);
@@ -234,7 +234,7 @@ public sealed record BudgetAdjustEventAmountsFormModel(
                     .Where(m => line.MonthLayers?.FirstOrDefault(l => l.Month == m)?.Layers.Contains("Event") == true)
                     .Select(m => new BudgetAdjustEventAmount(
                         BudgetPlanFormModel.MonthName(year, m),
-                        MoneyFormat.Number(line.Months[m - 1]),
+                        MoneyFormat.Rand(line.Months[m - 1]),
                         RemoveUrl(year, line.Id, m),
                         $"Remove the event amount in {BudgetPlanFormModel.MonthName(year, m)}"))
             ]);
@@ -323,7 +323,7 @@ public sealed record BudgetAdjustYearlyFormModel(
 
 /// <summary>A yearly change a line already has, shown in the "Every year from a month" form.</summary>
 /// <param name="MonthName">The month it starts in, such as "September 2026".</param>
-/// <param name="Rate">The change, such as "+10%" or "-150.00".</param>
+/// <param name="Rate">The change, such as "+10%" or "−R 150.00".</param>
 /// <param name="RemoveUrl">The address that removes the change.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 public sealed record BudgetAdjustYearlyChange(string MonthName, string Rate, string RemoveUrl, string RemoveLabel);
@@ -347,11 +347,11 @@ public static class BudgetAdjustRate
     /// <summary>The way chosen, or a percentage when it is neither.</summary>
     public static string KindOrDefault(string? kind) => kind == Amount ? Amount : Percent;
 
-    /// <summary>A change as the forms list it, such as "+10%" or "-150.00".</summary>
+    /// <summary>A change as the forms list it, such as "+10%" or "−R 150.00".</summary>
     public static string Format(decimal? percent, decimal? amount) =>
         percent is { } rate
             ? $"{Sign(rate)}{MoneyFormat.Editable(rate)}%"
-            : $"{Sign(amount ?? 0m)}{MoneyFormat.Number(amount ?? 0m)}";
+            : $"{Sign(amount ?? 0m)}{MoneyFormat.Rand(amount ?? 0m)}";
 
     /// <summary>
     /// Reads the kind and value of a change, adding what is wrong with them to <paramref name="errors"/>: a kind that
@@ -602,7 +602,7 @@ public sealed record BudgetAdjustConditionalFormModel(
 }
 
 /// <summary>A conditional change a line already has, shown in the "Once something happens" form.</summary>
-/// <param name="Rate">The change, such as "+10%" or "-150.00".</param>
+/// <param name="Rate">The change, such as "+10%" or "−R 150.00".</param>
 /// <param name="When">What it follows, such as "once A new job happens, expected September 2026".</param>
 /// <param name="RemoveUrl">The address that removes the change.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>

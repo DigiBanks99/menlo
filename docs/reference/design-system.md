@@ -107,7 +107,7 @@ Data is `MnlChartSeries` (a name and one value per category) or `MnlChartSlice` 
 
 | Class | What it does |
 | --- | --- |
-| `MoneyFormat` | Formats amounts (`R 12 000.00`) and parses what a person typed, accepting spaces and a decimal comma. |
+| `MoneyFormat` | Formats amounts (`R 12 000.00`); `Rand` shows an amount of rand as the budget does, with a minus before the R (`−R 7 086.00`); it also parses what a person typed, accepting spaces and a decimal comma. |
 | `Css` | Joins class names and turns enum values into `data-*` attribute values. |
 | `ChartMath` | Axis ticks, scaling and shares for the charts. |
 | `MnlAssets` | Addresses of the library's static files, with a version suffix. |

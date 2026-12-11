@@ -37,7 +37,7 @@ public sealed class BudgetProposalCommitPageTests(PostgresApiFixture fixture) : 
         IElement[] changes = [.. row.QuerySelectorAll("[data-testid='budget-proposal-change']")];
 
         changes.Length.ShouldBe(2);
-        Plain(changes[0].ByTestId("budget-proposal-change-text").TextContent.Trim()).ShouldBe("Rates: R1 500.00 from September");
+        Plain(changes[0].ByTestId("budget-proposal-change-text").TextContent.Trim()).ShouldBe("Rates: R 1 500.00 from September");
         changes[0].ByTestId("budget-proposal-take-out").GetAttribute("hx-delete")
             .ShouldBe($"/budgets/{setup.Year}/proposals/{setup.Proposal}/changes/{first.Id}");
         IElement commit = row.ByTestId("budget-proposal-commit");

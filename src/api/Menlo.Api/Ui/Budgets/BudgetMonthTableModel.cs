@@ -40,11 +40,11 @@ public sealed record BudgetMonthTableModel(
         static BudgetMonthTableRow Category(MonthCategoryDto category) => new(
             category.Name,
             category.ParentId is null ? 0 : 1,
-            MoneyFormat.Number(category.Planned),
+            MoneyFormat.Rand(category.Planned),
             BudgetActualCell.Of(category.Actual, category.Band, isStandIn: false),
-            MoneyFormat.Number(category.Variance),
-            MoneyFormat.Number(category.YearToDatePlanned),
-            MoneyFormat.Number(category.YearToDateActual),
+            MoneyFormat.Rand(category.Variance),
+            MoneyFormat.Rand(category.YearToDatePlanned),
+            MoneyFormat.Rand(category.YearToDateActual),
             BandOf(category.Band).Label,
             BandOf(category.Band).Band,
             category.Text);
@@ -73,11 +73,11 @@ public sealed record BudgetMonthTableModel(
             new BudgetMonthTableRow(
                 "Net",
                 0,
-                MoneyFormat.Number(table.Net.Planned),
+                MoneyFormat.Rand(table.Net.Planned),
                 BudgetActualCell.Of(table.Net.Actual, table.Net.Band, isStandIn: false),
-                MoneyFormat.Number(table.Net.Variance),
-                MoneyFormat.Number(table.Net.YearToDatePlanned),
-                MoneyFormat.Number(table.Net.YearToDateActual),
+                MoneyFormat.Rand(table.Net.Variance),
+                MoneyFormat.Rand(table.Net.YearToDatePlanned),
+                MoneyFormat.Rand(table.Net.YearToDateActual),
                 BandOf(table.Net.Band).Label,
                 BandOf(table.Net.Band).Band,
                 null));
@@ -90,11 +90,11 @@ public sealed record BudgetMonthTableModel(
         return new BudgetMonthTableRow(
             line.Name,
             0,
-            MoneyFormat.Number(line.Planned),
+            MoneyFormat.Rand(line.Planned),
             line.Actual is { } actual ? BudgetActualCell.Of(actual, line.Band, line.IsStandIn) : null,
-            line.Variance is { } variance ? MoneyFormat.Number(variance) : null,
-            MoneyFormat.Number(line.YearToDatePlanned),
-            MoneyFormat.Number(line.YearToDateActual),
+            line.Variance is { } variance ? MoneyFormat.Rand(variance) : null,
+            MoneyFormat.Rand(line.YearToDatePlanned),
+            MoneyFormat.Rand(line.YearToDateActual),
             label,
             band,
             line.Text);

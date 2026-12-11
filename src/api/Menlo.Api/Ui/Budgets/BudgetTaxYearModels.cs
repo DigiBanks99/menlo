@@ -13,7 +13,7 @@ namespace Menlo.Api.Ui.Budgets;
 public sealed record BudgetTaxYearMonthRow(string Month, string Amount, string Label)
 {
     /// <summary>The value of the amount's data-sign: "negative" below zero, otherwise "positive".</summary>
-    public string Sign => Amount.StartsWith('-') ? "negative" : "positive";
+    public string Sign => Amount.StartsWith('\u2212') ? "negative" : "positive";
 
     /// <summary>The value of the row's data-label, which the CSS styles: "actual", "planned" or "projected".</summary>
     public string LabelKey => Label.ToLowerInvariant();
@@ -36,7 +36,7 @@ public sealed record BudgetTaxYearModel(
     string? Total)
 {
     /// <summary>The value of the total's data-sign: "negative" below zero, otherwise "positive".</summary>
-    public string TotalSign => Total is not null && Total.StartsWith('-') ? "negative" : "positive";
+    public string TotalSign => Total is not null && Total.StartsWith('\u2212') ? "negative" : "positive";
 
     /// <summary>
     /// The switch and report for a rental unit's view.
@@ -54,8 +54,8 @@ public sealed record BudgetTaxYearModel(
             title,
             [.. (report?.Months ?? []).Select(month => new BudgetTaxYearMonthRow(
                 BudgetPlanFormModel.MonthName(month.Year, month.Month),
-                MoneyFormat.Number(month.Amount),
+                MoneyFormat.Rand(month.Amount),
                 month.Label))],
-            report is null ? null : MoneyFormat.Number(report.Total));
+            report is null ? null : MoneyFormat.Rand(report.Total));
     }
 }

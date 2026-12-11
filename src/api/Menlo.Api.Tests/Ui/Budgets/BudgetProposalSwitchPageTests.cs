@@ -83,8 +83,8 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         foreach (IElement cell in cells[6..])
         {
             cell.GetAttribute("data-changed").ShouldBe("true");
-            Plain(cell.ByTestId("budget-line-was").TextContent).ShouldBe("Was 1 000.00");
-            Plain(cell.ByTestId("budget-line-now").TextContent).ShouldBe("Proposed 1 200.00");
+            Plain(cell.ByTestId("budget-line-was").TextContent).ShouldBe("Was R 1 000.00");
+            Plain(cell.ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 1 200.00");
         }
 
         LineRow(page, "Water").FindByTestId("budget-line-was").ShouldBeNull();
@@ -112,13 +112,13 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         foreach (IElement net in afterNets[6..])
         {
             net.GetAttribute("data-changed").ShouldBe("true");
-            Plain(net.ByTestId("budget-net-was").TextContent).ShouldBe("Was 3 700.00");
-            Plain(net.ByTestId("budget-net-now").TextContent).ShouldBe("Proposed 3 500.00");
+            Plain(net.ByTestId("budget-net-was").TextContent).ShouldBe("Was R 3 700.00");
+            Plain(net.ByTestId("budget-net-now").TextContent).ShouldBe("Proposed R 3 500.00");
         }
 
         IElement year = after.ByTestId("budget-month-year").ByTestId("budget-net");
-        Plain(year.ByTestId("budget-net-was").TextContent).ShouldBe("Was 22 200.00");
-        Plain(year.ByTestId("budget-net-now").TextContent).ShouldBe("Proposed 21 000.00");
+        Plain(year.ByTestId("budget-net-was").TextContent).ShouldBe("Was R 22 200.00");
+        Plain(year.ByTestId("budget-net-now").TextContent).ShouldBe("Proposed R 21 000.00");
     }
 
     [Test]
@@ -129,7 +129,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         IHtmlDocument page = await setup.PageAsync();
         IElement net = page.QuerySelectorAll("[data-testid='budget-month']")[6].ByTestId("budget-net");
 
-        Plain(net.TextContent).ShouldContain("-500.00");
+        Plain(net.TextContent).ShouldContain("−R 500.00");
         net.GetAttribute("data-sign").ShouldBe("negative");
     }
 
@@ -355,10 +355,10 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
 
         foreach (IElement cell in cells[10..])
         {
-            Plain(cell.ByTestId("budget-line-now").TextContent).ShouldBe("Proposed 1 200.00");
+            Plain(cell.ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 1 200.00");
         }
 
-        Plain(page.ByTestId("budget-month-year").ByTestId("budget-net").ByTestId("budget-net-now").TextContent).ShouldBe("Proposed 21 000.00");
+        Plain(page.ByTestId("budget-month-year").ByTestId("budget-net").ByTestId("budget-net-now").TextContent).ShouldBe("Proposed R 21 000.00");
     }
 
     [Test]
@@ -372,7 +372,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
 
         Row(page, "Raise rates").ByTestId("budget-proposal-blocked").TextContent.ShouldContain("as Lower rates does");
         Row(page, "Lower rates").FindByTestId("budget-proposal-blocked").ShouldBeNull();
-        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-now']")[0].TextContent).ShouldBe("Proposed 800.00");
+        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-now']")[0].TextContent).ShouldBe("Proposed R 800.00");
     }
 
     [Test]
@@ -388,7 +388,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         Row(page, "Lower rates").FindByTestId("budget-proposal-blocked").ShouldBeNull();
         page.QuerySelectorAll("[data-testid='budget-preview-blocked']").ShouldBeEmpty();
         page.ByTestId("budget-preview-banner").TextContent.ShouldContain("Previewing Lower rates");
-        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-now']")[0].TextContent).ShouldBe("Proposed 800.00");
+        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-now']")[0].TextContent).ShouldBe("Proposed R 800.00");
     }
 
     [Test]
@@ -447,7 +447,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
 
         page.QuerySelectorAll("[data-testid='budget-proposal-blocked']").ShouldBeEmpty();
         Row(page, "Raise rates").GetAttribute("data-on").ShouldBe("true");
-        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-now']")[0].TextContent).ShouldBe("Proposed 1 200.00");
+        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-now']")[0].TextContent).ShouldBe("Proposed R 1 200.00");
     }
 
     // ---- Forms never commit a preview ----

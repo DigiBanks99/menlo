@@ -186,6 +186,7 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 /// <param name="Payslips">A member's payslips, shown above the grid in their view; none in any other view.</param>
 /// <param name="Filter">The note above the grid while the "Who it is for" filter is set; null otherwise.</param>
 /// <param name="TaxYear">The "Tax year" switch and, while it is on, the report in the grid's place; null outside a rental unit's view.</param>
+/// <param name="NetActuals">What the grid's Net row shows for actuals: the thirteen columns (twelve months, then the year), each null where nothing is recorded; null outside the household view.</param>
 public sealed record BudgetPageModel(
     int Year,
     string Title,
@@ -206,7 +207,8 @@ public sealed record BudgetPageModel(
     BudgetViewPickerModel? Views = null,
     IReadOnlyList<BudgetPayslipBlockModel>? Payslips = null,
     BudgetWhoNoticeModel? Filter = null,
-    BudgetTaxYearModel? TaxYear = null)
+    BudgetTaxYearModel? TaxYear = null,
+    IReadOnlyList<string?>? NetActuals = null)
 {
     /// <summary>The grid's number of columns: the names, the twelve months and the year.</summary>
     public int ColumnCount => Months.Count + 2;
@@ -219,6 +221,37 @@ public sealed record BudgetPageModel(
 
     /// <summary>"open" while a side rail section is open, otherwise "closed". The CSS lays the frame out by it.</summary>
     public string RailState => OpenSection is null ? "closed" : "open";
+
+    // The recorded net of each month: income actuals less expense actuals, and what is unsorted counts as an expense.
+    // A month with nothing recorded is null, and the year adds the months that have something.
+    private static IReadOnlyList<string?>? NetActualsOf(PlanDto? plan)
+    {
+        PlanCategoryDto[] categories = [.. plan?.Categories ?? []];
+        PlanLineDto[] lines = [.. categories.SelectMany(category => category.Lines).Where(line => line.Actuals is not null)];
+        if (lines.Length == 0)
+        {
+            return null;
+        }
+
+        decimal?[] months =
+        [
+            .. Enumerable.Range(0, 12).Select(index =>
+            {
+                decimal?[] parts =
+                [
+                    .. lines.Select(line => line.Actuals![index] is { } actual ? (line.Direction == LineDirection.Income ? actual : -actual) : (decimal?)null),
+                    .. categories.Select(category => category.Unsorted is { } unsorted && index < unsorted.Count ? -unsorted[index] : null)
+                ];
+                return parts.Any(part => part is not null) ? parts.Sum(part => part ?? 0m) : (decimal?)null;
+            })
+        ];
+
+        return
+        [
+            .. months.Select(net => net is { } value ? MoneyFormat.Rand(value) : null),
+            months.Any(net => net is not null) ? MoneyFormat.Rand(months.Sum(net => net ?? 0m)) : null
+        ];
+    }
 
     /// <summary>
     /// Builds the page for a year.
@@ -340,7 +373,8 @@ public sealed record BudgetPageModel(
             household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews),
             view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
             query.Who is null ? null : whoModel.Notice,
-            view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null);
+            view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,
+            view is null ? NetActualsOf(plan) : null);
     }
 }
 
@@ -391,7 +425,7 @@ public sealed record BudgetMonthTile(
     bool IsOpen = false)
 {
     /// <summary>The value of the tile's data-sign: "negative" below zero, otherwise "positive".</summary>
-    public string Sign => Net is not null && Net.StartsWith('-') ? "negative" : "positive";
+    public string Sign => Net is not null && Net.StartsWith('\u2212') ? "negative" : "positive";
 
     /// <summary>The year's tile: the nets of the twelve months added.</summary>
     public static BudgetMonthTile ForYear(int year, PlanDto? plan)
@@ -401,9 +435,9 @@ public sealed record BudgetMonthTile(
         return new BudgetMonthTile("Year", $"All of {year}", "year", null, Format(net), WasOf(net, was));
     }
 
-    private static string? Format(decimal? net) => net is { } value ? MoneyFormat.Number(value) : null;
+    private static string? Format(decimal? net) => net is { } value ? MoneyFormat.Rand(value) : null;
 
-    private static string? WasOf(decimal? net, decimal? was) => was is { } value && value != net ? MoneyFormat.Number(value) : null;
+    private static string? WasOf(decimal? net, decimal? was) => was is { } value && value != net ? MoneyFormat.Rand(value) : null;
 
     // Income less expenses over the months, and the same from the stored plan; none while the plan has no lines
     private static (decimal? Net, decimal? Was) NetOf(PlanDto? plan, IEnumerable<int> indexes)
@@ -423,6 +457,23 @@ public sealed record BudgetMonthTile(
 
     /// <summary>The value of aria-expanded and data-open: "true" while the month's table is open.</summary>
     public string Expanded => IsOpen ? "true" : "false";
+
+    /// <summary>The grid column's class: "budget-grid__col" and its state, for the backdrop and the current month's borders.</summary>
+    public string ColumnClass => State switch
+    {
+        "frozen" => "budget-grid__col budget-grid__col--frozen",
+        "current" => "budget-grid__col budget-grid__col--now",
+        "year" => "budget-grid__col budget-grid__col--year",
+        _ => "budget-grid__col"
+    };
+
+    /// <summary>The small label under the month's name in the grid: "Frozen" or "Now"; null for any other column.</summary>
+    public string? GridLabel => State switch
+    {
+        "frozen" => "Frozen",
+        "current" => "Now",
+        _ => null
+    };
 
     /// <summary>Whether this is the current month.</summary>
     public bool IsCurrent => State == "current";
@@ -702,7 +753,7 @@ public sealed record BudgetCategoryRow(
             return row with
             {
                 Actuals = AmountsOf(held),
-                Unsorted = own?.Unsorted is { } unsorted ? [.. unsorted.Select(amount => amount is { } a ? MoneyFormat.Number(a) : null)] : null
+                Unsorted = own?.Unsorted is { } unsorted ? [.. unsorted.Select(amount => amount is { } a ? MoneyFormat.Rand(a) : null)] : null
             };
         }
 
@@ -814,7 +865,7 @@ public sealed record BudgetCategoryRow(
                     .. lines.Where(line => line.Direction == direction).Select(line => line.Actuals![index]),
                     .. income ? [] : held.Select(category => category.Unsorted is { } unsorted ? unsorted[index] : null)
                 ];
-                return parts.Any(part => part is not null) ? MoneyFormat.Number(parts.Sum(part => part ?? 0m)) : null;
+                return parts.Any(part => part is not null) ? MoneyFormat.Rand(parts.Sum(part => part ?? 0m)) : null;
             })
         ];
     }
@@ -877,16 +928,16 @@ public sealed record BudgetLineRow(
         under,
         line.Direction == LineDirection.Income ? "income" : "expense",
         line.Direction == LineDirection.Income ? "Income" : null,
-        [.. line.Months.Select(MoneyFormat.Number)],
-        MoneyFormat.Number(line.Total),
+        [.. line.Months.Select(MoneyFormat.Rand)],
+        MoneyFormat.Rand(line.Total),
         [.. Enumerable.Range(1, line.Months.Count).Select(month =>
             line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.CalculatedAmount is { } calculated
-                ? MoneyFormat.Number(calculated)
+                ? MoneyFormat.Rand(calculated)
                 : null)],
         [.. Enumerable.Range(1, line.Months.Count).Select(month =>
             BudgetLayerKey.LettersFor(line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers))],
         WasOf(line),
-        line.StoredMonths is { } stored && stored.Sum() != line.Total ? MoneyFormat.Number(stored.Sum()) : null,
+        line.StoredMonths is { } stored && stored.Sum() != line.Total ? MoneyFormat.Rand(stored.Sum()) : null,
         line.ProposalId is null ? null : "New in the proposal",
         BudgetActualCell.For(line),
         line.LineType?.ToString(),
@@ -922,7 +973,7 @@ public sealed record BudgetLineRow(
         string?[] was =
         [
             .. line.Months.Select((amount, index) =>
-                index < stored.Count && stored[index] != amount ? MoneyFormat.Number(stored[index]) : null)
+                index < stored.Count && stored[index] != amount ? MoneyFormat.Rand(stored[index]) : null)
         ];
         return was.Any(month => month is not null) ? was : null;
     }
@@ -964,7 +1015,7 @@ public sealed record BudgetActualCell(string Text, string Band, string BandLabel
 
     /// <summary>The cell for an amount in a band.</summary>
     public static BudgetActualCell Of(decimal amount, VarianceBand band, bool isStandIn) => new(
-        MoneyFormat.Number(amount),
+        MoneyFormat.Rand(amount),
         band.Name switch
         {
             nameof(VarianceBand.OnPlan) => "on-plan",

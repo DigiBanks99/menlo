@@ -1,8 +1,7 @@
-/* The actual fills the bottom of its cell on a band in its variance colour */
+/* The actual fills the bottom of its cell on a band in its variance colour, in the colours the key line uses */
 .budget-actual {
     display: block;
-    margin-block: var(--mnl-space-1) calc(-1 * var(--mnl-space-2));
-    margin-inline: calc(-1 * var(--mnl-space-2));
+    flex: 1;
     padding: var(--mnl-space-1) var(--mnl-space-2);
     color: var(--mnl-text);
     font-weight: var(--mnl-weight-semibold);
@@ -10,18 +9,22 @@
 }
 
 .budget-actual[data-band="on-plan"] {
+    color: var(--mnl-success);
     background: var(--mnl-success-soft);
 }
 
 .budget-actual[data-band="better"] {
+    color: var(--mnl-info);
     background: var(--mnl-info-soft);
 }
 
 .budget-actual[data-band="worse"] {
+    color: var(--mnl-warning);
     background: var(--mnl-warning-soft);
 }
 
 .budget-actual[data-band="well-worse"] {
+    color: var(--mnl-error);
     background: var(--mnl-error-soft);
 }
 
@@ -29,6 +32,5 @@
 .budget-actual[data-standin="true"] {
     font-style: italic;
     font-weight: var(--mnl-weight-regular);
-    color: var(--mnl-subtext);
     border-block-start: 1px dashed var(--mnl-border);
 }

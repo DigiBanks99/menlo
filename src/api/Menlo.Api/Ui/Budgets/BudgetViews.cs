@@ -21,7 +21,7 @@ public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, 
     public string? AriaCurrent => IsSelected ? "true" : null;
 
     /// <summary>The value of the net's data-sign: "negative" below zero, otherwise "positive".</summary>
-    public string Sign => Net is not null && Net.StartsWith('-') ? "negative" : "positive";
+    public string Sign => Net is not null && Net.StartsWith('\u2212') ? "negative" : "positive";
 }
 
 /// <summary>
@@ -55,7 +55,7 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
             "Household",
             (query with { View = Household }).Url(),
             query.View == Household,
-            MoneyFormat.Number(household.Totals.NetPlanned.Sum()),
+            MoneyFormat.Rand(household.Totals.NetPlanned.Sum()),
             MnlIconName.House),
         .. (household.Members ?? []).Select(member =>
         {
@@ -64,7 +64,7 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
                 member.Name,
                 (query with { View = id }).Url(),
                 string.Equals(query.View, id, StringComparison.OrdinalIgnoreCase),
-                MoneyFormat.Number(member.NetPlanned.Sum()),
+                MoneyFormat.Rand(member.NetPlanned.Sum()),
                 MnlIconName.Users);
         }),
         .. (rentalUnits ?? []).Select(unit =>
@@ -74,7 +74,7 @@ public sealed record BudgetViewPickerModel(IReadOnlyList<BudgetViewChoice> Choic
                 unit.Name,
                 (query with { View = value }).Url(),
                 string.Equals(query.View, value, StringComparison.OrdinalIgnoreCase),
-                MoneyFormat.Number(unit.Months.Sum(month => month.ProfitPlanned)),
+                MoneyFormat.Rand(unit.Months.Sum(month => month.ProfitPlanned)),
                 MnlIconName.House);
         })
     ]);
@@ -108,7 +108,7 @@ internal static class BudgetViewGrid
 {
     /// <summary>The month tile with the view's net in place of the plan's.</summary>
     public static BudgetMonthTile WithNet(BudgetMonthTile tile, decimal net) =>
-        tile with { Net = MoneyFormat.Number(net), WasNet = null };
+        tile with { Net = MoneyFormat.Rand(net), WasNet = null };
 
     /// <summary>
     /// The grid's rows with each category's lines taken from the view: the view's share of each line, and the net pay
@@ -150,8 +150,8 @@ internal static class BudgetViewGrid
             under,
             income ? "income" : "expense",
             income ? "Income" : null,
-            [.. line.Planned.Select(MoneyFormat.Number)],
-            MoneyFormat.Number(line.Planned.Sum()),
+            [.. line.Planned.Select(MoneyFormat.Rand)],
+            MoneyFormat.Rand(line.Planned.Sum()),
             [.. line.Planned.Select(_ => (string?)null)],
             [.. line.Planned.Select(_ => (BudgetLayerLetters?)null)],
             Actuals:

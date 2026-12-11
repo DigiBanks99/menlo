@@ -28,6 +28,13 @@ public static class MoneyFormat
         amount is null ? fallback : Format(amount.Value, currency);
 
     /// <summary>
+    /// Formats an amount of rand for display, as the budget shows it: <c>R 6 000.00</c>, and a negative with
+    /// a minus sign before the R, as <c>−R 7 086.00</c>.
+    /// </summary>
+    public static string Rand(decimal amount) =>
+        (amount < 0 ? "−" : string.Empty) + "R\u00a0" + Math.Abs(amount).ToString("N2", Numbers);
+
+    /// <summary>
     /// Formats the number alone, with grouping and two decimals.
     /// </summary>
     public static string Number(decimal amount) => amount.ToString("N2", Numbers);

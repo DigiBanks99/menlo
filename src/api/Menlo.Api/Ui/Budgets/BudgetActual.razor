@@ -4,7 +4,7 @@
 *@
 @if (Cell is { } cell)
 {
-    <span class="budget-actual" data-band="@cell.Band" data-standin="@cell.StandIn" data-testid="budget-actual">
+    <span class="budget-actual budget-actual--@cell.Band" data-band="@cell.Band" data-standin="@cell.StandIn" data-testid="budget-actual">
         <span class="mnl-visually-hidden">@cell.Label, @cell.BandLabel: </span>@cell.Text
     </span>
 }

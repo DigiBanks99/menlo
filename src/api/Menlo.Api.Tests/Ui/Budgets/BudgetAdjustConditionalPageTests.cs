@@ -171,7 +171,7 @@ public sealed class BudgetAdjustConditionalPageTests(PostgresApiFixture fixture)
         items.Length.ShouldBe(2);
         items[0].ByTestId("adjust-conditional-change-rate").TextContent.ShouldBe("+10%");
         items[0].ByTestId("adjust-conditional-change-trigger").TextContent.ShouldBe($"once New job happens, expected August {setup.Year}");
-        items[1].ByTestId("adjust-conditional-change-rate").TextContent.ShouldBe("-150.00");
+        items[1].ByTestId("adjust-conditional-change-rate").TextContent.ShouldBe("−R\u00a0150.00");
         items[1].ByTestId("adjust-conditional-change-trigger").TextContent.ShouldBe($"once <b>New school</b> happens, expected October {setup.Year}");
         items[1].QuerySelector("b").ShouldBeNull(); // a name is text, never markup
         IElement remove = items[0].ByTestId("adjust-conditional-change-remove");
@@ -194,7 +194,7 @@ public sealed class BudgetAdjustConditionalPageTests(PostgresApiFixture fixture)
         PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
 
         IElement[] items = [.. form.QuerySelectorAll("[data-testid='adjust-conditional-change']")];
-        items.Select(i => i.ByTestId("adjust-conditional-change-rate").TextContent).ShouldBe(["+10%", "-150.00"]);
+        items.Select(i => i.ByTestId("adjust-conditional-change-rate").TextContent).ShouldBe(["+10%", "−R\u00a0150.00"]);
         line.ConditionalChanges!.Select(c => c.TriggerId).ShouldBe([early.Id, late.Id]);
     }
 

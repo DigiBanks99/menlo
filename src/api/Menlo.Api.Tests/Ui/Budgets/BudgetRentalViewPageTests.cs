@@ -49,7 +49,7 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
 
         void ItShouldShowTheUnitsRentalProfitForTheYear() =>
             // May's R1 500, then R600 in each month from June, when the 30% share starts
-            Net(unit).ShouldContain(MoneyFormat.Number(1_500m + (7 * 600m)));
+            Net(unit).ShouldContain(MoneyFormat.Rand(1_500m + (7 * 600m)));
 
         void ItShouldLinkToTheUnitsView() =>
             unit.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&open=all");
@@ -87,19 +87,19 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
         void ItShouldShowTheUnitsShareOfTheExpenseFromTheMonthItStarts()
         {
             IElement[] amounts = [.. water.QuerySelectorAll("[data-testid='budget-line-amount']")];
-            amounts[4].PlannedText().ShouldStartWith(MoneyFormat.Number(0m));
-            amounts[5].PlannedText().ShouldStartWith(MoneyFormat.Number(900m));
+            amounts[4].PlannedText().ShouldStartWith(MoneyFormat.Rand(0m));
+            amounts[5].PlannedText().ShouldStartWith(MoneyFormat.Rand(900m));
         }
 
         void ItShouldShowTheUtilityRecoveryAsIncome() =>
-            recovery.QuerySelectorAll("[data-testid='budget-line-amount']")[5].PlannedText().ShouldStartWith(MoneyFormat.Number(1_500m));
+            recovery.QuerySelectorAll("[data-testid='budget-line-amount']")[5].PlannedText().ShouldStartWith(MoneyFormat.Rand(1_500m));
 
         void ItShouldShowTheRentalProfitInEachMonth() => document.QuerySelectorAll("[data-testid='budget-month']").ShouldSatisfyAllConditions(
-            months => months[4].ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Number(1_500m)),
-            months => months[5].ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Number(600m)));
+            months => months[4].ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Rand(1_500m)),
+            months => months[5].ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Rand(600m)));
 
         void ItShouldShowTheYearsRentalProfit() =>
-            document.ByTestId("budget-month-year").ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Number(1_500m + (7 * 600m)));
+            document.ByTestId("budget-month-year").ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Rand(1_500m + (7 * 600m)));
 
         void ItShouldNotOfferTheWholePlansForm() =>
             document.QuerySelector("[data-testid='budget-category-edit']").ShouldBeNull();

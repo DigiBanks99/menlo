@@ -295,7 +295,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
             cells[index].QuerySelector("[data-testid='budget-line-calculated']").ShouldBeNull();
         }
 
-        cells[7].PlannedText().ShouldBe("2\u00a0200.00");
+        cells[7].PlannedText().ShouldBe("R\u00a02\u00a0200.00");
         page.ByTestId("budget-line-row").QuerySelectorAll("[data-overridden]").Length.ShouldBe(1);
     }
 
@@ -322,7 +322,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
 
         cells[8].ByTestId("budget-line-layers").QuerySelectorAll("[data-testid='budget-line-layer']").Select(c => c.GetAttribute("data-mark")).ShouldBe(["B", "O"]);
-        cells[8].ByTestId("budget-line-layers").ParentElement!.TagName.ShouldBe("TD"); // chips under the amount, not part of its text
+        cells[8].ByTestId("budget-line-layers").Closest("td").ShouldBe(cells[8]); // chips under the amount, not part of its text
         cells[8].ByTestId("budget-line-layers-description").TextContent.ShouldContain("baseline, override");
         cells[8].ByTestId("budget-line-layers").GetAttribute("aria-hidden").ShouldBe("true");
         foreach (int index in new[] { 0, 5, 6, 7, 9, 11 })
@@ -332,7 +332,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
             cells[index].QuerySelector("[data-testid='budget-line-layers-description']").ShouldBeNull();
         }
 
-        cells[7].PlannedText().ShouldBe("2\u00a0200.00");
+        cells[7].PlannedText().ShouldBe("R\u00a02\u00a0200.00");
         page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(1);
     }
 
@@ -415,7 +415,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         IElement item = form.ByTestId("adjust-override");
         item.ByTestId("adjust-override-month").TextContent.ShouldBe($"September {setup.Year}");
-        item.ByTestId("adjust-override-amount").TextContent.ShouldBe("2\u00a0500.00");
+        item.ByTestId("adjust-override-amount").TextContent.ShouldBe("R\u00a02\u00a0500.00");
         item.ByTestId("adjust-override-calculated").TextContent.ShouldContain("2\u00a0200.00");
         IElement remove = item.ByTestId("adjust-override-remove");
         remove.GetAttribute("hx-delete").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/9");
@@ -706,7 +706,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         items.Length.ShouldBe(2);
         items[0].ByTestId("adjust-yearly-change-rate").TextContent.ShouldBe("+10%");
         items[0].ByTestId("adjust-yearly-change-month").TextContent.ShouldBe($"from September {setup.Year}");
-        items[1].ByTestId("adjust-yearly-change-rate").TextContent.ShouldBe("-150.00");
+        items[1].ByTestId("adjust-yearly-change-rate").TextContent.ShouldBe("−R\u00a0150.00");
         IElement remove = items[0].ByTestId("adjust-yearly-change-remove");
         remove.GetAttribute("hx-delete").ShouldBe($"{YearlyUrl(setup)}/{first}");
         remove.GetAttribute("aria-label").ShouldBe($"Remove the yearly change from September {setup.Year}");
@@ -1075,7 +1075,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         form.ByTestId("adjust-seasonal-variations").GetAttribute("aria-label").ShouldBe("Seasonal variations on this line");
         IElement[] items = [.. form.QuerySelectorAll("[data-testid='adjust-seasonal-variation']")];
         items.Length.ShouldBe(3);
-        items.Select(i => i.ByTestId("adjust-seasonal-variation-rate").TextContent).ShouldBe(["+7.5%", "+25%", "-200.00"]);
+        items.Select(i => i.ByTestId("adjust-seasonal-variation-rate").TextContent).ShouldBe(["+7.5%", "+25%", "−R\u00a0200.00"]);
         items.Select(i => i.ByTestId("adjust-seasonal-variation-months").TextContent)
             .ShouldBe(["in June, July and September", "in August", "in November and December"]);
         IElement remove = items[1].ByTestId("adjust-seasonal-variation-remove");

@@ -303,10 +303,10 @@ public sealed class BudgetProposalsModelTests
 
         texts.ShouldBe(
         [
-            "Rates: R1 500.00 from June",
-            "Rates: R2 400.00 in October",
+            "Rates: R 1 500.00 from June",
+            "Rates: R 2 400.00 in October",
             "Rates: +10% from its trigger",
-            "Rates: -R200.00 from its trigger",
+            "Rates: −R 200.00 from its trigger",
             "Rates: a change from its trigger",
             "A line: no amount from the start of the year",
             "New line Gym",

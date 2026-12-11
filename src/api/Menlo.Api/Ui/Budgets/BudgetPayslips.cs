@@ -97,5 +97,5 @@ public sealed record BudgetPayslipBlockModel(Guid Id, string Name, IReadOnlyList
     }
 
     private static BudgetPayslipRow Total(string label, string kind, IReadOnlyList<decimal> amounts) =>
-        new(label, kind, [.. amounts.Select(MoneyFormat.Number)], MoneyFormat.Number(amounts.Sum()));
+        new(label, kind, [.. amounts.Select(MoneyFormat.Rand)], MoneyFormat.Rand(amounts.Sum()));
 }

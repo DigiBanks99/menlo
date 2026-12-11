@@ -163,7 +163,7 @@ public sealed class BudgetAdjustConditionalFormModelTests
         changes[0].When.ShouldBe("once New job happens, expected August 2027");
         changes[0].RemoveUrl.ShouldBe($"/budgets/{Year}/lines/{line.Id}/adjust/conditional/{percent.Id}");
         changes[0].RemoveLabel.ShouldBe("Remove the change that follows New job");
-        changes[1].Rate.ShouldBe("-150.00");
+        changes[1].Rate.ShouldBe("−R\u00a0150.00");
         changes[1].When.ShouldBe("once New school happens, expected October 2027");
     }
 
