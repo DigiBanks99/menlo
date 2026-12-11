@@ -369,7 +369,7 @@ public sealed record BudgetPageModel(
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
-            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url()),
+            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), rows),
             household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews),
             view is { MemberId: not null } ? [.. view.Payslips.Select(payslip => BudgetPayslipBlockModel.For(payslip, [.. months.Select(tile => tile.Name)]))] : null,
             query.Who is null ? null : whoModel.Notice,
@@ -1135,24 +1135,4 @@ public sealed record BudgetCategoryFormModel(
     /// <summary>The same form with what was typed and what was wrong with it.</summary>
     public BudgetCategoryFormModel With(string name, string parentId, FormErrors errors) =>
         this with { Name = name, ParentId = parentId, Errors = errors };
-}
-
-/// <summary>
-/// An entry of the legend above the grid.
-/// </summary>
-/// <param name="Band">The band its swatch is in, as <see cref="BudgetActualCell.Band"/> names it.</param>
-/// <param name="Label">What the band means.</param>
-/// <param name="StandIn">"true" for the stand-in's entry, whose swatch is dashed.</param>
-public sealed record BudgetLegendEntry(string Band, string Label, string StandIn = "false")
-{
-    /// <summary>The entries, in the order the legend shows them.</summary>
-    public static IReadOnlyList<BudgetLegendEntry> All { get; } =
-    [
-        new("on-plan", "On plan"),
-        new("better", "Better"),
-        new("worse", "Worse"),
-        new("well-worse", "Well worse"),
-        new("not-known", "Not known yet"),
-        new("not-known", "Plan standing in, nothing recorded", "true")
-    ];
 }

@@ -1,14 +1,13 @@
-/* The month's table sits in the frame where the grid would; it scrolls sideways inside its own region. */
+/* The month's table fills the card beside the rail, where the grid would; it scrolls sideways inside its own region and
+   the Category column stays put. */
 .month-table {
-    padding: var(--mnl-space-3);
-    border: 1px solid var(--mnl-border);
-    border-radius: var(--mnl-radius-lg);
-    background: var(--mnl-surface);
-    box-shadow: var(--mnl-shadow-sm);
+    block-size: 100%;
+    min-inline-size: 0;
 }
 
 .month-table__scroll {
     overflow-x: auto;
+    container-type: inline-size;
 }
 
 .month-table__scroll:focus-visible {
@@ -16,9 +15,11 @@
     outline-offset: -2px;
 }
 
+/* Separate borders: collapsed ones belong to the table, so they wouldn't move with the sticky column. */
 .month-table__table {
     inline-size: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: var(--mnl-text-xs);
     font-variant-numeric: tabular-nums;
 }
@@ -37,36 +38,137 @@
     font-weight: var(--mnl-weight-semibold);
 }
 
-.month-table__table .month-table__name,
-.month-table__table .month-table__judgement {
+.month-table__table .month-table__name {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    min-inline-size: 10rem;
+    text-align: start;
+    box-shadow: inset -1px 0 0 var(--mnl-border);
+}
+
+.month-table__table tbody .month-table__name {
+    background: var(--mnl-surface);
+}
+
+/* The type has its own column; the tag beside a line's name is the grid's */
+.month-table__table .month-table__type {
     text-align: start;
 }
 
-.month-table__table th.month-table__name {
-    font-weight: var(--mnl-weight-regular);
-}
-
-/* The judgement says what is off in words, so it may wrap */
 .month-table__table .month-table__judgement {
-    white-space: normal;
-    min-inline-size: 12rem;
+    text-align: end;
 }
 
-.month-table__group th {
-    background: var(--mnl-surface-muted);
-    color: var(--mnl-subtext);
+.month-table__label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--mnl-space-2);
+}
+
+/* A top-level category is a group row on a muted band; a subcategory sits under it, indented; a line one step further */
+.month-table__table tr[data-level="top"] th,
+.month-table__table tr[data-level="top"] td {
+    background: var(--mnl-surface-alt);
     font-weight: var(--mnl-weight-semibold);
-    text-align: start;
 }
 
-.month-table__table tr[data-level="1"] .month-table__name {
+.month-table__table tr[data-level="child"] .month-table__label,
+.month-table__table tr[data-level="line"] .month-table__label,
+.month-table__table tr[data-level="unsorted"] .month-table__label {
     padding-inline-start: var(--mnl-space-5);
 }
 
-.month-table__table tfoot th,
-.month-table__table tfoot td {
+.month-table__table tr[data-level="line"][data-under="child"] .month-table__label,
+.month-table__table tr[data-level="unsorted"][data-under="child"] .month-table__label {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+.month-table__table tbody tr[data-level="line"] .month-table__name {
     font-weight: var(--mnl-weight-semibold);
-    border-block-start: 1px solid var(--mnl-border);
+}
+
+.month-table__table tr[data-level="unsorted"] .month-table__label {
+    color: var(--mnl-subtext);
+    font-style: italic;
+}
+
+.month-table__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mnl-space-1);
+    color: var(--mnl-text);
+    font-weight: inherit;
+    text-decoration: none;
+}
+
+a.month-table__toggle:hover {
+    text-decoration: underline;
+}
+
+.month-table__toggle:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--mnl-radius-sm);
+}
+
+/* A category with nothing under it has no chevron: its name lines up with the names that do */
+.month-table__toggle--empty {
+    padding-inline-start: var(--mnl-space-5);
+}
+
+.month-table__tag {
+    padding: 0 var(--mnl-space-1);
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-sm);
+    color: var(--mnl-subtext);
+    font-size: 0.65rem;
+    font-weight: var(--mnl-weight-regular);
+}
+
+.month-table__note {
+    display: block;
+    color: var(--mnl-subtext);
+    font-size: 0.7rem;
+    font-weight: var(--mnl-weight-regular);
+    white-space: normal;
+}
+
+.month-table__table tr[data-under="top"] .month-table__note {
+    padding-inline-start: var(--mnl-space-5);
+}
+
+.month-table__table tr[data-under="child"] .month-table__note {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
+/* Column backdrops, over the group rows' band too: a frozen month's Planned and Actual are grey, and the current
+   month's have accent borders down their whole height */
+.month-table__table tr td.month-table__col--frozen,
+.month-table__table tr th.month-table__col--frozen {
+    background: var(--mnl-surface-muted);
+    color: var(--mnl-subtext);
+}
+
+.month-table__table tr td.month-table__col--now,
+.month-table__table tr th.month-table__col--now {
+    box-shadow: inset 2px 0 0 var(--mnl-accent), inset -2px 0 0 var(--mnl-accent);
+}
+
+/* How an amount is doing: its colour, as in the grid's bands */
+.month-table__table td[data-tone="success"] { color: var(--mnl-success); }
+.month-table__table td[data-tone="info"] { color: var(--mnl-info); }
+.month-table__table td[data-tone="warning"] { color: var(--mnl-warning); }
+.month-table__table td[data-tone="error"] { color: var(--mnl-error); }
+
+.month-table__actual[data-standin="true"] {
+    font-style: italic;
+    color: var(--mnl-subtext);
+}
+
+.month-table__none {
+    color: var(--mnl-subtext);
 }
 
 .month-table__empty {
@@ -74,53 +176,15 @@
     text-align: start;
 }
 
-.month-table__none {
-    color: var(--mnl-subtext);
+/* The Net row sits under a 2px rule */
+.month-table__table tfoot th,
+.month-table__table tfoot td {
+    border-block-start: 2px solid var(--mnl-text);
+    border-block-end: 0;
+    font-weight: var(--mnl-weight-bold);
+    background: var(--mnl-surface-alt);
 }
 
-/* The actual on its band, as in the grid */
-.month-table__actual,
-.month-table__band {
-    display: inline-block;
-    padding: var(--mnl-space-1) var(--mnl-space-2);
-    border-radius: var(--mnl-radius-sm);
-    color: var(--mnl-text);
+.month-table__table tfoot td.month-table__col--frozen {
     background: var(--mnl-surface-muted);
-}
-
-.month-table__actual {
-    font-weight: var(--mnl-weight-semibold);
-}
-
-.month-table__actual[data-band="on-plan"],
-.month-table__band[data-band="on-plan"] {
-    background: var(--mnl-success-soft);
-}
-
-.month-table__actual[data-band="better"],
-.month-table__band[data-band="better"] {
-    background: var(--mnl-info-soft);
-}
-
-.month-table__actual[data-band="worse"],
-.month-table__band[data-band="worse"] {
-    background: var(--mnl-warning-soft);
-}
-
-.month-table__actual[data-band="well-worse"],
-.month-table__band[data-band="well-worse"] {
-    background: var(--mnl-error-soft);
-}
-
-.month-table__actual[data-standin="true"] {
-    font-style: italic;
-    font-weight: var(--mnl-weight-regular);
-    color: var(--mnl-subtext);
-    border: 1px dashed var(--mnl-border);
-}
-
-.month-table__text {
-    display: block;
-    margin-block-start: var(--mnl-space-1);
-    color: var(--mnl-text);
 }

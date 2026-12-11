@@ -1850,7 +1850,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
-    public async Task AMemberOpensAMonthsTableFromTheStripAndGoesBackToTheGrid()
+    public async Task AMemberOpensAMonthsTableFromTheStripGroupedByCategoryAndGoesBackToTheGrid()
     {
         int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
@@ -1864,7 +1864,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldJudgeRatesOnItsBandWithItsText();
         await ItShouldKeepTheMonthInTheAddress();
 
-        await page.GetByTestId("budget-month-table-close").ClickAsync();
+        await page.GetByTestId("budget-month-link").Nth(2).ClickAsync();
         await ItShouldShowTheGridAgain();
 
         await ItShouldOpenAndCloseWithTheTileItself();
@@ -1881,6 +1881,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         async Task ItShouldJudgeRatesOnItsBandWithItsText()
         {
             ILocator rates = page.GetByTestId("budget-month-line").Filter(new() { HasText = "Rates" });
+            (await page.GetByTestId("budget-month-category").CountAsync()).ShouldBeGreaterThan(0);
+            await Expect(page.GetByTestId("budget-month-group")).ToHaveCountAsync(0);
             await Expect(rates.GetByTestId("budget-month-actual-amount")).ToHaveAttributeAsync("data-band", "well-worse");
             await Expect(rates.GetByTestId("budget-month-text")).ToHaveTextAsync("R500 over this month");
         }

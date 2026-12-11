@@ -1,68 +1,117 @@
 @*
-    One month as a table, in place of the grid: each line's plan, actual, variance and year to date, with its band and
-    the short text saying what is off, grouped by line type; then each category, then the net. A stand-in is styled as
-    in the grid, and the band is also in words, for a screen reader. The table scrolls sideways on its own.
+    One month as a table, in place of the grid: the grid's category tree (each category a group row on a muted band, folded
+    by default and opened by the same ?open=, its subcategories and lines under it with the line's type tag and note), with
+    the month's plan, actual, variance and year to date, and how a line is doing. The month's Planned and Actual columns are
+    shaded when it is frozen and framed when it is the current month, as in the grid. The band of an actual is in words, for
+    a screen reader, and the variance and judgement take its colour. The table scrolls sideways on its own.
 *@
-<section class="month-table" aria-labelledby="month-table-heading" data-testid="budget-month-table" data-month="@Model.State">
-    <MnlStack Gap="MnlGap.Sm">
-        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.Center">
-            <MnlStack Gap="MnlGap.Xs">
-                <MnlHeading Level="2" Size="MnlTextSize.Md" id="month-table-heading" data-testid="budget-month-table-title">@Model.Title</MnlHeading>
-                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@Model.StateLabel</MnlText>
-            </MnlStack>
-            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
-                       data-testid="budget-month-table-close" @attributes="BudgetRegion.GoTo(Model.CloseUrl)">Back to the grid</MnlButton>
-        </MnlCluster>
-        <BudgetActualLegend />
-        <div class="month-table__scroll" role="region" aria-label="@Model.Label" tabindex="0">
-            <table class="month-table__table">
-                <thead>
-                    <tr>
-                        <th scope="col" class="month-table__name">Line</th>
-                        <th scope="col">Planned</th>
-                        <th scope="col">Actual</th>
-                        <th scope="col">Variance</th>
-                        <th scope="col">Year to date planned</th>
-                        <th scope="col">Year to date actual</th>
-                        <th scope="col" class="month-table__judgement">Judgement</th>
-                    </tr>
-                </thead>
-                @foreach (BudgetMonthTableGroup group in Model.Groups)
+<div class="month-table" data-month="@Model.State" data-testid="budget-month-table">
+    <h2 class="mnl-visually-hidden" id="month-table-heading" data-testid="budget-month-table-title">@Model.Title</h2>
+    <span class="mnl-visually-hidden" data-testid="budget-month-table-state">@Model.StateLabel</span>
+    <div class="month-table__scroll" role="region" aria-label="@Model.Label" tabindex="0">
+        <table class="month-table__table" aria-labelledby="month-table-heading">
+            <thead>
+                <tr>
+                    <th scope="col" class="month-table__name">Category</th>
+                    <th scope="col" class="month-table__type">Type</th>
+                    <th scope="col" class="@Model.ColumnClass">Planned</th>
+                    <th scope="col" class="@Model.ColumnClass">Actual</th>
+                    <th scope="col">Variance</th>
+                    <th scope="col">Year to date (planned / actual)</th>
+                    <th scope="col" class="month-table__judgement">How it is doing</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (BudgetMonthTableRow row in Model.Rows)
                 {
-                    <tbody data-testid="budget-month-group">
-                        <tr class="month-table__group">
-                            <th scope="rowgroup" colspan="7">@group.Label</th>
-                        </tr>
-                        @foreach (BudgetMonthTableRow row in group.Rows)
-                        {
-                            <BudgetMonthTableRowView Row="row" TestId="budget-month-line" />
-                        }
-                    </tbody>
+                    @RowView(row)
                 }
-                @if (!Model.HasLines)
+                @if (!Model.HasRows)
                 {
-                    <tbody>
-                        <tr><td colspan="7" class="month-table__empty" data-testid="budget-month-empty">No lines are planned yet.</td></tr>
-                    </tbody>
+                    <tr><td colspan="7" class="month-table__empty" data-testid="budget-month-empty">No categories yet.</td></tr>
                 }
-                <tbody data-testid="budget-month-categories">
-                    <tr class="month-table__group">
-                        <th scope="rowgroup" colspan="7">Categories</th>
-                    </tr>
-                    @foreach (BudgetMonthTableRow row in Model.Categories)
-                    {
-                        <BudgetMonthTableRowView Row="row" TestId="budget-month-category" />
-                    }
-                </tbody>
-                <tfoot>
-                    <BudgetMonthTableRowView Row="Model.Net" TestId="budget-month-net" />
-                </tfoot>
-            </table>
-        </div>
-    </MnlStack>
-</section>
+            </tbody>
+            <tfoot>
+                @RowView(Model.Net)
+            </tfoot>
+        </table>
+    </div>
+</div>
 
 @code {
     [Parameter, EditorRequired]
     public BudgetMonthTableModel Model { get; set; } = null!;
+
+    private string TestIdOf(BudgetMonthTableRow row) => row.Kind switch
+    {
+        "line" => "budget-month-line",
+        "net" => "budget-month-net",
+        "unsorted" => "budget-month-unsorted",
+        _ => "budget-month-category"
+    };
+
+    // A row of the table: a category on its band with a chevron that folds it, a line with its type and note, what is
+    // unsorted on a category, or the net. A category's and the net's figures are sums; neither has a type or a judgement.
+    private RenderFragment RowView(BudgetMonthTableRow row) => __builder =>
+    {
+        <tr data-level="@row.Kind" data-under="@row.Under" data-band="@row.Band.Band" data-testid="@TestIdOf(row)">
+            <th scope="row" class="month-table__name">
+                <span class="month-table__label">
+                    @if (row.IsCategory && row.Foldable)
+                    {
+                        <a href="@row.ToggleUrl" class="month-table__toggle" aria-expanded="@row.OpenText"
+                           data-testid="budget-month-toggle" @attributes="BudgetRegion.GoTo(row.ToggleUrl!)">
+                            <MnlIcon Name="@(row.Open ? MnlIconName.ChevronDown : MnlIconName.ChevronRight)" Size="MnlSize.Sm" />
+                            <span data-testid="budget-month-name">@row.Name</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="@(row.IsCategory ? "month-table__toggle month-table__toggle--empty" : null)" data-testid="budget-month-name">@row.Name</span>
+                    }
+                    @if (row.TypeLabel is not null)
+                    {
+                        <span class="month-table__tag" data-testid="budget-month-tag">@row.TypeLabel</span>
+                    }
+                </span>
+                @if (row.Note is not null)
+                {
+                    <span class="month-table__note" data-testid="budget-month-note">@row.Note</span>
+                }
+            </th>
+            <td class="month-table__type" data-testid="budget-month-type">@row.TypeLabel</td>
+            <td class="@Model.ColumnClass" data-testid="budget-month-planned">@row.Planned</td>
+            <td class="@Model.ColumnClass" data-testid="budget-month-actual">
+                @if (row.Actual is { } actual)
+                {
+                    <span class="month-table__actual" data-band="@actual.Band" data-standin="@actual.StandIn" data-testid="budget-month-actual-amount">
+                        <span class="mnl-visually-hidden">@actual.Label, @actual.BandLabel: </span>@actual.Text
+                    </span>
+                }
+                else
+                {
+                    <span class="month-table__none" data-testid="budget-month-actual-none">Not known</span>
+                }
+            </td>
+            <td data-tone="@row.Tone" data-testid="budget-month-variance">@row.Variance</td>
+            @if (row.Kind == "unsorted")
+            {
+                <td data-testid="budget-month-ytd"></td>
+            }
+            else
+            {
+                <td data-testid="budget-month-ytd"><span data-testid="budget-month-ytd-planned">@row.YearToDatePlanned</span> / <span data-testid="budget-month-ytd-actual">@row.YearToDateActual</span></td>
+            }
+            <td class="month-table__judgement" data-tone="@(row.Kind == "line" ? row.Tone : null)" data-testid="budget-month-judgement">
+                @if (row.Judgement is { } judgement)
+                {
+                    @if (row.HasText)
+                    {
+                        <span class="mnl-visually-hidden">@row.Band.BandLabel: </span>
+                    }
+                    <span data-testid="@(row.HasText ? "budget-month-text" : "budget-month-band")">@judgement</span>
+                }
+            </td>
+        </tr>
+    };
 }
