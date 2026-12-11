@@ -164,6 +164,93 @@ public sealed class BudgetGridSectionsTests
     }
 
     [Test]
+    public void APayslipSitsInTheCategoryItsEarningsAreInAndNowhereElse()
+    {
+        Guid salaris = Guid.NewGuid();
+        Guid payslips = Guid.NewGuid();
+        CategoryDto[] categories = [new(salaris, "Pay", null, []), new(payslips, "Payslips", null, [])];
+        PlanLineDto earning = Line("Basic", LineDirection.Income, 50000m);
+        PlanLineDto net = Line("Main job net pay", LineDirection.Income, 35500m);
+        PlanDto plan = new(2026,
+        [
+            new(salaris, "Pay", null, true, [earning]),
+            new(payslips, "Payslips", null, true, [net])
+        ]);
+        BudgetViewDto household = new(
+            2026,
+            null,
+            [
+                new ViewPayslipDto(
+                    Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    "Main job",
+                    [
+                        new ViewPayslipLineDto(new ViewLineDto(earning.Id, earning.Name, salaris, "Income", Year(50000m), Year(50000m).Select(amount => (decimal?)amount).ToArray()), "Earning", false),
+                        new ViewPayslipLineDto(new ViewLineDto(net.Id, net.Name, payslips, "Income", Year(35500m), Year(35500m).Select(amount => (decimal?)amount).ToArray()), null, true)
+                    ],
+                    Year(50000m),
+                    Year(35500m))
+            ],
+            [],
+            new ViewTotalsDto(Year(35500m), Year(35500m), Year(0m), Year(0m), Year(35500m), Year(35500m)),
+            null);
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Open: BudgetQuery.AllOpen), exists: true, July2026, categories, plan: plan, household: household);
+
+        ItShouldPutTheEarningsCategoryInIncomeHoldingThePayslipRolledUpToNetPay();
+        ItShouldShowThePayslipOnce();
+        ItShouldNotPutAnEmptyCategoryInExpensesBecauseOfTheDefault();
+        ItShouldLeaveTheNetUnchanged();
+
+        void ItShouldPutTheEarningsCategoryInIncomeHoldingThePayslipRolledUpToNetPay()
+        {
+            BudgetCategoryRow row = model.GridSections[0].Rows.Single(r => r.Name == "Pay");
+            row.PayslipRows.ShouldHaveSingleItem().Name.ShouldBe("Main job");
+            row.PlannedIn(0).ShouldBe(Money(35500m));
+            model.GridSections[1].Rows.ShouldNotContain(r => r.Name == "Pay");
+        }
+
+        void ItShouldShowThePayslipOnce() =>
+            model.GridSections.SelectMany(section => section.Rows).Sum(row => row.PayslipRows.Count).ShouldBe(1);
+
+        void ItShouldNotPutAnEmptyCategoryInExpensesBecauseOfTheDefault() =>
+            model.GridSections[1].Rows.ShouldBeEmpty();
+
+        void ItShouldLeaveTheNetUnchanged()
+        {
+            model.GridSections[0].Total.PlannedYearText.ShouldBe(Money(426000m));
+            model.Months.ShouldAllBe(tile => tile.Net == Money(35500m));
+            model.NetRow[12].Net.ShouldBe(Money(426000m));
+        }
+    }
+
+    [Test]
+    public void AnEmptyCategoryFollowsItsGroupAndAnEmptyPayslipCategoryIsIncome()
+    {
+        Guid pay = Guid.NewGuid();
+        Guid bonus = Guid.NewGuid();
+        Guid extra = Guid.NewGuid();
+        Guid payslips = Guid.NewGuid();
+        CategoryDto[] categories =
+        [
+            new(pay, "Pay", null, [new(bonus, "Bonus", pay, []), new(extra, "Extra", pay, [])]),
+            new(payslips, "Payslips", null, [])
+        ];
+        PlanDto plan = new(2026,
+        [
+            new(pay, "Pay", null, false, []),
+            new(bonus, "Bonus", pay, true, [Line("Bonus", LineDirection.Income, 1000m)]),
+            new(extra, "Extra", pay, true, []),
+            new(payslips, "Payslips", null, true, [])
+        ]);
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Open: BudgetQuery.AllOpen), exists: true, July2026, categories, plan: plan);
+
+        model.GridSections[0].Rows.Select(row => row.Name).ShouldBe(["Pay", "Bonus", "Extra", "Payslips"]);
+        model.GridSections[1].Rows.ShouldBeEmpty();
+    }
+
+    [Test]
     public void ACategoryWithNothingInItIsAnExpenseCategory()
     {
         Guid home = Guid.NewGuid();

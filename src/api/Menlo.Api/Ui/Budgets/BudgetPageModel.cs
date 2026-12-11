@@ -766,6 +766,8 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// grid's sections are worked out.</param>
 /// <param name="UnsortedAmounts">What is unsorted on it in each month, as numbers; null for a category with none.</param>
 /// <param name="Section">"income" or "expense": the section of the grid the row is in.</param>
+/// <param name="HoldsPayslipLines">Whether some of a payslip's lines are in the category, which the payslip shows in place
+/// of the category's own lines; such a category is an income category.</param>
 public sealed record BudgetCategoryRow(
     Guid Id,
     string Name,
@@ -787,7 +789,8 @@ public sealed record BudgetCategoryRow(
     IReadOnlyList<BudgetPayslipGridRow>? Payslips = null,
     BudgetRollup? Rollup = null,
     IReadOnlyList<decimal?>? UnsortedAmounts = null,
-    string Section = BudgetGridSection.ExpenseKey)
+    string Section = BudgetGridSection.ExpenseKey,
+    bool HoldsPayslipLines = false)
 {
     /// <summary>Whether the category has anything to fold: subcategories, payslips or lines.</summary>
     public bool Foldable => HasChildren || Lines.Count > 0 || PayslipRows.Count > 0 || HasUnsorted;

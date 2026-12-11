@@ -116,21 +116,37 @@ public sealed record BudgetPayslipGridRow(
         }
 
         HashSet<Guid> payslipLines = [.. payslips.SelectMany(payslip => payslip.Lines.Select(line => line.Line.LineId))];
+        HashSet<Guid> categoriesOfPayslipLines = [.. payslips.SelectMany(payslip => payslip.Lines.Select(line => line.Line.CategoryId))];
+        HashSet<Guid> shownCategories = [.. rows.Select(row => row.Id)];
 
         return
         [
             .. rows.Select(row => row with
             {
                 Lines = [.. row.Lines.Where(line => !payslipLines.Contains(line.Id))],
+                HoldsPayslipLines = categoriesOfPayslipLines.Contains(row.Id),
                 Payslips =
                 [
                     .. payslips
-                        .Where(payslip => payslip.Lines.Any(line => line.IsNetPay && line.Line.CategoryId == row.Id))
+                        .Where(payslip => HomeOf(payslip, shownCategories) == row.Id)
                         .OrderBy(payslip => payslip.Name, StringComparer.OrdinalIgnoreCase)
                         .Select(payslip => Of(payslip, row.Level, query, currentMonth))
                 ]
             })
         ];
+    }
+
+    // The category a payslip's row sits in: the one its earnings are in, so that category rolls up to the payslip's net
+    // pay; the category of its net pay when it has no earnings or they sit somewhere the grid doesn't show
+    private static Guid HomeOf(ViewPayslipDto payslip, HashSet<Guid> shownCategories)
+    {
+        Guid net = payslip.Lines.First(line => line.IsNetPay).Line.CategoryId;
+        Guid? earnings = payslip.Lines
+            .Where(line => !line.IsNetPay && string.Equals(line.Kind, "Earning", StringComparison.OrdinalIgnoreCase) && shownCategories.Contains(line.Line.CategoryId))
+            .Select(line => (Guid?)line.Line.CategoryId)
+            .FirstOrDefault();
+
+        return earnings ?? net;
     }
 
     private static BudgetPayslipGridRow Of(ViewPayslipDto payslip, string under, BudgetQuery query, DateOnly currentMonth)
@@ -234,11 +250,13 @@ internal static class BudgetGridSections
         {
             BudgetCategoryRow top = group[0];
             BudgetCategoryRow[] children = [.. group.Skip(1)];
+            bool groupIncome = group.Any(IncomeIn);
+            bool groupExpense = group.Any(ExpenseIn);
 
             foreach (string key in Keys)
             {
-                BudgetCategoryRow[] kept = [.. children.Where(child => Holds(child, key, true)).Select(child => In(child, key, formShown))];
-                bool holdsOwn = Holds(top, key, children.Length == 0);
+                BudgetCategoryRow[] kept = [.. children.Where(child => Holds(child, key, true, groupIncome, groupExpense)).Select(child => In(child, key, formShown))];
+                bool holdsOwn = Holds(top, key, children.Length == 0, groupIncome, groupExpense);
                 if (!holdsOwn && kept.Length == 0)
                 {
                     continue;
@@ -273,15 +291,31 @@ internal static class BudgetGridSections
         }
     }
 
-    // Whether a row has something in a direction: lines, or payslips for income, or unsorted payments for expenses. A
-    // category with nothing at all is an expense category, so long as it has no subcategories to say otherwise.
-    private static bool Holds(BudgetCategoryRow row, string key, bool mayBeEmpty)
-    {
-        bool income = row.Lines.Any(line => line.Direction == "income") || row.PayslipRows.Count > 0;
-        bool expense = row.Lines.Any(line => line.Direction != "income") || row.HasUnsorted;
-        bool empty = !income && !expense && row.Lines.Count == 0;
+    // Income: income lines, payslips, or payslip lines in the category. Expenses: other lines or unsorted payments.
+    private static bool IncomeIn(BudgetCategoryRow row) =>
+        row.Lines.Any(line => line.Direction == "income") || row.PayslipRows.Count > 0 || row.HoldsPayslipLines;
 
-        return key == BudgetGridSection.IncomeKey ? income : expense || (empty && mayBeEmpty);
+    private static bool ExpenseIn(BudgetCategoryRow row) =>
+        row.Lines.Any(line => line.Direction != "income") || row.HasUnsorted;
+
+    // Whether a row has something in a section. A category with nothing at all follows the rest of its group: the section
+    // its group's lines are in, when they are all in one. A group with nothing anywhere is an expense group, unless the
+    // category's name is the payslip category's.
+    private static bool Holds(BudgetCategoryRow row, string key, bool mayBeEmpty, bool groupIncome, bool groupExpense)
+    {
+        bool income = IncomeIn(row);
+        bool expense = ExpenseIn(row);
+        bool empty = !income && !expense && row.Lines.Count == 0;
+        if (!empty || !mayBeEmpty)
+        {
+            return key == BudgetGridSection.IncomeKey ? income : expense;
+        }
+
+        bool toIncome = groupIncome != groupExpense
+            ? groupIncome
+            : !groupIncome && string.Equals(row.Name, Menlo.Lib.Budget.Entities.Budget.PayslipCategoryName, StringComparison.OrdinalIgnoreCase);
+
+        return toIncome == (key == BudgetGridSection.IncomeKey);
     }
 
     private static BudgetCategoryRow In(BudgetCategoryRow row, string key, HashSet<Guid> formShown)
