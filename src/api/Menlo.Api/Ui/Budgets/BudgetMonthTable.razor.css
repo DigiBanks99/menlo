@@ -361,3 +361,8 @@ a.month-table__toggle:hover {
         display: none;
     }
 }
+
+/* A section's chevron sits beside its name: on the heading while it is open, on the total while it is folded */
+.month-table__toggle--section .month-table__section {
+    padding-inline-start: 0;
+}

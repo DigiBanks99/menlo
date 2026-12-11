@@ -164,8 +164,16 @@ public sealed record BudgetPayslipGridRow(
 /// <param name="Heading">What the heading row says, such as "Income".</param>
 /// <param name="Rows">The category rows in it, each top-level category followed by its subcategories.</param>
 /// <param name="Total">What the section adds up to.</param>
-public sealed record BudgetGridSection(string Key, string Heading, IReadOnlyList<BudgetCategoryRow> Rows, BudgetRollup Total)
+/// <param name="Folded">Whether the section shows only its total.</param>
+/// <param name="ToggleUrl">The address that folds the section to its total, or opens it when it is folded.</param>
+public sealed record BudgetGridSection(string Key, string Heading, IReadOnlyList<BudgetCategoryRow> Rows, BudgetRollup Total, bool Folded = false, string? ToggleUrl = null)
 {
+    /// <summary>The section's name in the address's <c>fold</c>: "income" or "expenses".</summary>
+    public string FoldKey => Key == IncomeKey ? "income" : "expenses";
+
+    /// <summary>The value of the fold link's aria-expanded.</summary>
+    public string OpenText => Folded ? "false" : "true";
+
     /// <summary>The key of the income section.</summary>
     public const string IncomeKey = "income";
 
@@ -189,7 +197,8 @@ internal static class BudgetGridSections
     /// is an expense category.
     /// </summary>
     /// <param name="rows">The grid's category rows, each top-level category followed by its subcategories.</param>
-    public static IReadOnlyList<BudgetGridSection> Build(IReadOnlyList<BudgetCategoryRow> rows)
+    /// <param name="query">The page's state, which decides which sections are folded.</param>
+    public static IReadOnlyList<BudgetGridSection> Build(IReadOnlyList<BudgetCategoryRow> rows, BudgetQuery? query = null)
     {
         if (rows.Count == 0)
         {
@@ -205,7 +214,9 @@ internal static class BudgetGridSections
                 IReadOnlyList<BudgetCategoryRow> rolled = RollUp(split[key], key);
                 BudgetRollup total = BudgetRollup.Sum(rolled.Where(row => row.Level == "top").Select(row => row.Rollup!));
 
-                return new BudgetGridSection(key, key == BudgetGridSection.IncomeKey ? "Income" : "Expenses", rolled, total);
+                BudgetGridSection section = new(key, key == BudgetGridSection.IncomeKey ? "Income" : "Expenses", rolled, total);
+
+                return query is null ? section : section with { Folded = query.IsFolded(section.FoldKey), ToggleUrl = query.ToggleFold(section.FoldKey) };
             })
         ];
     }

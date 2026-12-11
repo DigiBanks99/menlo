@@ -520,3 +520,12 @@
         display: none;
     }
 }
+
+/* A section's chevron sits beside its name: on the heading while it is open, on the total while it is folded */
+.budget-grid__toggle--section .budget-grid__section {
+    padding-inline-start: 0;
+}
+
+.budget-grid__table tr[data-level="section-total"] .budget-grid__toggle--section {
+    font-weight: inherit;
+}

@@ -96,6 +96,39 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task ClickingASectionsChevronFoldsItToItsTotalAndItStaysFoldedAfterAReload()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 1440, Height = 900 });
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        ILocator expenseRows = page.Locator("[data-testid='budget-category-row'][data-section='expense']");
+        ILocator toggle = page.GetByTestId("budget-section-heading").Filter(new() { Has = page.Locator("[data-testid='budget-section-name']", new() { HasTextString = "Expenses" }) }).GetByTestId("budget-section-toggle");
+        await Expect(expenseRows.First).ToBeVisibleAsync();
+
+        await toggle.ClickAsync();
+        await app.HtmxIdleAsync();
+        await ItShouldHaveFoldedTheSectionToItsTotal();
+
+        await page.ReloadAsync();
+        await ItShouldHaveFoldedTheSectionToItsTotal();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldHaveFoldedTheSectionToItsTotal()
+        {
+            page.Url.ShouldContain("fold=expenses");
+            await Expect(expenseRows).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-section-total").Filter(new() { HasText = "Expenses total" }).GetByTestId("budget-section-toggle")).ToHaveAttributeAsync("aria-expanded", "false");
+        }
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task TheBudgetFrameKeepsTheStripAboveAndTheRailInsideTheGridCard()
     {
         int year = TestYears.Next();

@@ -22,7 +22,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Who">The "Who it is for" filter: "household", "member:{id}" or "tag:{id}", or null for every line.</param>
 /// <param name="TaxYear">Whether a rental unit's view shows its tax-year report, March of the year to the next February, in place of the grid.</param>
 /// <param name="Open">The categories opened in the grid, as their IDs joined by commas; every category is folded by default.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false, string? Open = null)
+/// <param name="Fold">The sections folded to their totals: "income", "expenses" or "all"; every section is open by default.</param>
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false, string? Open = null, string? Fold = null)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -32,13 +33,13 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"], request.Query["open"]);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"], request.Query["open"], request.Query["fold"]);
 
     /// <summary>
     /// Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid, and a
     /// view that is neither "household", a member's ID nor a rental unit's shows the whole plan. A filter that names no one shows every line.
     /// </summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null, string? open = null)
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null, string? open = null, string? fold = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
@@ -57,7 +58,8 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             parsedView,
             BudgetWhoFilter.Normalise(who),
             taxYear == "1" && parsedView?.StartsWith(BudgetViewPickerModel.RentalPrefix, StringComparison.Ordinal) == true,
-            OpenOf(open));
+            OpenOf(open),
+            FoldOf(fold));
     }
 
     /// <summary>The value of <c>open</c> that opens every category.</summary>
@@ -80,6 +82,38 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
                 .Distinct()
         ];
         return ids.Length == 0 ? null : string.Join(',', ids);
+    }
+
+    /// <summary>The value of <c>fold</c> that folds every section.</summary>
+    public const string AllFolded = "all";
+
+    private static readonly string[] FoldKeys = ["income", "expenses"];
+
+    // Only the section names are kept, each once and in a fixed order; both folded is spelled "all"
+    private static string? FoldOf(string? fold)
+    {
+        string[] named = fold == AllFolded
+            ? FoldKeys
+            : (fold ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] keys = [.. FoldKeys.Where(named.Contains)];
+
+        return keys.Length switch
+        {
+            0 => null,
+            _ when keys.Length == FoldKeys.Length => AllFolded,
+            _ => keys[0]
+        };
+    }
+
+    /// <summary>Whether the query folds a section ("income" or "expenses") to its total.</summary>
+    public bool IsFolded(string sectionKey) =>
+        Fold == AllFolded || (Fold is not null && Fold.Split(',').Contains(sectionKey));
+
+    /// <summary>The address with a section folded to its total, or opened again when it is folded.</summary>
+    public string ToggleFold(string sectionKey)
+    {
+        string[] next = [.. FoldKeys.Where(key => key == sectionKey ? !IsFolded(key) : IsFolded(key))];
+        return (this with { Fold = FoldOf(string.Join(',', next)) }).Url();
     }
 
     /// <summary>Whether the query opens a category in the grid.</summary>
@@ -145,6 +179,11 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
         if (Open is not null)
         {
             url += $"&open={Open}";
+        }
+
+        if (Fold is not null)
+        {
+            url += $"&fold={Fold}";
         }
 
         return Edit is { } edit ? $"{url}&edit={edit}" : url;
@@ -360,7 +399,7 @@ public sealed record BudgetPageModel(
             view is null ? planRows : BudgetPayslipGridRow.Attach(BudgetViewGrid.Apply(rows, view, currentMonth), payslips, query, currentMonth),
             query.Who,
             beneficiaries);
-        IReadOnlyList<BudgetGridSection> sections = BudgetGridSections.Build(shown);
+        IReadOnlyList<BudgetGridSection> sections = BudgetGridSections.Build(shown, query);
         IReadOnlyList<BudgetMonthTile> netRow = NetRowOf(query, [.. months, yearTile], sections);
 
         return new BudgetPageModel(
@@ -384,7 +423,7 @@ public sealed record BudgetPageModel(
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
-            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), planRows),
+            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), planRows, query),
             household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, BudgetMonthTile.ForYear(query.Year, plan, notCounted).Net),
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,

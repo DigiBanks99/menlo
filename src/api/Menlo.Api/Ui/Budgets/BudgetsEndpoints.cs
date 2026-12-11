@@ -328,7 +328,7 @@ internal static class BudgetsEndpoints
         CancellationToken cancellationToken)
     {
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), context.Request.Query["panel"], null, year, open: context.Request.Query["open"]);
+        BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), context.Request.Query["panel"], null, year, open: context.Request.Query["open"], fold: context.Request.Query["fold"]);
         (PlanDto? plan, _) = await BudgetWork.PlanAsync(context, year, planHandlers, proposalHandlers, cancellationToken);
         PlanCategoryDto? category = plan?.Categories.FirstOrDefault(c => c.Id == categoryId);
         if (category is null)
@@ -367,7 +367,7 @@ internal static class BudgetsEndpoints
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), form["panel"], null, year, open: form["open"]);
+        BudgetQuery query = BudgetQuery.From(year.ToString(CultureInfo.InvariantCulture), form["panel"], null, year, open: form["open"], fold: form["fold"]);
 
         (PlanDto? plan, BudgetWorkState work) = await BudgetWork.PlanAsync(context, year, planHandlers, proposalHandlers, cancellationToken);
         if (work.Lost)
