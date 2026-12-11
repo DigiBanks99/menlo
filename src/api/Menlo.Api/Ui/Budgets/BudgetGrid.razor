@@ -70,6 +70,11 @@
                             <td colspan="@Model.ColumnCount" class="budget-grid__form">
                                 <div class="budget-grid__form-body">
                                     <BudgetPlanForm Model="form" />
+                                    @if (form.Panel != BudgetRailSection.YearKey)
+                                    {
+                                        @* Where "Add a subcategory" puts its form; with Year tools open, the form is there *@
+                                        <div id="@BudgetCategoryFormModel.Id"></div>
+                                    }
                                 </div>
                             </td>
                         </tr>
@@ -154,10 +159,9 @@
     @if (Model.Rows.Count == 0)
     {
         <MnlEmptyState Title="No categories yet"
-                       Message="Categories say what each line of the budget is for. Each one gets a row here."
+                       Message="Categories say what each line of the budget is for. Add one in Year tools, in the side rail. Each one gets a row here."
                        data-testid="budget-grid-empty" />
     }
-    <BudgetCategoryForm Model="Model.AddCategory" />
 </div>
 
 @code {

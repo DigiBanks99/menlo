@@ -66,7 +66,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         await AddAsync(client, year, "Electricity", home.Id);
         await AddAsync(client, year, "Insurance");
 
-        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&open=all", Cancellation);
+        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&panel=year&open=all", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
         IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
         IHtmlDocument homeForm = await (await client.GetAsync($"/budgets?year={year}&edit={home.Id}", Cancellation)).DocumentAsync();
@@ -76,6 +76,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         ItShouldIndentOnlySubcategories();
         ItShouldOfferToAddASubcategoryOnlyInTheFormOfATopLevelCategory();
         ItShouldNotShowTheEmptyState();
+        ItShouldKeepTheAddFormInYearToolsAndNotUnderTheGrid();
         ItShouldKeepAColumnPerMonthAndTheYearInEachRow();
         ItShouldOfferEachTopLevelCategoryAsAParent();
 
@@ -101,6 +102,12 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         }
 
         void ItShouldNotShowTheEmptyState() => document.FindByTestId("budget-grid-empty").ShouldBeNull();
+
+        void ItShouldKeepTheAddFormInYearToolsAndNotUnderTheGrid()
+        {
+            document.ByTestId("budget-year-tools").FindByTestId("budget-category-form").ShouldNotBeNull();
+            document.ByTestId("budget-grid").FindByTestId("budget-category-form").ShouldBeNull();
+        }
 
         void ItShouldKeepAColumnPerMonthAndTheYearInEachRow() => rows.ShouldAllBe(r => r.QuerySelectorAll("td").Length == 13);
 
@@ -143,7 +150,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
             new CommitRequest(7, [new LineAmountDto(municipal.Id, 2200m), new LineAmountDto(pay.Id, 45000m)]),
             Cancellation)).EnsureSuccessStatusCode();
 
-        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&open=all", Cancellation);
+        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&panel=year&open=all", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
         IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
         IElement waterLine = rows[2];
