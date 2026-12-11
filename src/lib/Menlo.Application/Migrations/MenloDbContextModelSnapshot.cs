@@ -277,6 +277,138 @@ namespace Menlo.Application.Migrations
                     b.ToTable("dismissed_suggestions", "budget");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.FoldedProposalChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<Guid>("FoldedTriggerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("folded_trigger_id");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("percent");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposal_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.FoldedProposalChange.AuditInfo#AuditInfo", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("CreatedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at");
+
+                            b1.Property<Guid?>("CreatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("created_by");
+
+                            b1.Property<DateTimeOffset?>("ModifiedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("modified_at");
+
+                            b1.Property<Guid?>("ModifiedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("modified_by");
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_folded_proposal_changes");
+
+                    b.HasIndex("BudgetId")
+                        .HasDatabaseName("ix_folded_proposal_changes_budget_id");
+
+                    b.HasIndex("FoldedTriggerId")
+                        .HasDatabaseName("ix_folded_proposal_changes_folded_trigger_id");
+
+                    b.HasIndex("ProposalId")
+                        .HasDatabaseName("ix_folded_proposal_changes_proposal_id");
+
+                    b.ToTable("folded_proposal_changes", "budget", t =>
+                        {
+                            t.HasCheckConstraint("ck_folded_proposal_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.FoldedTrigger", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BudgetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("budget_id");
+
+                    b.Property<int>("ExpectedMonth")
+                        .HasColumnType("integer")
+                        .HasColumnName("expected_month");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("SourceTriggerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_trigger_id");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.FoldedTrigger.AuditInfo#AuditInfo", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("CreatedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at");
+
+                            b1.Property<Guid?>("CreatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("created_by");
+
+                            b1.Property<DateTimeOffset?>("ModifiedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("modified_at");
+
+                            b1.Property<Guid?>("ModifiedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("modified_by");
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_folded_triggers");
+
+                    b.HasIndex("BudgetId")
+                        .HasDatabaseName("ix_folded_triggers_budget_id");
+
+                    b.ToTable("folded_triggers", "budget", t =>
+                        {
+                            t.HasCheckConstraint("ck_folded_triggers_expected_month", "expected_month BETWEEN 1 AND 12");
+                        });
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
                 {
                     b.Property<Guid>("Id")
@@ -993,6 +1125,40 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_dismissed_suggestions_budgets_budget_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.FoldedProposalChange", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("FoldedProposalChanges")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_folded_proposal_changes_budgets_budget_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.FoldedTrigger", null)
+                        .WithMany()
+                        .HasForeignKey("FoldedTriggerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_folded_proposal_changes_folded_triggers_folded_trigger_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_folded_proposal_changes_proposals_proposal_id");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Budget.Entities.FoldedTrigger", b =>
+                {
+                    b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                        .WithMany("FoldedTriggers")
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_folded_triggers_budgets_budget_id");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
                 {
                     b.HasOne("Menlo.Lib.Auth.Entities.User", null)
@@ -1038,6 +1204,286 @@ namespace Menlo.Application.Migrations
                         .HasForeignKey("RentalUnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_lines_rental_units_rental_unit_id");
+
+                    b.OwnsOne("Menlo.Lib.Budget.Entities.FoldedLineBase", "FoldedBase", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal?>("FoldedBaseline")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("folded_baseline");
+
+                            b1.Property<decimal?>("UnfoldedBaseline")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("unfolded_baseline");
+
+                            b1.HasKey("LineId")
+                                .HasName("pk_line_folded_bases");
+
+                            b1.ToTable("line_folded_bases", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_folded_bases_lines_id");
+
+                            b1.OwnsMany("Menlo.Lib.Budget.Entities.FoldedBasePayer", "Payers", b2 =>
+                                {
+                                    b2.Property<Guid>("LineId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("line_id");
+
+                                    b2.Property<bool>("Folded")
+                                        .HasColumnType("boolean")
+                                        .HasColumnName("folded");
+
+                                    b2.Property<Guid>("UserId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("user_id");
+
+                                    b2.Property<int>("Percent")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("percent");
+
+                                    b2.HasKey("LineId", "Folded", "UserId")
+                                        .HasName("pk_line_folded_base_payers");
+
+                                    b2.HasIndex("UserId")
+                                        .HasDatabaseName("ix_line_folded_base_payers_user_id");
+
+                                    b2.ToTable("line_folded_base_payers", "budget", t =>
+                                        {
+                                            t.HasCheckConstraint("ck_line_folded_base_payers_percent", "percent >= 1 AND percent <= 100");
+                                        });
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("LineId")
+                                        .HasConstraintName("fk_line_folded_base_payers_line_folded_bases_line_id");
+
+                                    b2.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                        .WithMany()
+                                        .HasForeignKey("UserId")
+                                        .OnDelete(DeleteBehavior.Restrict)
+                                        .IsRequired()
+                                        .HasConstraintName("fk_line_folded_base_payers_users_user_id");
+                                });
+
+                            b1.OwnsMany("Menlo.Lib.Budget.Entities.FoldedBaseShare", "RentalShares", b2 =>
+                                {
+                                    b2.Property<Guid>("LineId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("line_id");
+
+                                    b2.Property<Guid>("RentalUnitId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("rental_unit_id");
+
+                                    b2.Property<decimal>("FoldedPercent")
+                                        .HasPrecision(9, 4)
+                                        .HasColumnType("numeric(9,4)")
+                                        .HasColumnName("folded_percent");
+
+                                    b2.Property<decimal>("UnfoldedPercent")
+                                        .HasPrecision(9, 4)
+                                        .HasColumnType("numeric(9,4)")
+                                        .HasColumnName("unfolded_percent");
+
+                                    b2.HasKey("LineId", "RentalUnitId")
+                                        .HasName("pk_line_folded_base_shares");
+
+                                    b2.HasIndex("RentalUnitId")
+                                        .HasDatabaseName("ix_line_folded_base_shares_rental_unit_id");
+
+                                    b2.ToTable("line_folded_base_shares", "budget", t =>
+                                        {
+                                            t.HasCheckConstraint("ck_line_folded_base_shares_folded_percent", "folded_percent >= 0 AND folded_percent <= 100");
+
+                                            t.HasCheckConstraint("ck_line_folded_base_shares_unfolded_percent", "unfolded_percent >= 0 AND unfolded_percent <= 100");
+                                        });
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("LineId")
+                                        .HasConstraintName("fk_line_folded_base_shares_line_folded_bases_line_id");
+
+                                    b2.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                                        .WithMany()
+                                        .HasForeignKey("RentalUnitId")
+                                        .OnDelete(DeleteBehavior.NoAction)
+                                        .IsRequired()
+                                        .HasConstraintName("fk_line_folded_base_shares_rental_units_rental_unit_id");
+                                });
+
+                            b1.Navigation("Payers");
+
+                            b1.Navigation("RentalShares");
+                        });
+
+                    b.OwnsMany("Menlo.Lib.Budget.Entities.FoldedLineEffect", "FoldedEffects", b1 =>
+                        {
+                            b1.Property<Guid>("LineId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("line_id");
+
+                            b1.Property<Guid>("FoldedTriggerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("folded_trigger_id");
+
+                            b1.HasKey("LineId", "FoldedTriggerId")
+                                .HasName("pk_line_folded_effects");
+
+                            b1.HasIndex("FoldedTriggerId")
+                                .HasDatabaseName("ix_line_folded_effects_folded_trigger_id");
+
+                            b1.ToTable("line_folded_effects", "budget");
+
+                            b1.HasOne("Menlo.Lib.Budget.Entities.FoldedTrigger", null)
+                                .WithMany()
+                                .HasForeignKey("FoldedTriggerId")
+                                .OnDelete(DeleteBehavior.Cascade)
+                                .IsRequired()
+                                .HasConstraintName("fk_line_folded_effects_folded_triggers_folded_trigger_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("LineId")
+                                .HasConstraintName("fk_line_folded_effects_lines_line_id");
+
+                            b1.OwnsMany("Menlo.Lib.Budget.Entities.FoldedConditionalChange", "ConditionalChanges", b2 =>
+                                {
+                                    b2.Property<Guid>("LineId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("line_id");
+
+                                    b2.Property<Guid>("FoldedTriggerId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("folded_trigger_id");
+
+                                    b2.Property<int>("Position")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("position");
+
+                                    b2.Property<decimal?>("Amount")
+                                        .HasPrecision(18, 2)
+                                        .HasColumnType("numeric(18,2)")
+                                        .HasColumnName("amount");
+
+                                    b2.Property<decimal?>("Percent")
+                                        .HasPrecision(9, 4)
+                                        .HasColumnType("numeric(9,4)")
+                                        .HasColumnName("percent");
+
+                                    b2.HasKey("LineId", "FoldedTriggerId", "Position")
+                                        .HasName("pk_line_folded_effect_changes");
+
+                                    b2.ToTable("line_folded_effect_changes", "budget", t =>
+                                        {
+                                            t.HasCheckConstraint("ck_line_folded_effect_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                                        });
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("LineId", "FoldedTriggerId")
+                                        .HasConstraintName("fk_line_folded_effect_changes_line_folded_effects_line_id_fold");
+                                });
+
+                            b1.OwnsMany("Menlo.Lib.Budget.Entities.FoldedPayer", "Payers", b2 =>
+                                {
+                                    b2.Property<Guid>("LineId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("line_id");
+
+                                    b2.Property<Guid>("FoldedTriggerId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("folded_trigger_id");
+
+                                    b2.Property<int>("Sequence")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("sequence");
+
+                                    b2.Property<Guid>("UserId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("user_id");
+
+                                    b2.Property<int>("Percent")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("percent");
+
+                                    b2.HasKey("LineId", "FoldedTriggerId", "Sequence", "UserId")
+                                        .HasName("pk_line_folded_effect_payers");
+
+                                    b2.HasIndex("UserId")
+                                        .HasDatabaseName("ix_line_folded_effect_payers_user_id");
+
+                                    b2.ToTable("line_folded_effect_payers", "budget", t =>
+                                        {
+                                            t.HasCheckConstraint("ck_line_folded_effect_payers_percent", "percent >= 1 AND percent <= 100");
+                                        });
+
+                                    b2.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                        .WithMany()
+                                        .HasForeignKey("UserId")
+                                        .OnDelete(DeleteBehavior.Restrict)
+                                        .IsRequired()
+                                        .HasConstraintName("fk_line_folded_effect_payers_users_user_id");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("LineId", "FoldedTriggerId")
+                                        .HasConstraintName("fk_line_folded_effect_payers_line_folded_effects_line_id_folde");
+                                });
+
+                            b1.OwnsMany("Menlo.Lib.Budget.Entities.FoldedRentalShare", "RentalShares", b2 =>
+                                {
+                                    b2.Property<Guid>("LineId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("line_id");
+
+                                    b2.Property<Guid>("FoldedTriggerId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("folded_trigger_id");
+
+                                    b2.Property<int>("Sequence")
+                                        .HasColumnType("integer")
+                                        .HasColumnName("sequence");
+
+                                    b2.Property<decimal>("Percent")
+                                        .HasPrecision(9, 4)
+                                        .HasColumnType("numeric(9,4)")
+                                        .HasColumnName("percent");
+
+                                    b2.Property<Guid>("RentalUnitId")
+                                        .HasColumnType("uuid")
+                                        .HasColumnName("rental_unit_id");
+
+                                    b2.HasKey("LineId", "FoldedTriggerId", "Sequence")
+                                        .HasName("pk_line_folded_effect_shares");
+
+                                    b2.HasIndex("RentalUnitId")
+                                        .HasDatabaseName("ix_line_folded_effect_shares_rental_unit_id");
+
+                                    b2.ToTable("line_folded_effect_shares", "budget", t =>
+                                        {
+                                            t.HasCheckConstraint("ck_line_folded_effect_shares_percent", "percent >= 0 AND percent <= 100");
+                                        });
+
+                                    b2.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                                        .WithMany()
+                                        .HasForeignKey("RentalUnitId")
+                                        .OnDelete(DeleteBehavior.NoAction)
+                                        .IsRequired()
+                                        .HasConstraintName("fk_line_folded_effect_shares_rental_units_rental_unit_id");
+
+                                    b2.WithOwner()
+                                        .HasForeignKey("LineId", "FoldedTriggerId")
+                                        .HasConstraintName("fk_line_folded_effect_shares_line_folded_effects_line_id_folde");
+                                });
+
+                            b1.Navigation("ConditionalChanges");
+
+                            b1.Navigation("Payers");
+
+                            b1.Navigation("RentalShares");
+                        });
 
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
                         {
@@ -1609,6 +2055,10 @@ namespace Menlo.Application.Migrations
 
                     b.Navigation("EventAmounts");
 
+                    b.Navigation("FoldedBase");
+
+                    b.Navigation("FoldedEffects");
+
                     b.Navigation("KeptPayers");
 
                     b.Navigation("KeptRentalShares");
@@ -1793,6 +2243,10 @@ namespace Menlo.Application.Migrations
                     b.Navigation("Categories");
 
                     b.Navigation("DismissedSuggestions");
+
+                    b.Navigation("FoldedProposalChanges");
+
+                    b.Navigation("FoldedTriggers");
 
                     b.Navigation("Lines");
 

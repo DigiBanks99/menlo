@@ -29,6 +29,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     private readonly List<TriggeredRentalShare> _triggeredRentalShares = [];
     private readonly List<KeptPayer> _keptPayers = [];
     private readonly List<KeptRentalShare> _keptRentalShares = [];
+    private readonly List<FoldedLineEffect> _foldedEffects = [];
 
     /// <summary>
     /// Private constructor for EF Core hydration.
@@ -205,6 +206,18 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// Gets the rental shares kept for months before the current month, which no change can alter.
     /// </summary>
     public IReadOnlyList<KeptRentalShare> KeptRentalShares => _keptRentalShares.AsReadOnly();
+
+    /// <summary>
+    /// Gets what each trigger folded in at year copy did on the line. Only a line copied with a trigger that had happened
+    /// has any.
+    /// </summary>
+    public IReadOnlyList<FoldedLineEffect> FoldedEffects => _foldedEffects.AsReadOnly();
+
+    /// <summary>
+    /// Gets what the line started from, with and without the triggers folded in at year copy, or <see langword="null"/>
+    /// when no folded trigger touched it.
+    /// </summary>
+    public FoldedLineBase? FoldedBase { get; private set; }
 
     /// <summary>
     /// Gets whether any rental unit has a share of the line, by dated change or triggered.
@@ -411,6 +424,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         if (LineType == LineType.Event)
         {
             copy._eventAmounts.AddRange(_eventAmounts.Select(e => new EventAmount(e.Month, e.Amount)));
+            copy.RecordFolded(this, triggers, unfoldedBaseline: null, foldedBaseline: null);
             for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
             {
                 Money planned = copy._eventAmounts.Find(e => e.Month == month)?.Amount ?? Money.Zero(PlanCalculator.Currency);
@@ -428,6 +442,11 @@ public sealed class Line : IEntity<LineId>, IAuditable
             triggers.Months,
             PlanCalculator.MonthsInYear);
         copy._changes.Add(new DatedChange(1, baseline));
+        copy.RecordFolded(
+            this,
+            triggers,
+            PlanCalculator.BaselineFor(_changes, _yearlyChanges, [], triggers.Months, PlanCalculator.MonthsInYear),
+            baseline);
 
         // A rental unit keeps the share it ends the year with
         foreach (RentalUnitId unit in _rentalShares.Select(share => share.RentalUnitId).Concat(_triggeredRentalShares.Select(share => share.RentalUnitId)).Distinct())
@@ -473,6 +492,74 @@ public sealed class Line : IEntity<LineId>, IAuditable
         }
 
         return copy;
+    }
+
+    // Remembers what each trigger folded into this copy did on the line, and what the line started from with and without
+    // them, so the folding can be undone exactly. A line no folded trigger touched records nothing. An event line has no
+    // baseline, conditional changes or rental shares in next year: only who pays carries
+    private void RecordFolded(Line source, TriggerCopy triggers, Money? unfoldedBaseline, Money? foldedBaseline)
+    {
+        bool isEvent = LineType == LineType.Event;
+        foreach ((TriggerId trigger, FoldedTriggerId folded) in triggers.Folded)
+        {
+            FoldedLineEffect effect = new(folded);
+            if (!isEvent)
+            {
+                for (int position = 0; position < source._conditionalChanges.Count; position++)
+                {
+                    ConditionalChange change = source._conditionalChanges[position];
+                    if (change.TriggerId == trigger)
+                    {
+                        effect.Add(new FoldedConditionalChange(position, change.Percent, change.Amount));
+                    }
+                }
+
+                foreach (TriggeredRentalShare share in source._triggeredRentalShares.Where(s => s.TriggerId == trigger))
+                {
+                    effect.Add(share);
+                }
+            }
+
+            foreach (TriggeredPayerChange change in source.TriggeredPayerChanges.Where(c => c.TriggerId == trigger))
+            {
+                effect.Add(change);
+            }
+
+            if (!effect.IsEmpty)
+            {
+                _foldedEffects.Add(effect);
+            }
+        }
+
+        if (_foldedEffects.Count == 0)
+        {
+            return;
+        }
+
+        FoldedLineBase folding = new(unfoldedBaseline, foldedBaseline);
+        foreach (Payer payer in source.PayersFor(PlanCalculator.MonthsInYear, triggers.RealizedMonths))
+        {
+            folding.Add(new FoldedBasePayer(true, payer.UserId, payer.Percent));
+        }
+
+        foreach (Payer payer in source.PayersFor(PlanCalculator.MonthsInYear, new Dictionary<TriggerId, int>()))
+        {
+            folding.Add(new FoldedBasePayer(false, payer.UserId, payer.Percent));
+        }
+
+        if (!isEvent)
+        {
+            IReadOnlyDictionary<TriggerId, int> none = new Dictionary<TriggerId, int>();
+            foreach (RentalUnitId unit in source._rentalShares.Select(s => s.RentalUnitId).Concat(source._triggeredRentalShares.Select(s => s.RentalUnitId)).Distinct())
+            {
+                folding.Add(new FoldedBaseShare(
+                    unit,
+                    source.RentalShareFor(unit, PlanCalculator.MonthsInYear, none),
+                    source.RentalShareFor(unit, PlanCalculator.MonthsInYear, triggers.RealizedMonths)));
+            }
+        }
+
+        FoldedBase = folding;
     }
 
     /// <summary>

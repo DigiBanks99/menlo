@@ -92,10 +92,20 @@ public sealed partial class Budget
             carried[trigger.Id] = (copy.Id, copy.ExpectedMonth);
         }
 
+        // Each trigger that has happened is remembered by next year's budget, so it can be put back from there
+        Dictionary<TriggerId, FoldedTriggerId> folded = [];
+        foreach (Trigger trigger in _triggers.Where(t => happened[t.Id]))
+        {
+            FoldedTrigger record = FoldedTrigger.Create(next.Id, trigger);
+            next._foldedTriggers.Add(record);
+            folded[trigger.Id] = record.Id;
+        }
+
         TriggerCopy triggers = new(
             _triggers.Where(t => happened[t.Id]).Select(t => t.Id).ToHashSet(),
             _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth),
-            carried);
+            carried,
+            folded);
 
         // Top-level categories first, so a subcategory's parent has its copy when the subcategory is copied
         Dictionary<CategoryId, CategoryId> categories = [];
@@ -144,15 +154,18 @@ public sealed partial class Budget
         foreach (Proposal proposal in _proposals.Where(p => !p.IsSuggestion))
         {
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
-            CarryProposalChanges(proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), categories);
+            List<FoldedProposalChange> dismissedByFolding = CarryProposalChanges(
+                next.Id, proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories);
 
-            // A proposal that only touched lines dismissed at copy has nothing left to propose
-            if (proposal.Changes.Count > 0 && proposalCopy.Changes.Count == 0)
+            // A proposal that only touched lines dismissed at copy has nothing left to propose. One that only followed
+            // triggers that have happened stays, empty, since it is where those changes go back
+            if (proposal.Changes.Count > 0 && proposalCopy.Changes.Count == 0 && dismissedByFolding.Count == 0)
             {
                 continue;
             }
 
             next._proposals.Add(proposalCopy);
+            next._foldedProposalChanges.AddRange(dismissedByFolding);
         }
 
         next.AddDomainEvent(new BudgetCopiedEvent(next.Id, next.Year, Id));
@@ -177,13 +190,17 @@ public sealed partial class Budget
 
     // A change is carried with next year's copy of what it names. One whose line has gone, or whose trigger has
     // happened and folded into the baseline, has nothing left to change and is dismissed
-    private static void CarryProposalChanges(
+    // The ones dismissed because their trigger has happened are returned, to be remembered with the proposal copy
+    private static List<FoldedProposalChange> CarryProposalChanges(
+        BudgetId budgetId,
         Proposal proposal,
         Proposal copy,
         IReadOnlyDictionary<LineId, Line> lines,
         IReadOnlyDictionary<TriggerId, TriggerId> triggers,
+        IReadOnlyDictionary<TriggerId, FoldedTriggerId> folded,
         IReadOnlyDictionary<CategoryId, CategoryId> categories)
     {
+        List<FoldedProposalChange> dismissed = [];
         // A new line's copy is known by its new change ID, so changes to it are re-pointed once every one has its ID
         Dictionary<LineId, ProposalChangeId> newLines = proposal.Changes
             .Where(change => change.NewLineId is not null)
@@ -207,6 +224,11 @@ public sealed partial class Budget
             {
                 if (!triggers.TryGetValue(trigger, out TriggerId nextTrigger))
                 {
+                    if (carriedLine is { } dismissedTarget && folded.TryGetValue(trigger, out FoldedTriggerId foldedTrigger))
+                    {
+                        dismissed.Add(FoldedProposalChange.Create(budgetId, copy.Id, dismissedTarget, foldedTrigger, change));
+                    }
+
                     continue;
                 }
 
@@ -218,6 +240,8 @@ public sealed partial class Budget
                 copy.CarryChange(change.CopyToNextYear(copy.Id, carriedTarget, carriedTrigger, null, ProposalChangeId.NewId()));
             }
         }
+
+        return dismissed;
     }
 }
 
@@ -227,10 +251,12 @@ public sealed partial class Budget
 /// <param name="Realized">The triggers that have happened, whose conditional changes fold into the baseline.</param>
 /// <param name="Months">The month each of the year's triggers is expected in.</param>
 /// <param name="Carried">The triggers still expected, each with next year's copy of it and the month that has.</param>
+/// <param name="Folded">Next year's record of each trigger that has happened.</param>
 internal sealed record TriggerCopy(
     IReadOnlySet<TriggerId> Realized,
     IReadOnlyDictionary<TriggerId, int> Months,
-    IReadOnlyDictionary<TriggerId, (TriggerId Id, int Month)> Carried)
+    IReadOnlyDictionary<TriggerId, (TriggerId Id, int Month)> Carried,
+    IReadOnlyDictionary<TriggerId, FoldedTriggerId> Folded)
 {
     /// <summary>The month of each trigger that has happened, which year copy folds into next year's payers and shares.</summary>
     public IReadOnlyDictionary<TriggerId, int> RealizedMonths { get; } =

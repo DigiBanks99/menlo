@@ -236,6 +236,97 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             share.HasOne<RentalUnit>().WithMany().HasForeignKey(item => item.RentalUnitId).OnDelete(DeleteBehavior.NoAction);
         });
 
+        // What each trigger folded in at year copy did on the line, so the folding can be undone exactly. It goes with its
+        // folded trigger. Every part of it belongs to the effect and is always loaded with it
+        builder.OwnsMany(line => line.FoldedEffects, effect =>
+        {
+            effect.ToTable("line_folded_effects", "budget");
+            effect.WithOwner().HasForeignKey("LineId");
+            effect.HasKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId)).HasName("pk_line_folded_effects");
+            effect.Property(item => item.FoldedTriggerId).ValueGeneratedNever();
+            effect.HasOne<FoldedTrigger>().WithMany().HasForeignKey(item => item.FoldedTriggerId).OnDelete(DeleteBehavior.Cascade);
+
+            effect.OwnsMany(item => item.ConditionalChanges, changes =>
+            {
+                changes.ToTable("line_folded_effect_changes", "budget", table =>
+                    table.HasCheckConstraint("ck_line_folded_effect_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)"));
+                changes.WithOwner().HasForeignKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId));
+                changes.HasKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId), nameof(FoldedConditionalChange.Position)).HasName("pk_line_folded_effect_changes");
+                changes.Property(change => change.Position).ValueGeneratedNever();
+                changes.Property(change => change.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
+                changes.Property(change => change.Amount).HasRandAmount().IsRequired(false);
+            });
+
+            effect.OwnsMany(item => item.Payers, payers =>
+            {
+                payers.ToTable("line_folded_effect_payers", "budget", table =>
+                    table.HasCheckConstraint("ck_line_folded_effect_payers_percent", "percent >= 1 AND percent <= 100"));
+                payers.WithOwner().HasForeignKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId));
+                payers.HasKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId), nameof(FoldedPayer.Sequence), nameof(FoldedPayer.UserId)).HasName("pk_line_folded_effect_payers");
+                payers.Property(payer => payer.Sequence).ValueGeneratedNever();
+                payers.Property(payer => payer.UserId).ValueGeneratedNever();
+                payers.Property(payer => payer.Percent).IsRequired();
+                payers.HasOne<User>().WithMany().HasForeignKey(payer => payer.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            effect.OwnsMany(item => item.RentalShares, shares =>
+            {
+                shares.ToTable("line_folded_effect_shares", "budget", table =>
+                    table.HasCheckConstraint("ck_line_folded_effect_shares_percent", "percent >= 0 AND percent <= 100"));
+                shares.WithOwner().HasForeignKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId));
+                shares.HasKey("LineId", nameof(FoldedLineEffect.FoldedTriggerId), nameof(FoldedRentalShare.Sequence)).HasName("pk_line_folded_effect_shares");
+                shares.Property(share => share.Sequence).ValueGeneratedNever();
+                shares.Property(share => share.RentalUnitId).IsRequired();
+                shares.Property(share => share.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+                shares.HasOne<RentalUnit>().WithMany().HasForeignKey(share => share.RentalUnitId).OnDelete(DeleteBehavior.NoAction);
+            });
+
+            effect.Ignore(item => item.PayerChanges);
+        });
+
+        // What the line started from with and without the folded triggers, for a line one of them touched
+        builder.OwnsOne(line => line.FoldedBase, folded =>
+        {
+            folded.ToTable("line_folded_bases", "budget");
+            // One for a line, so the line's ID is its key: the table calls the column id, as EF does for an owned single
+            folded.WithOwner().HasForeignKey("LineId");
+            folded.HasKey("LineId").HasName("pk_line_folded_bases");
+            folded.Property(item => item.UnfoldedBaseline).HasRandAmount().IsRequired(false);
+            folded.Property(item => item.FoldedBaseline).HasRandAmount().IsRequired(false);
+
+            folded.OwnsMany(item => item.Payers, payers =>
+            {
+                payers.ToTable("line_folded_base_payers", "budget", table =>
+                    table.HasCheckConstraint("ck_line_folded_base_payers_percent", "percent >= 1 AND percent <= 100"));
+                payers.WithOwner().HasForeignKey("LineId");
+                payers.HasKey("LineId", nameof(FoldedBasePayer.Folded), nameof(FoldedBasePayer.UserId)).HasName("pk_line_folded_base_payers");
+                payers.Property(payer => payer.Folded).ValueGeneratedNever();
+                payers.Property(payer => payer.UserId).ValueGeneratedNever();
+                payers.Property(payer => payer.Percent).IsRequired();
+                payers.HasOne<User>().WithMany().HasForeignKey(payer => payer.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            folded.OwnsMany(item => item.RentalShares, shares =>
+            {
+                shares.ToTable("line_folded_base_shares", "budget", table =>
+                {
+                    table.HasCheckConstraint("ck_line_folded_base_shares_unfolded_percent", "unfolded_percent >= 0 AND unfolded_percent <= 100");
+                    table.HasCheckConstraint("ck_line_folded_base_shares_folded_percent", "folded_percent >= 0 AND folded_percent <= 100");
+                });
+                shares.WithOwner().HasForeignKey("LineId");
+                shares.HasKey("LineId", nameof(FoldedBaseShare.RentalUnitId)).HasName("pk_line_folded_base_shares");
+                shares.Property(share => share.RentalUnitId).ValueGeneratedNever();
+                shares.Property(share => share.UnfoldedPercent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+                shares.Property(share => share.FoldedPercent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+                shares.HasOne<RentalUnit>().WithMany().HasForeignKey(share => share.RentalUnitId).OnDelete(DeleteBehavior.NoAction);
+            });
+
+            folded.Ignore(item => item.UnfoldedPayers);
+            folded.Ignore(item => item.FoldedPayers);
+            folded.Ignore(item => item.UnfoldedRentalShares);
+            folded.Ignore(item => item.FoldedRentalShares);
+        });
+
         // Who paid in a month before the current one, kept as planned when a trigger or its effects changed
         builder.OwnsMany(line => line.KeptPayers, kept =>
         {
