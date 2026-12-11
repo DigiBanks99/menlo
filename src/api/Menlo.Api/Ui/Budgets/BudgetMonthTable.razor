@@ -70,7 +70,20 @@
         @if (row.Kind == "section")
         {
             <tr data-level="section" data-testid="@TestIdOf(row)">
-                <th scope="row" class="month-table__name"><span class="month-table__section" data-testid="budget-month-name">@row.Name</span></th>
+                <th scope="row" class="month-table__name">
+                    @if (row.Foldable)
+                    {
+                        <a href="@row.ToggleUrl" class="month-table__toggle month-table__toggle--section" aria-expanded="@row.OpenText"
+                           data-testid="budget-month-toggle" @attributes="BudgetRegion.GoTo(row.ToggleUrl!)">
+                            <MnlIcon Name="@(MnlIconName.ChevronDown)" Size="MnlSize.Sm" />
+                            <span class="month-table__section" data-testid="budget-month-name">@row.Name</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="month-table__section" data-testid="budget-month-name">@row.Name</span>
+                    }
+                </th>
                 <td colspan="6"></td>
             </tr>
             return;
@@ -79,7 +92,7 @@
         <tr data-level="@row.Kind" data-under="@row.Under" data-kind="@row.DetailKind" data-total="@(row.IsTotal ? "true" : null)" data-band="@row.Band.Band" data-testid="@TestIdOf(row)">
             <th scope="row" class="month-table__name">
                 <span class="month-table__label">
-                    @if ((row.IsCategory || row.Kind == "payslip") && row.Foldable)
+                    @if ((row.IsCategory || row.Kind is "payslip" or "section-total") && row.Foldable)
                     {
                         <a href="@row.ToggleUrl" class="month-table__toggle" aria-expanded="@row.OpenText"
                            data-testid="budget-month-toggle" @attributes="BudgetRegion.GoTo(row.ToggleUrl!)">

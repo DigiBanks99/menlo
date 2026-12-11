@@ -43,7 +43,8 @@ public sealed record BudgetPlanFormModel(
     string? AddChildLabel = null,
     string MenuUrl = "",
     string MenuLabel = "",
-    bool HoldsLines = true)
+    bool HoldsLines = true,
+    string Fold = "")
 {
     /// <summary>The id of the form's element.</summary>
     public const string Id = "budget-plan-form";
@@ -111,7 +112,8 @@ public sealed record BudgetPlanFormModel(
             $"Add a subcategory to {category.Name}",
             BudgetCategoryPanelModel.Url(query.Year, category.Id),
             $"Rename, move or remove {category.Name}",
-            holdsLines);
+            holdsLines,
+            query.Fold ?? string.Empty);
     }
 
     /// <summary>The months of a year whose plan can still change: from the current month to December.</summary>

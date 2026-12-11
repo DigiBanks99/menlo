@@ -42,15 +42,25 @@
             <tbody>
                 @foreach (BudgetGridSection section in Model.GridSections)
                 {
+                    @if (!section.Folded)
+                    {
                     <tr data-level="section" data-section="@section.Key" data-testid="budget-section-heading">
-                        <th scope="row" class="budget-grid__name"><span class="budget-grid__section" data-testid="budget-section-name">@section.Heading</span></th>
+                        <th scope="row" class="budget-grid__name">
+                            <a href="@section.ToggleUrl" class="budget-grid__toggle budget-grid__toggle--section" aria-expanded="@section.OpenText"
+                               data-testid="budget-section-toggle" @attributes="BudgetRegion.GoTo(section.ToggleUrl!)">
+                                <MnlIcon Name="@(MnlIconName.ChevronDown)" Size="MnlSize.Sm" />
+                                <span class="budget-grid__section" data-testid="budget-section-name">@section.Heading</span>
+                            </a>
+                        </th>
                         @for (int i = 0; i < Model.Months.Count; i++)
                         {
                             <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State"></td>
                         }
                         <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State"></td>
                     </tr>
-                @foreach (BudgetCategoryRow row in section.Rows)
+                    }
+
+                @foreach (BudgetCategoryRow row in section.Folded ? [] : section.Rows)
                 {
                     @if (row.Shown)
                     {
@@ -224,7 +234,20 @@
                     }
                 }
                     <tr data-level="section-total" data-section="@section.Key" data-testid="budget-section-total">
-                        <th scope="row" class="budget-grid__name" data-testid="budget-section-total-name">@section.TotalLabel</th>
+                        <th scope="row" class="budget-grid__name">
+                            @if (section.Folded)
+                            {
+                                <a href="@section.ToggleUrl" class="budget-grid__toggle budget-grid__toggle--section" aria-expanded="@section.OpenText"
+                                   data-testid="budget-section-toggle" @attributes="BudgetRegion.GoTo(section.ToggleUrl!)">
+                                    <MnlIcon Name="@(MnlIconName.ChevronRight)" Size="MnlSize.Sm" />
+                                    <span data-testid="budget-section-total-name">@section.TotalLabel</span>
+                                </a>
+                            }
+                            else
+                            {
+                                <span data-testid="budget-section-total-name">@section.TotalLabel</span>
+                            }
+                        </th>
                         @for (int i = 0; i < Model.Months.Count; i++)
                         {
                             <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-section-amount">

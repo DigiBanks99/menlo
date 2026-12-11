@@ -48,7 +48,8 @@ public sealed record BudgetMonthTableModel(
     /// <param name="tree">The page's category rows, which decide what shows and fold with the same links as the grid. The
     /// table splits them into the grid's Income and Expenses sections, and adds up each row, section and the net from
     /// the month's lines.</param>
-    public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl, IReadOnlyList<BudgetCategoryRow>? tree = null)
+    /// <param name="query">The page's state, which decides which sections are folded to their totals.</param>
+    public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl, IReadOnlyList<BudgetCategoryRow>? tree = null, BudgetQuery? query = null)
     {
         Dictionary<Guid, MonthCategoryDto> categories = table.Categories.ToDictionary(category => category.Id);
         Dictionary<Guid, MonthLineDto> lines = table.LineTypes.SelectMany(group => group.Lines).ToDictionary(line => line.Id);
@@ -64,7 +65,13 @@ public sealed record BudgetMonthTableModel(
                 break;
             }
 
-            rows.Add(Heading(heading));
+            bool folded = query?.IsFolded(key == BudgetGridSection.IncomeKey ? "income" : "expenses") == true;
+            string? foldUrl = query?.ToggleFold(key == BudgetGridSection.IncomeKey ? "income" : "expenses");
+            if (!folded)
+            {
+                rows.Add(Heading(heading) with { Foldable = foldUrl is not null, Open = true, ToggleUrl = foldUrl });
+            }
+
             Sum total = Sum.None;
             BudgetCategoryRow[] section = [.. sections[key]];
             for (int index = 0; index < section.Length; index++)
@@ -81,6 +88,11 @@ public sealed record BudgetMonthTableModel(
                 Sum all = children.Aggregate(own, (sum, child) => sum + childSums[child.Id]);
                 total += all;
 
+                if (folded)
+                {
+                    continue;
+                }
+
                 AddCategory(rows, row, all, categories, lines, table, key);
                 foreach (BudgetCategoryRow child in children)
                 {
@@ -88,7 +100,7 @@ public sealed record BudgetMonthTableModel(
                 }
             }
 
-            rows.Add(Total(key == BudgetGridSection.IncomeKey ? "Income total" : "Expenses total", key, total, table.State));
+            rows.Add(Total(key == BudgetGridSection.IncomeKey ? "Income total" : "Expenses total", key, total, table.State) with { Foldable = folded, Open = false, ToggleUrl = folded ? foldUrl : null });
             if (key == BudgetGridSection.IncomeKey)
             {
                 income = total;
