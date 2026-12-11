@@ -15,7 +15,7 @@
                     <th scope="col" class="month-table__name">Category</th>
                     <th scope="col" class="month-table__type">Type</th>
                     <th scope="col" class="@Model.ColumnClass">Planned</th>
-                    <th scope="col" class="@Model.ColumnClass">Actual</th>
+                    <th scope="col" class="@Model.ActualClass">Actual</th>
                     <th scope="col">Variance</th>
                     <th scope="col">Year to date (planned / actual)</th>
                     <th scope="col" class="month-table__judgement">How it is doing</th>
@@ -81,7 +81,7 @@
             </th>
             <td class="month-table__type" data-testid="budget-month-type">@row.TypeLabel</td>
             <td class="@Model.ColumnClass" data-testid="budget-month-planned">@row.Planned</td>
-            <td class="@Model.ColumnClass" data-testid="budget-month-actual">
+            <td class="@Model.ActualClass" data-testid="budget-month-actual">
                 @if (row.Actual is { } actual)
                 {
                     <span class="month-table__actual" data-band="@actual.Band" data-standin="@actual.StandIn" data-testid="budget-month-actual-amount">

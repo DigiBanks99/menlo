@@ -1884,7 +1884,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             (await page.GetByTestId("budget-month-category").CountAsync()).ShouldBeGreaterThan(0);
             await Expect(page.GetByTestId("budget-month-group")).ToHaveCountAsync(0);
             await Expect(rates.GetByTestId("budget-month-actual-amount")).ToHaveAttributeAsync("data-band", "well-worse");
-            await Expect(rates.GetByTestId("budget-month-text")).ToHaveTextAsync("R500 over this month");
+            await Expect(rates.GetByTestId("budget-month-text")).ToHaveTextAsync("R 500.00 over this month");
         }
 
         async Task ItShouldKeepTheMonthInTheAddress() =>

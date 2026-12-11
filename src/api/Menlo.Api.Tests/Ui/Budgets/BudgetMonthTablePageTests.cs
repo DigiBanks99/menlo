@@ -75,7 +75,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         {
             row.ByTestId("budget-month-actual-amount").GetAttribute("data-band").ShouldBe("worse");
             Plain(row.ByTestId("budget-month-judgement").TextContent).ShouldContain("Worse than planned");
-            row.ByTestId("budget-month-text").TextContent.Trim().ShouldBe("R400 over this month");
+            row.ByTestId("budget-month-text").TextContent.Trim().ShouldBe("R\u00a0400.00 over this month");
         }
 
         void ItShouldShowTheCategoryAndTheNet()
@@ -145,7 +145,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
     [Arguments(5, "month-table__col--now")]
     [Arguments(3, "month-table__col--frozen")]
     [Arguments(7, null)]
-    public async Task TheCurrentMonthsPlannedAndActualAreFramedAndAFrozenMonthsAreGrey(int month, string? expected)
+    public async Task TheCurrentMonthsPlannedIsFramedAndAFrozenMonthsPlannedAndActualAreGrey(int month, string? expected)
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
@@ -155,11 +155,12 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
         IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month={month}", Cancellation)).DocumentAsync();
         IElement home = Row(page, "budget-month-category", "Home");
 
-        foreach (string cell in new[] { "budget-month-planned", "budget-month-actual" })
+        foreach (string cell in new[] { "budget-month-planned", "budget-month-actual" }.Where(cell => cell == "budget-month-planned" || expected != "month-table__col--now"))
         {
             string[] classes = [.. home.ByTestId(cell).ClassList];
             classes.Where(name => name is "month-table__col--now" or "month-table__col--frozen").ShouldBe(expected is null ? [] : [expected]);
         }
+        home.ByTestId("budget-month-actual").ClassList.ShouldNotContain("month-table__col--now");
     }
 
     [Test]

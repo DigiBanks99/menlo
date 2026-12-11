@@ -106,7 +106,7 @@ public sealed class BudgetMonthTableModelTests
             r => r.Tone.ShouldBe("warning"),
             r => r.TypeLabel.ShouldBe("Fixed"),
             r => r.Note.ShouldBe("Yearly change"),
-            r => r.Judgement.ShouldBe("R270 over to date"),
+            r => r.Judgement.ShouldBe("R\u00a0270.00 over to date"),
             r => r.HasText.ShouldBeTrue());
 
         model.Rows[2].Actual.ShouldBeNull();
