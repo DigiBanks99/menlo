@@ -295,17 +295,17 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
 
         cells[7].GetAttribute("data-changed").ShouldBeNull();
         cells[7].FindByTestId("budget-line-was").ShouldBeNull();
-        Plain(cells[7].PlannedText()).ShouldBe("1 000.00");
+        Plain(cells[7].PlannedText()).ShouldBe("R 1 000.00");
         foreach (IElement cell in cells[8..])
         {
             cell.GetAttribute("data-changed").ShouldBe("true");
             cell.ByTestId("budget-line-was").TagName.ShouldBe("DEL");
-            Plain(cell.ByTestId("budget-line-was").TextContent).ShouldBe("Was 1 000.00");
-            Plain(cell.ByTestId("budget-line-now").TextContent).ShouldBe("Proposed 1 500.00");
+            Plain(cell.ByTestId("budget-line-was").TextContent).ShouldBe("Was R 1 000.00");
+            Plain(cell.ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 1 500.00");
         }
 
         IElement total = row.ByTestId("budget-line-total");
-        Plain(total.ByTestId("budget-line-was-total").TextContent).ShouldBe("Was 6 000.00");
+        Plain(total.ByTestId("budget-line-was-total").TextContent).ShouldBe("Was R 6 000.00");
         Plain(total.TextContent).ShouldContain("8 000.00");
         row.GetAttribute("data-proposed").ShouldBe("false");
     }
@@ -322,7 +322,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
 
         page.FindByTestId("budget-line-was").ShouldBeNull();
         page.FindByTestId("budget-line-was-total").ShouldBeNull();
-        Plain(LineRow(page, "Rates").ByTestId("budget-line-total").TextContent.Trim()).ShouldBe("6 000.00");
+        Plain(LineRow(page, "Rates").ByTestId("budget-line-total").TextContent.Trim()).ShouldBe("R 6 000.00");
     }
 
     [Test]

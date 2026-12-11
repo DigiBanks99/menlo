@@ -88,7 +88,7 @@ public sealed class BudgetAdjustSeasonalFormModelTests
         BudgetAdjustSeasonalFormModel model = BudgetAdjustSeasonalFormModel.For(Year, line, July);
 
         model.Variations.Select(v => v.MonthNames).ShouldBe(["January and December", "June, July and August"]);
-        model.Variations.Select(v => v.Rate).ShouldBe(["-200.00", "+25%"]);
+        model.Variations.Select(v => v.Rate).ShouldBe(["−R\u00a0200.00", "+25%"]);
         model.Variations[1].RemoveUrl.ShouldBe($"/budgets/{Year}/lines/{line.Id}/adjust/seasonal/{winter.Id}");
         model.Variations[1].RemoveLabel.ShouldBe("Remove the seasonal variation in June, July and August");
     }
@@ -97,8 +97,8 @@ public sealed class BudgetAdjustSeasonalFormModelTests
     [Arguments(10, null, "+10%")]
     [Arguments(-5, null, "-5%")]
     [Arguments(0, null, "0%")]
-    [Arguments(null, 150, "+150.00")]
-    [Arguments(null, -1150.5, "-1\u00a0150.50")]
+    [Arguments(null, 150, "+R\u00a0150.00")]
+    [Arguments(null, -1150.5, "−R\u00a01\u00a0150.50")]
     public void ARateShowsItsSignAndItsKind(double? percent, double? amount, string shown) =>
         BudgetAdjustRate.Format((decimal?)percent, (decimal?)amount).ShouldBe(shown);
 

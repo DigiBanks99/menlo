@@ -48,20 +48,20 @@ public sealed class BudgetViewPickerBrowserTests(PostgresApiFixture fixture, Bro
         ItShouldHaveLoggedNoBrowserError();
 
         async Task ItShouldShowTheWholePlan() =>
-            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(4_000m));
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Rand(4_000m));
 
         async Task ItShouldShowTheWholeLine()
         {
             await page.UrlMatchesAsync($"/budgets\\?year={year}&view=household$");
             await Expect(page.GetByTestId("budget-view-choice").Filter(new() { HasText = "Household" })).ToHaveAttributeAsync("aria-current", "true");
-            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(4_000m));
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Rand(4_000m));
         }
 
         async Task ItShouldShowTheirShare()
         {
             await page.UrlMatchesAsync($"/budgets\\?year={year}&view=[0-9a-f-]{{36}}$");
-            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(2_000m));
-            await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Number(-2_000m));
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Rand(2_000m));
+            await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Rand(-2_000m));
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));

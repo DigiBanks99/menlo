@@ -27,6 +27,16 @@ public sealed class UtilityTests
     }
 
     [Test]
+    [Arguments(604.99, "R 604.99")]
+    [Arguments(6000, "R 6 000.00")]
+    [Arguments(-7086, "−R 7 086.00")]
+    [Arguments(0, "R 0.00")]
+    public void GivenAnAmountOfRand_WhenShownAsRand_ThenItHasRandCentsAndAMinusBeforeTheR(double amount, string expected)
+    {
+        MoneyFormat.Rand((decimal)amount).ShouldBe(expected);
+    }
+
+    [Test]
     public void GivenNoAmount_WhenFormatted_ThenTheFallbackIsUsed()
     {
         MoneyFormat.FormatOrDefault(null, fallback: "Nothing").ShouldBe("Nothing");

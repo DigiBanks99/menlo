@@ -47,11 +47,11 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
 
         void ItShouldShowTheHouseholdsNetForTheYear() => document.ShouldSatisfyAllConditions(
             () => Name(choices[1]).ShouldBe("Household"),
-            () => Net(choices[1]).ShouldContain(MoneyFormat.Number(-48_000m)));
+            () => Net(choices[1]).ShouldContain(MoneyFormat.Rand(-48_000m)));
 
         void ItShouldShowEachMembersShareOfTheYear() => document.ShouldSatisfyAllConditions(
-            () => Net(MemberChoice(choices, anna)).ShouldContain(MoneyFormat.Number(-24_000m)),
-            () => Net(MemberChoice(choices, ben)).ShouldContain(MoneyFormat.Number(-24_000m)));
+            () => Net(MemberChoice(choices, anna)).ShouldContain(MoneyFormat.Rand(-24_000m)),
+            () => Net(MemberChoice(choices, ben)).ShouldContain(MoneyFormat.Rand(-24_000m)));
 
         void ItShouldLinkEachChoiceToItsView() => document.ShouldSatisfyAllConditions(
             () => choices[1].GetAttribute("href").ShouldBe($"/budgets?year={year}&view=household&open=all"),
@@ -85,15 +85,15 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
             IElement row = document.QuerySelectorAll("[data-testid='budget-line-row']").Single();
             IElement[] amounts = [.. row.QuerySelectorAll("[data-testid='budget-line-amount']")];
             amounts.Length.ShouldBe(12);
-            amounts[0].PlannedText().ShouldStartWith(MoneyFormat.Number(2_000m));
-            row.ByTestId("budget-line-total").TextContent.Trim().ShouldBe(MoneyFormat.Number(24_000m));
+            amounts[0].PlannedText().ShouldStartWith(MoneyFormat.Rand(2_000m));
+            row.ByTestId("budget-line-total").TextContent.Trim().ShouldBe(MoneyFormat.Rand(24_000m));
         }
 
         void ItShouldNotOfferTheWholePlansForm() =>
             document.QuerySelector("[data-testid='budget-category-edit']").ShouldBeNull();
 
         void ItShouldShowTheMembersNetInTheMonthStrip() =>
-            document.QuerySelectorAll("[data-testid='budget-month']").First().ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Number(-2_000m));
+            document.QuerySelectorAll("[data-testid='budget-month']").First().ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Rand(-2_000m));
     }
 
     [Test]
@@ -108,8 +108,8 @@ public sealed class BudgetViewPickerPageTests(PostgresApiFixture fixture) : Test
         IElement row = document.QuerySelectorAll("[data-testid='budget-line-row']").Single();
         document.ShouldSatisfyAllConditions(
             () => document.QuerySelector("[data-testid='budget-view-choice'][aria-current='true']")!.ByTestId("budget-view-name").TextContent.ShouldBe("Household"),
-            () => row.QuerySelectorAll("[data-testid='budget-line-amount']")[0].PlannedText().ShouldStartWith(MoneyFormat.Number(4_000m)),
-            () => document.ByTestId("budget-month-year").ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Number(-48_000m)));
+            () => row.QuerySelectorAll("[data-testid='budget-line-amount']")[0].PlannedText().ShouldStartWith(MoneyFormat.Rand(4_000m)),
+            () => document.ByTestId("budget-month-year").ByTestId("budget-net").TextContent.ShouldContain(MoneyFormat.Rand(-48_000m)));
     }
 
     [Test]

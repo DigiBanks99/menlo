@@ -71,10 +71,10 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
         void ItShouldShowTheMonthsRentalProfitAndWhereItComesFrom()
         {
             // Nothing in March or April, R1 500 in May, then R600 a month once the 30% share of Water starts in June
-            Amount(months[0]).ShouldBe(MoneyFormat.Number(0m));
-            Amount(months[2]).ShouldBe(MoneyFormat.Number(1_500m));
-            Amount(months[3]).ShouldBe(MoneyFormat.Number(600m));
-            Amount(months[9]).ShouldBe(MoneyFormat.Number(600m));
+            Amount(months[0]).ShouldBe(MoneyFormat.Rand(0m));
+            Amount(months[2]).ShouldBe(MoneyFormat.Rand(1_500m));
+            Amount(months[3]).ShouldBe(MoneyFormat.Rand(600m));
+            Amount(months[9]).ShouldBe(MoneyFormat.Rand(600m));
 
             // The year's months are all ahead of the clock, so they are plan; a year with no budget would be projected
             months.Take(10).ShouldAllBe(month => month.GetAttribute("data-label") == "planned");
@@ -83,7 +83,7 @@ public sealed partial class BudgetRentalTaxYearPageTests(PostgresApiFixture fixt
 
         void ItShouldAddTheMonthsUpInTheTotal() =>
             document.ByTestId("budget-tax-year-total").TextContent.ShouldBe(
-                MoneyFormat.Number(months.Sum(month => decimal.Parse(NonNumber().Replace(Amount(month), string.Empty), System.Globalization.CultureInfo.InvariantCulture))));
+                MoneyFormat.Rand(months.Sum(month => decimal.Parse(NonNumber().Replace(Amount(month), string.Empty), System.Globalization.CultureInfo.InvariantCulture))));
 
         void ItShouldShowTheReportInPlaceOfTheGrid() =>
             document.QuerySelector("[data-testid='budget-line-row']").ShouldBeNull();

@@ -111,18 +111,18 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
 
         // Rates is R4 000 from March and the unit has 30% of it, so the unit's profit is R1 600 less R1 200, R400 a month
         async Task ItShouldListTheUnitWithItsRentalProfit() =>
-            await Expect(choice.GetByTestId("budget-view-net")).ToContainTextAsync(MoneyFormat.Number(10 * 400m));
+            await Expect(choice.GetByTestId("budget-view-net")).ToContainTextAsync(MoneyFormat.Rand(10 * 400m));
 
         async Task ItShouldShowTheUnitsView()
         {
             await page.UrlMatchesAsync($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}$");
             await Expect(choice).ToHaveAttributeAsync("aria-current", "true");
-            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(1_200m));
-            await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Number(400m));
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Rand(1_200m));
+            await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Rand(400m));
         }
 
         async Task ItShouldShowTheWholePlanAgain() =>
-            await Expect(rates).ToContainTextAsync(MoneyFormat.Number(4_000m));
+            await Expect(rates).ToContainTextAsync(MoneyFormat.Rand(4_000m));
     }
 
     [Test]
@@ -152,9 +152,9 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         {
             await page.UrlMatchesAsync($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}&taxyear=1$");
             await Expect(page.GetByTestId("budget-tax-year-month")).ToHaveCountAsync(12);
-            await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Number(400m));
+            await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Rand(400m));
             await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-label")).ToHaveTextAsync("Planned");
-            await Expect(page.GetByTestId("budget-tax-year-month").Nth(9).GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Number(400m));
+            await Expect(page.GetByTestId("budget-tax-year-month").Nth(9).GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Rand(400m));
             await Expect(page.GetByTestId("budget-tax-year-total")).ToBeVisibleAsync();
             await Expect(page.GetByTestId("budget-line-row")).ToHaveCountAsync(0);
         }

@@ -173,9 +173,9 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         void ItShouldShowTwelvePlannedAmountsAndTheYear()
         {
             waterLine.QuerySelectorAll("[data-testid=budget-line-amount]").Select(c => c.PlannedText())
-                .ShouldBe(["0.00", "0.00", "0.00", "0.00", "0.00", "0.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00"]);
-            waterLine.ByTestId("budget-line-total").TextContent.Trim().ShouldBe("13\u00a0200.00");
-            payLine.ByTestId("budget-line-total").TextContent.Trim().ShouldBe("270\u00a0000.00");
+                .ShouldBe(["R\u00a00.00", "R\u00a00.00", "R\u00a00.00", "R\u00a00.00", "R\u00a00.00", "R\u00a00.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00"]);
+            waterLine.ByTestId("budget-line-total").TextContent.Trim().ShouldBe("R\u00a013\u00a0200.00");
+            payLine.ByTestId("budget-line-total").TextContent.Trim().ShouldBe("R\u00a0270\u00a0000.00");
         }
 
         void ItShouldShadeTheFrozenMonths() => waterLine.QuerySelectorAll("td")

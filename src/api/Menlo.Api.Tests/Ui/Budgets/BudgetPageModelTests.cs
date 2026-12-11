@@ -165,9 +165,9 @@ public sealed class BudgetPageModelTests
 
         void ItShouldShowTwelveFormattedMonthsAndTheYear()
         {
-            waterLine.Months.ShouldBe(["0.00", "0.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00", "2\u00a0200.00"]);
-            waterLine.Total.ShouldBe("22\u00a0000.00");
-            pay.Total.ShouldBe("540\u00a0000.00");
+            waterLine.Months.ShouldBe(["R\u00a00.00", "R\u00a00.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00", "R\u00a02\u00a0200.00"]);
+            waterLine.Total.ShouldBe("R\u00a022\u00a0000.00");
+            pay.Total.ShouldBe("R\u00a0540\u00a0000.00");
         }
 
         void ItShouldIndentALineByItsCategorysLevel() => (waterLine.Under, pay.Under).ShouldBe(("child", "top"));
@@ -460,7 +460,7 @@ public sealed class BudgetPageModelTests
     // ---- Nets ----
 
     // Amounts are grouped with a non-breaking space
-    private static string Money(decimal amount) => Menlo.Ui.Utilities.MoneyFormat.Number(amount);
+    private static string Money(decimal amount) => Menlo.Ui.Utilities.MoneyFormat.Rand(amount);
 
     private static PlanLineDto Line(LineDirection direction, decimal amount, decimal? stored = null) =>
         new(

@@ -261,7 +261,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
         string Month(int? month) => month is >= 1 and <= 12
             ? new DateOnly(year, month.Value, 1).ToString("MMMM", CultureInfo.InvariantCulture)
             : "the start of the year";
-        string Amount(decimal? amount) => amount is { } value ? $"R{MoneyFormat.Number(value)}" : "no amount";
+        string Amount(decimal? amount) => amount is { } value ? MoneyFormat.Rand(value) : "no amount";
 
         return change.Kind switch
         {
@@ -276,7 +276,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
     private static string ConditionalText(ProposalChangeDto change) => change switch
     {
         { Percent: { } percent } => $"{(percent > 0 ? "+" : string.Empty)}{percent.ToString("0.##", CultureInfo.InvariantCulture)}%",
-        { Amount: { } amount } => $"{(amount > 0 ? "+" : "-")}R{MoneyFormat.Number(Math.Abs(amount))}",
+        { Amount: { } amount } => $"{(amount > 0 ? "+" : "\u2212")}{MoneyFormat.Rand(Math.Abs(amount))}",
         _ => "a change"
     };
 }

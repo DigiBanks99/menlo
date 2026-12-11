@@ -78,9 +78,9 @@ public sealed class BudgetMonthTableModelTests
 
         BudgetMonthTableRow rates = model.Groups[0].Rows[0];
         rates.ShouldSatisfyAllConditions(
-            r => r.Planned.ShouldBe("800.00"),
-            r => r.Actual!.Text.ShouldBe("1\u00a0070.00"),
-            r => r.Variance.ShouldBe("270.00"),
+            r => r.Planned.ShouldBe("R\u00a0800.00"),
+            r => r.Actual!.Text.ShouldBe("R\u00a01\u00a0070.00"),
+            r => r.Variance.ShouldBe("R\u00a0270.00"),
             r => r.Band.ShouldBe("worse"),
             r => r.BandLabel.ShouldBe("Worse than planned"),
             r => r.Text.ShouldBe("R270 over to date"));
@@ -93,7 +93,7 @@ public sealed class BudgetMonthTableModelTests
         model.Net.ShouldSatisfyAllConditions(
             n => n.Name.ShouldBe("Net"),
             n => n.Band.ShouldBe("better"),
-            n => n.Planned.ShouldBe("-1\u00a0800.00"));
+            n => n.Planned.ShouldBe("−R\u00a01\u00a0800.00"));
     }
 
     [Test]

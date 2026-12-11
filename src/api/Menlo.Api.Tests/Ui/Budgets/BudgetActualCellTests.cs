@@ -22,7 +22,7 @@ public sealed class BudgetActualCellTests
 
         cell.Band.ShouldBe(style);
         cell.BandLabel.ShouldBe(words);
-        cell.Text.ShouldBe("1 850.00");
+        cell.Text.ShouldBe("R\u00a01 850.00");
         cell.Label.ShouldBe("Actual");
     }
 

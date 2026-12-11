@@ -66,7 +66,7 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         {
             await Expect(payslip.GetByTestId("budget-payslip-name")).ToHaveTextAsync("Main job");
             await Expect(payslip.Locator("tr[data-kind='net']")
-                .GetByTestId("budget-payslip-total")).ToContainTextAsync(MoneyFormat.Number(200_000m));
+                .GetByTestId("budget-payslip-total")).ToContainTextAsync(MoneyFormat.Rand(200_000m));
         }
 
         async Task ItShouldAskForTheKind() =>

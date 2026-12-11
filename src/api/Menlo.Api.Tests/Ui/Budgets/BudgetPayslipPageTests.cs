@@ -46,14 +46,14 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
                 ["earning", "companyContribution", "deductionBeforeTax", "taxable", "tax", "deductionAfterTax", "net"]);
 
         void ItShouldShowTheRequirementsTaxableIncomeAndNetPay() => payslip.ShouldSatisfyAllConditions(
-            p => Row(p, "taxable").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Number(49_000m)),
-            p => Row(p, "net").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Number(35_500m)),
-            p => Row(p, "net").QuerySelectorAll("td")[11].TextContent.ShouldBe(MoneyFormat.Number(35_500m)));
+            p => Row(p, "taxable").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Rand(49_000m)),
+            p => Row(p, "net").QuerySelectorAll("td")[0].TextContent.ShouldBe(MoneyFormat.Rand(35_500m)),
+            p => Row(p, "net").QuerySelectorAll("td")[11].TextContent.ShouldBe(MoneyFormat.Rand(35_500m)));
 
         void ItShouldShowEachLinesYear() => payslip.ShouldSatisfyAllConditions(
             p => Row(p, "earning").ByTestId("budget-payslip-label").TextContent.ShouldBe("Salary"),
-            p => Row(p, "earning").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Number(600_000m)),
-            p => Row(p, "net").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Number(426_000m)));
+            p => Row(p, "earning").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Rand(600_000m)),
+            p => Row(p, "net").ByTestId("budget-payslip-total").TextContent.ShouldBe(MoneyFormat.Rand(426_000m)));
     }
 
     [Test]

@@ -65,10 +65,10 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
 
         void ItShouldShowTheLinesPlanActualAndVariance()
         {
-            row.ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("300.00");
+            row.ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("R\u00a0300.00");
             Plain(row.ByTestId("budget-month-actual").TextContent).ShouldContain("700.00");
-            row.ByTestId("budget-month-variance").TextContent.Trim().ShouldBe("400.00");
-            row.ByTestId("budget-month-ytd-actual").TextContent.Trim().ShouldBe("700.00");
+            row.ByTestId("budget-month-variance").TextContent.Trim().ShouldBe("R\u00a0400.00");
+            row.ByTestId("budget-month-ytd-actual").TextContent.Trim().ShouldBe("R\u00a0700.00");
         }
 
         void ItShouldJudgeTheLineInWordsAndOnItsBand()
@@ -80,8 +80,8 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
 
         void ItShouldShowTheCategoryAndTheNet()
         {
-            Row(page, "budget-month-category", "Home").ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("300.00");
-            page.ByTestId("budget-month-net").ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("-300.00");
+            Row(page, "budget-month-category", "Home").ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("R\u00a0300.00");
+            page.ByTestId("budget-month-net").ByTestId("budget-month-planned").TextContent.Trim().ShouldBe("−R\u00a0300.00");
         }
 
         void ItShouldExplainTheBandsAboveTheTable() => page.ByTestId("budget-month-table").FindByTestId("budget-actuals-legend").ShouldNotBeNull();

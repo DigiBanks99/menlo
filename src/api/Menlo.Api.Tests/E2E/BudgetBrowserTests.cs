@@ -31,7 +31,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     // 15 March of a year, at noon in South Africa
     // A cell holds its planned amount, then its actual under it, which is the plan standing in where nothing is recorded
     private static Regex Planned(string amount) =>
-        new($"^{Regex.Escape(amount)}(?:\\s*(?:Actual|Stand-in).*)?$", RegexOptions.Singleline);
+        new($"^{Regex.Escape("R\u00a0" + amount)}(?:\\s*(?:Actual|Stand-in).*)?$", RegexOptions.Singleline);
 
     private static DateTimeOffset MidMarch(int year) => new(year, 3, 15, 10, 0, 0, TimeSpan.Zero);
 
@@ -961,8 +961,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates).ToHaveCountAsync(12);
             await Expect(rates.Nth(1)).ToHaveTextAsync(Planned("0.00"));
             await Expect(rates.Nth(2)).ToHaveTextAsync(Planned("1\u00a0800.00"));
-            await Expect(lines.Nth(0).GetByTestId("budget-line-total")).ToHaveTextAsync("18\u00a0000.00");
-            await Expect(lines.Nth(1).GetByTestId("budget-line-total")).ToHaveTextAsync("6\u00a0500.00");
+            await Expect(lines.Nth(0).GetByTestId("budget-line-total")).ToHaveTextAsync("R\u00a018\u00a0000.00");
+            await Expect(lines.Nth(1).GetByTestId("budget-line-total")).ToHaveTextAsync("R\u00a06\u00a0500.00");
         }
 
         async Task ItShouldNotLetACellBeEdited()

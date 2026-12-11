@@ -16,15 +16,15 @@
                     <th scope="col" class="budget-grid__name">Category</th>
                     @foreach (BudgetMonthTile month in Model.Months)
                     {
-                        <th scope="col" data-month="@month.State" abbr="@month.FullName" data-testid="budget-grid-month">
+                        <th scope="col" class="@month.ColumnClass" data-month="@month.State" abbr="@month.FullName" data-testid="budget-grid-month">
                             @month.Name
-                            @if (month.StateLabel is not null)
+                            @if (month.GridLabel is not null)
                             {
-                                <span class="budget-grid__state">@month.StateLabel</span>
+                                <span class="budget-grid__state" data-testid="budget-grid-state">@month.GridLabel</span>
                             }
                         </th>
                     }
-                    <th scope="col" data-month="@Model.YearTile.State">@Model.YearTile.Name</th>
+                    <th scope="col" class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State">@Model.YearTile.Name</th>
                 </tr>
             </thead>
             <tbody>
@@ -59,9 +59,9 @@
                         </th>
                         @for (int i = 0; i < Model.Months.Count; i++)
                         {
-                            <td data-month="@Model.Months[i].State" data-testid="budget-category-amount">@row.ActualIn(i)</td>
+                            <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-category-amount">@row.ActualIn(i)</td>
                         }
-                        <td data-month="@Model.YearTile.State"></td>
+                        <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State"></td>
                     </tr>
                     }
                     @if (row.Form is { } form)
@@ -103,37 +103,45 @@
                             {
                                 @if (line.Calculated[i] is { } calculated)
                                 {
-                                    <td data-month="@Model.Months[i].State" data-overridden="true" data-testid="budget-line-amount">
-                                        <span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span>
-                                        <span class="budget-grid__calculated" data-testid="budget-line-calculated"><span class="mnl-visually-hidden">Calculated </span>@calculated</span>
-                                        <BudgetLayers Letters="line.Layers[i]" />
-                                        <BudgetActual Cell="line.ActualIn(i)" />
+                                    <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-overridden="true" data-testid="budget-line-amount">
+                                        <div class="budget-grid__stack">
+                                            <span class="budget-grid__plan">
+                                                <span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span>
+                                                <span class="budget-grid__calculated" data-testid="budget-line-calculated"><span class="mnl-visually-hidden">Calculated </span>@calculated</span>
+                                                <BudgetLayers Letters="line.Layers[i]" />
+                                            </span>
+                                            <BudgetActual Cell="line.ActualIn(i)" />
+                                        </div>
                                     </td>
                                 }
                                 else if (line.WasIn(i) is { } was)
                                 {
-                                    <td data-month="@Model.Months[i].State" data-changed="true" data-testid="budget-line-amount">
-                                        <del class="budget-grid__was" data-testid="budget-line-was"><span class="mnl-visually-hidden">Was </span>@was</del>
-                                        <ins class="budget-grid__now" data-testid="budget-line-now"><span class="mnl-visually-hidden">Proposed </span>@line.Months[i]</ins>
-                                        <BudgetLayers Letters="line.Layers[i]" />
-                                        <BudgetActual Cell="line.ActualIn(i)" />
+                                    <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-changed="true" data-testid="budget-line-amount">
+                                        <div class="budget-grid__stack">
+                                            <span class="budget-grid__plan">
+                                                <del class="budget-grid__was" data-testid="budget-line-was"><span class="mnl-visually-hidden">Was </span>@was</del>
+                                                <ins class="budget-grid__now" data-testid="budget-line-now"><span class="mnl-visually-hidden">Proposed </span>@line.Months[i]</ins>
+                                                <BudgetLayers Letters="line.Layers[i]" />
+                                            </span>
+                                            <BudgetActual Cell="line.ActualIn(i)" />
+                                        </div>
                                     </td>
                                 }
                                 else
                                 {
-                                    <td data-month="@Model.Months[i].State" data-testid="budget-line-amount">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /><BudgetActual Cell="line.ActualIn(i)" /></td>
+                                    <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-testid="budget-line-amount"><div class="budget-grid__stack"><span class="budget-grid__plan">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /></span><BudgetActual Cell="line.ActualIn(i)" /></div></td>
                                 }
                             }
                             @if (line.WasTotal is { } wasTotal)
                             {
-                                <td data-month="@Model.YearTile.State" data-changed="true" data-testid="budget-line-total">
+                                <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-changed="true" data-testid="budget-line-total">
                                     <del class="budget-grid__was" data-testid="budget-line-was-total"><span class="mnl-visually-hidden">Was </span>@wasTotal</del>
                                     <ins class="budget-grid__now"><span class="mnl-visually-hidden">Proposed </span>@line.Total</ins>
                                 </td>
                             }
                             else
                             {
-                                <td data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
+                                <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
                             }
                         </tr>
                     }
@@ -147,13 +155,38 @@
                             </th>
                             @for (int i = 0; i < Model.Months.Count; i++)
                             {
-                                <td data-month="@Model.Months[i].State" data-testid="budget-unsorted-amount">@row.UnsortedIn(i)</td>
+                                <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-unsorted-amount">@row.UnsortedIn(i)</td>
                             }
-                            <td data-month="@Model.YearTile.State"></td>
+                            <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State"></td>
                         </tr>
                     }
                 }
             </tbody>
+            @if (Model.Rows.Count > 0 && Model.YearTile.Net is not null)
+            {
+                <tfoot>
+                    <tr data-level="net" data-testid="budget-net-row">
+                        <th scope="row" class="budget-grid__name">Net</th>
+                        @for (int i = 0; i < Model.Months.Count; i++)
+                        {
+                            <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-net-amount">
+                                <BudgetNet Tile="Model.Months[i]" />
+                                @if (Model.NetActuals?[i] is { } actual)
+                                {
+                                    <span class="budget-grid__net-actual" data-testid="budget-net-actual"><span class="mnl-visually-hidden">Actual </span>@actual</span>
+                                }
+                            </td>
+                        }
+                        <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-net-amount">
+                            <BudgetNet Tile="Model.YearTile" />
+                            @if (Model.NetActuals?[Model.Months.Count] is { } yearActual)
+                            {
+                                <span class="budget-grid__net-actual" data-testid="budget-net-actual"><span class="mnl-visually-hidden">Actual </span>@yearActual</span>
+                            }
+                        </td>
+                    </tr>
+                </tfoot>
+            }
         </table>
     </div>
     @if (Model.Rows.Count == 0)

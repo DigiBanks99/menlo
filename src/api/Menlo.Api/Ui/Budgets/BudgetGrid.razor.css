@@ -85,31 +85,6 @@
     font-weight: var(--mnl-weight-semibold);
 }
 
-.budget-grid__table td[data-month="frozen"],
-.budget-grid__table th[data-month="frozen"] {
-    background: var(--mnl-surface-muted);
-    color: var(--mnl-subtext);
-}
-
-.budget-grid__table th[data-month="current"] {
-    background: var(--mnl-accent-soft);
-    box-shadow: inset 0 calc(-1 * var(--mnl-space-1)) 0 var(--mnl-accent);
-}
-
-.budget-grid__table td[data-month="year"],
-.budget-grid__table th[data-month="year"] {
-    border-inline-start: 1px solid var(--mnl-border);
-}
-
-.budget-grid__state {
-    display: block;
-    font-weight: var(--mnl-weight-regular);
-    color: var(--mnl-subtext);
-}
-
-.budget-grid__table th[data-month="current"] .budget-grid__state {
-    color: var(--mnl-accent-strong);
-}
 
 
 /* The category whose form is open is marked, and the form sits under it, as wide as the visible grid however far it
@@ -254,4 +229,77 @@
 
 .budget-grid__table tr[data-level="line"][data-under="child"] .budget-grid__note {
     padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+/* Column backdrops, over the group rows' band too: frozen months are grey, the current month has accent borders down
+   its whole column, and the Year column has its own backdrop and a border before it */
+.budget-grid__table tr td.budget-grid__col--frozen,
+.budget-grid__table tr th.budget-grid__col--frozen {
+    background: var(--mnl-surface-muted);
+    color: var(--mnl-subtext);
+}
+
+.budget-grid__table tr td.budget-grid__col--now,
+.budget-grid__table tr th.budget-grid__col--now {
+    box-shadow: inset 2px 0 0 var(--mnl-accent), inset -2px 0 0 var(--mnl-accent);
+}
+
+.budget-grid__table tr td.budget-grid__col--year,
+.budget-grid__table tr th.budget-grid__col--year {
+    background: var(--mnl-surface-alt);
+    border-inline-start: 2px solid var(--mnl-border);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-grid__state {
+    display: block;
+    font-size: 0.65rem;
+    font-weight: var(--mnl-weight-regular);
+    color: var(--mnl-subtext);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.budget-grid__table th.budget-grid__col--now .budget-grid__state {
+    color: var(--mnl-accent-strong);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+/* A planned amount sits on top of its cell and the actual's band stretches to the bottom edge, however tall the row is
+   (a line's note can make it taller): the cell is one pixel high so the stack can fill the row */
+.budget-grid__table td.budget-grid__cell {
+    padding: 0;
+    block-size: 1px;
+}
+
+.budget-grid__stack {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+}
+
+.budget-grid__plan {
+    display: block;
+    padding: var(--mnl-space-2) var(--mnl-space-2) var(--mnl-space-1);
+}
+
+/* The Net row sits under a 2px rule, with what was recorded under the plan */
+.budget-grid__table tfoot th,
+.budget-grid__table tfoot td {
+    border-block-start: 2px solid var(--mnl-text);
+    border-block-end: 0;
+    font-weight: var(--mnl-weight-bold);
+}
+
+.budget-grid__table tfoot .budget-grid__name {
+    background: var(--mnl-surface-alt);
+}
+
+.budget-grid__table tfoot tr td:not(.budget-grid__col--frozen):not(.budget-grid__col--year) {
+    background: var(--mnl-surface-alt);
+}
+
+.budget-grid__net-actual {
+    display: block;
+    color: var(--mnl-subtext);
+    font-weight: var(--mnl-weight-regular);
 }

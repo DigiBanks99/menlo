@@ -75,8 +75,8 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
 
         void ItShouldKeepThePlannedAmountOnTop()
         {
-            cells[2].PlannedText().ShouldStartWith("0.00");
-            cells[4].PlannedText().ShouldStartWith("300.00");
+            cells[2].PlannedText().ShouldStartWith("R\u00a00.00");
+            cells[4].PlannedText().ShouldStartWith("R\u00a0300.00");
         }
 
         home.ShouldNotBe(Guid.Empty);
@@ -162,14 +162,14 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
 
         void ItShouldShowTheUnsortedAmountInItsMonthOnly()
         {
-            Digits(unsortedCells[5].TextContent).ShouldBe("1100.00");
+            Digits(unsortedCells[5].TextContent).ShouldBe("R1100.00");
             unsortedCells.Where((_, index) => index != 5).ShouldAllBe(cell => cell.TextContent.Trim() == string.Empty);
         }
 
         void ItShouldCountTheLinesAndTheUnsortedAmountInTheCategoryRow()
         {
-            Digits(categoryCells[4].TextContent).ShouldBe("1200.00");
-            Digits(categoryCells[5].TextContent).ShouldBe("1100.00");
+            Digits(categoryCells[4].TextContent).ShouldBe("R1200.00");
+            Digits(categoryCells[5].TextContent).ShouldBe("R1100.00");
         }
     }
 
@@ -185,6 +185,85 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-unsorted-row").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task TheGridMarksFrozenMonthsTheCurrentMonthAndTheYearColumnAndShowsRand()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, Guid water, _, User member) = await SetUpHomeAsync(factory, client, year);
+        await CommitAsync(client, year, 5, (water, 6000m));
+        await RecordAsync(factory, year, member, 3, (water, null, 604.99m));
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
+        IElement[] heads = [.. page.QuerySelectorAll("[data-testid='budget-grid-month']")];
+        IElement[] cells = [.. LineRow(page, "Water").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        ItShouldGiveFrozenMonthsTheFrozenClassAndLabel();
+        ItShouldGiveTheCurrentMonthTheNowClassAndLabel();
+        ItShouldLeaveLaterMonthsUnmarked();
+        ItShouldGiveTheYearColumnItsOwnClass();
+        ItShouldCarryTheVarianceBandAsAClass();
+        ItShouldShowAmountsAsRandWithCents();
+        ItShouldSetTheNetRowApart();
+
+        void ItShouldGiveFrozenMonthsTheFrozenClassAndLabel()
+        {
+            foreach (int month in new[] { 0, 2 })
+            {
+                heads[month].ClassList.ShouldContain("budget-grid__col--frozen");
+                Plain(heads[month].QuerySelector("[data-testid='budget-grid-state']")!.TextContent).ToUpperInvariant().ShouldBe("FROZEN");
+                cells[month].ClassList.ShouldContain("budget-grid__col--frozen");
+            }
+        }
+
+        void ItShouldGiveTheCurrentMonthTheNowClassAndLabel()
+        {
+            heads[4].ClassList.ShouldContain("budget-grid__col--now");
+            Plain(heads[4].QuerySelector("[data-testid='budget-grid-state']")!.TextContent).ToUpperInvariant().ShouldBe("NOW");
+            cells[4].ClassList.ShouldContain("budget-grid__col--now");
+        }
+
+        void ItShouldLeaveLaterMonthsUnmarked()
+        {
+            heads[5].ClassList.ShouldNotContain("budget-grid__col--frozen");
+            heads[5].ClassList.ShouldNotContain("budget-grid__col--now");
+            heads[5].QuerySelector("[data-testid='budget-grid-state']").ShouldBeNull();
+        }
+
+        void ItShouldGiveTheYearColumnItsOwnClass() =>
+            LineRow(page, "Water").ByTestId("budget-line-total").ClassList.ShouldContain("budget-grid__col--year");
+
+        void ItShouldCarryTheVarianceBandAsAClass() =>
+            cells[2].ByTestId("budget-actual").ClassList.ShouldContain("budget-actual--well-worse");
+
+        void ItShouldShowAmountsAsRandWithCents()
+        {
+            Plain(cells[5].PlannedText()).ShouldStartWith("R 6 000.00");
+            Plain(cells[2].ByTestId("budget-actual").TextContent).ShouldContain("R 604.99");
+        }
+
+        void ItShouldSetTheNetRowApart() =>
+            Plain(page.ByTestId("budget-net-row").QuerySelectorAll("[data-testid='budget-net']")[5].TextContent).ShouldContain("−R 6 000.00");
+    }
+
+    [Test]
+    public async Task AFormsAmountFieldKeepsAPlainNumberSoPostingStillParses()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, Guid water, _, _) = await SetUpHomeAsync(factory, client, year);
+        await CommitAsync(client, year, 6, (water, 6000m));
+
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
+
+        page.QuerySelectorAll("[data-testid='budget-line-amount']").ShouldNotBeEmpty();
+        page.QuerySelectorAll("input[type='text'], input[type='number']")
+            .Select(input => input.GetAttribute("value") ?? string.Empty)
+            .ShouldAllBe(value => !value.Contains('R'));
     }
 
     private static string Digits(string text) => Plain(text).Replace(" ", string.Empty);
