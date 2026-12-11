@@ -37,7 +37,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         await setup.AddAsync("Zoo trip");
         await setup.AddAsync("New school");
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
         IElement[] rows = [.. page.ByTestId("budget-proposals-list").QuerySelectorAll("[data-testid='budget-proposal']")];
 
         page.ByTestId("budget-rail-proposals").GetAttribute("aria-expanded").ShouldBe("true");
@@ -53,7 +53,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         await setup.AddAsync("Holiday");
         await setup.SuggestAsync("Plan for what Water costs", "Water was R640 against R500 planned.");
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
         IElement[] rows = [.. page.ByTestId("budget-proposals-list").QuerySelectorAll("[data-testid='budget-proposal']")];
         IElement holiday = rows.Single(r => r.ByTestId("budget-proposal-name").TextContent.Trim() == "Holiday");
         IElement water = rows.Single(r => r.ByTestId("budget-proposal-name").TextContent.Trim() == "Plan for what Water costs");
@@ -73,7 +73,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         await using Setup setup = await SetupAsync();
         ProposalDto proposal = await setup.AddAsync("New school");
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
         IElement row = page.ByTestId("budget-proposal");
         IElement edit = row.ByTestId("budget-proposal-edit");
         IElement dismiss = row.ByTestId("budget-proposal-dismiss");
@@ -91,7 +91,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-proposals-empty").TextContent.ShouldContain("No proposals yet");
         page.FindByTestId("budget-proposals-list").ShouldBeNull();
@@ -106,8 +106,8 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         await using Setup setup = await SetupAsync();
         await setup.AddAsync("New school");
 
-        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
-        IHtmlDocument other = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key", Cancellation)).DocumentAsync();
+        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument other = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key&open=all", Cancellation)).DocumentAsync();
 
         closed.FindByTestId("budget-proposals").ShouldBeNull();
         other.FindByTestId("budget-proposals").ShouldBeNull();
@@ -120,7 +120,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         await using Setup setup = await SetupAsync();
         int noBudget = TestYears.Next();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={noBudget}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={noBudget}&panel=proposals&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-create-offer").ShouldNotBeNull();
         page.FindByTestId("budget-proposals").ShouldBeNull();
@@ -131,7 +131,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
     public async Task TheNavigationCountsTheOpenSuggestionsOfTheCurrentYearAndHidesTheCountWhileThereAreNone()
     {
         await using Setup setup = await SetupAsync();
-        IHtmlDocument none = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument none = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
 
         await setup.SuggestAsync("Plan for what Water costs", "Water was R640 against R500 planned.");
         IHtmlDocument one = await (await setup.Client.GetAsync("/", Cancellation)).DocumentAsync();
@@ -162,7 +162,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
         (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/agent/runs", [])).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await setup.Agent.WhenIdleAsync(setup.Year);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-agent-check").TextContent.Trim().ShouldBe("Check now");
         page.ByTestId("budget-agent-check-form").GetAttribute("hx-post").ShouldBe($"/budgets/{setup.Year}/agent/runs");
@@ -194,7 +194,7 @@ public sealed class BudgetProposalPageTests(PostgresApiFixture fixture) : TestFi
     {
         await using Setup setup = await SetupAsync(modelAvailable: false);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=proposals&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-agent-offline").TextContent.ShouldContain("model is offline");
         page.ByTestId("budget-agent-check").ShouldNotBeNull();

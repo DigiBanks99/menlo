@@ -31,7 +31,7 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Household setUp = await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setUp.Year}&view={setUp.Anna.Id.Value}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setUp.Year}&view={setUp.Anna.Id.Value}&open=all", Cancellation)).DocumentAsync();
         IElement payslip = document.ByTestId("budget-payslip");
 
         ItShouldNameThePayslip();
@@ -64,9 +64,9 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
         Household setUp = await SetUpAsync(factory, client);
         User ben = await NewMemberAsync(factory, "Ben");
 
-        IHtmlDocument whole = await (await client.GetAsync($"/budgets?year={setUp.Year}", Cancellation)).DocumentAsync();
-        IHtmlDocument household = await (await client.GetAsync($"/budgets?year={setUp.Year}&view=household", Cancellation)).DocumentAsync();
-        IHtmlDocument other = await (await client.GetAsync($"/budgets?year={setUp.Year}&view={ben.Id.Value}", Cancellation)).DocumentAsync();
+        IHtmlDocument whole = await (await client.GetAsync($"/budgets?year={setUp.Year}&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument household = await (await client.GetAsync($"/budgets?year={setUp.Year}&view=household&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument other = await (await client.GetAsync($"/budgets?year={setUp.Year}&view={ben.Id.Value}&open=all", Cancellation)).DocumentAsync();
 
         whole.FindByTestId("budget-payslips").ShouldBeNull();
         household.FindByTestId("budget-payslips").ShouldBeNull();

@@ -1,9 +1,15 @@
 @*
-    The letters on a planned amount that name the layers shaping it. Nothing renders when only the baseline applies.
+    The layers shaping a planned amount, one small chip per letter under the amount. Nothing renders when only the
+    baseline applies.
 *@
 @if (Letters is { } letters)
 {
-    <span class="budget-grid__layers" data-testid="budget-line-layers" aria-hidden="true">@letters.Text</span>
+    <span class="budget-grid__layers" data-testid="budget-line-layers" aria-hidden="true">
+        @foreach (string letter in letters.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            <span class="budget-grid__chip" data-mark="@letter" data-testid="budget-line-layer">@letter</span>
+        }
+    </span>
     <span class="mnl-visually-hidden" data-testid="budget-line-layers-description"> Layers: @letters.Description</span>
 }
 

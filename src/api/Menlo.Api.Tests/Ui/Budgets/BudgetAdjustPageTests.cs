@@ -30,7 +30,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&edit={setup.Category}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&edit={setup.Category}&open=all", Cancellation)).DocumentAsync();
 
         IElement button = page.ByTestId("budget-plan-form").ByTestId("plan-line-adjust");
         button.GetAttribute("aria-label").ShouldBe("Adjust Rates");
@@ -267,7 +267,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await setup.CommitAsync(7, 2200m);
         await setup.OverrideAsync(9, 2500m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
 
         cells.Length.ShouldBe(12);
@@ -285,7 +285,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await setup.CommitAsync(7, 2200m);
         await setup.OverrideAsync(9, 2500m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
 
         foreach (int index in new[] { 0, 6, 7, 9, 11 })
@@ -305,7 +305,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await using Setup setup = await SetupAsync();
         await setup.CommitAsync(7, 2200m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
 
         page.QuerySelectorAll("[data-overridden]").Length.ShouldBe(0);
         page.QuerySelectorAll("[data-testid='budget-line-calculated']").Length.ShouldBe(0);
@@ -318,10 +318,11 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await setup.CommitAsync(7, 2200m);
         await setup.OverrideAsync(9, 2500m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
 
-        cells[8].ByTestId("budget-line-layers").TextContent.ShouldBe("B O");
+        cells[8].ByTestId("budget-line-layers").QuerySelectorAll("[data-testid='budget-line-layer']").Select(c => c.GetAttribute("data-mark")).ShouldBe(["B", "O"]);
+        cells[8].ByTestId("budget-line-layers").ParentElement!.TagName.ShouldBe("TD"); // chips under the amount, not part of its text
         cells[8].ByTestId("budget-line-layers-description").TextContent.ShouldContain("baseline, override");
         cells[8].ByTestId("budget-line-layers").GetAttribute("aria-hidden").ShouldBe("true");
         foreach (int index in new[] { 0, 5, 6, 7, 9, 11 })
@@ -341,7 +342,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await using Setup setup = await SetupAsync();
         await setup.CommitAsync(7, 2200m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
 
         page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
         page.QuerySelectorAll("[data-testid='budget-line-layers-description']").Length.ShouldBe(0);
@@ -355,7 +356,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await setup.OverrideAsync(9, 2500m);
         (await setup.Client.DeleteAsync($"/api/budgets/{setup.Year}/lines/{setup.Line}/overrides/9", Cancellation)).EnsureSuccessStatusCode();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
 
         page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
         page.QuerySelectorAll("[data-overridden]").Length.ShouldBe(0);
@@ -367,7 +368,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await using Setup setup = await SetupAsync(lineType: LineType.Event);
         await setup.SetEventAmountAsync(9, 500m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IElement[] cells = [.. page.ByTestId("budget-line-row").QuerySelectorAll("[data-testid='budget-line-amount']")];
 
         cells[8].ByTestId("budget-line-layers").TextContent.ShouldBe("E");
@@ -381,7 +382,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key&open=all", Cancellation)).DocumentAsync();
 
         IElement key = page.ByTestId("budget-rail-panel").ByTestId("budget-key");
         key.ByTestId("budget-key-months").TextContent.ShouldContain("frozen");
@@ -395,8 +396,8 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
-        IHtmlDocument triggers = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument triggers = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
 
         closed.FindByTestId("budget-key").ShouldBeNull();
         triggers.FindByTestId("budget-key").ShouldBeNull();
@@ -430,7 +431,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month/9");
         PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month")).DocumentAsync();
         using JsonDocument triggers = JsonDocument.Parse(removed.Triggers());
 
@@ -657,7 +658,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
             YearlyUrl(setup),
             [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")]);
         PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
 
         saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -721,7 +722,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"{YearlyUrl(setup)}/{change}");
         PlanLineDto line = (await setup.PlanAsync()).Categories.Single().Lines.Single();
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, YearlyUrl(setup))).DocumentAsync();
         using JsonDocument triggers = JsonDocument.Parse(removed.Triggers());
 
@@ -861,7 +862,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await setup.CommitAsync(7, 2000m);
 
         await setup.Client.HtmxAsync(HttpMethod.Post, YearlyUrl(setup), [new("fromMonth", "9"), new("kind", "percent"), new("value", "-500")]);
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
 
         page.QuerySelectorAll("[data-testid='budget-line-layers']").Length.ShouldBe(0);
         (await setup.PlanAsync()).Categories.Single().Lines.Single().Months[8].ShouldBe(2000m);
@@ -946,7 +947,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
     // The layer letters of each of the twelve grid cells of the line, January first; empty where it has none
     private static async Task<string[]> LettersAsync(Setup setup)
     {
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         return
         [
             .. page.QuerySelectorAll("[data-testid='budget-line-amount']")
@@ -1116,7 +1117,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         await setup.CommitAsync(7, 2000m);
         await setup.AddSeasonalAsync([9], percent: 10m);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IElement september = page.QuerySelectorAll("[data-testid='budget-line-amount']")[8];
         IElement october = page.QuerySelectorAll("[data-testid='budget-line-amount']")[9];
 
@@ -1138,7 +1139,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         line.Months[8].ShouldBe(500m);
         line.MonthLayers![8].CalculatedAmount.ShouldBe(2200m);
-        letters[8].Split(' ').ShouldBe(["B", "S", "O"]);
+        letters[8].ShouldBe("BSO"); // one chip per layer
     }
 
     [Test]

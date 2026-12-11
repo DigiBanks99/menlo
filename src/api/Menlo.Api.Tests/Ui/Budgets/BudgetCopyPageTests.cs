@@ -33,7 +33,7 @@ public sealed class BudgetCopyPageTests(PostgresApiFixture fixture) : TestFixtur
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=year", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=year&open=all", Cancellation)).DocumentAsync();
         IElement link = page.ByTestId("budget-rail-panel").ByTestId("budget-copy-link");
 
         link.GetAttribute("href").ShouldBe($"/budgets/{setup.Year}/copy");

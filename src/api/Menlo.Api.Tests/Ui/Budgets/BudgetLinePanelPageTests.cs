@@ -30,8 +30,8 @@ public sealed class BudgetLinePanelPageTests(PostgresApiFixture fixture) : TestF
         await using Household household = await HouseholdAsync();
         int year = household.Year;
 
-        IHtmlDocument page = await (await household.Client.GetAsync($"/budgets?year={year}&edit={household.Water}", Cancellation)).DocumentAsync();
-        IHtmlDocument empty = await (await household.Client.GetAsync($"/budgets?year={year}&edit={household.Garden}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await household.Client.GetAsync($"/budgets?year={year}&edit={household.Water}&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument empty = await (await household.Client.GetAsync($"/budgets?year={year}&edit={household.Garden}&open=all", Cancellation)).DocumentAsync();
         IElement form = page.ByTestId("budget-plan-form");
 
         ItShouldOfferToAddALine();

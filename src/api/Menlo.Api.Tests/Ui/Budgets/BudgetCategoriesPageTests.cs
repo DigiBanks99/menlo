@@ -62,17 +62,19 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         HttpClient client = session.Client;
         int year = session.Year;
         CategoryDto home = await AddAsync(client, year, "Home");
-        await AddAsync(client, year, "Water", home.Id);
+        CategoryDto water = await AddAsync(client, year, "Water", home.Id);
         await AddAsync(client, year, "Electricity", home.Id);
         await AddAsync(client, year, "Insurance");
 
-        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}", Cancellation);
+        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&open=all", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
         IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
+        IHtmlDocument homeForm = await (await client.GetAsync($"/budgets?year={year}&edit={home.Id}", Cancellation)).DocumentAsync();
+        IHtmlDocument waterForm = await (await client.GetAsync($"/budgets?year={year}&edit={water.Id}", Cancellation)).DocumentAsync();
 
         ItShouldShowARowPerCategoryWithChildrenUnderTheirParent();
         ItShouldIndentOnlySubcategories();
-        ItShouldOfferToAddASubcategoryOnlyToTopLevelCategories();
+        ItShouldOfferToAddASubcategoryOnlyInTheFormOfATopLevelCategory();
         ItShouldNotShowTheEmptyState();
         ItShouldKeepAColumnPerMonthAndTheYearInEachRow();
         ItShouldOfferEachTopLevelCategoryAsAParent();
@@ -85,13 +87,14 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
             .Select(r => r.GetAttribute("data-level"))
             .ShouldBe(["top", "child", "child", "top"]);
 
-        void ItShouldOfferToAddASubcategoryOnlyToTopLevelCategories()
+        void ItShouldOfferToAddASubcategoryOnlyInTheFormOfATopLevelCategory()
         {
-            rows.Select(r => r.FindByTestId("budget-category-add-child") is not null).ShouldBe([true, false, false, true]);
+            rows.Select(r => r.FindByTestId("budget-category-add-child")).ShouldAllBe(a => a == null);
+            waterForm.FindByTestId("budget-category-add-child").ShouldBeNull();
 
-            IElement add = rows[0].ByTestId("budget-category-add-child");
+            IElement add = homeForm.ByTestId("budget-category-add-child");
             add.ShouldSatisfyAllConditions(
-                a => a.GetAttribute("aria-label").ShouldBe("Add a subcategory to Home"),
+                a => a.TextContent.Trim().ShouldBe("Add a subcategory to Home"),
                 a => a.GetAttribute("hx-get").ShouldBe($"/budgets/{year}/categories/new?parentId={home.Id}"),
                 a => a.GetAttribute("hx-target").ShouldBe("#budget-category-form"),
                 a => a.GetAttribute("hx-swap").ShouldBe("outerHTML"));
@@ -140,7 +143,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
             new CommitRequest(7, [new LineAmountDto(municipal.Id, 2200m), new LineAmountDto(pay.Id, 45000m)]),
             Cancellation)).EnsureSuccessStatusCode();
 
-        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}", Cancellation);
+        HttpResponseMessage response = await client.GetAsync($"/budgets?year={year}&open=all", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
         IElement[] rows = [.. document.ByTestId("budget-grid").QuerySelectorAll("tbody tr")];
         IElement waterLine = rows[2];
@@ -175,9 +178,7 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         void ItShouldMarkIncome()
         {
             payLine.GetAttribute("data-direction").ShouldBe("income");
-            payLine.ByTestId("budget-line-direction").TextContent.Trim().ShouldBe("Income");
             waterLine.GetAttribute("data-direction").ShouldBe("expense");
-            waterLine.FindByTestId("budget-line-direction").ShouldBeNull();
         }
 
         void ItShouldNotLetACellBeEdited() => rows.Skip(2).Take(1).Concat([payLine])
@@ -350,23 +351,25 @@ public sealed class BudgetCategoriesPageTests(PostgresApiFixture fixture) : Test
         CategoryDto water = await AddAsync(client, year, "Water", home.Id);
         await AddAsync(client, year, "Insurance");
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&open=all", Cancellation)).DocumentAsync();
         HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Get, $"/budgets/{year}/categories/{water.Id}/edit");
         IHtmlDocument panel = await response.DocumentAsync();
         IHtmlDocument homePanel = await (await client.HtmxAsync(HttpMethod.Get, $"/budgets/{year}/categories/{home.Id}/edit")).DocumentAsync();
+        IHtmlDocument waterForm = await (await client.GetAsync($"/budgets?year={year}&edit={water.Id}", Cancellation)).DocumentAsync();
 
-        ItShouldGiveEveryRowAMenu();
+        ItShouldKeepTheMenuInTheCategorysForm();
         ItShouldOpenAPanelNamedForTheCategory();
         ItShouldFillInTheNameAndParent();
         ItShouldOfferTheTopLevelCategoriesButNotItself();
         ItShouldSendTheChangesAndTheRemovalToTheCategory();
 
-        void ItShouldGiveEveryRowAMenu()
+        void ItShouldKeepTheMenuInTheCategorysForm()
         {
             IElement[] menus = [.. page.ByTestId("budget-grid").QuerySelectorAll("[data-testid='budget-category-menu']")];
-            menus.Length.ShouldBe(3);
-            menus[1].ShouldSatisfyAllConditions(
-                m => m.GetAttribute("aria-label").ShouldBe("Rename, move or remove Water"),
+            menus.ShouldBeEmpty();
+            IElement menu = waterForm.ByTestId("budget-category-menu");
+            menu.ShouldSatisfyAllConditions(
+                m => m.TextContent.Trim().ShouldBe("Rename, move or remove Water"),
                 m => m.GetAttribute("hx-get").ShouldBe($"/budgets/{year}/categories/{water.Id}/edit"),
                 m => m.GetAttribute("hx-target").ShouldBe("#mnl-panel-host"));
         }

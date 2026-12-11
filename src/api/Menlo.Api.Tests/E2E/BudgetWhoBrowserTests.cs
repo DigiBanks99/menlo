@@ -30,7 +30,7 @@ public sealed class BudgetWhoBrowserTests(PostgresApiFixture fixture, BrowserFix
         IPage page = app.Page;
         string tag = await TwoLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator lines = page.GetByTestId("budget-line-row");
         await Expect(lines).ToHaveCountAsync(2);
 
@@ -46,7 +46,7 @@ public sealed class BudgetWhoBrowserTests(PostgresApiFixture fixture, BrowserFix
 
         async Task ItShouldShowOnlyTheTagsLine()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"who=tag%3A[0-9a-f-]{{36}}$"));
+            await page.UrlMatchesAsync($"who=tag%3A[0-9a-f-]{{36}}$");
             await Expect(lines).ToHaveCountAsync(1);
             await Expect(lines).ToContainTextAsync("School fees");
             await Expect(page.GetByTestId("budget-who-notice")).ToContainTextAsync(tag);

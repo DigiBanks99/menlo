@@ -29,7 +29,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-rail-triggers").GetAttribute("aria-expanded").ShouldBe("true");
         page.ByTestId("budget-rail-panel").ByTestId("budget-triggers").ShouldNotBeNull();
@@ -44,7 +44,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         TriggerDto happened = await setup.AddAsync("Bonus", 9);
         (await setup.Client.PostAsync($"/api/budgets/{setup.Year}/triggers/{happened.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
         IElement[] rows = [.. page.ByTestId("budget-triggers-list").QuerySelectorAll("[data-testid='budget-trigger']")];
 
         rows.Select(r => r.ByTestId("budget-trigger-name").TextContent.Trim()).ShouldBe(["New job", "Bonus", "New school"]);
@@ -60,7 +60,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         await using Setup setup = await SetupAsync();
         TriggerDto trigger = await setup.AddAsync("New job", 9);
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
         IElement row = page.ByTestId("budget-trigger");
         IElement edit = row.ByTestId("budget-trigger-edit");
         IElement realize = row.ByTestId("budget-trigger-realize");
@@ -79,7 +79,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         TriggerDto trigger = await setup.AddAsync("New job", 9);
         (await setup.Client.PostAsync($"/api/budgets/{setup.Year}/triggers/{trigger.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
         IElement row = page.ByTestId("budget-trigger");
 
         row.ByTestId("budget-trigger-state").TextContent.Trim().ShouldBe("Happened");
@@ -94,7 +94,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         await march.AddAsync("New job", 5);
         await using Setup july = await march.AtAsync(7);
 
-        IHtmlDocument page = await (await july.Client.GetAsync($"/budgets?year={july.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await july.Client.GetAsync($"/budgets?year={july.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-trigger-state").TextContent.Trim().ShouldBe("Overdue");
         page.ByTestId("budget-trigger").GetAttribute("data-state").ShouldBe("overdue");
@@ -105,7 +105,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
     {
         await using Setup setup = await SetupAsync();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-triggers-empty").TextContent.ShouldContain("No triggers yet");
         page.FindByTestId("budget-triggers-list").ShouldBeNull();
@@ -121,8 +121,8 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         await using Setup setup = await SetupAsync();
         await setup.AddAsync("New job", 9);
 
-        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
-        IHtmlDocument other = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key", Cancellation)).DocumentAsync();
+        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument other = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=key&open=all", Cancellation)).DocumentAsync();
 
         closed.FindByTestId("budget-triggers").ShouldBeNull();
         closed.FindByTestId("budget-trigger").ShouldBeNull();
@@ -136,7 +136,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         await using Setup setup = await SetupAsync();
         int noBudget = TestYears.Next();
 
-        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={noBudget}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={noBudget}&panel=triggers&open=all", Cancellation)).DocumentAsync();
 
         page.FindByTestId("budget-create-offer").ShouldNotBeNull();
         page.FindByTestId("budget-triggers").ShouldBeNull();
@@ -149,7 +149,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         await using Setup past = await SetupAsync(7);
         await using Setup later = await past.AtAsync(2, yearsLater: 1);
 
-        IHtmlDocument page = await (await later.Client.GetAsync($"/budgets?year={later.Year}&panel=triggers", Cancellation)).DocumentAsync();
+        IHtmlDocument page = await (await later.Client.GetAsync($"/budgets?year={later.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
 
         page.ByTestId("budget-trigger-form-message").TextContent.ShouldContain("has passed");
         page.FindByTestId("budget-trigger-add").ShouldBeNull();

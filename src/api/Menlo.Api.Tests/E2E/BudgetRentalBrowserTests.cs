@@ -33,7 +33,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         string unit = $"Garden flat {Guid.NewGuid():N}"[..20];
         string renamed = $"Cottage {Guid.NewGuid():N}"[..20];
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         await page.GetByTestId("budget-rail-year").ClickAsync();
         await page.GetByTestId("budget-rental-unit-name-input").FillAsync(unit);
         await page.GetByTestId("budget-rental-unit-add").ClickAsync();
@@ -50,7 +50,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         await Expect(page.GetByTestId("budget-rental-unit-name").Filter(new() { HasText = renamed })).ToBeVisibleAsync();
 
         ILocator panel = page.GetByTestId("budget-adjust-panel");
-        await page.GotoAsync($"/budgets?year={year}&edit={home}");
+        await page.GotoAsync($"/budgets?year={year}&edit={home}&open=all");
         await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
         await panel.GetByTestId("adjust-action-rental-share").ClickAsync();
         await panel.GetByTestId("adjust-rental-month").SelectOptionAsync("5");
@@ -93,7 +93,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         IPage page = app.Page;
         string unit = await RentedHomeAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(2);
         ILocator choice = page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit });
         await ItShouldListTheUnitWithItsRentalProfit();
@@ -115,7 +115,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
 
         async Task ItShouldShowTheUnitsView()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}$");
             await Expect(choice).ToHaveAttributeAsync("aria-current", "true");
             await Expect(rates).ToContainTextAsync(MoneyFormat.Number(1_200m));
             await Expect(page.GetByTestId("budget-month").Nth(2).GetByTestId("budget-net")).ToContainTextAsync(MoneyFormat.Number(400m));
@@ -133,7 +133,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         IPage page = app.Page;
         string unit = await RentedHomeAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         await page.GetByTestId("budget-view-button").ClickAsync();
         await page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit }).ClickAsync();
         await Expect(page.GetByTestId("budget-tax-year-switch")).ToHaveTextAsync("Tax year");
@@ -150,7 +150,7 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         // March is the current month, so it is plan like the months to come; the unit's profit is R400 a month to December
         async Task ItShouldShowTheTaxYearInPlaceOfTheGrid()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}&taxyear=1$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&view=rental:[0-9a-f-]{{36}}&taxyear=1$");
             await Expect(page.GetByTestId("budget-tax-year-month")).ToHaveCountAsync(12);
             await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-amount")).ToHaveTextAsync(MoneyFormat.Number(400m));
             await Expect(page.GetByTestId("budget-tax-year-month").First.GetByTestId("budget-tax-year-label")).ToHaveTextAsync("Planned");

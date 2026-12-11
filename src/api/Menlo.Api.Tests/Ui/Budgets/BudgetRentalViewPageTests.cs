@@ -30,7 +30,7 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
         IElement[] choices = [.. document.ByTestId("budget-view-picker").QuerySelectorAll("[data-testid='budget-view-choice']")];
         IElement unit = choices.Single(choice => Name(choice) == setup.Unit.Name);
 
@@ -52,7 +52,7 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
             Net(unit).ShouldContain(MoneyFormat.Number(1_500m + (7 * 600m)));
 
         void ItShouldLinkToTheUnitsView() =>
-            unit.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}");
+            unit.GetAttribute("href").ShouldBe($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&open=all");
 
         void ItShouldLeaveTheWholePlanSelected() =>
             choices.Single(choice => choice.GetAttribute("aria-current") == "true").ByTestId("budget-view-name").TextContent.ShouldBe("Whole plan");
@@ -65,7 +65,7 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{setup.Unit.Id}&open=all", Cancellation)).DocumentAsync();
         IElement[] rows = [.. document.QuerySelectorAll("[data-testid='budget-line-row']")];
         IElement water = rows.Single(row => row.TextContent.Contains("Water", StringComparison.Ordinal));
         IElement recovery = rows.Single(row => row.TextContent.Contains("Utility recovery", StringComparison.Ordinal));
@@ -112,8 +112,8 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client);
 
-        IHtmlDocument gone = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{Guid.NewGuid()}", Cancellation)).DocumentAsync();
-        IHtmlDocument notAnId = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:nobody", Cancellation)).DocumentAsync();
+        IHtmlDocument gone = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:{Guid.NewGuid()}&open=all", Cancellation)).DocumentAsync();
+        IHtmlDocument notAnId = await (await client.GetAsync($"/budgets?year={setup.Year}&view=rental:nobody&open=all", Cancellation)).DocumentAsync();
 
         foreach (IHtmlDocument document in new[] { gone, notAnId })
         {
@@ -129,7 +129,7 @@ public sealed class BudgetRentalViewPageTests(PostgresApiFixture fixture) : Test
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         await SetUpAsync(factory, client);
 
-        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={TestYears.Next()}", Cancellation)).DocumentAsync();
+        IHtmlDocument document = await (await client.GetAsync($"/budgets?year={TestYears.Next()}&open=all", Cancellation)).DocumentAsync();
 
         document.FindByTestId("budget-view-picker").ShouldBeNull();
     }

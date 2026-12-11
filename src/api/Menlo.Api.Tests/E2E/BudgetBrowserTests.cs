@@ -59,7 +59,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldShowTheNewYearsBudget()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}$");
             await Expect(page.GetByTestId("budget-title")).ToHaveTextAsync($"{year} budget");
             await Expect(page.GetByTestId("budget-grid")).ToBeVisibleAsync();
         }
@@ -81,13 +81,13 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         {
             await Expect(page.GetByTestId("budget-rail-panel")).ToContainTextAsync("No proposals yet");
             await Expect(page.GetByTestId("budget-rail-proposals")).ToHaveAttributeAsync("aria-expanded", "true");
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=proposals$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&panel=proposals$");
         }
 
         async Task ItShouldCloseTheSection()
         {
             await Expect(page.GetByTestId("budget-rail-panel")).ToHaveCountAsync(0);
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}$");
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
@@ -105,7 +105,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator strip = page.GetByTestId("budget-month-strip");
         ILocator card = page.GetByTestId("budget-card");
         ILocator rail = page.GetByTestId("budget-rail");
@@ -198,6 +198,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await AddCategory("Home");
         await ItShouldShowTheCategory();
 
+        await rows.First.GetByTestId("budget-category-edit").ClickAsync();
         await page.GetByTestId("budget-category-add-child").ClickAsync();
         await ItShouldChooseHomeAsTheParent();
         await AddCategory("Electricity");
@@ -331,7 +332,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rows.First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Expected");
             await Expect(page.GetByTestId("budget-trigger-name-input")).ToHaveValueAsync(string.Empty);
             await Expect(page.GetByTestId("budget-triggers-empty")).ToHaveCountAsync(0);
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=triggers$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&panel=triggers$");
         }
 
         async Task ItShouldRefuseABlankNameWhileEditing()
@@ -453,7 +454,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-proposal-changes")).ToHaveTextAsync(["No changes yet", "No changes yet"]);
             await Expect(page.GetByTestId("budget-proposal-name-input")).ToHaveValueAsync(string.Empty);
             await Expect(page.GetByTestId("budget-proposals-empty")).ToHaveCountAsync(0);
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=proposals$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&panel=proposals$");
         }
 
         async Task ItShouldRefuseABlankNameWhileRenaming()
@@ -513,7 +514,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         ILocator form = page.GetByTestId("budget-plan-form");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
 
-        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
         await ItShouldShowNoBanner();
 
         await page.GetByTestId("budget-proposal-work").ClickAsync();
@@ -621,7 +622,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         ILocator changes = page.GetByTestId("budget-proposal-change");
         ILocator rates2 = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
 
-        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
         await Expect(changes).ToHaveCountAsync(2);
         await Expect(changes.First.GetByTestId("budget-proposal-change-text")).ToContainTextAsync("Rates");
 
@@ -688,7 +689,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         ILocator raise = page.GetByTestId("budget-proposal").Filter(new() { Has = page.GetByTestId("budget-proposal-name").GetByText("Raise rates", new() { Exact = true }) });
         ILocator lower = page.GetByTestId("budget-proposal").Filter(new() { Has = page.GetByTestId("budget-proposal-name").GetByText("Lower rates", new() { Exact = true }) });
 
-        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
         await Expect(banner).ToHaveCountAsync(0);
 
         await raise.GetByTestId("budget-proposal-on-button").ClickAsync();
@@ -769,7 +770,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         ILocator suggested = page.GetByTestId("budget-proposal").Filter(new() { HasText = "Plan for what Rates costs" });
         ILocator holiday = page.GetByTestId("budget-proposal").Filter(new() { HasText = "Holiday" });
 
-        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
 
         await Expect(suggested.GetByTestId("budget-proposal-agent")).ToHaveTextAsync("Suggested by the agent");
         await Expect(suggested.GetByTestId("budget-proposal-trigger")).ToHaveTextAsync("Running over its trend");
@@ -806,7 +807,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
                 cancellation)).IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}&panel=proposals");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
 
         await Expect(page.GetByTestId("agent-suggestion-count")).ToHaveTextAsync("1");
         await Expect(page.GetByTestId("budget-agent-offline")).ToContainTextAsync("model is offline");
@@ -838,12 +839,15 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await page.GetByTestId("budget-create").ClickAsync();
         await AddCategory("Home");
         await Expect(rows).ToHaveCountAsync(1);
+        await rows.First.GetByTestId("budget-category-edit").ClickAsync();
         await page.GetByTestId("budget-category-add-child").ClickAsync();
         await Expect(page.GetByTestId("category-parent").Locator("option:checked")).ToHaveTextAsync("Home");
         await AddCategory("Water");
         await Expect(rows).ToHaveCountAsync(2);
 
-        await rows.Nth(1).GetByTestId("budget-category-menu").ClickAsync();
+        await rows.Nth(1).GetByTestId("budget-category-edit").ClickAsync();
+        await app.HtmxIdleAsync();
+        await page.GetByTestId("budget-category-menu").ClickAsync();
         await ItShouldOpenThePanelForWater();
 
         await panel.GetByTestId("edit-category-name").FillAsync(" ");
@@ -854,13 +858,17 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await panel.GetByTestId("category-save").ClickAsync();
         await ItShouldCloseThePanelAndShowTheNewName();
 
-        await rows.Nth(0).GetByTestId("budget-category-menu").ClickAsync();
+        await rows.Nth(0).GetByTestId("budget-category-edit").ClickAsync();
+        await app.HtmxIdleAsync();
+        await page.GetByTestId("budget-category-menu").ClickAsync();
         await panel.GetByTestId("category-remove").ClickAsync();
         await ItShouldRefuseToRemoveACategoryThatIsNotEmpty();
         await panel.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Expect(panel).ToHaveCountAsync(0);
 
-        await rows.Nth(1).GetByTestId("budget-category-menu").ClickAsync();
+        await rows.Nth(1).GetByTestId("budget-category-edit").ClickAsync();
+        await app.HtmxIdleAsync();
+        await page.GetByTestId("budget-category-menu").ClickAsync();
         await panel.GetByTestId("category-remove").ClickAsync();
         await ItShouldRemoveTheSubcategory();
 
@@ -920,7 +928,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator lines = page.GetByTestId("budget-line-row");
 
         await ItShouldShowEachLineUnderItsCategory();
@@ -965,7 +973,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         (Guid home, Guid car) = await TwoCategoriesWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator homeRow = page.GetByTestId("budget-category-row").Nth(0);
         await homeRow.GetByTestId("budget-category-edit").ClickAsync();
         ILocator form = page.GetByTestId("budget-plan-form");
@@ -991,7 +999,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldOpenTheFormUnderTheRowAndKeepItInTheAddress()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&edit={home}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&edit={home}$");
             await Expect(page.GetByTestId("budget-grid").Locator("tbody tr").Nth(1)).ToHaveAttributeAsync("data-level", "form");
             await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Home");
             await Expect(homeRow.GetByTestId("budget-category-edit")).ToHaveAttributeAsync("aria-expanded", "true");
@@ -1021,13 +1029,13 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldOpenTheNextCategoryNotYetSetUp()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&edit={car}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&edit={car}$");
             await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Transport");
         }
 
         async Task ItShouldCloseTheForm()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}$");
             await Expect(form).ToHaveCountAsync(0);
         }
 
@@ -1044,7 +1052,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         (Guid home, Guid transport) = await TwoCategoriesWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         await page.GetByTestId("budget-rail-checklist").ClickAsync();
         ILocator checklist = page.GetByTestId("budget-checklist");
         ILocator items = checklist.GetByTestId("budget-checklist-item");
@@ -1064,14 +1072,14 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldCountNoneSetUpAndListBoth()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=checklist$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&panel=checklist$");
             await Expect(checklist.GetByTestId("budget-checklist-summary")).ToContainTextAsync("0 of 2 set up");
             await Expect(items).ToHaveTextAsync(["Home", "Transport"]);
         }
 
         async Task ItShouldOpenTheCategorysFormAndKeepTheChecklistOpen()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=checklist&edit={home}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&panel=checklist&edit={home}$");
             await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Home");
             await Expect(items.Filter(new() { HasText = "Home" })).ToHaveAttributeAsync("aria-current", "page");
         }
@@ -1082,7 +1090,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         async Task ItShouldCountOneSetUpAndOpenTheNext()
         {
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&panel=checklist&edit={transport}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&panel=checklist&edit={transport}$");
             await Expect(checklist.GetByTestId("budget-checklist-summary")).ToContainTextAsync("1 of 2 set up");
             await Expect(items).ToHaveTextAsync(["Transport"]);
             await Expect(form.GetByTestId("budget-plan-form-title")).ToHaveTextAsync("Transport");
@@ -1104,7 +1112,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         ILocator form = page.GetByTestId("budget-plan-form");
         ILocator panel = page.GetByTestId("budget-line-panel");
 
-        await page.GotoAsync($"/budgets?year={year}&edit={home}");
+        await page.GotoAsync($"/budgets?year={year}&edit={home}&open=all");
         await form.GetByTestId("plan-add-line").ClickAsync();
         await ItShouldOpenThePanelToAddALineToHome();
 
@@ -1155,7 +1163,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         {
             await Expect(panel).ToHaveCountAsync(0);
             await Expect(page.GetByText("Added Electricity.")).ToBeVisibleAsync();
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&edit={home}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&edit={home}$");
             await Expect(page.GetByTestId("budget-line-name")).ToContainTextAsync(["Electricity", "Rates", "Water", "Car"]);
             await Expect(form.GetByLabel("Electricity", new() { Exact = true })).ToBeVisibleAsync();
         }
@@ -1218,6 +1226,73 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         return (home, transport);
     }
 
+    [Test]
+    public async Task AMemberFoldsAndOpensACategoryAndSeesLayerChipsApartFromTheAmount()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid ratesId = (await plan.GetAsync(year, TestContext.Current!.Execution.CancellationToken))!
+                .Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            (await plan.OverrideAsync(year, ratesId, 5, new OverrideRequest(2500m), TestContext.Current.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator home = page.GetByTestId("budget-category-row").Filter(new() { HasText = "Home" });
+        ILocator toggle = home.GetByTestId("budget-category-toggle");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" });
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await ItShouldStartFolded();
+
+        await toggle.ClickAsync();
+        await app.HtmxIdleAsync();
+        await ItShouldShowTheLinesWithTheirTypeTagOnceOpened();
+        await ItShouldKeepTheCategoryOpenAfterAReload();
+        await ItShouldShowTheLayerChipsApartFromTheAmount();
+
+        await toggle.ClickAsync();
+        await app.HtmxIdleAsync();
+        await ItShouldStartFolded();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldStartFolded()
+        {
+            await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
+            await Expect(page.GetByTestId("budget-line-row")).ToHaveCountAsync(0);
+            await Expect(home.GetByTestId("budget-category-edit")).ToHaveCountAsync(1);
+            await Expect(home.GetByTestId("budget-category-menu")).ToHaveCountAsync(0);
+            await Expect(home.GetByTestId("budget-category-add-child")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldShowTheLinesWithTheirTypeTagOnceOpened()
+        {
+            await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "true");
+            await Expect(page.GetByTestId("budget-line-name")).ToHaveTextAsync(["Rates", "Water"]);
+            await Expect(rates.GetByTestId("budget-line-type")).ToHaveTextAsync("Fixed");
+        }
+
+        async Task ItShouldKeepTheCategoryOpenAfterAReload()
+        {
+            await page.ReloadAsync();
+            await Expect(page.GetByTestId("budget-line-row")).ToHaveCountAsync(2);
+        }
+
+        async Task ItShouldShowTheLayerChipsApartFromTheAmount()
+        {
+            ILocator may = rates.GetByTestId("budget-line-amount").Nth(4);
+            ILocator chips = may.GetByTestId("budget-line-layer");
+            await Expect(chips).ToHaveTextAsync(["B", "O"]);
+            double amountBottom = (await may.GetByTestId("budget-line-override").BoundingBoxAsync())!.Y
+                + (await may.GetByTestId("budget-line-override").BoundingBoxAsync())!.Height;
+            ((double)(await chips.First.BoundingBoxAsync())!.Y).ShouldBeGreaterThanOrEqualTo(amountBottom - 1);
+        }
+    }
+
     // A budget with a Home category holding two lines, committed from March: Rates at R1 800 and Water at R650
     private static async Task HomeWithLinesAsync(IServiceProvider services, int year)
     {
@@ -1259,7 +1334,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         ILocator form = page.GetByTestId("budget-plan-form");
@@ -1349,7 +1424,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             email: $"member-{Guid.NewGuid():N}@menlo.app",
             displayName: "Second Payer");
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         ILocator form = page.GetByTestId("budget-plan-form");
 
@@ -1407,7 +1482,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
                 TestContext.Current.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator holiday = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Holiday" }).GetByTestId("budget-line-amount");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         ILocator form = page.GetByTestId("budget-plan-form");
@@ -1454,7 +1529,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
 
@@ -1500,7 +1575,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates.Nth(3)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(3).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
             await Expect(rates.Nth(4)).ToContainTextAsync("1\u00a0980.00");
-            await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveTextAsync("B Y");
+            await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveTextAsync("BY");
             await Expect(rates.Nth(11)).ToContainTextAsync("1\u00a0980.00");
         }
 
@@ -1530,7 +1605,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             (await plan.AddYearlyChangeAsync(year, rates, new YearlyChangeRequest(5, 10m, null), TestContext.Current.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
@@ -1553,7 +1628,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
 
@@ -1600,8 +1675,8 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(4).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
             await Expect(rates.Nth(5)).ToContainTextAsync("2\u00a0250.00");
-            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("B S");
-            await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B S");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("BS");
+            await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("BS");
             await Expect(rates.Nth(8)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(8).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
@@ -1633,7 +1708,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
                 .IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
@@ -1695,7 +1770,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             (await plan.SetEventAmountAsync(year, holiday.Value.Id, 12, new EventAmountRequest(12500.5m), cancellation)).IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync(); // Holiday comes first by name
@@ -1727,7 +1802,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             (await plan.OverrideAsync(year, rates, 5, new OverrideRequest(2500m), TestContext.Current.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator may = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount").Nth(4);
 
         await Expect(may.GetByTestId("budget-line-override")).ToBeVisibleAsync();
@@ -1771,7 +1846,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await HomeWithLinesAsync(app.Services, year);
         await RecordInMarchAsync(app.Services, year, "Rates", 2300m);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         await page.GetByTestId("budget-month-link").Nth(2).ClickAsync();
         await ItShouldShowMarchsTableInPlaceOfTheGrid();
         await ItShouldJudgeRatesOnItsBandWithItsText();
@@ -1799,13 +1874,13 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         }
 
         async Task ItShouldKeepTheMonthInTheAddress() =>
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}&month=3$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}&month=3$");
 
         async Task ItShouldShowTheGridAgain()
         {
             await Expect(page.GetByTestId("budget-grid")).ToBeVisibleAsync();
             await Expect(page.GetByTestId("budget-month-table")).ToHaveCountAsync(0);
-            await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year}$"));
+            await page.UrlMatchesAsync($"/budgets\\?year={year}$");
         }
 
         async Task ItShouldOpenAndCloseWithTheTileItself()
@@ -1833,7 +1908,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await HomeWithLinesAsync(app.Services, year);
         await RecordInMarchAsync(app.Services, year, "Rates", 2300m);
 
-        await page.GotoAsync($"/budgets?year={year}&month=3");
+        await page.GotoAsync($"/budgets?year={year}&month=3&open=all");
         await Expect(page.GetByTestId("budget-month-table")).ToBeVisibleAsync();
 
         (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
@@ -1874,7 +1949,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
 
@@ -1930,7 +2005,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByText("Saved a change on Rates once New job happens.")).ToBeVisibleAsync();
             await Expect(rates.Nth(4)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(5)).ToContainTextAsync("1\u00a0980.00");
-            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-layers")).ToHaveTextAsync("BC");
             await Expect(rates.Nth(11)).ToContainTextAsync("1\u00a0980.00");
         }
 
@@ -1940,7 +2015,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(rates.Nth(5)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(6)).ToHaveTextAsync(Planned("1\u00a0800.00"));
             await Expect(rates.Nth(7)).ToContainTextAsync("1\u00a0980.00");
-            await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("B C");
+            await Expect(rates.Nth(7).GetByTestId("budget-line-layers")).ToHaveTextAsync("BC");
         }
 
         async Task ItShouldRestoreTheBaselineAndRemoveTheLetter()
@@ -1971,7 +2046,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             (await plan.AddConditionalChangeAsync(year, rates, new ConditionalChangeRequest(job.Id, 10m, null), cancellation)).IsSuccess.ShouldBeTrue();
         }
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
@@ -1997,16 +2072,17 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         IPage page = app.Page;
         await HomeWithLinesAsync(app.Services, year);
 
-        await page.GotoAsync($"/budgets?year={year}");
+        await page.GotoAsync($"/budgets?year={year}&open=all");
         await page.GetByTestId("budget-rail-year").ClickAsync();
         await page.GetByTestId("budget-copy-link").ClickAsync();
         await Expect(page.GetByTestId("budget-copy-title")).ToHaveTextAsync($"Copy {year} to {year + 1}");
         await Expect(page.GetByTestId("budget-copy-summary")).ToContainTextAsync("Overrides and actuals stay behind.");
 
         await page.GetByTestId("budget-copy-confirm").ClickAsync();
-        await Expect(page).ToHaveURLAsync(new Regex($"/budgets\\?year={year + 1}$"));
+        await page.UrlMatchesAsync($"/budgets\\?year={year + 1}$");
         await Expect(page.GetByTestId("budget-title")).ToHaveTextAsync($"{year + 1} budget");
         await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync($"The {year + 1} budget is ready.");
+        await page.GetByTestId("budget-category-toggle").First.ClickAsync();
         await Expect(page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" })).ToContainTextAsync(new Regex("1.800"));
 
         app.CspViolations.ShouldBeEmpty();

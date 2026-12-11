@@ -15,6 +15,7 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="RefreshUrl">Where it asks for itself again when another month is chosen, to show that month's amounts.</param>
 /// <param name="Title">The form's heading: the category's name.</param>
 /// <param name="Panel">The open side rail section's key, or empty, so the page keeps it open after saving.</param>
+/// <param name="Open">The categories open in the grid, as the address names them, or empty, so the page keeps them open after saving.</param>
 /// <param name="FromMonth">The chosen month, as the form sends it, such as "7"; empty when no month can be chosen.</param>
 /// <param name="Months">The months it can apply from: the current month to December, or every month of a later year.</param>
 /// <param name="Lines">Its lines, by name.</param>
@@ -29,6 +30,7 @@ public sealed record BudgetPlanFormModel(
     string RefreshUrl,
     string Title,
     string Panel,
+    string Open,
     string FromMonth,
     IReadOnlyList<MnlOption> Months,
     IReadOnlyList<BudgetPlanFormLine> Lines,
@@ -36,13 +38,18 @@ public sealed record BudgetPlanFormModel(
     string? Message,
     string? AddLineUrl,
     string AddLineLabel,
-    FormErrors Errors)
+    FormErrors Errors,
+    string? AddChildUrl = null,
+    string? AddChildLabel = null,
+    string MenuUrl = "",
+    string MenuLabel = "",
+    bool HoldsLines = true)
 {
     /// <summary>The id of the form's element.</summary>
     public const string Id = "budget-plan-form";
 
-    /// <summary>Whether it can be saved: it has lines, and a month they can apply from.</summary>
-    public bool CanSave => Message is null;
+    /// <summary>Whether it can be saved: it holds lines, has some, and a month they can apply from.</summary>
+    public bool CanSave => HoldsLines && Message is null;
 
     /// <summary>The address that commits a category's amounts.</summary>
     public static string ActionUrl(int year, Guid categoryId) =>
@@ -63,7 +70,8 @@ public sealed record BudgetPlanFormModel(
         DateOnly currentMonth,
         int? fromMonth = null,
         IReadOnlyDictionary<Guid, string>? typed = null,
-        FormErrors? errors = null)
+        FormErrors? errors = null,
+        bool holdsLines = true)
     {
         int[] open = OpenMonths(query.Year, currentMonth);
         int? from = fromMonth is { } chosen && open.Contains(chosen) ? chosen : open.Length > 0 ? open[0] : null;
@@ -81,6 +89,7 @@ public sealed record BudgetPlanFormModel(
             $"{ActionUrl(query.Year, category.Id)}/form",
             category.Name,
             query.Panel ?? string.Empty,
+            query.Open ?? string.Empty,
             from?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             [.. open.Select(month => new MnlOption(month.ToString(CultureInfo.InvariantCulture), MonthName(query.Year, month)))],
             [
@@ -95,9 +104,14 @@ public sealed record BudgetPlanFormModel(
             ],
             (query with { Edit = null }).Url(),
             message,
-            open.Length > 0 ? BudgetLinePanelModel.NewUrl(query.Year, category.Id) : null,
+            holdsLines && open.Length > 0 ? BudgetLinePanelModel.NewUrl(query.Year, category.Id) : null,
             $"Add a line to {category.Name}",
-            errors ?? FormErrors.None);
+            errors ?? FormErrors.None,
+            category.ParentId is null ? BudgetCategoryFormModel.NewUrl(query.Year, category.Id) : null,
+            $"Add a subcategory to {category.Name}",
+            BudgetCategoryPanelModel.Url(query.Year, category.Id),
+            $"Rename, move or remove {category.Name}",
+            holdsLines);
     }
 
     /// <summary>The months of a year whose plan can still change: from the current month to December.</summary>
