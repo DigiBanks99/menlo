@@ -117,7 +117,7 @@ public sealed class BudgetMonthTablePageTests(PostgresApiFixture fixture) : Test
 
         void ItShouldHaveTheSixColumnsAfterTheCategory() =>
             folded.QuerySelectorAll("[data-testid='budget-month-table'] thead th").Select(th => Plain(th.TextContent)).ShouldBe(
-                ["Category", "Type", "Planned", "Actual", "Variance", "Year to date (planned / actual)", "How it is doing"]);
+                ["Category ↔", "Type", "Planned", "Actual", "Variance", "Year to date (planned / actual)", "How it is doing"]);
 
         void ItShouldSumTheCategoryAndNotJudgeIt()
         {

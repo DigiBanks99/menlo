@@ -303,3 +303,74 @@
     color: var(--mnl-subtext);
     font-weight: var(--mnl-weight-regular);
 }
+
+/* The toggle in the Category header widens the name column; it only shows on a small screen */
+.budget-grid__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mnl-space-2);
+}
+
+.budget-grid__names-toggle {
+    display: none;
+    padding: 0 var(--mnl-space-2);
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-sm);
+    background: var(--mnl-surface);
+    color: var(--mnl-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.budget-grid__names-toggle[aria-pressed="true"] {
+    background: var(--mnl-accent-soft);
+    border-color: var(--mnl-accent);
+}
+
+.budget-grid__names-toggle:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+}
+
+/* Small screens: the Category column folds to a narrow strip of names (6.5rem), so months show beside it; the toggle
+   opens it to full width, with types and notes, until tapped again. budget-rail.js sets data-names. */
+@media (max-width: 48rem) {
+    .budget-grid__names-toggle {
+        display: inline-block;
+    }
+
+    .budget-grid__table[data-names="narrow"] .budget-grid__name {
+        min-inline-size: 6.5rem;
+        inline-size: 6.5rem;
+        max-inline-size: 6.5rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 0.7rem;
+    }
+
+    .budget-grid__table[data-names="narrow"] thead .budget-grid__name {
+        overflow-wrap: normal;
+        font-size: var(--mnl-text-xs);
+    }
+
+    .budget-grid__table[data-names="narrow"] .budget-grid__label {
+        gap: var(--mnl-space-1);
+    }
+
+    .budget-grid__table[data-names="narrow"] tr[data-level="child"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="line"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="unsorted"] .budget-grid__label {
+        padding-inline-start: var(--mnl-space-2);
+    }
+
+    .budget-grid__table[data-names="narrow"] tr[data-level="line"][data-under="child"] .budget-grid__label,
+    .budget-grid__table[data-names="narrow"] tr[data-level="unsorted"][data-under="child"] .budget-grid__label {
+        padding-inline-start: var(--mnl-space-4);
+    }
+
+    .budget-grid__table[data-names="narrow"] .budget-grid__type,
+    .budget-grid__table[data-names="narrow"] .budget-grid__note,
+    .budget-grid__table[data-names="narrow"] .budget-grid__proposed {
+        display: none;
+    }
+}

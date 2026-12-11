@@ -10,10 +10,17 @@
 *@
 <div class="budget-grid" data-testid="budget-grid">
     <div class="budget-grid__scroll" role="region" aria-label="@($"{Model.Title} grid")" tabindex="0">
-        <table class="budget-grid__table">
+        <table class="budget-grid__table" data-names="narrow">
             <thead>
                 <tr>
-                    <th scope="col" class="budget-grid__name">Category</th>
+                    <th scope="col" class="budget-grid__name">
+                        <span class="budget-grid__head">
+                            Category
+                            <button type="button" class="budget-grid__names-toggle" data-budget-names aria-pressed="false" aria-label="Show full category names" data-testid="budget-names-toggle">
+                                <span aria-hidden="true">↔</span>
+                            </button>
+                        </span>
+                    </th>
                     @foreach (BudgetMonthTile month in Model.Months)
                     {
                         <th scope="col" class="@month.ColumnClass" data-month="@month.State" abbr="@month.FullName" data-testid="budget-grid-month">

@@ -188,3 +188,72 @@ a.month-table__toggle:hover {
 .month-table__table tfoot td.month-table__col--frozen {
     background: var(--mnl-surface-muted);
 }
+
+/* The toggle in the Category header widens the name column; it only shows on a small screen */
+.month-table__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mnl-space-2);
+}
+
+.month-table__names-toggle {
+    display: none;
+    padding: 0 var(--mnl-space-2);
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-sm);
+    background: var(--mnl-surface);
+    color: var(--mnl-text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.month-table__names-toggle[aria-pressed="true"] {
+    background: var(--mnl-accent-soft);
+    border-color: var(--mnl-accent);
+}
+
+.month-table__names-toggle:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+}
+
+/* Small screens: as in the grid, the Category column folds to a narrow strip of names until the toggle widens it */
+@media (max-width: 48rem) {
+    .month-table__names-toggle {
+        display: inline-block;
+    }
+
+    .month-table__table[data-names="narrow"] .month-table__name {
+        min-inline-size: 6.5rem;
+        inline-size: 6.5rem;
+        max-inline-size: 6.5rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 0.7rem;
+    }
+
+    .month-table__table[data-names="narrow"] thead .month-table__name {
+        overflow-wrap: normal;
+        font-size: var(--mnl-text-xs);
+    }
+
+    .month-table__table[data-names="narrow"] .month-table__label {
+        gap: var(--mnl-space-1);
+    }
+
+    .month-table__table[data-names="narrow"] tr[data-level="child"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="line"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="unsorted"] .month-table__label {
+        padding-inline-start: var(--mnl-space-2);
+    }
+
+    .month-table__table[data-names="narrow"] tr[data-level="line"][data-under="child"] .month-table__label,
+    .month-table__table[data-names="narrow"] tr[data-level="unsorted"][data-under="child"] .month-table__label {
+        padding-inline-start: var(--mnl-space-4);
+    }
+
+    .month-table__table[data-names="narrow"] .month-table__tag,
+    .month-table__table[data-names="narrow"] .month-table__note {
+        display: none;
+    }
+}

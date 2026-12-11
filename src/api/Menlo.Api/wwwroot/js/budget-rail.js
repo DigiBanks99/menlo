@@ -52,3 +52,35 @@
     close(true);
   });
 })();
+
+// The Category column's width toggle on small screens: the grid and the month table start with a narrow strip of names
+// and the toggle in the column's header widens it until tapped again. Remembered for the tab and reapplied after the
+// frame swaps, so opening a category or changing month keeps the column as it was.
+(function () {
+  if (window.__budgetNames) return;
+  window.__budgetNames = true;
+
+  function isWide() {
+    try { return sessionStorage.getItem('budget-names') === 'wide'; } catch (e) { return false; }
+  }
+
+  function apply() {
+    var wide = isWide();
+    document.querySelectorAll('table[data-names]').forEach(function (table) {
+      table.dataset.names = wide ? 'wide' : 'narrow';
+    });
+    document.querySelectorAll('[data-budget-names]').forEach(function (button) {
+      button.setAttribute('aria-pressed', wide ? 'true' : 'false');
+      button.setAttribute('aria-label', wide ? 'Show short category names' : 'Show full category names');
+    });
+  }
+
+  document.addEventListener('click', function (event) {
+    if (!event.target.closest || !event.target.closest('[data-budget-names]')) return;
+    try { sessionStorage.setItem('budget-names', isWide() ? 'narrow' : 'wide'); } catch (e) { /* storage blocked: nothing to remember */ }
+    apply();
+  });
+
+  document.addEventListener('htmx:afterSettle', apply);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
+})();
