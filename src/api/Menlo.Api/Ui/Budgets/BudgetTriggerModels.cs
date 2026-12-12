@@ -13,7 +13,13 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Items">The triggers; empty while there are none.</param>
 /// <param name="Add">The form that adds a trigger.</param>
 /// <param name="Empty">What the list says while it is empty, or null while there are triggers.</param>
-public sealed record BudgetTriggersModel(IReadOnlyList<BudgetTriggerItem> Items, BudgetTriggerAddFormModel Add, string? Empty)
+/// <param name="Folded">The triggers year copy folded into the year as happened, each with its "Not happened" button; empty
+/// when the budget folded nothing.</param>
+public sealed record BudgetTriggersModel(
+    IReadOnlyList<BudgetTriggerItem> Items,
+    BudgetTriggerAddFormModel Add,
+    string? Empty,
+    IReadOnlyList<BudgetTriggerItem> Folded)
 {
     /// <summary>The address of a year's triggers.</summary>
     public static string BaseUrl(int year) => $"{BudgetQuery.Path}/{year.ToString(CultureInfo.InvariantCulture)}/triggers";
@@ -26,12 +32,22 @@ public sealed record BudgetTriggersModel(IReadOnlyList<BudgetTriggerItem> Items,
     /// <param name="triggers">The year's triggers.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <param name="emptyText">What the list says while there are no triggers.</param>
-    public static BudgetTriggersModel For(int year, IReadOnlyList<TriggerDto> triggers, DateOnly currentMonth, string emptyText) =>
+    /// <param name="folded">The triggers year copy folded into the year; none when the budget folded nothing.</param>
+    public static BudgetTriggersModel For(
+        int year,
+        IReadOnlyList<TriggerDto> triggers,
+        DateOnly currentMonth,
+        string emptyText,
+        IReadOnlyList<FoldedTriggerDto>? folded = null) =>
         new(
             [.. triggers.OrderBy(t => t.ExpectedMonth).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(t => BudgetTriggerItem.For(year, t, currentMonth))],
             BudgetTriggerAddFormModel.For(year, currentMonth),
-            triggers.Count == 0 ? emptyText : null);
+            triggers.Count == 0 ? emptyText : null,
+            [.. (folded ?? []).Select(f => BudgetTriggerItem.ForFolded(year, f, currentMonth))]);
+
+    /// <summary>The address that puts a folded trigger back.</summary>
+    public static string FoldedNotHappenedUrl(int year, Guid foldedTriggerId) => $"{BaseUrl(year)}/folded/{foldedTriggerId}/not-happened";
 }
 
 /// <summary>
@@ -87,6 +103,23 @@ public sealed record BudgetTriggerItem(
             $"Mark {trigger.Name} as happened",
             "Not happened");
     }
+
+    /// <summary>The list row for a trigger the budget folded in as happened: it can only be put back.</summary>
+    public static BudgetTriggerItem ForFolded(int year, FoldedTriggerDto folded, DateOnly currentMonth) =>
+        new(
+            folded.Id,
+            folded.Name,
+            BudgetPlanFormModel.MonthName(year, folded.ExpectedMonth),
+            "Happened",
+            MnlTone.Success,
+            true,
+            BudgetCalendar.FirstOpenMonth(year, currentMonth) <= 12,
+            string.Empty,
+            string.Empty,
+            BudgetTriggersModel.FoldedNotHappenedUrl(year, folded.Id),
+            string.Empty,
+            string.Empty,
+            "Not happened");
 }
 
 /// <summary>

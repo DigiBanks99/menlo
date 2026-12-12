@@ -32,3 +32,11 @@ public sealed record TriggerDto(Guid Id, string Name, int ExpectedMonth, Trigger
 /// <param name="NextYear">The year of the budget the reversal reached, or <see langword="null"/> when next year held no
 /// record of the trigger.</param>
 public sealed record TriggerPutBackDto(TriggerDto Trigger, int? NextYear);
+
+/// <summary>
+/// A trigger that had happened when the budget was copied from the year before, and was folded into it.
+/// </summary>
+/// <param name="Id">The folded trigger's ID, which puts it back.</param>
+/// <param name="Name">The trigger's name.</param>
+/// <param name="ExpectedMonth">The month, from 1 to 12, it had in the year it came from.</param>
+public sealed record FoldedTriggerDto(Guid Id, string Name, int ExpectedMonth);

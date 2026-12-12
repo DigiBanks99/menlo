@@ -25,6 +25,7 @@ internal static class BudgetTriggersEndpoints
         budgets.MapPut("{year:int}/triggers/{triggerId:guid}", Update);
         budgets.MapPost("{year:int}/triggers/{triggerId:guid}/realize", Realize);
         budgets.MapPost("{year:int}/triggers/{triggerId:guid}/not-happened", NotHappened);
+        budgets.MapPost("{year:int}/triggers/folded/{foldedTriggerId:guid}/not-happened", FoldedNotHappened);
 
         return budgets;
     }
@@ -188,6 +189,36 @@ internal static class BudgetTriggersEndpoints
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context)
             : Gone(context, unrealized.Error);
+    }
+
+    private static async Task<IResult> FoldedNotHappened(
+        int year,
+        Guid foldedTriggerId,
+        HttpContext context,
+        BudgetTriggerHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<TriggerDto, BudgetError> unfolded = await handlers.UnfoldAsync(year, foldedTriggerId, cancellationToken);
+        if (unfolded.IsSuccess)
+        {
+            return new HxResponse()
+                .Toast($"{unfolded.Value.Name} is expected again.")
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context);
+        }
+
+        if (unfolded.Error is BudgetNotFoundError or TriggerNotFoldedError)
+        {
+            // The year or the entry has gone: say so, reload the lists, and answer 404
+            new HxResponse()
+                .Toast(unfolded.Error.Message, MnlTone.Error)
+                .Raise(UiEvents.BudgetChanged)
+                .Apply(context.Response);
+
+            return Results.NotFound();
+        }
+
+        return Gone(context, unfolded.Error);
     }
 
     private static async Task<(TriggerDto? Trigger, BudgetError? Missing)> FindAsync(
