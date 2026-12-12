@@ -252,13 +252,14 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
 
     /// <summary>
     /// Removes a category from the budget, for good. Only an empty category can go: that means one without
-    /// subcategories or lines, and the unsorted splits that later join the rule are added to
-    /// <see cref="IsEmpty"/>.
+    /// subcategories or lines, and with no unsorted splits on it. Payments live outside the budget, so the caller
+    /// says whether any unsorted split is on the category.
     /// </summary>
     /// <param name="categoryId">The category to remove.</param>
-    /// <returns>Nothing on success, or why it can't be removed: the budget has no such category, or the category isn't
-    /// empty.</returns>
-    public UnitResult<BudgetError> RemoveCategory(CategoryId categoryId)
+    /// <param name="hasUnsortedSplits">Whether any payment of this budget has an unsorted split on the category.</param>
+    /// <returns>Nothing on success, or why it can't be removed: the budget has no such category, the category isn't
+    /// empty, or it holds unsorted splits.</returns>
+    public UnitResult<BudgetError> RemoveCategory(CategoryId categoryId, bool hasUnsortedSplits)
     {
         Category? category = _categories.Find(c => c.Id == categoryId);
         if (category is null)
@@ -269,6 +270,11 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
         if (!IsEmpty(category))
         {
             return new CategoryNotEmptyError(categoryId);
+        }
+
+        if (hasUnsortedSplits)
+        {
+            return new CategoryHasUnsortedSplitsError(categoryId);
         }
 
         _categories.Remove(category);
@@ -287,7 +293,7 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// <returns><see langword="true"/> when no category has it as its parent.</returns>
     public bool IsLowestLevel(CategoryId categoryId) => !_categories.Exists(c => c.ParentId == categoryId);
 
-    // The one place that decides whether a category may be removed. Unsorted splits join it in a later Spec.
+    // Whether a category holds nothing the budget itself knows of. Unsorted splits are payments', so the caller says.
     private bool IsEmpty(Category category) =>
         IsLowestLevel(category.Id)
         && !_lines.Exists(line => line.CategoryId == category.Id)

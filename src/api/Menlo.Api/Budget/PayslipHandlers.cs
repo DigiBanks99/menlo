@@ -132,7 +132,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         PayslipId id = new(payslipId);
         Payslip? payslip = budget.Payslips.FirstOrDefault(p => p.Id == id);
         LineUsage usage = payslip is null
-            ? new LineUsage(false, false)
+            ? new LineUsage(false, false, false)
             : await lineUsage.OfAsync(payslip.NetPayLineId, cancellationToken);
         UnitResult<BudgetError> removed = budget.RemovePayslip(id, usage.HasPayments, usage.HasFrozenPlannedAmount);
         if (removed.IsSuccess && save)

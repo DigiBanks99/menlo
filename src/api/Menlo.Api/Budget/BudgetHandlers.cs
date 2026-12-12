@@ -320,7 +320,12 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
             return new BudgetNotFoundError(year);
         }
 
-        UnitResult<BudgetError> removed = budget.RemoveCategory(new CategoryId(categoryId));
+        CategoryId id = new(categoryId);
+        bool hasUnsortedSplits = await context.Payments
+            .AnyAsync(
+                payment => payment.BudgetId == budget.Id && payment.Splits.Any(split => split.CategoryId == id),
+                cancellationToken);
+        UnitResult<BudgetError> removed = budget.RemoveCategory(id, hasUnsortedSplits);
         if (removed.IsFailure)
         {
             return removed.Error;
