@@ -691,9 +691,9 @@ public sealed class BudgetProposalChangeTests
         ProposalChange gym = f.Budget.StageNewLine(
             f.Proposal.Id, NewLineIn(f, "Gym") with { CategoryId = leisure.Id }, Members, Tags).Value;
 
-        UnitResult<BudgetError> refused = f.Budget.RemoveCategory(leisure.Id);
+        UnitResult<BudgetError> refused = f.Budget.RemoveCategory(leisure.Id, hasUnsortedSplits: false);
         f.Budget.TakeOutProposalChange(f.Proposal.Id, gym.Id);
-        UnitResult<BudgetError> allowed = f.Budget.RemoveCategory(leisure.Id);
+        UnitResult<BudgetError> allowed = f.Budget.RemoveCategory(leisure.Id, hasUnsortedSplits: false);
 
         refused.Error.ShouldBeOfType<CategoryNotEmptyError>();
         allowed.IsSuccess.ShouldBeTrue();

@@ -274,6 +274,7 @@ public static class BudgetEndpoints
             BudgetNotFoundError => Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
             CategoryNotFoundError => Problem(removed.Error, "The year has no such category", StatusCodes.Status404NotFound),
             CategoryNotEmptyError => Problem(removed.Error, "The category isn't empty", StatusCodes.Status409Conflict),
+            CategoryHasUnsortedSplitsError => Problem(removed.Error, "The category has unsorted splits", StatusCodes.Status409Conflict),
             _ => Problem(removed.Error, "The category can't be removed", StatusCodes.Status400BadRequest)
         };
     }

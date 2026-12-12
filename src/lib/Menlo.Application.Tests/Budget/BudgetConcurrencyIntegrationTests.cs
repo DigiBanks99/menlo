@@ -137,7 +137,7 @@ public sealed class BudgetConcurrencyIntegrationTests(PersistenceFixture fixture
 
         using BudgetSession second = await OpenAsync(year);
         Category home = second.Budget.Categories.Single();
-        second.Budget.RemoveCategory(home.Id).IsSuccess.ShouldBeTrue();
+        second.Budget.RemoveCategory(home.Id, hasUnsortedSplits: false).IsSuccess.ShouldBeTrue();
         await second.SaveAsync();
         BudgetAggregate stored = (await LoadAsync(year))!;
 

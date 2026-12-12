@@ -174,8 +174,7 @@ public sealed class CategoryNotFoundError(CategoryId categoryId)
 }
 
 /// <summary>
-/// Error indicating a category can't be removed because it isn't empty: it still has subcategories (and, in later
-/// Specs, lines or unsorted splits).
+/// Error indicating a category can't be removed because it isn't empty: it still has subcategories or lines.
 /// </summary>
 /// <param name="categoryId">The category that isn't empty.</param>
 public sealed class CategoryNotEmptyError(CategoryId categoryId)
@@ -183,6 +182,20 @@ public sealed class CategoryNotEmptyError(CategoryId categoryId)
 {
     /// <summary>
     /// Gets the category that isn't empty.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
+/// Error indicating a category can't be removed because payments have unsorted splits on it. Sorting them onto lines
+/// is how they leave the category.
+/// </summary>
+/// <param name="categoryId">The category that holds unsorted splits.</param>
+public sealed class CategoryHasUnsortedSplitsError(CategoryId categoryId)
+    : BudgetError("Budget.CategoryHasUnsortedSplits", "The category has unsorted splits, so it can't be removed. Sort them onto lines first.")
+{
+    /// <summary>
+    /// Gets the category that holds unsorted splits.
     /// </summary>
     public CategoryId CategoryId { get; } = categoryId;
 }

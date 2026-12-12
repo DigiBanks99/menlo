@@ -654,6 +654,78 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
     }
 
     [Test]
+    public async Task ALineWithAPaymentIsNotRemoved()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        await RecordAsync(client, year, Request(setup, 3, 100m, null, (setup.Water.Id, null, 100m)));
+        (await NothingAsync(client, year, setup.Water.Id, 5)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/lines/{setup.Water.Id}", Cancellation);
+        using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        int stored = await StoredCountAsync(factory, year);
+
+        ItShouldBeRefusedAsInUse();
+        ItShouldKeepEveryPayment();
+
+        void ItShouldBeRefusedAsInUse() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Conflict),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.LineInUse"));
+
+        void ItShouldKeepEveryPayment() => stored.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task ALineWithOnlyNothingThisMonthIsRemovedWithThosePayments()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        (await NothingAsync(client, year, setup.Water.Id, 3)).EnsureSuccessStatusCode();
+        (await NothingAsync(client, year, setup.Water.Id, 4)).EnsureSuccessStatusCode();
+        await RecordAsync(client, year, Request(setup, 3, 50m, null, (setup.Rates.Id, null, 50m)));
+
+        HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/lines/{setup.Water.Id}", Cancellation);
+        int stored = await StoredCountAsync(factory, year);
+
+        ItShouldRemoveTheLine();
+        ItShouldRemoveItsNothingThisMonthPaymentsAndNoOthers();
+
+        void ItShouldRemoveTheLine() => response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        void ItShouldRemoveItsNothingThisMonthPaymentsAndNoOthers() => stored.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task ACategoryWithUnsortedSplitsIsNotRemoved()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        CategoryDto school = (await (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/categories", new AddCategoryRequest("School"), Cancellation))
+            .Content.ReadFromJsonAsync<CategoryDto>(Json, Cancellation)).ShouldNotBeNull();
+        await RecordedAsync(client, year, Request(setup, 3, 80m, null, (null, school.Id, 80m)));
+
+        HttpResponseMessage response = await client.DeleteAsync($"/api/budgets/{year}/categories/{school.Id}", Cancellation);
+        using JsonDocument problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
+        int stored = await StoredCountAsync(factory, year);
+
+        ItShouldBeRefusedForItsUnsortedSplits();
+        ItShouldKeepThePayment();
+
+        void ItShouldBeRefusedForItsUnsortedSplits() => response.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.Conflict),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.CategoryHasUnsortedSplits"));
+
+        void ItShouldKeepThePayment() => stored.ShouldBe(1);
+    }
+
+    [Test]
     public async Task SomeoneWhoIsNotSignedInRecordsAPayment()
     {
         await using TestWebApplicationFactory factory = new() { SimulateUnauthenticated = true, ConfigurationOverrides = BudgetOn };

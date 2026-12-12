@@ -256,11 +256,11 @@ public sealed partial class Budget
 
     /// <summary>
     /// Removes a line. A line with payments, or with an amount planned in a month that is already frozen, can't be
-    /// removed: ending it, by a dated change to R0, is how its plan stops. Whether either is so lives outside the
-    /// budget, so the caller says.
+    /// removed: ending it, by a dated change to R0, is how its plan stops. Nothing this month doesn't count as a
+    /// payment here: it goes with the line. Whether either is so lives outside the budget, so the caller says.
     /// </summary>
     /// <param name="lineId">The line to remove.</param>
-    /// <param name="hasPayments">Whether any payment was recorded against the line.</param>
+    /// <param name="hasPayments">Whether any payment other than Nothing this month has a split on the line.</param>
     /// <param name="hasFrozenPlannedAmount">Whether the line has a non-zero planned amount in a frozen month.</param>
     /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget or it is in use.</returns>
     public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount)

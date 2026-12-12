@@ -258,10 +258,23 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
 
         LineId id = new(lineId);
         LineUsage usage = await lineUsage.OfAsync(id, cancellationToken);
-        UnitResult<BudgetError> removed = budget.RemoveLine(id, usage.HasPayments, usage.HasFrozenPlannedAmount);
+        UnitResult<BudgetError> removed = budget.RemoveLine(id, usage.HasPaymentsToKeep, usage.HasFrozenPlannedAmount);
         if (removed.IsFailure)
         {
             return removed;
+        }
+
+        // What is left on the line is Nothing this month, which goes with it
+        if (usage.HasPayments)
+        {
+            List<Payment> nothing = await context.Payments
+                .Where(payment => payment.BudgetId == budget.Id && payment.Splits.Any(split => split.LineId == id))
+                .ToListAsync(cancellationToken);
+            foreach (Payment payment in nothing)
+            {
+                payment.Remove();
+                context.Payments.Remove(payment);
+            }
         }
 
         if (save)

@@ -19,7 +19,7 @@ public sealed class BudgetRemoveCategoryTests
         Category school = budget.AddCategory("School", parentId: null).Value;
         budget.ClearDomainEvents();
 
-        UnitResult<BudgetError> result = budget.RemoveCategory(home.Id);
+        UnitResult<BudgetError> result = budget.RemoveCategory(home.Id, hasUnsortedSplits: false);
 
         ItShouldBeRemoved();
         ItShouldKeepTheOthers();
@@ -41,7 +41,7 @@ public sealed class BudgetRemoveCategoryTests
         Category home = budget.AddCategory("Home", parentId: null).Value;
         Category electricity = budget.AddCategory("Electricity", home.Id).Value;
 
-        UnitResult<BudgetError> result = budget.RemoveCategory(electricity.Id);
+        UnitResult<BudgetError> result = budget.RemoveCategory(electricity.Id, hasUnsortedSplits: false);
 
         ItShouldBeRemoved();
         ItShouldLeaveItsParent();
@@ -59,7 +59,7 @@ public sealed class BudgetRemoveCategoryTests
         Category electricity = budget.AddCategory("Electricity", home.Id).Value;
         budget.ClearDomainEvents();
 
-        UnitResult<BudgetError> result = budget.RemoveCategory(home.Id);
+        UnitResult<BudgetError> result = budget.RemoveCategory(home.Id, hasUnsortedSplits: false);
 
         ItShouldBeRefusedAsNotEmpty();
         ItShouldLeaveTheTreeAsItWas();
@@ -80,9 +80,9 @@ public sealed class BudgetRemoveCategoryTests
         BudgetAggregate budget = NewBudget();
         Category home = budget.AddCategory("Home", parentId: null).Value;
         Category electricity = budget.AddCategory("Electricity", home.Id).Value;
-        budget.RemoveCategory(electricity.Id);
+        budget.RemoveCategory(electricity.Id, hasUnsortedSplits: false);
 
-        UnitResult<BudgetError> result = budget.RemoveCategory(home.Id);
+        UnitResult<BudgetError> result = budget.RemoveCategory(home.Id, hasUnsortedSplits: false);
 
         ItShouldBeRemoved();
 
@@ -103,7 +103,7 @@ public sealed class BudgetRemoveCategoryTests
             new HashSet<BeneficiaryTagId>());
         budget.ClearDomainEvents();
 
-        UnitResult<BudgetError> result = budget.RemoveCategory(water.Id);
+        UnitResult<BudgetError> result = budget.RemoveCategory(water.Id, hasUnsortedSplits: false);
 
         ItShouldBeRefusedAsNotEmpty();
         ItShouldLeaveTheCategoryAndItsLine();
@@ -119,13 +119,35 @@ public sealed class BudgetRemoveCategoryTests
     }
 
     [Test]
+    public void ACategoryWithUnsortedSplitsIsNotRemoved()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category water = budget.AddCategory("Water", parentId: null).Value;
+        budget.ClearDomainEvents();
+
+        UnitResult<BudgetError> result = budget.RemoveCategory(water.Id, hasUnsortedSplits: true);
+
+        ItShouldBeRefusedForItsUnsortedSplits();
+        ItShouldLeaveTheCategory();
+        ItShouldAnnounceNothing();
+
+        void ItShouldBeRefusedForItsUnsortedSplits() => result.Error.ShouldBeOfType<CategoryHasUnsortedSplitsError>().ShouldSatisfyAllConditions(
+            e => e.Code.ShouldBe("Budget.CategoryHasUnsortedSplits"),
+            e => e.CategoryId.ShouldBe(water.Id));
+
+        void ItShouldLeaveTheCategory() => budget.Categories.ShouldBe([water]);
+
+        void ItShouldAnnounceNothing() => budget.DomainEvents.ShouldBeEmpty();
+    }
+
+    [Test]
     public void ACategoryTheBudgetDoesNotHaveIsRemoved()
     {
         BudgetAggregate budget = NewBudget();
         Category home = budget.AddCategory("Home", parentId: null).Value;
         CategoryId unknown = CategoryId.NewId();
 
-        UnitResult<BudgetError> result = budget.RemoveCategory(unknown);
+        UnitResult<BudgetError> result = budget.RemoveCategory(unknown, hasUnsortedSplits: false);
 
         ItShouldBeRefusedAsUnknown();
         ItShouldLeaveTheTreeAsItWas();
@@ -140,7 +162,7 @@ public sealed class BudgetRemoveCategoryTests
     {
         BudgetAggregate budget = NewBudget();
         Category home = budget.AddCategory("Home", parentId: null).Value;
-        budget.RemoveCategory(home.Id);
+        budget.RemoveCategory(home.Id, hasUnsortedSplits: false);
 
         Result<Category, BudgetError> result = budget.AddCategory("Home", parentId: null);
 

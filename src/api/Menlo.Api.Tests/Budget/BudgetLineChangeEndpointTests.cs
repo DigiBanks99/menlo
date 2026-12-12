@@ -416,7 +416,7 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
             BudgetOn,
             configureServices: services => services.AddScoped<ILineUsage>(
-                _ => new FixedUsage(new LineUsage(hasPayments, hasFrozenPlannedAmount))));
+                _ => new FixedUsage(new LineUsage(hasPayments, hasFrozenPlannedAmount, hasPayments))));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (int year, CategoryDto water) = await CreateBudgetWithCategoryAsync(client);
         User wilma = await NewMemberAsync(factory);
