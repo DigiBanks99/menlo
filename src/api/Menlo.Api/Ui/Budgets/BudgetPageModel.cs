@@ -23,7 +23,7 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="TaxYear">Whether a rental unit's view shows its tax-year report, March of the year to the next February, in place of the grid.</param>
 /// <param name="Open">The categories opened in the grid, as their IDs joined by commas; every category is folded by default.</param>
 /// <param name="Fold">The sections folded to their totals: "income", "expenses" or "all"; every section is open by default.</param>
-public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false, string? Open = null, string? Fold = null)
+public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = null, int? Month = null, string? View = null, string? Who = null, bool TaxYear = false, string? Open = null, string? Fold = null, string? Pay = null)
 {
     /// <summary>The page's address.</summary>
     public const string Path = "/budgets";
@@ -33,13 +33,13 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// the rail, and anything but a category ID closes the form.
     /// </summary>
     public static BudgetQuery From(HttpRequest request, int currentYear) =>
-        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"], request.Query["open"], request.Query["fold"]);
+        From(request.Query["year"], request.Query["panel"], request.Query["edit"], currentYear, request.Query["month"], request.Query["view"], request.Query["who"], request.Query["taxyear"], request.Query["open"], request.Query["fold"], request.Query["pay"]);
 
     /// <summary>
     /// Reads the page's state from the values a request sent for it. A month that isn't 1 to 12 shows the grid, and a
     /// view that is neither "household", a member's ID nor a rental unit's shows the whole plan. A filter that names no one shows every line.
     /// </summary>
-    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null, string? open = null, string? fold = null)
+    public static BudgetQuery From(string? year, string? panel, string? edit, int currentYear, string? month = null, string? view = null, string? who = null, string? taxYear = null, string? open = null, string? fold = null, string? pay = null)
     {
         int parsedYear = int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
                    && parsed is >= BudgetAggregate.MinYear and <= BudgetAggregate.MaxYear
@@ -59,7 +59,8 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             BudgetWhoFilter.Normalise(who),
             taxYear == "1" && parsedView?.StartsWith(BudgetViewPickerModel.RentalPrefix, StringComparison.Ordinal) == true,
             OpenOf(open),
-            FoldOf(fold));
+            FoldOf(fold),
+            BudgetPaymentsTarget.Parse(pay)?.Value);
     }
 
     /// <summary>The value of <c>open</c> that opens every category.</summary>
@@ -186,6 +187,11 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
             url += $"&fold={Fold}";
         }
 
+        if (Pay is not null)
+        {
+            url += $"&pay={Pay}";
+        }
+
         return Edit is { } edit ? $"{url}&edit={edit}" : url;
     }
 
@@ -197,6 +203,16 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
 
     /// <summary>The address with a month's table open, or the grid again when it is the one already open.</summary>
     public string ToggleMonth(int month) => (this with { Month = Month == month ? null : month }).Url();
+
+    /// <summary>The payments the query opens under a line, or none.</summary>
+    public BudgetPaymentsTarget? PayTarget => BudgetPaymentsTarget.Parse(Pay);
+
+    /// <summary>The address with a line's month of payments open under it, or closed when it is the one already open.</summary>
+    public string TogglePay(Guid lineId, int month)
+    {
+        string value = new BudgetPaymentsTarget(lineId, month).Value;
+        return (this with { Pay = Pay == value ? null : value }).Url();
+    }
 
     /// <summary>The address with a category's form open, or closed when it is the one already open.</summary>
     public string ToggleEdit(Guid categoryId) => (this with { Edit = Edit == categoryId ? null : categoryId }).Url();
@@ -248,8 +264,16 @@ public sealed record BudgetPageModel(
     BudgetWhoNoticeModel? Filter = null,
     BudgetTaxYearModel? TaxYear = null,
     IReadOnlyList<BudgetGridSection>? Sections = null,
-    IReadOnlyList<BudgetMonthTile>? NetTiles = null)
+    IReadOnlyList<BudgetMonthTile>? NetTiles = null,
+    BudgetQuery? Query = null,
+    BudgetPaymentsModel? Payments = null)
 {
+    /// <summary>The address that opens a line's month of payments under it, or closes it; none for a page that has no query.</summary>
+    public string? PayUrl(Guid lineId, int month) => Query?.TogglePay(lineId, month);
+
+    /// <summary>Whether a line's month of payments is open under it.</summary>
+    public bool IsPayOpen(Guid lineId, int month) => Payments is { } open && open.LineId == lineId && open.Month == month;
+
     /// <summary>The grid's sections; none while the year has no budget.</summary>
     public IReadOnlyList<BudgetGridSection> GridSections => Sections ?? [];
 
@@ -319,6 +343,7 @@ public sealed record BudgetPageModel(
     /// <param name="beneficiaries">Who each line is for, by line ID, which the filter reads; none while it isn't loaded.</param>
     /// <param name="rentalUnits">The household's rental units, for the Year tools section; none while it isn't loaded.</param>
     /// <param name="taxYear">The rental unit's tax-year report, read while the query asks for it.</param>
+    /// <param name="payments">The month of payments the query opens under a line, or none.</param>
     /// <param name="foldedTriggers">The triggers year copy folded into the year, for the Triggers section; none when not loaded.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
@@ -342,7 +367,8 @@ public sealed record BudgetPageModel(
         IReadOnlyDictionary<Guid, BeneficiaryDto>? beneficiaries = null,
         IReadOnlyList<RentalUnitDto>? rentalUnits = null,
         RentalTaxYearDto? taxYear = null,
-        IReadOnlyList<FoldedTriggerDto>? foldedTriggers = null)
+        IReadOnlyList<FoldedTriggerDto>? foldedTriggers = null,
+        BudgetPaymentsModel? payments = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -430,7 +456,9 @@ public sealed record BudgetPageModel(
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,
             sections,
-            netRow);
+            netRow,
+            query,
+            payments);
     }
 
     // The strip's tiles, unless the "Who it is for" filter is set: then the net of the lines it lets through, so the

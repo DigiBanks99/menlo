@@ -1,0 +1,223 @@
+using Menlo.Api.Budget;
+using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
+using System.Globalization;
+
+namespace Menlo.Api.Ui.Budgets;
+
+/// <summary>
+/// The line and month whose payments the budget page shows under the line, as the query's <c>pay</c> reads
+/// <c>{lineId}-{month}</c>.
+/// </summary>
+/// <param name="LineId">The line.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+public sealed record BudgetPaymentsTarget(Guid LineId, int Month)
+{
+    /// <summary>The query value that names the target.</summary>
+    public string Value => $"{LineId}-{Month.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>Reads a query value; anything that isn't a line's ID and a month from 1 to 12 names nothing.</summary>
+    public static BudgetPaymentsTarget? Parse(string? value)
+    {
+        int dash = value?.LastIndexOf('-') ?? -1;
+        if (value is null || dash < 0)
+        {
+            return null;
+        }
+
+        return Guid.TryParse(value.AsSpan(0, dash), out Guid line)
+            && int.TryParse(value.AsSpan(dash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int month)
+            && month is >= 1 and <= 12
+            ? new BudgetPaymentsTarget(line, month)
+            : null;
+    }
+}
+
+/// <summary>
+/// One payment in the row under a line: the payment's share in that line and month.
+/// </summary>
+/// <param name="Date">The date, such as "12 Mar".</param>
+/// <param name="Note">The note, or "No note".</param>
+/// <param name="HasNote">Whether it has one.</param>
+/// <param name="Member">Who made or received it.</param>
+/// <param name="Share">The split's share, such as "R 100.00 of R 250.00", or just the amount when it is the whole payment.</param>
+/// <param name="KindLabel">"Refund" or "Income" for a payment that isn't an expense, otherwise null.</param>
+/// <param name="IsUnsorted">Whether the split is unsorted on a category.</param>
+/// <param name="IsNothingThisMonth">Whether the payment says nothing was paid.</param>
+public sealed record BudgetPaymentItem(
+    string Date,
+    string Note,
+    bool HasNote,
+    string Member,
+    string Share,
+    string? KindLabel,
+    bool IsUnsorted,
+    bool IsNothingThisMonth)
+{
+    /// <summary>The list for the payments a handler read.</summary>
+    public static IReadOnlyList<BudgetPaymentItem> From(IEnumerable<MonthPaymentDto> payments, IReadOnlyDictionary<Guid, string> members) =>
+    [
+        .. payments.Select(payment => new BudgetPaymentItem(
+            payment.Date.ToString("d MMM", CultureInfo.InvariantCulture),
+            payment.IsNothingThisMonth ? "Nothing this month" : string.IsNullOrWhiteSpace(payment.Note) ? "No note" : payment.Note,
+            !payment.IsNothingThisMonth && !string.IsNullOrWhiteSpace(payment.Note),
+            members.GetValueOrDefault(payment.MemberId, "Someone"),
+            payment.SplitAmount == payment.PaymentAmount
+                ? MoneyFormat.Rand(payment.SplitAmount)
+                : $"{MoneyFormat.Rand(payment.SplitAmount)} of {MoneyFormat.Rand(payment.PaymentAmount)}",
+            payment.Kind switch { PaymentKind.Refund => "Refund", PaymentKind.IncomePayment => "Income", _ => null },
+            payment.IsUnsorted,
+            payment.IsNothingThisMonth))
+    ];
+}
+
+/// <summary>A line or a lowest-level category a split can be on, and the direction of the money it holds.</summary>
+/// <param name="Value">"line:{id}" or "category:{id}", which the form sends.</param>
+/// <param name="Label">What the select shows.</param>
+/// <param name="IsIncome">Whether it holds income; a category with no lines holds either.</param>
+/// <param name="IsLine">Whether it is a line; otherwise it is a category, for an unsorted split.</param>
+/// <param name="AnyDirection">Whether a category with no lines suits either direction.</param>
+public sealed record BudgetPaymentTarget(string Value, string Label, bool IsIncome, bool IsLine, bool AnyDirection = false)
+{
+    /// <summary>Whether the target suits a kind: expense payments and refunds go to expenses, income payments to income.</summary>
+    public bool Suits(PaymentKind kind) => AnyDirection || (kind == PaymentKind.IncomePayment) == IsIncome;
+
+    /// <summary>The select's value for a line.</summary>
+    public static string LineValue(Guid id) => $"line:{id}";
+
+    /// <summary>The select's value for a category.</summary>
+    public static string CategoryValue(Guid id) => $"category:{id}";
+}
+
+/// <summary>One split of the form: where it goes and, when the payment has several, how much.</summary>
+public sealed record BudgetPaymentSplitInput(string Target, string Amount);
+
+/// <summary>
+/// The payment form under a line: kind, date, amount, member, note and splits. Every value is the text the member
+/// typed, so the form comes back as it was typed.
+/// </summary>
+public sealed record BudgetPaymentFormModel(
+    int Year,
+    int Month,
+    string Action,
+    string RefreshUrl,
+    string Kind,
+    string Date,
+    string Amount,
+    string Member,
+    bool MemberPicked,
+    string Note,
+    IReadOnlyList<BudgetPaymentSplitInput> Splits,
+    IReadOnlyList<BudgetPaymentTarget> Targets,
+    IReadOnlyList<MnlOption> Members,
+    FormErrors Errors,
+    string? MatchedNote = null)
+{
+    /// <summary>The names of the form's controls.</summary>
+    public const string Changed = "changed";
+
+    /// <summary>The kinds the form offers.</summary>
+    public static IReadOnlyList<MnlOption> Kinds { get; } =
+    [
+        new(nameof(PaymentKind.ExpensePayment), "Expense"),
+        new(nameof(PaymentKind.IncomePayment), "Income"),
+        new(nameof(PaymentKind.Refund), "Refund")
+    ];
+
+    /// <summary>The kind, or the expense kind when it isn't one.</summary>
+    public PaymentKind KindValue => Enum.TryParse(Kind, out PaymentKind kind) && Enum.IsDefined(kind) ? kind : PaymentKind.ExpensePayment;
+
+    /// <summary>Whether the payment has more than one split, so each split shows its own amount.</summary>
+    public bool IsSplit => Splits.Count > 1;
+
+    /// <summary>The line and category choices that suit the kind, for a split's select: lines first, then categories.</summary>
+    public IReadOnlyList<MnlOption> OptionsFor(BudgetPaymentSplitInput split) =>
+    [
+        .. Targets.Where(target => target.Suits(KindValue) && target.IsLine).Select(target => new MnlOption(target.Value, target.Label)),
+        .. Targets.Where(target => target.Suits(KindValue) && !target.IsLine).Select(target => new MnlOption(target.Value, $"{target.Label} (unsorted)"))
+    ];
+
+    /// <summary>The message under the note when its line was picked from an earlier payment.</summary>
+    public string? MatchedMessage => MatchedNote is null ? null : $"Picked from your last payment at \"{MatchedNote}\".";
+
+    /// <summary>The form's input as a payment to record, or the errors that stop it.</summary>
+    public (RecordPaymentRequest? Request, FormErrors Errors) ToRequest()
+    {
+        FormErrors errors = FormErrors.None;
+
+        if (!DateOnly.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            errors.Add("date", "Choose the date of the payment.");
+        }
+
+        if (!TryAmount(Amount, out decimal amount))
+        {
+            errors.Add("amount", "Enter the amount, such as 250.00.");
+        }
+
+        List<PaymentSplitRequest> splits = [];
+        for (int index = 0; index < Splits.Count; index++)
+        {
+            BudgetPaymentSplitInput split = Splits[index];
+            decimal splitAmount = amount;
+            if (IsSplit && !TryAmount(split.Amount, out splitAmount))
+            {
+                errors.Add($"split-amount-{index}", "Enter the split's amount.");
+            }
+
+            string[] parts = split.Target.Split(':', 2);
+            if (parts.Length != 2 || !Guid.TryParse(parts[1], out Guid id))
+            {
+                errors.Add($"split-target-{index}", "Choose a line or a category.");
+            }
+            else
+            {
+                splits.Add(parts[0] == "line"
+                    ? new PaymentSplitRequest(id, null, splitAmount)
+                    : new PaymentSplitRequest(null, id, splitAmount));
+            }
+        }
+
+        if (!errors.IsValid)
+        {
+            return (null, errors);
+        }
+
+        Guid? member = Guid.TryParse(Member, out Guid parsed) ? parsed : null;
+        return (new RecordPaymentRequest(KindValue, date, amount, member, Note, splits), errors);
+    }
+
+    /// <summary>Reads an amount the way a person types it: with a point or a comma, and spaces ignored.</summary>
+    public static bool TryAmount(string text, out decimal amount) =>
+        decimal.TryParse(text.Replace(" ", string.Empty).Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount);
+}
+
+/// <summary>
+/// The row under a line that holds a month's payments: the payments, the form to add one, and Nothing this month.
+/// </summary>
+/// <param name="Year">The budget's year.</param>
+/// <param name="LineId">The line.</param>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Title">"Payments in March", for the heading.</param>
+/// <param name="LineName">The line's name.</param>
+/// <param name="Items">The month's payments, oldest first.</param>
+/// <param name="CloseUrl">The page's address with the row closed.</param>
+/// <param name="NothingUrl">Where Nothing this month posts, or null when something is already recorded.</param>
+/// <param name="Form">The form to add a payment.</param>
+public sealed record BudgetPaymentsModel(
+    int Year,
+    Guid LineId,
+    int Month,
+    string Title,
+    string LineName,
+    IReadOnlyList<BudgetPaymentItem> Items,
+    string CloseUrl,
+    string? NothingUrl,
+    BudgetPaymentFormModel Form)
+{
+    /// <summary>Whether the month has no payments yet.</summary>
+    public bool IsEmpty => Items.Count == 0;
+}

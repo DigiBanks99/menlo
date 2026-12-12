@@ -1,0 +1,63 @@
+/* Pinned to the left of the scroll so it stays in view when the grid scrolls sideways on a phone */
+.budget-payments {
+    position: sticky;
+    left: 0;
+    display: grid;
+    gap: var(--mnl-space-3);
+    box-sizing: border-box;
+    width: min(100%, 44rem);
+    padding: var(--mnl-space-3);
+    background: var(--mnl-surface);
+    border-inline-start: 3px solid var(--mnl-accent);
+}
+
+.budget-payments__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--mnl-space-2);
+}
+
+.budget-payments__head > :last-child {
+    margin-inline-start: auto;
+}
+
+.budget-payments__list {
+    display: grid;
+    gap: var(--mnl-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.budget-payments__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mnl-space-2) var(--mnl-space-3);
+}
+
+.budget-payments__date,
+.budget-payments__member {
+    color: var(--mnl-subtext);
+}
+
+.budget-payments__note {
+    flex: 1 1 8rem;
+    min-width: 0;
+}
+
+.budget-payments__note[data-has-note="false"] {
+    color: var(--mnl-subtext);
+    font-style: italic;
+}
+
+.budget-payments__share {
+    margin-inline-start: auto;
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-payments__add > summary {
+    cursor: pointer;
+    font-weight: var(--mnl-weight-semibold);
+}

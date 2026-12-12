@@ -182,7 +182,7 @@
                                                 <span class="budget-grid__calculated" data-testid="budget-line-calculated"><span class="mnl-visually-hidden">Calculated </span>@calculated</span>
                                                 <BudgetLayers Letters="line.Layers[i]" />
                                             </span>
-                                            <BudgetActual Cell="line.ActualIn(i)" />
+                                            <BudgetActual Cell="line.ActualIn(i)" Href="@Model.PayUrl(line.Id, i + 1)" Expanded="@Model.IsPayOpen(line.Id, i + 1)" />
                                         </div>
                                     </td>
                                 }
@@ -195,13 +195,13 @@
                                                 <ins class="budget-grid__now" data-testid="budget-line-now"><span class="mnl-visually-hidden">Proposed </span>@line.Months[i]</ins>
                                                 <BudgetLayers Letters="line.Layers[i]" />
                                             </span>
-                                            <BudgetActual Cell="line.ActualIn(i)" />
+                                            <BudgetActual Cell="line.ActualIn(i)" Href="@Model.PayUrl(line.Id, i + 1)" Expanded="@Model.IsPayOpen(line.Id, i + 1)" />
                                         </div>
                                     </td>
                                 }
                                 else
                                 {
-                                    <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-testid="budget-line-amount"><div class="budget-grid__stack"><span class="budget-grid__plan">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /></span><BudgetActual Cell="line.ActualIn(i)" /></div></td>
+                                    <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-testid="budget-line-amount"><div class="budget-grid__stack"><span class="budget-grid__plan">@line.Months[i]<BudgetLayers Letters="line.Layers[i]" /></span><BudgetActual Cell="line.ActualIn(i)" Href="@Model.PayUrl(line.Id, i + 1)" Expanded="@Model.IsPayOpen(line.Id, i + 1)" /></div></td>
                                 }
                             }
                             @if (line.WasTotal is { } wasTotal)
@@ -216,6 +216,14 @@
                                 <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-line-total">@line.Total</td>
                             }
                         </tr>
+                        @if (Model.Payments is { } payments && payments.LineId == line.Id)
+                        {
+                            <tr data-level="payments" data-under="@line.Under" data-month-open="@payments.Month" data-testid="budget-payments-row">
+                                <td colspan="@Model.ColumnCount" class="budget-grid__payments">
+                                    <BudgetPayments Model="payments" />
+                                </td>
+                            </tr>
+                        }
                     }
                     @if (row.ShowsContent && row.HasUnsorted)
                     {

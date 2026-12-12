@@ -41,6 +41,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetLinePages();
         budgets.MapBudgetAdjustPages();
         budgets.MapBudgetTriggerPages();
+        budgets.MapBudgetPaymentPages();
         budgets.MapBudgetProposalPages();
         budgets.MapBudgetCopyPages();
         budgets.MapBudgetRentalUnitPages();
@@ -63,6 +64,7 @@ internal static class BudgetsEndpoints
         RentalUnitHandlers rentalUnitHandlers,
         RentalViewHandlers rentalViewHandlers,
         RentalTaxYearHandlers taxYearHandlers,
+        BudgetPaymentsLoader paymentsLoader,
         TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -158,9 +160,14 @@ internal static class BudgetsEndpoints
             ? await rentalUnitHandlers.ListAsync(cancellationToken)
             : null;
 
+        // The month of payments under a line, only while the query opens one and its line is in the grid
+        BudgetPaymentsModel? payments = budget is not null && view is null && query.PayTarget is { } payTarget
+            ? await paymentsLoader.LoadAsync(query, payTarget, plan, cancellationToken)
+            : null;
+
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers));
+            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
