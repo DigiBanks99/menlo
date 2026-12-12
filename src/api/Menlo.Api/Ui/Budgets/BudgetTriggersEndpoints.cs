@@ -178,11 +178,13 @@ internal static class BudgetTriggersEndpoints
         BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
-        Result<TriggerDto, BudgetError> unrealized = await handlers.UnrealizeAsync(year, triggerId, cancellationToken);
+        Result<TriggerPutBackDto, BudgetError> unrealized = await handlers.UnrealizeAsync(year, triggerId, cancellationToken);
 
         return unrealized.IsSuccess
             ? new HxResponse()
-                .Toast($"{unrealized.Value.Name} is expected again.")
+                .Toast(unrealized.Value.NextYear is { } nextYear
+                    ? $"{unrealized.Value.Trigger.Name} is expected again, here and in {nextYear}."
+                    : $"{unrealized.Value.Trigger.Name} is expected again.")
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context)
             : Gone(context, unrealized.Error);

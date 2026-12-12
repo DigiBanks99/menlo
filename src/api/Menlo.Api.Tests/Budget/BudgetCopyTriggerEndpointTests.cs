@@ -1,7 +1,9 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
+using Menlo.Api.Tests.Ui;
 using Menlo.Application.Budget;
+using Menlo.Application.Common;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -155,6 +157,117 @@ public sealed class BudgetCopyTriggerEndpointTests(PostgresApiFixture fixture) :
             Cancellation);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Test]
+    public async Task PuttingBackThisYearsTriggerReversesNextYearInTheSameSave()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, LineDto water) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, water.Id, 1000m)).EnsureSuccessStatusCode();
+        TriggerDto school = await AddTriggerAsync(client, year, "New school", 8);
+        (await AddChangeAsync(client, year, water.Id, new ConditionalChangeRequest(school.Id, null, 100m))).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/budgets/{year}/triggers/{school.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/budgets/{year}/copy", content: null, Cancellation)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/triggers/{school.Id}/not-happened");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+        BudgetAggregate thisYear = await StoredAsync(factory, year);
+        BudgetAggregate nextYear = await StoredAsync(factory, year + 1);
+        PlanDto nextPlan = await GetPlanAsync(client, year + 1);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()
+            .ShouldBe($"New school is expected again, here and in {year + 1}.");
+        thisYear.Triggers.Single().State.ShouldBe(TriggerState.Expected);
+        nextYear.ShouldSatisfyAllConditions(
+            b => b.Triggers.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+                t => t.Name.ShouldBe("New school"),
+                t => t.ExpectedMonth.ShouldBe(8),
+                t => t.State.ShouldBe(TriggerState.Expected)),
+            b => b.FoldedTriggers.ShouldBeEmpty(),
+            b => b.Lines.Single().FoldedBase.ShouldBeNull(),
+            b => b.Lines.Single().ConditionalChanges.ShouldHaveSingleItem());
+        nextPlan.Categories.Single().Lines.Single().Months
+            .ShouldBe([1000m, 1000m, 1000m, 1000m, 1000m, 1000m, 1000m, 1100m, 1100m, 1100m, 1100m, 1100m]);
+    }
+
+    [Test]
+    public async Task PuttingBackATriggerWithNoNextYearBudgetChangesThisYearOnly()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await SetUpHomeAsync(factory, client, year);
+        TriggerDto school = await AddTriggerAsync(client, year, "New school", 8);
+        (await client.PostAsync($"/api/budgets/{year}/triggers/{school.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/triggers/{school.Id}/not-happened");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("New school is expected again.");
+        (await StoredAsync(factory, year)).Triggers.Single().State.ShouldBe(TriggerState.Expected);
+        (await client.GetAsync($"/api/budgets/{year + 1}", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task AStaleNextYearRefusesThePuttingBackAndSavesNeitherBudget()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        RivalWrite rival = new(fixture.ConnectionString, year + 1);
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(
+            BudgetOn,
+            MayOf(year),
+            services => services.ConfigureDbContext<MenloDbContext>(options => options.AddInterceptors(rival)));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (_, LineDto water) = await SetUpHomeAsync(factory, client, year);
+        (await CommitAsync(client, year, 5, water.Id, 1000m)).EnsureSuccessStatusCode();
+        TriggerDto school = await AddTriggerAsync(client, year, "New school", 8);
+        (await AddChangeAsync(client, year, water.Id, new ConditionalChangeRequest(school.Id, null, 100m))).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/budgets/{year}/triggers/{school.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/budgets/{year}/copy", content: null, Cancellation)).EnsureSuccessStatusCode();
+
+        rival.Arm();
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/triggers/{school.Id}/not-happened");
+        rival.Disarm();
+        BudgetAggregate thisYear = await StoredAsync(factory, year);
+        BudgetAggregate nextYear = await StoredAsync(factory, year + 1);
+
+        response.Triggers().ShouldContain("Someone else changed the budget");
+        thisYear.Triggers.Single().State.ShouldBe(TriggerState.Realized);
+        nextYear.ShouldSatisfyAllConditions(
+            b => b.Triggers.ShouldBeEmpty(),
+            b => b.FoldedTriggers.ShouldHaveSingleItem());
+    }
+
+    // Writes next year's budget row from another connection, once, just before a save, so the save finds it changed
+    private sealed class RivalWrite(string connectionString, int year) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private int _armed;
+
+        public void Arm() => Interlocked.Exchange(ref _armed, 1);
+
+        public void Disarm() => Interlocked.Exchange(ref _armed, 0);
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                await using Npgsql.NpgsqlConnection connection = new(connectionString);
+                await connection.OpenAsync(cancellationToken);
+                await using Npgsql.NpgsqlCommand command = new("UPDATE budget.budgets SET year = year WHERE year = @year", connection);
+                command.Parameters.AddWithValue("year", year);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            return await base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     private static Task<HttpResponseMessage> AddChangeAsync(HttpClient client, int year, Guid lineId, ConditionalChangeRequest request) =>
