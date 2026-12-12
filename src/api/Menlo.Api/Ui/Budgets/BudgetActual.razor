@@ -4,12 +4,30 @@
 *@
 @if (Cell is { } cell)
 {
-    <span class="budget-actual budget-actual--@cell.Band" data-band="@cell.Band" data-standin="@cell.StandIn" data-testid="budget-actual">
-        <span class="mnl-visually-hidden">@cell.Label, @cell.BandLabel: </span>@cell.Text
-    </span>
+    @if (Href is not null)
+    {
+        <a href="@Href" class="budget-actual budget-actual--@cell.Band budget-actual--link" data-band="@cell.Band" data-standin="@cell.StandIn"
+           aria-expanded="@(Expanded ? "true" : "false")" data-testid="budget-actual" @attributes="BudgetRegion.GoTo(Href)">
+            <span class="mnl-visually-hidden">@cell.Label, @cell.BandLabel: </span>@cell.Text
+        </a>
+    }
+    else
+    {
+        <span class="budget-actual budget-actual--@cell.Band" data-band="@cell.Band" data-standin="@cell.StandIn" data-testid="budget-actual">
+            <span class="mnl-visually-hidden">@cell.Label, @cell.BandLabel: </span>@cell.Text
+        </span>
+    }
 }
 
 @code {
     [Parameter]
     public BudgetActualCell? Cell { get; set; }
+
+    /// <summary>Where the actual leads: the month's payments. Without it the actual is plain text.</summary>
+    [Parameter]
+    public string? Href { get; set; }
+
+    /// <summary>Whether the payments it leads to are open.</summary>
+    [Parameter]
+    public bool Expanded { get; set; }
 }

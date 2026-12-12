@@ -1,0 +1,23 @@
+.budget-payment-form {
+    display: block;
+    max-width: 40rem;
+}
+
+/* A split's fields sit on one row on a wide screen and take a line each on a phone */
+.budget-payment-form__split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--mnl-space-3);
+}
+
+.budget-payment-form__split > * {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+@media (max-width: 40rem) {
+    .budget-payment-form__split > * {
+        flex-basis: 100%;
+    }
+}

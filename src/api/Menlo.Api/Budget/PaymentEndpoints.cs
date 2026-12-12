@@ -17,6 +17,7 @@ public static class PaymentEndpoints
     public static IHostApplicationBuilder AddMenloPayments(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<PaymentHandlers>();
+        builder.Services.AddScoped<Menlo.Api.Ui.Budgets.BudgetPaymentsLoader>();
         return builder;
     }
 

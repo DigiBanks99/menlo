@@ -1,0 +1,57 @@
+@*
+    A month's payments under a line in the grid: a heading with a way to close it, each payment's date, note, who made or
+    received it and its share of the payment, Nothing this month while nothing is recorded, and the form that adds a
+    payment. It spans the grid's columns but stays as wide as the scroll's viewport, so on a phone it stays in view
+    when the grid scrolls sideways.
+*@
+<div class="budget-payments" data-testid="budget-payments">
+    <div class="budget-payments__head">
+        <MnlHeading Level="3" data-testid="budget-payments-title">@Model.Title</MnlHeading>
+        <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-payments-line">@Model.LineName</MnlText>
+        <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.X"
+                   aria-label="Close payments" title="Close payments" data-testid="budget-payments-close"
+                   @attributes="BudgetRegion.GoTo(Model.CloseUrl)" />
+    </div>
+    @if (Model.IsEmpty)
+    {
+        <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-payments-empty">Nothing recorded yet.</MnlText>
+    }
+    else
+    {
+        <ul class="budget-payments__list" data-testid="budget-payments-list">
+            @foreach (BudgetPaymentItem item in Model.Items)
+            {
+                <li class="budget-payments__item" data-testid="budget-payment" data-nothing="@item.IsNothingThisMonth.ToString().ToLowerInvariant()">
+                    <span class="budget-payments__date" data-testid="budget-payment-date">@item.Date</span>
+                    <span class="budget-payments__note" data-has-note="@item.HasNote.ToString().ToLowerInvariant()" data-testid="budget-payment-note">@item.Note</span>
+                    <span class="budget-payments__member" data-testid="budget-payment-member">@item.Member</span>
+                    <span class="budget-payments__share" data-testid="budget-payment-share">@item.Share</span>
+                    @if (item.KindLabel is { } kind)
+                    {
+                        <MnlBadge Size="MnlSize.Sm" data-testid="budget-payment-kind">@kind</MnlBadge>
+                    }
+                    @if (item.IsUnsorted)
+                    {
+                        <MnlBadge Size="MnlSize.Sm" Tone="MnlTone.Warning" data-testid="budget-payment-unsorted">Unsorted</MnlBadge>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (Model.NothingUrl is { } nothingUrl)
+    {
+        <div>
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" hx-post="@nothingUrl" hx-swap="none"
+                       data-testid="budget-payments-nothing">Nothing this month</MnlButton>
+        </div>
+    }
+    <details class="budget-payments__add" open="@Model.IsEmpty" data-testid="budget-payments-add">
+        <summary>Add a payment</summary>
+        <BudgetPaymentForm Model="Model.Form" />
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPaymentsModel Model { get; set; } = null!;
+}

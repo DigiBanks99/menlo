@@ -37,3 +37,15 @@
     outline: 1px dashed var(--mnl-border);
     outline-offset: -3px;
 }
+
+/* An actual that opens the month's payments looks the same, and says so on hover and focus */
+.budget-actual--link {
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.budget-actual--link:hover,
+.budget-actual--link[aria-expanded="true"] {
+    outline: 2px solid var(--mnl-accent);
+    outline-offset: -2px;
+}

@@ -234,7 +234,7 @@
   });
 
   document.addEventListener('htmx:sendError', function () {
-    showToast("Menlo can't be reached. Check your connection and try again.", 'error');
+    showToast("Couldn't reach Menlo. Nothing was saved, try again.", 'error');
   });
 
   // ---- start -----------------------------------------------------------------------------------

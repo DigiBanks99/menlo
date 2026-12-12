@@ -1,0 +1,89 @@
+@*
+    Adds a payment to a month of a line: its kind, date, amount, who made or received it and a note, then its splits: the
+    first on the line that was clicked, more on other lines, or on a category when no line fits yet. Changing the kind,
+    the note or the splits asks the server for the form again with its defaults filled in; the member's own choices
+    stay. It answers 422 with this form again and its errors.
+*@
+<form class="budget-payment-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
+      data-testid="budget-payment-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-payment-form-error">@problem</MnlAlert>
+            }
+            <MnlFormField Label="Kind" For="@Id("kind")" Error="@Model.Errors.For("kind")">
+                <MnlSelect Name="kind" Id="@Id("kind")" Value="@Model.Kind" Options="BudgetPaymentFormModel.Kinds"
+                           hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
+                           hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"kind"}'
+                           data-testid="budget-payment-kind" />
+            </MnlFormField>
+            <MnlFormField Label="Date" For="@Id("date")" Error="@Model.Errors.For("date")">
+                <MnlInput Name="date" Id="@Id("date")" Type="date" Value="@Model.Date" Invalid="@Model.Errors.Has("date")"
+                          data-testid="budget-payment-date" />
+            </MnlFormField>
+            <MnlFormField Label="Amount" For="@Id("amount")" Error="@Model.Errors.For("amount")">
+                <MnlAmountInput Name="amount" Id="@Id("amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
+                                data-testid="budget-payment-amount" />
+            </MnlFormField>
+            <MnlFormField Label="Who" For="@Id("member")" Error="@Model.Errors.For("member")">
+                <MnlSelect Name="member" Id="@Id("member")" Value="@Model.Member" Options="Model.Members"
+                           hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
+                           hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"member"}'
+                           data-testid="budget-payment-member" />
+            </MnlFormField>
+            <input type="hidden" name="member-picked" value="@(Model.MemberPicked ? "true" : "false")" />
+            <MnlFormField Label="Note" For="@Id("note")" Error="@Model.Errors.For("note")" Hint="@Model.MatchedMessage">
+                <MnlInput Name="note" Id="@Id("note")" Value="@Model.Note" maxlength="500" autocomplete="off"
+                          Invalid="@Model.Errors.Has("note")"
+                          hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
+                          hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"note"}'
+                          data-testid="budget-payment-note" />
+            </MnlFormField>
+            @for (int index = 0; index < Model.Splits.Count; index++)
+            {
+                int position = index;
+                BudgetPaymentSplitInput split = Model.Splits[position];
+                <div class="budget-payment-form__split" data-testid="budget-payment-split">
+                    <MnlFormField Label="@SplitLabel(position)" For="@Id($"split-target-{position}")" Error="@Model.Errors.For($"split-target-{position}")">
+                        <MnlSelect Name="split-target" Id="@Id($"split-target-{position}")" Value="@split.Target" Options="Model.OptionsFor(split)"
+                                   Placeholder="Choose a line or category" Invalid="@Model.Errors.Has($"split-target-{position}")"
+                                   hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
+                                   hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"split"}'
+                                   data-testid="budget-payment-split-target" />
+                    </MnlFormField>
+                    @if (Model.IsSplit)
+                    {
+                        <MnlFormField Label="Split amount" For="@Id($"split-amount-{position}")" Error="@Model.Errors.For($"split-amount-{position}")">
+                            <MnlAmountInput Name="split-amount" Id="@Id($"split-amount-{position}")" Text="@split.Amount"
+                                            Invalid="@Model.Errors.Has($"split-amount-{position}")" data-testid="budget-payment-split-amount" />
+                        </MnlFormField>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                   aria-label="Remove split" title="Remove split"
+                                   hx-post="@Model.RefreshUrl" hx-include="closest form" hx-target="closest form" hx-swap="outerHTML"
+                                   hx-sync="closest form:replace" hx-vals="@($$"""{"changed":"remove-split-{{position}}"}""")"
+                                   data-testid="budget-payment-split-remove" />
+                    }
+                </div>
+            }
+            <div>
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
+                           hx-post="@Model.RefreshUrl" hx-include="closest form" hx-target="closest form" hx-swap="outerHTML"
+                           hx-sync="closest form:replace" hx-vals='{"changed":"add-split"}'
+                           data-testid="budget-payment-add-split">Add a split</MnlButton>
+            </div>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="budget-payment-save">Add payment</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPaymentFormModel Model { get; set; } = null!;
+
+    private string Id(string field) => $"budget-payment-{field}";
+
+    private string SplitLabel(int index) => Model.IsSplit ? $"Split {index + 1}" : "Line or category";
+}
