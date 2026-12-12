@@ -1,9 +1,12 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Budget;
 using Menlo.Api.Receipts.Photos;
 using Menlo.Application.Auth;
 using Menlo.Application.Receipts;
 using Menlo.Lib.Common;
+using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Receipts.Entities;
+using Menlo.Lib.Receipts.Enums;
 using Menlo.Lib.Receipts.Errors;
 using Menlo.Lib.Receipts.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -11,10 +14,15 @@ using Microsoft.EntityFrameworkCore;
 namespace Menlo.Api.Receipts;
 
 /// <summary>
-/// What can be done with a budget year's receipts: send one, list them, get one and its photos, and discard one. The
+/// What can be done with a budget year's receipts: send one, list them, get one and its photos, check one, save one as a payment, and discard one. The
 /// JSON endpoints and the pages both call these.
 /// </summary>
-public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser currentUser, TimeProvider timeProvider, ReceiptEvents events)
+public sealed class ReceiptHandlers(
+    IReceiptContext receipts,
+    CurrentUser currentUser,
+    TimeProvider timeProvider,
+    ReceiptEvents events,
+    PaymentHandlers payments)
 {
     /// <summary>
     /// Sends a receipt of 1 to 3 photos for the year. Each photo is checked to be an image and kept as a JPEG, and the
@@ -133,6 +141,76 @@ public sealed class ReceiptHandlers(IReceiptContext receipts, CurrentUser curren
             .Select(p => p.Jpeg)
             .SingleOrDefaultAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Checks a receipt that has been read: the payment filled in from what was read, the fields it couldn't read and
+    /// what the rules flag. Nothing is changed, and no rule blocks saving.
+    /// </summary>
+    /// <param name="year">The budget year the receipt belongs to.</param>
+    /// <param name="id">The receipt.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The check, or why it can't be made: the year has no such receipt, or it is still waiting to be read or
+    /// being read.</returns>
+    public async Task<Result<ReceiptCheckDto, ReceiptError>> CheckAsync(int year, Guid id, CancellationToken cancellationToken)
+    {
+        ReceiptId receiptId = new(id);
+        Receipt? receipt = await receipts.Receipts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(r => r.Id == receiptId && r.Year == year, cancellationToken);
+        if (receipt is null)
+        {
+            return new ReceiptNotFoundError(year, id);
+        }
+
+        return IsChecked(receipt)
+            ? ReceiptCheckDto.From(ReceiptCheck.Of(receipt))
+            : new InvalidReceiptStatusError("be checked", receipt.Status);
+    }
+
+    /// <summary>
+    /// Saves a checked receipt as a payment, through the same handler as a typed payment and so by all its rules, the
+    /// duplicate warning included, then deletes the receipt and its photos. The payment and the deletion are saved
+    /// together: when the payment is refused, the receipt stays. The payment's line isn't matched from its note.
+    /// </summary>
+    /// <param name="year">The budget year the receipt belongs to.</param>
+    /// <param name="id">The receipt.</param>
+    /// <param name="request">The payment as the member checked it.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The recorded payment, or why it is refused: the year has no such receipt, it is still waiting to be read
+    /// or being read, or the payment is refused as a typed one would be.</returns>
+    public async Task<Result<PaymentDto, Error>> SaveAsPaymentAsync(
+        int year,
+        Guid id,
+        RecordPaymentRequest request,
+        CancellationToken cancellationToken)
+    {
+        ReceiptId receiptId = new(id);
+        Receipt? receipt = await receipts.Receipts
+            .SingleOrDefaultAsync(r => r.Id == receiptId && r.Year == year, cancellationToken);
+        if (receipt is null)
+        {
+            return new ReceiptNotFoundError(year, id);
+        }
+
+        if (!IsChecked(receipt))
+        {
+            return new InvalidReceiptStatusError("be saved as a payment", receipt.Status);
+        }
+
+        Result<PaymentDto, Error> recorded = await payments.RecordAsync(year, request, cancellationToken, save: false);
+        if (recorded.IsFailure)
+        {
+            return recorded;
+        }
+
+        receipts.Receipts.Remove(receipt);
+        await receipts.SaveChangesAsync(cancellationToken);
+        events.Changed();
+        return recorded;
+    }
+
+    private static bool IsChecked(Receipt receipt) =>
+        receipt.Status is ReceiptStatus.ReadyToCheck or ReceiptStatus.CouldntRead;
 
     /// <summary>
     /// Discards one of the year's receipts, photos and all. Returns false when it isn't one of them.

@@ -1,6 +1,8 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Receipts.Photos;
+using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Receipts.Errors;
 using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
@@ -56,6 +58,23 @@ public static class ReceiptEndpoints
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg");
 
         receipts
+            .MapGet("/{id:guid}/check", Check)
+            .WithName("CheckReceipt")
+            .WithSummary("Checks a receipt that has been read: the payment filled in, the fields that couldn't be read and what the rules flag. 409 while it is waiting or being read.")
+            .Produces<ReceiptCheckDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        receipts
+            .MapPost("/{id:guid}/payment", SaveAsPayment)
+            .WithName("SaveReceiptAsPayment")
+            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
+            .Produces<PaymentDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        receipts
             .MapDelete("/{id:guid}", Discard)
             .WithName("DiscardReceipt")
             .WithSummary("Discards a receipt, photos and all.");
@@ -94,6 +113,44 @@ public static class ReceiptEndpoints
         await handlers.GetAsync(year, id, cancellationToken) is { } receipt
             ? Results.Ok(receipt)
             : Results.NotFound();
+
+    private static async Task<IResult> Check(int year, Guid id, ReceiptHandlers handlers, CancellationToken cancellationToken)
+    {
+        Result<ReceiptCheckDto, ReceiptError> check = await handlers.CheckAsync(year, id, cancellationToken);
+
+        return check.IsSuccess ? Results.Ok(check.Value) : Problem(check.Error);
+    }
+
+    private static async Task<IResult> SaveAsPayment(
+        int year,
+        Guid id,
+        RecordPaymentRequest request,
+        ReceiptHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, cancellationToken);
+
+        return saved.IsSuccess
+            ? Results.Created($"/api/budgets/{year}/payments/{saved.Value.Id}", saved.Value)
+            : Problem(saved.Error);
+    }
+
+    // A receipt that isn't in the year is a 404, and one still being read is a 409; anything else is the payment's
+    private static IResult Problem(Error error) =>
+        error switch
+        {
+            ReceiptNotFoundError => Results.Problem(
+                title: "Not found in the year's receipts",
+                detail: error.Message,
+                statusCode: StatusCodes.Status404NotFound,
+                extensions: new Dictionary<string, object?> { ["code"] = error.Code }),
+            InvalidReceiptStatusError => Results.Problem(
+                title: "The receipt hasn't been read yet",
+                detail: error.Message,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = error.Code }),
+            _ => PaymentEndpoints.Problem(error, "The payment can't be recorded", missingIsNotFound: false)
+        };
 
     private static async Task<IResult> GetPhoto(
         int year,
