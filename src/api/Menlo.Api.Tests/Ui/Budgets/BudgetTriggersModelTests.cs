@@ -68,6 +68,25 @@ public sealed class BudgetTriggersModelTests
     }
 
     [Test]
+    public void ATriggerThatHappenedCanBePutBackWhileItsYearHasAnOpenMonth()
+    {
+        BudgetTriggerItem item = BudgetTriggerItem.For(2026, Trigger("New job", 5, TriggerState.Realized), July2026);
+
+        item.ShouldSatisfyAllConditions(
+            i => i.CanPutBack.ShouldBeTrue(),
+            i => i.NotHappenedLabel.ShouldBe("Not happened"),
+            i => i.NotHappenedUrl.ShouldBe($"/budgets/2026/triggers/{item.Id}/not-happened"));
+    }
+
+    [Test]
+    public void ATriggerStillExpectedCannotBePutBack() =>
+        BudgetTriggerItem.For(2026, Trigger("New job", 9), July2026).CanPutBack.ShouldBeFalse();
+
+    [Test]
+    public void ATriggerThatHappenedInAnEarlierYearCannotBePutBack() =>
+        BudgetTriggerItem.For(2025, Trigger("New job", 5, TriggerState.Realized), July2026).CanPutBack.ShouldBeFalse();
+
+    [Test]
     public void AYearWithNoTriggersSaysSoButStillOffersTheForm()
     {
         BudgetTriggersModel model = BudgetTriggersModel.For(2026, [], July2026, Empty);

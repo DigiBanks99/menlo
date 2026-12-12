@@ -12,7 +12,7 @@ using IResult = Microsoft.AspNetCore.Http.IResult;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The side rail's Triggers section: add a trigger, rename or move it, and mark it as happened. Every action calls
+/// The side rail's Triggers section: add a trigger, rename or move it, and mark it as happened or put it back. Every action calls
 /// the handler behind the JSON endpoint and raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads its list.
 /// </summary>
 internal static class BudgetTriggersEndpoints
@@ -24,6 +24,7 @@ internal static class BudgetTriggersEndpoints
         budgets.MapGet("{year:int}/triggers/{triggerId:guid}/edit", EditForm);
         budgets.MapPut("{year:int}/triggers/{triggerId:guid}", Update);
         budgets.MapPost("{year:int}/triggers/{triggerId:guid}/realize", Realize);
+        budgets.MapPost("{year:int}/triggers/{triggerId:guid}/not-happened", NotHappened);
 
         return budgets;
     }
@@ -168,6 +169,23 @@ internal static class BudgetTriggersEndpoints
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context)
             : Gone(context, realized.Error);
+    }
+
+    private static async Task<IResult> NotHappened(
+        int year,
+        Guid triggerId,
+        HttpContext context,
+        BudgetTriggerHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<TriggerDto, BudgetError> unrealized = await handlers.UnrealizeAsync(year, triggerId, cancellationToken);
+
+        return unrealized.IsSuccess
+            ? new HxResponse()
+                .Toast($"{unrealized.Value.Name} is expected again.")
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context)
+            : Gone(context, unrealized.Error);
     }
 
     private static async Task<(TriggerDto? Trigger, BudgetError? Missing)> FindAsync(

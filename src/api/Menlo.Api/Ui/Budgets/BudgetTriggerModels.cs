@@ -42,11 +42,14 @@ public sealed record BudgetTriggersModel(IReadOnlyList<BudgetTriggerItem> Items,
 /// <param name="MonthName">The month it is expected in, such as "September 2026".</param>
 /// <param name="StateLabel">"Expected", "Overdue" (expected in a month that has passed) or "Happened".</param>
 /// <param name="StateTone">The tone of the state's badge.</param>
-/// <param name="IsRealized">Whether it has happened. A trigger that has happened has no buttons.</param>
+/// <param name="IsRealized">Whether it has happened. A trigger that has happened has only the "Not happened" button.</param>
+/// <param name="CanPutBack">Whether the trigger can be put back: it has happened and its year still has an open month.</param>
 /// <param name="EditUrl">The address of its edit form.</param>
 /// <param name="RealizeUrl">The address that marks it as happened.</param>
+/// <param name="NotHappenedUrl">The address that puts it back to expected.</param>
 /// <param name="EditLabel">The edit button's accessible name.</param>
 /// <param name="RealizeLabel">The "happened" button's accessible name.</param>
+/// <param name="NotHappenedLabel">The "Not happened" button's accessible name.</param>
 public sealed record BudgetTriggerItem(
     Guid Id,
     string Name,
@@ -54,10 +57,13 @@ public sealed record BudgetTriggerItem(
     string StateLabel,
     MnlTone StateTone,
     bool IsRealized,
+    bool CanPutBack,
     string EditUrl,
     string RealizeUrl,
+    string NotHappenedUrl,
     string EditLabel,
-    string RealizeLabel)
+    string RealizeLabel,
+    string NotHappenedLabel)
 {
     /// <summary>The list row for a trigger.</summary>
     public static BudgetTriggerItem For(int year, TriggerDto trigger, DateOnly currentMonth)
@@ -73,10 +79,13 @@ public sealed record BudgetTriggerItem(
             realized ? "Happened" : overdue ? "Overdue" : "Expected",
             realized ? MnlTone.Success : overdue ? MnlTone.Warning : MnlTone.Info,
             realized,
+            realized && BudgetCalendar.FirstOpenMonth(year, currentMonth) <= 12,
             $"{url}/edit",
             $"{url}/realize",
+            $"{url}/not-happened",
             $"Edit {trigger.Name}",
-            $"Mark {trigger.Name} as happened");
+            $"Mark {trigger.Name} as happened",
+            "Not happened");
     }
 }
 

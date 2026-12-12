@@ -1,6 +1,6 @@
 @*
     One trigger in the list: its name, its month and state, and, while it is still expected, buttons to edit it and to
-    mark it as happened. The edit button swaps this row for its form.
+    mark it as happened, or, once it has happened, a "Not happened" button that puts it back. The edit button swaps this row for its form.
 *@
 <li class="budget-triggers__item" data-testid="budget-trigger" data-state="@Model.StateLabel.ToLowerInvariant()">
     <span class="budget-triggers__text">
@@ -19,6 +19,15 @@
                        aria-label="@Model.RealizeLabel" title="@Model.RealizeLabel"
                        hx-post="@Model.RealizeUrl" hx-swap="none"
                        data-testid="budget-trigger-realize" />
+        </span>
+    }
+    else if (Model.CanPutBack)
+    {
+        <span class="budget-triggers__actions">
+            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Undo"
+                       aria-label="@Model.NotHappenedLabel" title="@Model.NotHappenedLabel"
+                       hx-post="@Model.NotHappenedUrl" hx-swap="none"
+                       data-testid="budget-trigger-not-happened" />
         </span>
     }
 </li>

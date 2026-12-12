@@ -2,6 +2,8 @@ using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Application.Budget;
 using Menlo.Lib.Budget.Entities;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -155,6 +157,38 @@ public sealed class BudgetTriggerEndpointTests(PostgresApiFixture fixture) : Tes
         removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         again.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         stored.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ThereIsNoJsonRouteToPutATriggerBack()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await CreateBudgetAsync(client, year);
+        TriggerDto trigger = (await (await AddAsync(client, year, new AddTriggerRequest("Bonus", 8))).Content.ReadFromJsonAsync<TriggerDto>(Json, Cancellation))!;
+        (await client.PostAsync($"/api/budgets/{year}/triggers/{trigger.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+
+        string[] routes =
+        [
+            .. factory.Services.GetServices<EndpointDataSource>()
+                .SelectMany(source => source.Endpoints)
+                .OfType<RouteEndpoint>()
+                .Select(e => e.RoutePattern.RawText ?? string.Empty)
+                .Where(text => text.StartsWith("api/", StringComparison.OrdinalIgnoreCase) || text.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+        ];
+        HttpResponseMessage[] guesses =
+        [
+            await client.PostAsync($"/api/budgets/{year}/triggers/{trigger.Id}/not-happened", null, Cancellation),
+            await client.PostAsync($"/api/budgets/{year}/triggers/{trigger.Id}/unrealize", null, Cancellation),
+            await client.PatchAsJsonAsync($"/api/budgets/{year}/triggers/{trigger.Id}", new { state = "Expected" }, Cancellation)
+        ];
+        IReadOnlyList<TriggerDto> stored = (await client.GetFromJsonAsync<IReadOnlyList<TriggerDto>>($"/api/budgets/{year}/triggers", Json, Cancellation))!;
+
+        routes.ShouldNotBeEmpty();
+        routes.ShouldAllBe(r => !r.Contains("not-happened", StringComparison.OrdinalIgnoreCase) && !r.Contains("unrealize", StringComparison.OrdinalIgnoreCase));
+        guesses.Take(2).ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound || r.StatusCode == HttpStatusCode.MethodNotAllowed);
+        stored.Single().State.ShouldBe(TriggerState.Realized);
     }
 
     [Test]

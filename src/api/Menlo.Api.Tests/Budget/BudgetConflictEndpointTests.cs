@@ -72,6 +72,27 @@ public sealed class BudgetConflictEndpointTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
+    public async Task NotHappenedOnTheTriggersPageAnswersAChangeThatLostTheRace()
+    {
+        (HttpClient client, int year, RivalWrite rival) = await BudgetAsync();
+        HttpResponseMessage added = await client.PostAsJsonAsync($"/api/budgets/{year}/triggers", new { name = "New school", expectedMonth = 9 }, Cancellation);
+        Guid triggerId = (await added.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Cancellation)).GetProperty("id").GetGuid();
+        (await client.PostAsync($"/api/budgets/{year}/triggers/{triggerId}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+
+        rival.Arm();
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/triggers/{triggerId}/not-happened");
+        rival.Disarm();
+        string trigger = response.Headers.TryGetValues("HX-Trigger", out IEnumerable<string>? values) ? string.Join(' ', values) : string.Empty;
+        using HttpResponseMessage listed = await client.GetAsync($"/api/budgets/{year}/triggers", Cancellation);
+        string state = (await listed.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Cancellation))[0].GetProperty("state").ToString();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        trigger.ShouldContain("Someone else changed the budget");
+        trigger.ShouldContain("budget-changed");
+        state.ShouldBeOneOf("Realized", "1");
+    }
+
+    [Test]
     public async Task ASaveThatNobodyRacesSucceeds()
     {
         (HttpClient client, int year, RivalWrite _) = await BudgetAsync();

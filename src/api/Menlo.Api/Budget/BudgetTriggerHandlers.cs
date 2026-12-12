@@ -129,6 +129,38 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     }
 
     /// <summary>
+    /// Puts a trigger that has happened back to expected. Only the triggers page calls it: the JSON API and the
+    /// connector have no way to put a trigger back.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="triggerId">The trigger's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The trigger, or why it is refused: the year has no budget or no such trigger, or the year is closed.</returns>
+    public async Task<Result<TriggerDto, BudgetError>> UnrealizeAsync(
+        int year,
+        Guid triggerId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Trigger, BudgetError> unrealized = budget.UnrealizeTrigger(
+            new TriggerId(triggerId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (unrealized.IsFailure)
+        {
+            return unrealized.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(unrealized.Value);
+    }
+
+    /// <summary>
     /// Removes a trigger.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>

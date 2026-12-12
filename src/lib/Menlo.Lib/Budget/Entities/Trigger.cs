@@ -105,6 +105,11 @@ public sealed class Trigger : IEntity<TriggerId>, IAuditable
     /// </summary>
     internal void Realize() => State = TriggerState.Realized;
 
+    /// <summary>
+    /// Puts the trigger back to expected. Its name, month and effects stay.
+    /// </summary>
+    internal void Unrealize() => State = TriggerState.Expected;
+
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
         _audit = _audit.Apply(factory.CreateStamp(), operation);

@@ -300,7 +300,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
-    public async Task AMemberAddsMovesAndRealizesATriggerInTheRail()
+    public async Task AMemberAddsMovesRealizesAndPutsBackATriggerInTheRail()
     {
         int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
@@ -333,10 +333,14 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldShowTheTriggerRenamedAndMovedToSeptember();
 
         await rows.First.GetByTestId("budget-trigger-realize").ClickAsync();
-        await ItShouldShowTheTriggerAsHappenedWithNoButtons();
+        await ItShouldShowTheTriggerAsHappenedWithOnlyTheNotHappenedButton();
 
         await page.ReloadAsync();
         await ItShouldKeepTheTriggerAfterAReload();
+
+        await rows.First.GetByTestId("budget-trigger-not-happened").ClickAsync();
+        await app.HtmxIdleAsync();
+        await ItShouldShowTheTriggerExpectedAgainWithItsButtons();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
         ItShouldHaveLoggedNoBrowserError();
@@ -397,12 +401,23 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(page.GetByTestId("budget-trigger-editing")).ToHaveCountAsync(0);
         }
 
-        async Task ItShouldShowTheTriggerAsHappenedWithNoButtons()
+        async Task ItShouldShowTheTriggerAsHappenedWithOnlyTheNotHappenedButton()
         {
             await Expect(rows.First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Happened");
             await Expect(rows.First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"September {year}");
             await Expect(rows.First.GetByTestId("budget-trigger-edit")).ToHaveCountAsync(0);
             await Expect(rows.First.GetByTestId("budget-trigger-realize")).ToHaveCountAsync(0);
+            await Expect(rows.First.GetByTestId("budget-trigger-not-happened")).ToHaveCountAsync(1);
+        }
+
+        async Task ItShouldShowTheTriggerExpectedAgainWithItsButtons()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Big school is expected again.");
+            await Expect(rows.First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Expected");
+            await Expect(rows.First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"September {year}");
+            await Expect(rows.First.GetByTestId("budget-trigger-edit")).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-trigger-realize")).ToHaveCountAsync(1);
+            await Expect(rows.First.GetByTestId("budget-trigger-not-happened")).ToHaveCountAsync(0);
         }
 
         async Task ItShouldKeepTheTriggerAfterAReload()
