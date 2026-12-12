@@ -204,15 +204,16 @@ public sealed record BudgetQuery(int Year, string? Panel = null, Guid? Edit = nu
     /// <summary>The address with a month's table open, or the grid again when it is the one already open.</summary>
     public string ToggleMonth(int month) => (this with { Month = Month == month ? null : month }).Url();
 
-    /// <summary>The payments the query opens under a line, or none.</summary>
+    /// <summary>The payments the query opens under a line or a category, or none.</summary>
     public BudgetPaymentsTarget? PayTarget => BudgetPaymentsTarget.Parse(Pay);
 
     /// <summary>The address with a line's month of payments open under it, or closed when it is the one already open.</summary>
-    public string TogglePay(Guid lineId, int month)
-    {
-        string value = new BudgetPaymentsTarget(lineId, month).Value;
-        return (this with { Pay = Pay == value ? null : value }).Url();
-    }
+    public string TogglePay(Guid lineId, int month) => TogglePay(new BudgetPaymentsTarget(lineId, month));
+
+    /// <summary>The address with a category's month of payments open under it, or closed when it is the one already open.</summary>
+    public string ToggleCategoryPay(Guid categoryId, int month) => TogglePay(new BudgetPaymentsTarget(categoryId, month, IsCategory: true));
+
+    private string TogglePay(BudgetPaymentsTarget target) => (this with { Pay = Pay == target.Value ? null : target.Value }).Url();
 
     /// <summary>The address with a category's form open, or closed when it is the one already open.</summary>
     public string ToggleEdit(Guid categoryId) => (this with { Edit = Edit == categoryId ? null : categoryId }).Url();
@@ -272,7 +273,13 @@ public sealed record BudgetPageModel(
     public string? PayUrl(Guid lineId, int month) => Query?.TogglePay(lineId, month);
 
     /// <summary>Whether a line's month of payments is open under it.</summary>
-    public bool IsPayOpen(Guid lineId, int month) => Payments is { } open && open.LineId == lineId && open.Month == month;
+    public bool IsPayOpen(Guid lineId, int month) => Payments is { IsCategory: false } open && open.Id == lineId && open.Month == month;
+
+    /// <summary>The address that opens a category's month of payments under it, or closes it; none for a page that has no query.</summary>
+    public string? CategoryPayUrl(Guid categoryId, int month) => Query?.ToggleCategoryPay(categoryId, month);
+
+    /// <summary>Whether a category's month of payments is open under it.</summary>
+    public bool IsCategoryPayOpen(Guid categoryId, int month) => Payments is { IsCategory: true } open && open.Id == categoryId && open.Month == month;
 
     /// <summary>The grid's sections; none while the year has no budget.</summary>
     public IReadOnlyList<BudgetGridSection> GridSections => Sections ?? [];
@@ -839,6 +846,13 @@ public sealed record BudgetCategoryRow(
 
     /// <summary>The category's amount in a month, or null when there is none to show. See <see cref="Actuals"/>.</summary>
     public string? ActualIn(int index) => Actuals is { } actuals && index < actuals.Count ? actuals[index] : null;
+
+    /// <summary>
+    /// The category's amount in a month as a link to the payments behind it, or null when there is none to show or the
+    /// category has subcategories, whose payments are under theirs.
+    /// </summary>
+    public BudgetActualCell? PayableActualIn(int index) =>
+        !HasChildren && ActualIn(index) is { } text ? new BudgetActualCell(text, "not-known", "Recorded", false) : null;
 
     /// <summary>What is unsorted on the category in a month, or null when nothing is. See <see cref="Unsorted"/>.</summary>
     public string? UnsortedIn(int index) => Unsorted is { } unsorted && index < unsorted.Count ? unsorted[index] : null;

@@ -9,17 +9,20 @@ using System.Globalization;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The line and month whose payments the budget page shows under the line, as the query's <c>pay</c> reads
-/// <c>{lineId}-{month}</c>.
+/// The line or category and month whose payments the budget page shows under it, as the query's <c>pay</c> reads
+/// <c>{lineId}-{month}</c>, or <c>c.{categoryId}-{month}</c> for a category.
 /// </summary>
-/// <param name="LineId">The line.</param>
+/// <param name="Id">The line, or the category.</param>
 /// <param name="Month">The month, from 1 to 12.</param>
-public sealed record BudgetPaymentsTarget(Guid LineId, int Month)
+/// <param name="IsCategory">Whether <paramref name="Id"/> is a category's.</param>
+public sealed record BudgetPaymentsTarget(Guid Id, int Month, bool IsCategory = false)
 {
-    /// <summary>The query value that names the target.</summary>
-    public string Value => $"{LineId}-{Month.ToString(CultureInfo.InvariantCulture)}";
+    private const string CategoryPrefix = "c.";
 
-    /// <summary>Reads a query value; anything that isn't a line's ID and a month from 1 to 12 names nothing.</summary>
+    /// <summary>The query value that names the target.</summary>
+    public string Value => $"{(IsCategory ? CategoryPrefix : string.Empty)}{Id}-{Month.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>Reads a query value; anything that isn't an ID and a month from 1 to 12 names nothing.</summary>
     public static BudgetPaymentsTarget? Parse(string? value)
     {
         int dash = value?.LastIndexOf('-') ?? -1;
@@ -28,10 +31,14 @@ public sealed record BudgetPaymentsTarget(Guid LineId, int Month)
             return null;
         }
 
-        return Guid.TryParse(value.AsSpan(0, dash), out Guid line)
+        bool category = value.StartsWith(CategoryPrefix, StringComparison.Ordinal);
+        int start = category ? CategoryPrefix.Length : 0;
+
+        return dash >= start
+            && Guid.TryParse(value.AsSpan(start, dash - start), out Guid id)
             && int.TryParse(value.AsSpan(dash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int month)
             && month is >= 1 and <= 12
-            ? new BudgetPaymentsTarget(line, month)
+            ? new BudgetPaymentsTarget(id, month, category)
             : null;
     }
 }
@@ -49,8 +56,10 @@ public sealed record BudgetPaymentsTarget(Guid LineId, int Month)
 /// <param name="IsUnsorted">Whether the split is unsorted on a category.</param>
 /// <param name="IsNothingThisMonth">Whether the payment says nothing was paid.</param>
 /// <param name="ChangeUrl">Where Change loads the payment's form, or null for Nothing this month, which can only be removed.</param>
-/// <param name="RemoveUrl">Where Remove deletes the payment.</param>
+/// <param name="RemoveUrl">Where Remove deletes the payment, or null under a category, which only sorts.</param>
 /// <param name="RemoveConfirm">What the confirm asks before the payment is removed.</param>
+/// <param name="LineName">Under a category, the line the split is on; null for an unsorted split and under a line.</param>
+/// <param name="SortUrl">Where Sort it loads the form that puts an unsorted split on a line; null for any other split.</param>
 public sealed record BudgetPaymentItem(
     Guid Id,
     string Date,
@@ -62,8 +71,10 @@ public sealed record BudgetPaymentItem(
     bool IsUnsorted,
     bool IsNothingThisMonth,
     string? ChangeUrl,
-    string RemoveUrl,
-    string RemoveConfirm)
+    string? RemoveUrl,
+    string? RemoveConfirm,
+    string? LineName = null,
+    string? SortUrl = null)
 {
     /// <summary>The list for the payments a handler read, in a line's month.</summary>
     public static IReadOnlyList<BudgetPaymentItem> From(
@@ -95,7 +106,53 @@ public sealed record BudgetPaymentItem(
             payment.IsNothingThisMonth
                 ? "Remove Nothing this month? The month will show nothing recorded."
                 : $"Remove this payment of {MoneyFormat.Rand(payment.PaymentAmount)}? It can't be put back.");
+
+    /// <summary>The row for a split under a category, in a month: its line, or Unsorted with Sort it. It is only sorted from here.</summary>
+    public static BudgetPaymentItem ForCategory(
+        MonthPaymentDto payment,
+        IReadOnlyDictionary<Guid, string> members,
+        IReadOnlyDictionary<Guid, string> lines,
+        int year,
+        Guid categoryId,
+        int month)
+    {
+        BudgetPaymentItem item = From(payment, members, year, categoryId, month);
+
+        return item with
+        {
+            ChangeUrl = null,
+            RemoveUrl = null,
+            RemoveConfirm = null,
+            LineName = payment.LineId is { } line ? lines.GetValueOrDefault(line, "A removed line") : null,
+            SortUrl = payment.IsUnsorted ? $"{CategorySplitUrl(year, categoryId, month, payment)}/sort" : null
+        };
+    }
+
+    /// <summary>The address of a split under a category's month, where its row is put back and its sort is saved.</summary>
+    public static string CategorySplitUrl(int year, Guid categoryId, int month, MonthPaymentDto payment) =>
+        CategorySplitUrl(year, categoryId, month, payment.PaymentId, payment.SplitId);
+
+    /// <summary>The address of a split under a category's month, where its row is put back and its sort is saved.</summary>
+    public static string CategorySplitUrl(int year, Guid categoryId, int month, Guid paymentId, Guid splitId) =>
+        $"/budgets/{year}/categories/{categoryId}/months/{month.ToString(CultureInfo.InvariantCulture)}/payments/{paymentId}/splits/{splitId}";
 }
+
+/// <summary>
+/// The form that sorts an unsorted split: a line in the split's category to put it on.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="CancelUrl">Where Cancel puts the split's row back.</param>
+/// <param name="Summary">What the split is, such as "12 Mar · R 250.00".</param>
+/// <param name="Lines">The lines in the category that suit the payment's kind.</param>
+/// <param name="Line">The line picked, or empty.</param>
+/// <param name="Errors">Why the form can't be saved.</param>
+public sealed record BudgetPaymentSortModel(
+    string Action,
+    string CancelUrl,
+    string Summary,
+    IReadOnlyList<MnlOption> Lines,
+    string Line,
+    FormErrors Errors);
 
 /// <summary>A line or a lowest-level category a split can be on, and the direction of the money it holds.</summary>
 /// <param name="Value">"line:{id}" or "category:{id}", which the form sends.</param>
@@ -243,27 +300,30 @@ public sealed record BudgetPaymentFormModel(
 }
 
 /// <summary>
-/// The row under a line that holds a month's payments: the payments, the form to add one, and Nothing this month.
+/// The row under a line or a category that holds a month's payments: the payments, and under a line the form to add one
+/// and Nothing this month.
 /// </summary>
 /// <param name="Year">The budget's year.</param>
-/// <param name="LineId">The line.</param>
+/// <param name="Id">The line, or the category.</param>
+/// <param name="IsCategory">Whether the row is under a category, whose payments are only sorted.</param>
 /// <param name="Month">The month, from 1 to 12.</param>
 /// <param name="Title">"Payments in March", for the heading.</param>
-/// <param name="LineName">The line's name.</param>
+/// <param name="LineName">The line's or the category's name.</param>
 /// <param name="Items">The month's payments, oldest first.</param>
 /// <param name="CloseUrl">The page's address with the row closed.</param>
 /// <param name="NothingUrl">Where Nothing this month posts, or null when something is already recorded.</param>
-/// <param name="Form">The form to add a payment.</param>
+/// <param name="Form">The form to add a payment; null under a category.</param>
 public sealed record BudgetPaymentsModel(
     int Year,
-    Guid LineId,
+    Guid Id,
+    bool IsCategory,
     int Month,
     string Title,
     string LineName,
     IReadOnlyList<BudgetPaymentItem> Items,
     string CloseUrl,
     string? NothingUrl,
-    BudgetPaymentFormModel Form)
+    BudgetPaymentFormModel? Form)
 {
     /// <summary>Whether the month has no payments yet.</summary>
     public bool IsEmpty => Items.Count == 0;

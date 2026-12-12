@@ -555,7 +555,8 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
                     split.Amount.Amount,
                     payment.Amount.Amount,
                     split.IsUnsorted,
-                    payment.IsNothingThisMonth)))
+                    payment.IsNothingThisMonth,
+                    split.Id.Value)))
         ];
     }
 

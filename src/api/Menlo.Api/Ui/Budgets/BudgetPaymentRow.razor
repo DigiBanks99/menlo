@@ -1,11 +1,15 @@
 @*
     One payment in a line's month: its date, note, who made or received it and its share of the payment, with Change and
     Remove. Change swaps the row for its form; Remove asks to confirm and then deletes it. Nothing this month can only
-    be removed.
+    be removed. Under a category it names the line the split is on, and an unsorted split has Sort it instead.
 *@
 <li class="budget-payments__item" data-testid="budget-payment" data-nothing="@Model.IsNothingThisMonth.ToString().ToLowerInvariant()">
     <span class="budget-payments__date" data-testid="budget-payment-date">@Model.Date</span>
     <span class="budget-payments__note" data-has-note="@Model.HasNote.ToString().ToLowerInvariant()" data-testid="budget-payment-note">@Model.Note</span>
+    @if (Model.LineName is { } lineName)
+    {
+        <span class="budget-payments__line" data-testid="budget-payment-line">@lineName</span>
+    }
     <span class="budget-payments__member" data-testid="budget-payment-member">@Model.Member</span>
     <span class="budget-payments__share" data-testid="budget-payment-share">@Model.Share</span>
     @if (Model.KindLabel is { } kind)
@@ -23,9 +27,17 @@
                        hx-target="closest li" hx-swap="outerHTML" aria-label="Change payment" title="Change payment"
                        data-testid="budget-payment-change" />
         }
-        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash" hx-delete="@Model.RemoveUrl"
-                   hx-confirm="@Model.RemoveConfirm" hx-swap="none" aria-label="Remove payment" title="Remove payment"
-                   data-testid="budget-payment-remove" />
+        @if (Model.SortUrl is { } sortUrl)
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" hx-get="@sortUrl" hx-target="closest li"
+                       hx-swap="outerHTML" data-testid="budget-payment-sort">Sort it</MnlButton>
+        }
+        @if (Model.RemoveUrl is { } removeUrl)
+        {
+            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash" hx-delete="@removeUrl"
+                       hx-confirm="@Model.RemoveConfirm" hx-swap="none" aria-label="Remove payment" title="Remove payment"
+                       data-testid="budget-payment-remove" />
+        }
     </span>
 </li>
 
