@@ -519,6 +519,7 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
         PaymentDto first = await RecordedAsync(client, year, Request(setup, 3, 1000m, "Pick n Pay", (setup.Water.Id, null, 1000m)));
 
         Guid signedIn = await SignedInMemberAsync(client);
+        Guid recordedBy = await CreatedByAsync(factory, first.Id);
         HttpResponseMessage warned = await RecordAsync(client, year, Request(setup, 3, 1000m, "Checkers", (setup.Rates.Id, null, 1000m)));
         using JsonDocument problem = JsonDocument.Parse(await warned.Content.ReadAsStringAsync(Cancellation));
         int afterWarning = await StoredCountAsync(factory, year);
@@ -540,7 +541,7 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
             warned.StatusCode.ShouldBe(HttpStatusCode.Conflict);
             JsonElement match = problem.RootElement.GetProperty("match");
             match.GetProperty("paymentId").GetGuid().ShouldBe(first.Id);
-            match.GetProperty("recordedBy").GetGuid().ShouldBe(signedIn);
+            match.GetProperty("recordedBy").GetGuid().ShouldBe(recordedBy);
             match.GetProperty("lineId").GetGuid().ShouldBe(setup.Water.Id);
             match.GetProperty("amount").GetDecimal().ShouldBe(1000m);
         }
@@ -762,6 +763,15 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
 
     private static Task<HttpResponseMessage> SortAsync(HttpClient client, int year, Guid paymentId, Guid splitId, Guid lineId) =>
         client.PutAsJsonAsync($"/api/budgets/{year}/payments/{paymentId}/splits/{splitId}", new SortSplitRequest(lineId), Cancellation);
+
+    // Who the audit stamp says recorded the payment
+    private static async Task<Guid> CreatedByAsync(PostgresTestWebApplicationFactory factory, Guid paymentId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
+        Payment payment = await context.Payments.AsNoTracking().SingleAsync(p => p.Id == new PaymentId(paymentId), Cancellation);
+        return payment.CreatedBy.ShouldNotBeNull().Value;
+    }
 
     private static async Task<int> StoredSplitCountAsync(PostgresTestWebApplicationFactory factory, Guid paymentId)
     {
