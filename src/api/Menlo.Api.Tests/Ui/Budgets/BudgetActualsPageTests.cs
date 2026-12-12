@@ -169,9 +169,9 @@ public sealed class BudgetActualsPageTests(PostgresApiFixture fixture) : TestFix
         void ItShouldCountTheLinesAndTheUnsortedAmountInTheCategoryRow()
         {
             // The row shows the plan of everything under it; what was recorded is in its title
-            Digits(categoryCells[4].TextContent).ShouldBe("R1100.00");
+            Digits(categoryCells[4].PlannedText()).ShouldBe("R1100.00");
             Digits(categoryCells[4].GetAttribute("title")!).ShouldBe("ActualR1200.00");
-            Digits(categoryCells[5].TextContent).ShouldBe("R1100.00");
+            Digits(categoryCells[5].PlannedText()).ShouldBe("R1100.00");
             Digits(categoryCells[5].GetAttribute("title")!).ShouldBe("ActualR1100.00");
         }
     }

@@ -130,7 +130,7 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
             net[12].TextContent.ShouldContain(MoneyFormat.Rand(426_000m), customMessage: view);
 
             // Folded, the category adds up the net pay under it and nothing else
-            payslips.QuerySelectorAll("[data-testid='budget-category-amount']")[0].TextContent.Trim().ShouldBe(MoneyFormat.Rand(35_500m), view);
+            payslips.QuerySelectorAll("[data-testid='budget-category-amount']")[0].PlannedText().ShouldBe(MoneyFormat.Rand(35_500m), view);
             payslips.ByTestId("budget-category-total").TextContent.Trim().ShouldBe(MoneyFormat.Rand(426_000m), view);
         }
     }
