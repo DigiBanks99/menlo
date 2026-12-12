@@ -126,8 +126,8 @@ public sealed record PaymentDefaultsDto(Guid MemberId, Guid? MatchedLineId, stri
 /// The payment a possible duplicate matches, in the 409 answer.
 /// </summary>
 /// <param name="PaymentId">The matching payment's ID.</param>
-/// <param name="MemberId">The member who made or received it.</param>
+/// <param name="RecordedBy">The member who recorded it, from its audit stamp, or <see langword="null"/> when unknown.</param>
 /// <param name="Amount">Its amount in rands.</param>
 /// <param name="Date">Its date.</param>
 /// <param name="LineId">The line of its largest split on a line, or <see langword="null"/> when it is unsorted.</param>
-public sealed record PossibleDuplicateDto(Guid PaymentId, Guid MemberId, decimal Amount, DateOnly Date, Guid? LineId);
+public sealed record PossibleDuplicateDto(Guid PaymentId, Guid? RecordedBy, decimal Amount, DateOnly Date, Guid? LineId);
