@@ -1,0 +1,11 @@
+@*
+    A payment's row opened for changing: the payment form in the row's place, filled in with the payment.
+*@
+<li class="budget-payments__item budget-payments__item--editing" data-testid="budget-payment" data-editing="true">
+    <BudgetPaymentForm Model="Model" />
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPaymentFormModel Model { get; set; } = null!;
+}

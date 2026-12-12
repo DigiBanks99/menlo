@@ -39,6 +39,7 @@ public sealed record BudgetPaymentsTarget(Guid LineId, int Month)
 /// <summary>
 /// One payment in the row under a line: the payment's share in that line and month.
 /// </summary>
+/// <param name="Id">The payment's ID.</param>
 /// <param name="Date">The date, such as "12 Mar".</param>
 /// <param name="Note">The note, or "No note".</param>
 /// <param name="HasNote">Whether it has one.</param>
@@ -47,7 +48,11 @@ public sealed record BudgetPaymentsTarget(Guid LineId, int Month)
 /// <param name="KindLabel">"Refund" or "Income" for a payment that isn't an expense, otherwise null.</param>
 /// <param name="IsUnsorted">Whether the split is unsorted on a category.</param>
 /// <param name="IsNothingThisMonth">Whether the payment says nothing was paid.</param>
+/// <param name="ChangeUrl">Where Change loads the payment's form, or null for Nothing this month, which can only be removed.</param>
+/// <param name="RemoveUrl">Where Remove deletes the payment.</param>
+/// <param name="RemoveConfirm">What the confirm asks before the payment is removed.</param>
 public sealed record BudgetPaymentItem(
+    Guid Id,
     string Date,
     string Note,
     bool HasNote,
@@ -55,12 +60,26 @@ public sealed record BudgetPaymentItem(
     string Share,
     string? KindLabel,
     bool IsUnsorted,
-    bool IsNothingThisMonth)
+    bool IsNothingThisMonth,
+    string? ChangeUrl,
+    string RemoveUrl,
+    string RemoveConfirm)
 {
-    /// <summary>The list for the payments a handler read.</summary>
-    public static IReadOnlyList<BudgetPaymentItem> From(IEnumerable<MonthPaymentDto> payments, IReadOnlyDictionary<Guid, string> members) =>
+    /// <summary>The list for the payments a handler read, in a line's month.</summary>
+    public static IReadOnlyList<BudgetPaymentItem> From(
+        IEnumerable<MonthPaymentDto> payments,
+        IReadOnlyDictionary<Guid, string> members,
+        int year,
+        Guid lineId,
+        int month) =>
     [
-        .. payments.Select(payment => new BudgetPaymentItem(
+        .. payments.Select(payment => From(payment, members, year, lineId, month))
+    ];
+
+    /// <summary>The row for one payment, in a line's month.</summary>
+    public static BudgetPaymentItem From(MonthPaymentDto payment, IReadOnlyDictionary<Guid, string> members, int year, Guid lineId, int month) =>
+        new(
+            payment.PaymentId,
             payment.Date.ToString("d MMM", CultureInfo.InvariantCulture),
             payment.IsNothingThisMonth ? "Nothing this month" : string.IsNullOrWhiteSpace(payment.Note) ? "No note" : payment.Note,
             !payment.IsNothingThisMonth && !string.IsNullOrWhiteSpace(payment.Note),
@@ -70,8 +89,12 @@ public sealed record BudgetPaymentItem(
                 : $"{MoneyFormat.Rand(payment.SplitAmount)} of {MoneyFormat.Rand(payment.PaymentAmount)}",
             payment.Kind switch { PaymentKind.Refund => "Refund", PaymentKind.IncomePayment => "Income", _ => null },
             payment.IsUnsorted,
-            payment.IsNothingThisMonth))
-    ];
+            payment.IsNothingThisMonth,
+            payment.IsNothingThisMonth ? null : $"/budgets/{year}/lines/{lineId}/months/{month.ToString(CultureInfo.InvariantCulture)}/payments/{payment.PaymentId}/change",
+            $"/budgets/{year}/payments/{payment.PaymentId}",
+            payment.IsNothingThisMonth
+                ? "Remove Nothing this month? The month will show nothing recorded."
+                : $"Remove this payment of {MoneyFormat.Rand(payment.PaymentAmount)}? It can't be put back.");
 }
 
 /// <summary>A line or a lowest-level category a split can be on, and the direction of the money it holds.</summary>
@@ -114,10 +137,34 @@ public sealed record BudgetPaymentFormModel(
     IReadOnlyList<BudgetPaymentTarget> Targets,
     IReadOnlyList<MnlOption> Members,
     FormErrors Errors,
-    string? MatchedNote = null)
+    string? MatchedNote = null,
+    Guid? PaymentId = null,
+    string? CancelUrl = null,
+    string? DuplicateWarning = null,
+    string DateYear = "")
 {
     /// <summary>The names of the form's controls.</summary>
     public const string Changed = "changed";
+
+    /// <summary>The name of the button that saves a possible duplicate anyway.</summary>
+    public const string SaveAnyway = "save-anyway";
+
+    /// <summary>Whether the form changes a payment that is already recorded, instead of adding one.</summary>
+    public bool IsChange => PaymentId is not null;
+
+    /// <summary>The prefix of the controls' IDs, so a form for a payment and the form to add one never share an ID.</summary>
+    public string IdPrefix => PaymentId is { } id ? $"budget-payment-{id:N}" : "budget-payment";
+
+    /// <summary>The year the date is in, when a payment is being changed into another year than its budget's.</summary>
+    public int? MovedToYear =>
+        IsChange && DateOnly.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) && date.Year != Year
+            ? date.Year
+            : null;
+
+    /// <summary>The hint for a date in another year: its splits are emptied and picked again from that year's lines.</summary>
+    public string? YearHint => MovedToYear is { } year
+        ? $"The payment moves to {year}, so its splits are empty. Pick them again from {year}'s lines."
+        : null;
 
     /// <summary>The kinds the form offers.</summary>
     public static IReadOnlyList<MnlOption> Kinds { get; } =
@@ -144,7 +191,7 @@ public sealed record BudgetPaymentFormModel(
     public string? MatchedMessage => MatchedNote is null ? null : $"Picked from your last payment at \"{MatchedNote}\".";
 
     /// <summary>The form's input as a payment to record, or the errors that stop it.</summary>
-    public (RecordPaymentRequest? Request, FormErrors Errors) ToRequest()
+    public (RecordPaymentRequest? Request, FormErrors Errors) ToRequest(bool saveAnyway = false)
     {
         FormErrors errors = FormErrors.None;
 
@@ -187,7 +234,7 @@ public sealed record BudgetPaymentFormModel(
         }
 
         Guid? member = Guid.TryParse(Member, out Guid parsed) ? parsed : null;
-        return (new RecordPaymentRequest(KindValue, date, amount, member, Note, splits), errors);
+        return (new RecordPaymentRequest(KindValue, date, amount, member, Note, splits, saveAnyway), errors);
     }
 
     /// <summary>Reads an amount the way a person types it: with a point or a comma, and spaces ignored.</summary>

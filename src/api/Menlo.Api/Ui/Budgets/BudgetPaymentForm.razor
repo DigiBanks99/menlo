@@ -2,7 +2,8 @@
     Adds a payment to a month of a line: its kind, date, amount, who made or received it and a note, then its splits: the
     first on the line that was clicked, more on other lines, or on a category when no line fits yet. Changing the kind,
     the note or the splits asks the server for the form again with its defaults filled in; the member's own choices
-    stay. It answers 422 with this form again and its errors.
+    stay. It answers 422 with this form again and its errors. The same form changes a payment that is recorded: it then
+    hints when the date moves into another year, and warns about a possible duplicate with Save anyway.
 *@
 <form class="budget-payment-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
       data-testid="budget-payment-form">
@@ -12,6 +13,29 @@
             {
                 <MnlAlert Tone="MnlTone.Error" data-testid="budget-payment-form-error">@problem</MnlAlert>
             }
+            @if (Model.DuplicateWarning is { } duplicate)
+            {
+                <MnlAlert Tone="MnlTone.Warning" data-testid="budget-payment-duplicate">
+                    <MnlStack Gap="MnlGap.Sm">
+                        <span>@duplicate</span>
+                        <MnlCluster>
+                            <MnlButton Size="MnlSize.Sm" hx-post="@Model.Action" hx-include="closest form" hx-target="closest form"
+                                       hx-swap="outerHTML" hx-sync="closest form:replace"
+                                       hx-vals="@($$"""{"{{BudgetPaymentFormModel.SaveAnyway}}":"true"}""")"
+                                       data-testid="budget-payment-save-anyway">Save anyway</MnlButton>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" hx-post="@Model.RefreshUrl"
+                                       hx-include="closest form" hx-target="closest form" hx-swap="outerHTML"
+                                       hx-sync="closest form:replace" hx-vals='{"changed":"cancel-warning"}'
+                                       data-testid="budget-payment-duplicate-cancel">Cancel</MnlButton>
+                        </MnlCluster>
+                    </MnlStack>
+                </MnlAlert>
+            }
+            <input type="hidden" name="date-year" value="@Model.DateYear" />
+            @if (Model.PaymentId is { } paymentId)
+            {
+                <input type="hidden" name="payment-id" value="@paymentId" />
+            }
             <MnlFormField Label="Kind" For="@Id("kind")" Error="@Model.Errors.For("kind")">
                 <MnlSelect Name="kind" Id="@Id("kind")" Value="@Model.Kind" Options="BudgetPaymentFormModel.Kinds"
                            hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
@@ -19,9 +43,23 @@
                            data-testid="budget-payment-kind" />
             </MnlFormField>
             <MnlFormField Label="Date" For="@Id("date")" Error="@Model.Errors.For("date")">
-                <MnlInput Name="date" Id="@Id("date")" Type="date" Value="@Model.Date" Invalid="@Model.Errors.Has("date")"
-                          data-testid="budget-payment-date" />
+                @if (Model.IsChange)
+                {
+                    <MnlInput Name="date" Id="@Id("date")" Type="date" Value="@Model.Date" Invalid="@Model.Errors.Has("date")"
+                              hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
+                              hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"date"}'
+                              data-testid="budget-payment-date" />
+                }
+                else
+                {
+                    <MnlInput Name="date" Id="@Id("date")" Type="date" Value="@Model.Date" Invalid="@Model.Errors.Has("date")"
+                              data-testid="budget-payment-date" />
+                }
             </MnlFormField>
+            @if (Model.YearHint is { } hint)
+            {
+                <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-payment-year-hint">@hint</MnlText>
+            }
             <MnlFormField Label="Amount" For="@Id("amount")" Error="@Model.Errors.For("amount")">
                 <MnlAmountInput Name="amount" Id="@Id("amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
                                 data-testid="budget-payment-amount" />
@@ -74,7 +112,16 @@
             </div>
         </ChildContent>
         <Actions>
-            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="budget-payment-save">Add payment</MnlButton>
+            @if (Model.IsChange)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-payment-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-payment-save">Save payment</MnlButton>
+            }
+            else
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="budget-payment-save">Add payment</MnlButton>
+            }
         </Actions>
     </MnlFormLayout>
 </form>
@@ -83,7 +130,7 @@
     [Parameter, EditorRequired]
     public BudgetPaymentFormModel Model { get; set; } = null!;
 
-    private string Id(string field) => $"budget-payment-{field}";
+    private string Id(string field) => $"{Model.IdPrefix}-{field}";
 
     private string SplitLabel(int index) => Model.IsSplit ? $"Split {index + 1}" : "Line or category";
 }

@@ -135,6 +135,20 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
     }
 
     /// <summary>
+    /// Reads one payment of a year's budget.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget the payment is in.</param>
+    /// <param name="paymentId">The payment.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The payment, or why it can't be read: the year has no budget or payment.</returns>
+    public async Task<Result<PaymentDto, Error>> GetAsync(int year, Guid paymentId, CancellationToken cancellationToken)
+    {
+        Result<(BudgetAggregate Budget, Payment Payment), Error> found = await FindAsync(year, paymentId, cancellationToken);
+
+        return found.IsFailure ? found.Error : ToDto(found.Value.Payment);
+    }
+
+    /// <summary>
     /// Removes a payment, for good.
     /// </summary>
     /// <param name="year">The calendar year of the budget the payment is in.</param>

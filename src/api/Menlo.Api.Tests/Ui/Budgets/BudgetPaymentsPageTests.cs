@@ -271,6 +271,195 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
         await Task.CompletedTask;
     }
 
+    [Test]
+    public async Task EachPaymentOffersChangeAndRemoveWithAConfirmAndNothingThisMonthOnlyRemove()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+
+        IElement row = (await setup.PageAsync(3)).ByTestId("budget-payment");
+
+        row.ByTestId("budget-payment-change").GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Water}/months/3/payments/{id}/change");
+        row.ByTestId("budget-payment-change").GetAttribute("hx-target").ShouldBe("closest li");
+        row.ByTestId("budget-payment-remove").GetAttribute("hx-delete").ShouldBe($"/budgets/{setup.Year}/payments/{id}");
+        Plain(row.ByTestId("budget-payment-remove").GetAttribute("hx-confirm")!).ShouldContain("R 250.00");
+
+        await using Setup quiet = await SetupAsync();
+        (await quiet.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{quiet.Year}/lines/{quiet.Water}/months/3/nothing-this-month", [])).EnsureSuccessStatusCode();
+        IElement nothing = (await quiet.PageAsync(3)).ByTestId("budget-payment");
+        nothing.FindByTestId("budget-payment-change").ShouldBeNull();
+        nothing.ByTestId("budget-payment-remove").GetAttribute("hx-delete").ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task ChangeOpensThePaymentsFormInItsRowFilledInAndCancelPutsTheRowBack()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+        string url = $"/budgets/{setup.Year}/lines/{setup.Water}/months/3/payments/{id}";
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"{url}/change", [])).DocumentAsync();
+        IElement row = form.ByTestId("budget-payment");
+
+        row.GetAttribute("data-editing").ShouldBe("true");
+        ((IHtmlInputElement)row.ByTestId("budget-payment-amount")).Value.ShouldBe("250.00");
+        ((IHtmlInputElement)row.ByTestId("budget-payment-note")).Value.ShouldBe("Municipality");
+        ((IHtmlInputElement)row.ByTestId("budget-payment-date")).Value.ShouldBe($"{setup.Year}-03-14");
+        ((IHtmlSelectElement)row.ByTestId("budget-payment-split-target")).Value.ShouldBe($"line:{setup.Water}");
+        row.ByTestId("budget-payment-form").GetAttribute("hx-post").ShouldBe(url);
+        row.ByTestId("budget-payment-save").TextContent.Trim().ShouldBe("Save payment");
+        row.ByTestId("budget-payment-cancel").GetAttribute("hx-get").ShouldBe(url);
+        row.QuerySelector("input[name='payment-id']")!.GetAttribute("value").ShouldBe(id.ToString());
+
+        IHtmlDocument back = await (await setup.Client.HtmxAsync(HttpMethod.Get, url, [])).DocumentAsync();
+        back.ByTestId("budget-payment-note").TextContent.ShouldBe("Municipality");
+        back.FindByTestId("budget-payment-form").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task SavingAChangeUpdatesThePaymentAndReloadsTheFrame()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+
+        HttpResponseMessage response = await setup.ChangeAsync(id, amount: "300.00", note: "Council");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+        MonthPaymentDto listed = (await setup.ListAsync(3)).Single();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Payment changed.");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        listed.PaymentId.ShouldBe(id);
+        listed.SplitAmount.ShouldBe(300m);
+        listed.Note.ShouldBe("Council");
+    }
+
+    [Test]
+    public async Task AChangeThatBreaksARuleComesBackWithItsErrorsAndNothingChanged()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+
+        HttpResponseMessage response = await setup.ChangeAsync(id, amount: "abc");
+        IHtmlDocument form = await response.DocumentAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        form.ByTestId("budget-payment-form").TextContent.ShouldContain("Enter the amount");
+        (await setup.ListAsync(3)).Single().SplitAmount.ShouldBe(250m);
+    }
+
+    [Test]
+    public async Task RemovingAPaymentDeletesItAndReloadsTheFrame()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/payments/{id}", []);
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Payment removed.");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        (await setup.ListAsync(3)).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARemovedPaymentThatIsAlreadyGoneSaysSoInAToast()
+    {
+        await using Setup setup = await SetupAsync();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/payments/{Guid.NewGuid()}", []);
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
+    }
+
+    [Test]
+    public async Task ChangingAPaymentIntoAPossibleDuplicateWarnsAndSavesNothingUntilSaveAnyway()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        await setup.RecordAsync(3, "Electricity", 300m);
+        Guid electricity = (await setup.ListAsync(3)).Single(payment => payment.Note == "Electricity").PaymentId;
+
+        HttpResponseMessage warned = await setup.ChangeAsync(electricity, amount: "250.00");
+        IHtmlDocument form = await warned.DocumentAsync();
+
+        warned.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        Plain(form.ByTestId("budget-payment-duplicate").TextContent).ShouldContain("A R 250.00 payment on this date is already recorded by Test User, on Water.");
+        form.ByTestId("budget-payment-save-anyway").GetAttribute("hx-vals").ShouldContain("save-anyway");
+        form.ByTestId("budget-payment-duplicate-cancel").ShouldNotBeNull();
+        (await setup.ListAsync(3)).Single(payment => payment.PaymentId == electricity).SplitAmount.ShouldBe(300m);
+
+        HttpResponseMessage saved = await setup.ChangeAsync(electricity, amount: "250.00", saveAnyway: true);
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await setup.ListAsync(3)).Single(payment => payment.PaymentId == electricity).SplitAmount.ShouldBe(250m);
+    }
+
+    [Test]
+    public async Task AddingAPossibleDuplicateWarnsAndSaveAnywayRecordsIt()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        List<KeyValuePair<string, string>> form = Form(setup, "ExpensePayment", null, amount: "250.00", note: "Again");
+        form.RemoveAll(pair => pair.Key == "date");
+        form.Add(new("date", $"{setup.Year}-03-14"));
+
+        HttpResponseMessage warned = await setup.SaveAsync(form);
+        (await setup.ListAsync(3)).Length.ShouldBe(1);
+        form.Add(new("save-anyway", "true"));
+        HttpResponseMessage saved = await setup.SaveAsync(form);
+
+        warned.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await warned.DocumentAsync()).ByTestId("budget-payment-duplicate").TextContent.ShouldContain("already recorded");
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await setup.ListAsync(3)).Length.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task MovingTheDateIntoAnotherYearEmptiesTheSplitsWithAHintAndAnotherDayInThatYearKeepsThem()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+        string url = $"/budgets/{setup.Year}/lines/{setup.Water}/months/3/payments/refresh";
+
+        List<KeyValuePair<string, string>> moved = setup.ChangeForm(id, date: $"{setup.Year + 1}-03-14", changed: "date");
+        IHtmlDocument next = await (await setup.Client.HtmxAsync(HttpMethod.Post, url, moved)).DocumentAsync();
+
+        next.ByTestId("budget-payment-year-hint").TextContent.ShouldContain($"moves to {setup.Year + 1}");
+        ((IHtmlSelectElement)next.ByTestId("budget-payment-split-target")).Value.ShouldBe(string.Empty);
+
+        // Another day in that year leaves what was picked again alone
+        List<KeyValuePair<string, string>> again = setup.ChangeForm(id, date: $"{setup.Year + 1}-03-20", changed: "date", dateYear: $"{setup.Year + 1}", target: string.Empty);
+        IHtmlDocument stay = await (await setup.Client.HtmxAsync(HttpMethod.Post, url, again)).DocumentAsync();
+        stay.ByTestId("budget-payment-year-hint").ShouldNotBeNull();
+
+        // Back in the budget's year there is no hint
+        List<KeyValuePair<string, string>> home = setup.ChangeForm(id, date: $"{setup.Year}-03-20", changed: "date", dateYear: $"{setup.Year + 1}");
+        (await (await setup.Client.HtmxAsync(HttpMethod.Post, url, home)).DocumentAsync()).FindByTestId("budget-payment-year-hint").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task ChangingTheDateIntoAYearWithNoBudgetIsRefusedAndTheFormStays()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        Guid id = (await setup.ListAsync(3)).Single().PaymentId;
+
+        HttpResponseMessage response = await setup.ChangeAsync(id, date: $"{setup.Year + 5}-03-14");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await setup.ListAsync(3)).Single().PaymentId.ShouldBe(id);
+    }
+
     private static string Plain(string text) => string.Join(' ', text.Replace(' ', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static IElement LineRow(IHtmlDocument page, string name) =>
@@ -316,7 +505,7 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
     private async Task<Setup> SetupAsync()
     {
         int year = TestYears.Next();
-        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero));
+        PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero), useRealStampFactories: true);
         HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
         Guid home = await AddCategoryAsync(client, year, "Home");
@@ -413,6 +602,52 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
                     [new PaymentSplitRequest(line ?? water, null, amount)]),
                 Cancellation);
             response.EnsureSuccessStatusCode();
+        }
+
+        public async Task<HttpResponseMessage> ChangeAsync(
+            Guid paymentId,
+            string amount = "250.00",
+            string note = "Municipality",
+            string? date = null,
+            bool saveAnyway = false)
+        {
+            List<KeyValuePair<string, string>> form = ChangeForm(paymentId, date ?? $"{year}-03-14", amount: amount, note: note);
+            if (saveAnyway)
+            {
+                form.Add(new("save-anyway", "true"));
+            }
+
+            return await client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/lines/{water}/months/3/payments/{paymentId}", form);
+        }
+
+        public List<KeyValuePair<string, string>> ChangeForm(
+            Guid paymentId,
+            string date,
+            string? changed = null,
+            string amount = "250.00",
+            string note = "Municipality",
+            string? dateYear = null,
+            string? target = null)
+        {
+            List<KeyValuePair<string, string>> form =
+            [
+                new("payment-id", paymentId.ToString()),
+                new("date-year", dateYear ?? year.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new("kind", "ExpensePayment"),
+                new("date", date),
+                new("amount", amount),
+                new("member", member.Id.Value.ToString()),
+                new("member-picked", "true"),
+                new("note", note),
+                new("split-target", target ?? $"line:{water}"),
+                new("split-amount", string.Empty)
+            ];
+            if (changed is not null)
+            {
+                form.Add(new("changed", changed));
+            }
+
+            return form;
         }
 
         public async ValueTask DisposeAsync()

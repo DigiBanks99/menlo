@@ -40,7 +40,8 @@ public sealed class PostgresApiFixture : IAsyncInitializer, IAsyncDisposable
     public PostgresTestWebApplicationFactory CreateFactory(
         IReadOnlyDictionary<string, string?>? configuration = null,
         DateTimeOffset? now = null,
-        Action<IServiceCollection>? configureServices = null) =>
+        Action<IServiceCollection>? configureServices = null,
+        bool useRealStampFactories = false) =>
         new()
         {
             Now = now,
@@ -48,6 +49,7 @@ public sealed class PostgresApiFixture : IAsyncInitializer, IAsyncDisposable
             MenloConnectionString = ConnectionString,
             SkipMigration = true,
             UseRealUserProvisioning = true,
+            UseRealStampFactories = useRealStampFactories,
             UserRoles = ["Menlo.User"],
             ConfigurationOverrides = configuration ?? new Dictionary<string, string?>()
         };

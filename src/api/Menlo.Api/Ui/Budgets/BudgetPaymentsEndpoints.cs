@@ -3,8 +3,10 @@ using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -22,6 +24,10 @@ internal static class BudgetPaymentsEndpoints
         budgets.MapPost("{year:int}/lines/{lineId:guid}/months/{month:int}/payments", Record);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/months/{month:int}/payments/refresh", Refresh);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/months/{month:int}/nothing-this-month", NothingThisMonth);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/months/{month:int}/payments/{paymentId:guid}", Row);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/months/{month:int}/payments/{paymentId:guid}/change", ChangeForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/months/{month:int}/payments/{paymentId:guid}", Change);
+        budgets.MapDelete("{year:int}/payments/{paymentId:guid}", Remove);
 
         return budgets;
     }
@@ -41,7 +47,8 @@ internal static class BudgetPaymentsEndpoints
             return Missing(context);
         }
 
-        (RecordPaymentRequest? request, FormErrors errors) = form.ToRequest();
+        bool saveAnyway = context.Request.Form[BudgetPaymentFormModel.SaveAnyway] == "true";
+        (RecordPaymentRequest? request, FormErrors errors) = form.ToRequest(saveAnyway);
         if (request is not null)
         {
             Result<PaymentDto, Error> recorded = await handlers.RecordAsync(year, request, cancellationToken);
@@ -50,10 +57,101 @@ internal static class BudgetPaymentsEndpoints
                 return new HxResponse().Toast("Payment recorded.").Raise(UiEvents.BudgetChanged).NoContent(context);
             }
 
+            if (recorded.Error is PossibleDuplicatePaymentError duplicate)
+            {
+                return Render.Invalid<BudgetPaymentForm>(form with { DuplicateWarning = await loader.DuplicateWarningAsync(duplicate, cancellationToken) });
+            }
+
             errors = errors.AddForm(recorded.Error.Message);
         }
 
         return Render.Invalid<BudgetPaymentForm>(form with { Errors = errors });
+    }
+
+    // A recorded payment's row again, as Cancel puts it back
+    private static async Task<IResult> Row(
+        int year,
+        Guid lineId,
+        int month,
+        Guid paymentId,
+        HttpContext context,
+        BudgetPaymentsLoader loader,
+        CancellationToken cancellationToken)
+    {
+        BudgetPaymentItem? row = await loader.RowAsync(year, lineId, month, paymentId, cancellationToken);
+
+        return row is null ? Missing(context) : Render.Fragment<BudgetPaymentRow>(row);
+    }
+
+    // The row opened for changing: the payment's form in its place
+    private static async Task<IResult> ChangeForm(
+        int year,
+        Guid lineId,
+        int month,
+        Guid paymentId,
+        HttpContext context,
+        BudgetPaymentsLoader loader,
+        CancellationToken cancellationToken)
+    {
+        BudgetPaymentFormModel? form = await loader.LoadChangeFormAsync(year, lineId, month, paymentId, cancellationToken);
+
+        return form is null
+            ? new HxResponse().Toast("That payment has gone. The page has been refreshed.", MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context)
+            : Render.Fragment<BudgetPaymentEdit>(form);
+    }
+
+    private static async Task<IResult> Change(
+        int year,
+        Guid lineId,
+        int month,
+        Guid paymentId,
+        HttpContext context,
+        BudgetPaymentsLoader loader,
+        PaymentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        BudgetPaymentFormModel? form = await loader.ReadFormAsync(year, lineId, month, context, cancellationToken);
+        if (form is null)
+        {
+            return Missing(context);
+        }
+
+        bool saveAnyway = context.Request.Form[BudgetPaymentFormModel.SaveAnyway] == "true";
+        (RecordPaymentRequest? request, FormErrors errors) = form.ToRequest(saveAnyway);
+        if (request is not null)
+        {
+            ChangePaymentRequest change = new(request.Kind, request.Date, request.Amount, request.MemberId, request.Note, request.Splits, saveAnyway);
+            Result<PaymentDto, Error> changed = await handlers.ChangeAsync(year, paymentId, change, cancellationToken);
+            if (changed.IsSuccess)
+            {
+                string message = request.Date.Year == year ? "Payment changed." : $"Payment moved to {request.Date.Year}.";
+
+                return new HxResponse().Toast(message).Raise(UiEvents.BudgetChanged).NoContent(context);
+            }
+
+            if (changed.Error is PossibleDuplicatePaymentError duplicate)
+            {
+                return Render.Invalid<BudgetPaymentForm>(form with { DuplicateWarning = await loader.DuplicateWarningAsync(duplicate, cancellationToken) });
+            }
+
+            errors = errors.AddForm(changed.Error.Message);
+        }
+
+        return Render.Invalid<BudgetPaymentForm>(form with { Errors = errors });
+    }
+
+    private static async Task<IResult> Remove(
+        int year,
+        Guid paymentId,
+        HttpContext context,
+        PaymentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<Error> removed = await handlers.RemoveAsync(year, paymentId, cancellationToken);
+
+        return removed.IsSuccess
+            ? new HxResponse().Toast("Payment removed.").Raise(UiEvents.BudgetChanged).NoContent(context)
+            : new HxResponse().Toast(removed.Error.Message, MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
     }
 
     // The form again with what changed applied: the kind, a note that matches an earlier payment, a split added or removed
@@ -124,7 +222,7 @@ public sealed class BudgetPaymentsLoader(
             target.Month,
             $"Payments in {CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(target.Month)}",
             line.Name,
-            BudgetPaymentItem.From(listed, names),
+            BudgetPaymentItem.From(listed, names, query.Year, target.LineId, target.Month),
             (query with { Pay = null }).Url(),
             listed.Count == 0 ? $"/budgets/{query.Year}/lines/{target.LineId}/months/{target.Month}/nothing-this-month" : null,
             form);
@@ -153,10 +251,18 @@ public sealed class BudgetPaymentsLoader(
 
         IReadOnlyList<MemberDto> people = await members.ListAsync(cancellationToken);
 
+        // A payment being changed is told apart by its ID, and a date in another year offers that year's lines
+        Guid? paymentId = Guid.TryParse(form["payment-id"], out Guid id) ? id : null;
+        int? dateYear = YearOf(form["date"].ToString());
+        PlanDto targetPlan = paymentId is not null && dateYear is { } moved && moved != year
+            ? await plans.GetAsync(moved, cancellationToken) ?? new PlanDto(moved, [])
+            : plan;
+        string given = form["date-year"].ToString();
+
         return new BudgetPaymentFormModel(
             year,
             month,
-            FormUrl(year, lineId, month, "payments"),
+            FormUrl(year, lineId, month, paymentId is { } changing ? $"payments/{changing}" : "payments"),
             FormUrl(year, lineId, month, "payments/refresh"),
             form["kind"].ToString(),
             form["date"].ToString(),
@@ -165,10 +271,87 @@ public sealed class BudgetPaymentsLoader(
             form["member-picked"] == "true",
             form["note"].ToString(),
             splits,
+            TargetsOf(targetPlan),
+            [.. people.Select(member => new MnlOption(member.Id.ToString(), member.DisplayName))],
+            FormErrors.None,
+            null,
+            paymentId,
+            paymentId is { } cancelling ? FormUrl(year, lineId, month, $"payments/{cancelling}") : null,
+            null,
+            given.Length > 0 ? given : dateYear?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+    }
+
+    /// <summary>A payment's form for changing it, filled in with the payment; null when the line or payment has gone, or it says Nothing this month.</summary>
+    public async Task<BudgetPaymentFormModel?> LoadChangeFormAsync(int year, Guid lineId, int month, Guid paymentId, CancellationToken cancellationToken)
+    {
+        PlanDto? plan = await plans.GetAsync(year, cancellationToken);
+        Result<PaymentDto, Error> found = await payments.GetAsync(year, paymentId, cancellationToken);
+        if (plan is null || LineOf(plan, lineId) is null || found.IsFailure || found.Value.IsNothingThisMonth)
+        {
+            return null;
+        }
+
+        PaymentDto payment = found.Value;
+        IReadOnlyList<MemberDto> people = await members.ListAsync(cancellationToken);
+        bool several = payment.Splits.Count > 1;
+
+        return new BudgetPaymentFormModel(
+            year,
+            month,
+            FormUrl(year, lineId, month, $"payments/{paymentId}"),
+            FormUrl(year, lineId, month, "payments/refresh"),
+            payment.Kind.ToString(),
+            payment.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            payment.Amount.ToString("0.00", CultureInfo.InvariantCulture),
+            payment.MemberId.ToString(),
+            true,
+            payment.Note ?? string.Empty,
+            [
+                .. payment.Splits.Select(split => new BudgetPaymentSplitInput(
+                    split.LineId is { } line ? BudgetPaymentTarget.LineValue(line) : BudgetPaymentTarget.CategoryValue(split.CategoryId ?? Guid.Empty),
+                    several ? split.Amount.ToString("0.00", CultureInfo.InvariantCulture) : string.Empty))
+            ],
             TargetsOf(plan),
             [.. people.Select(member => new MnlOption(member.Id.ToString(), member.DisplayName))],
-            FormErrors.None);
+            FormErrors.None,
+            null,
+            paymentId,
+            FormUrl(year, lineId, month, $"payments/{paymentId}"),
+            null,
+            payment.Date.Year.ToString(CultureInfo.InvariantCulture));
     }
+
+    /// <summary>A payment's row in a line's month; null when it isn't there any more.</summary>
+    public async Task<BudgetPaymentItem?> RowAsync(int year, Guid lineId, int month, Guid paymentId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MonthPaymentDto> listed = (await payments.ListForLineAsync(year, lineId, month, cancellationToken)).GetValueOrDefault() ?? [];
+        if (listed.FirstOrDefault(payment => payment.PaymentId == paymentId) is not { } found)
+        {
+            return null;
+        }
+
+        Dictionary<Guid, string> names = (await members.ListAsync(cancellationToken)).ToDictionary(member => member.Id, member => member.DisplayName);
+
+        return BudgetPaymentItem.From(found, names, year, lineId, month);
+    }
+
+    /// <summary>The warning for a possible duplicate: what it matches, who recorded it and on which line.</summary>
+    public async Task<string> DuplicateWarningAsync(PossibleDuplicatePaymentError duplicate, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MemberDto> people = await members.ListAsync(cancellationToken);
+        string who = duplicate.RecordedBy is { } recorder && people.FirstOrDefault(member => member.Id == recorder.Value) is { } member
+            ? member.DisplayName
+            : "someone";
+        PlanDto? plan = await plans.GetAsync(duplicate.Date.Year, cancellationToken);
+        string? line = duplicate.LineId is { } lineId
+            ? plan?.Categories.SelectMany(category => category.Lines).FirstOrDefault(candidate => candidate.Id == lineId.Value)?.Name
+            : null;
+
+        return $"A {MoneyFormat.Rand(duplicate.Amount)} payment on this date is already recorded by {who}, {(line is null ? "not yet on a line" : $"on {line}")}.";
+    }
+
+    private static int? YearOf(string date) =>
+        DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed) ? parsed.Year : null;
 
     /// <summary>Applies the change the member made to the form: what was changed is named by <paramref name="changed"/>.</summary>
     public async Task<BudgetPaymentFormModel> ApplyAsync(BudgetPaymentFormModel form, string changed, CancellationToken cancellationToken)
@@ -188,8 +371,15 @@ public sealed class BudgetPaymentsLoader(
             splits.RemoveAt(removed);
         }
 
+        // A date in another year empties the splits, to be picked again from that year's lines
+        string dateYear = YearOf(form.Date)?.ToString(CultureInfo.InvariantCulture) ?? form.DateYear;
+        if (changed == "date" && dateYear != form.DateYear)
+        {
+            splits = [new BudgetPaymentSplitInput(string.Empty, string.Empty)];
+        }
+
         // A split on something that doesn't suit the kind is cleared, so only what suits is ever sent
-        BudgetPaymentFormModel next = form with { MemberPicked = picked, Splits = splits, MatchedNote = changed == "note" ? form.MatchedNote : null };
+        BudgetPaymentFormModel next = form with { MemberPicked = picked, Splits = splits, DateYear = dateYear, MatchedNote = changed == "note" ? form.MatchedNote : null };
         string[] suitable = [.. next.OptionsFor(splits[0]).Select(option => option.Value)];
         next = next with { Splits = [.. splits.Select(split => split.Target.Length == 0 || suitable.Contains(split.Target) ? split : split with { Target = string.Empty })] };
 
