@@ -239,7 +239,7 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
             .Select(split => split.LineId)
             .FirstOrDefault();
 
-        return new PossibleDuplicatePaymentError(match.Id, match.MemberId, match.Amount.Amount, match.Date, line);
+        return new PossibleDuplicatePaymentError(match.Id, match.CreatedBy, match.Amount.Amount, match.Date, line);
     }
 
     private static Result<NewPayment, PaymentError> ToNewPayment(

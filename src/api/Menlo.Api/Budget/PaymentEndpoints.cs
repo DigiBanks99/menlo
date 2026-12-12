@@ -222,7 +222,7 @@ public static class PaymentEndpoints
                 {
                     ["code"] = duplicate.Code,
                     ["match"] = new PossibleDuplicateDto(
-                        duplicate.PaymentId.Value, duplicate.MemberId.Value, duplicate.Amount, duplicate.Date, duplicate.LineId?.Value)
+                        duplicate.PaymentId.Value, duplicate.RecordedBy?.Value, duplicate.Amount, duplicate.Date, duplicate.LineId?.Value)
                 }),
             _ => BudgetEndpoints.Problem(error, title, StatusCodes.Status400BadRequest)
         };

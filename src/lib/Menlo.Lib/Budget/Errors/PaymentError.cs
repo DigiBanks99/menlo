@@ -294,11 +294,11 @@ public sealed class SortLineNotInCategoryError(LineId lineId, CategoryId categor
 /// member can save anyway.
 /// </summary>
 /// <param name="paymentId">The payment that matches.</param>
-/// <param name="memberId">The member who made or received it.</param>
+/// <param name="recordedBy">The member who recorded it, from its audit stamp, or <see langword="null"/> when unknown.</param>
 /// <param name="amount">Its amount.</param>
 /// <param name="date">Its date.</param>
 /// <param name="lineId">The line of its largest split on a line, or <see langword="null"/> when it is unsorted.</param>
-public sealed class PossibleDuplicatePaymentError(PaymentId paymentId, UserId memberId, decimal amount, DateOnly date, LineId? lineId)
+public sealed class PossibleDuplicatePaymentError(PaymentId paymentId, UserId? recordedBy, decimal amount, DateOnly date, LineId? lineId)
     : PaymentError("Payment.PossibleDuplicate", "A payment of the same kind and amount is already recorded on that date.")
 {
     /// <summary>
@@ -307,9 +307,9 @@ public sealed class PossibleDuplicatePaymentError(PaymentId paymentId, UserId me
     public PaymentId PaymentId { get; } = paymentId;
 
     /// <summary>
-    /// Gets the member who made or received it.
+    /// Gets the member who recorded it, from its audit stamp, or <see langword="null"/> when unknown.
     /// </summary>
-    public UserId MemberId { get; } = memberId;
+    public UserId? RecordedBy { get; } = recordedBy;
 
     /// <summary>
     /// Gets its amount.

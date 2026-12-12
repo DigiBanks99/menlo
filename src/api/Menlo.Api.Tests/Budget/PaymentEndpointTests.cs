@@ -518,6 +518,7 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
         Setup setup = await SetUpAsync(factory, client, year);
         PaymentDto first = await RecordedAsync(client, year, Request(setup, 3, 1000m, "Pick n Pay", (setup.Water.Id, null, 1000m)));
 
+        Guid signedIn = await SignedInMemberAsync(client);
         HttpResponseMessage warned = await RecordAsync(client, year, Request(setup, 3, 1000m, "Checkers", (setup.Rates.Id, null, 1000m)));
         using JsonDocument problem = JsonDocument.Parse(await warned.Content.ReadAsStringAsync(Cancellation));
         int afterWarning = await StoredCountAsync(factory, year);
@@ -539,7 +540,7 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
             warned.StatusCode.ShouldBe(HttpStatusCode.Conflict);
             JsonElement match = problem.RootElement.GetProperty("match");
             match.GetProperty("paymentId").GetGuid().ShouldBe(first.Id);
-            match.GetProperty("memberId").GetGuid().ShouldBe(setup.Member.Id.Value);
+            match.GetProperty("recordedBy").GetGuid().ShouldBe(signedIn);
             match.GetProperty("lineId").GetGuid().ShouldBe(setup.Water.Id);
             match.GetProperty("amount").GetDecimal().ShouldBe(1000m);
         }
