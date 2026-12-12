@@ -549,6 +549,250 @@ public sealed class PaymentTests
         void ItShouldRefuseALineThatTakesNoPayments() => takesNone.Error.ShouldBeOfType<LineTakesNoPaymentsError>();
     }
 
+    // Changing
+
+    [Test]
+    public void EveryFieldOfAPaymentCanBeChanged()
+    {
+        Fixture f = new();
+        Payment payment = Payment.Record(f.Budget, f.Expense(500m, f.Split(f.Water, 500m))).Value;
+        payment.ClearDomainEvents();
+        DateOnly newDate = new(Year, 9, 2);
+
+        UnitResult<PaymentError> result = payment.Change(
+            f.Budget,
+            new NewPayment(PaymentKind.Refund, newDate, Rands(120m), Pieter, "  Credit note ", [f.Split(f.Water, 120m)]));
+
+        ItShouldBeChanged();
+        ItShouldKeepTheNewValues();
+        ItShouldAnnounceIt();
+
+        void ItShouldBeChanged() => result.IsSuccess.ShouldBeTrue();
+
+        void ItShouldKeepTheNewValues() => payment.ShouldSatisfyAllConditions(
+            p => p.Kind.ShouldBe(PaymentKind.Refund),
+            p => p.Date.ShouldBe(newDate),
+            p => p.Amount.Amount.ShouldBe(120m),
+            p => p.MemberId.ShouldBe(Pieter),
+            p => p.Note.ShouldBe("Credit note"));
+
+        void ItShouldAnnounceIt() => payment.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentChangedEvent>();
+    }
+
+    [Test]
+    public void AOneSplitPaymentsSplitFollowsItsAmount()
+    {
+        Fixture f = new();
+        Payment payment = Payment.Record(f.Budget, f.Expense(500m, f.Split(f.Water, 500m))).Value;
+
+        UnitResult<PaymentError> result = payment.Change(f.Budget, f.Expense(650m, f.Split(f.Water, 1m)));
+
+        ItShouldBeChanged();
+        ItShouldMoveTheSplitWithTheAmount();
+
+        void ItShouldBeChanged() => result.IsSuccess.ShouldBeTrue();
+
+        void ItShouldMoveTheSplitWithTheAmount() => payment.Splits.ShouldHaveSingleItem().Amount.Amount.ShouldBe(650m);
+    }
+
+    [Test]
+    public void ASeveralSplitPaymentsSplitsMustAddUpBeforeItIsSaved()
+    {
+        Fixture f = new();
+        Line transport = f.Transport;
+        Payment payment = Payment.Record(f.Budget, f.Expense(500m, f.Split(f.Water, 300m), f.Split(transport, 200m))).Value;
+
+        UnitResult<PaymentError> short_ = payment.Change(f.Budget, f.Expense(600m, f.Split(f.Water, 300m), f.Split(transport, 200m)));
+        UnitResult<PaymentError> adding = payment.Change(f.Budget, f.Expense(600m, f.Split(f.Water, 300m), f.Split(transport, 300m)));
+
+        ItShouldRefuseSplitsThatDoNotAddUp();
+        ItShouldKeepThePaymentAsItWasUntilTheyDo();
+
+        void ItShouldRefuseSplitsThatDoNotAddUp() => short_.Error.ShouldBeOfType<SplitsDoNotAddUpError>();
+
+        void ItShouldKeepThePaymentAsItWasUntilTheyDo() => adding.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            _ => payment.Amount.Amount.ShouldBe(600m));
+    }
+
+    [Test]
+    public void ChangingTheKindRefusesSplitsThatDoNotSuitIt()
+    {
+        Fixture f = new();
+        Payment payment = Payment.Record(f.Budget, f.Expense(500m, f.Split(f.Water, 500m))).Value;
+
+        UnitResult<PaymentError> onExpenseLine = payment.Change(
+            f.Budget, f.Expense(500m, f.Split(f.Water, 500m)) with { Kind = PaymentKind.IncomePayment });
+        UnitResult<PaymentError> onIncomeLine = payment.Change(
+            f.Budget, f.Expense(500m, f.Split(f.Salary, 500m)) with { Kind = PaymentKind.IncomePayment });
+
+        ItShouldRefuseTheOldSplit();
+        ItShouldTakeASplitThatSuitsTheNewKind();
+
+        void ItShouldRefuseTheOldSplit() => onExpenseLine.Error.ShouldBeOfType<PaymentKindDoesNotSuitLineError>();
+
+        void ItShouldTakeASplitThatSuitsTheNewKind() => onIncomeLine.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            _ => payment.Kind.ShouldBe(PaymentKind.IncomePayment),
+            _ => payment.Splits.ShouldHaveSingleItem().LineId.ShouldBe(f.Salary.Id));
+    }
+
+    [Test]
+    public void MovingTheDateIntoAnotherYearMovesThePaymentToThatYearsBudget()
+    {
+        Fixture f = new();
+        Fixture next = new(Year + 1);
+        Payment payment = Payment.Record(f.Budget, f.Expense(500m, f.Split(f.Water, 500m))).Value;
+        DateOnly nextYear = new(Year + 1, 1, 5);
+
+        UnitResult<PaymentError> withOldLines = payment.Change(
+            next.Budget, f.Expense(500m, f.Split(f.Water, 500m)) with { Date = nextYear });
+        UnitResult<PaymentError> wrongBudget = payment.Change(f.Budget, f.Expense(500m, f.Split(f.Water, 500m)) with { Date = nextYear });
+        UnitResult<PaymentError> withNewLines = payment.Change(
+            next.Budget, next.Expense(500m, next.Split(next.Water, 500m)) with { Date = nextYear });
+
+        ItShouldRefuseSplitsOnTheOldYearsLines();
+        ItShouldRefuseTheOldBudget();
+        ItShouldMoveToTheNewBudget();
+
+        void ItShouldRefuseSplitsOnTheOldYearsLines() => withOldLines.Error.ShouldBeOfType<PaymentLineNotFoundError>();
+
+        void ItShouldRefuseTheOldBudget() => wrongBudget.Error.ShouldBeOfType<PaymentDateNotInBudgetYearError>();
+
+        void ItShouldMoveToTheNewBudget() => withNewLines.ShouldSatisfyAllConditions(
+            r => r.IsSuccess.ShouldBeTrue(),
+            _ => payment.BudgetId.ShouldBe(next.Budget.Id),
+            _ => payment.Date.ShouldBe(nextYear),
+            _ => payment.Splits.ShouldHaveSingleItem().LineId.ShouldBe(next.Water.Id));
+    }
+
+    [Test]
+    public void AChangeThatBreaksARuleLeavesThePaymentAsItWas()
+    {
+        Fixture f = new();
+        Payment payment = Payment.Record(f.Budget, f.Expense(500m, f.Split(f.Water, 500m))).Value;
+
+        UnitResult<PaymentError> zero = payment.Change(f.Budget, f.Expense(0m, f.Split(f.Water, 1m)));
+        UnitResult<PaymentError> noSplits = payment.Change(f.Budget, f.Expense(10m));
+        UnitResult<PaymentError> longNote = payment.Change(f.Budget, f.Expense(10m, f.Split(f.Water, 10m)) with { Note = new string('x', 501) });
+
+        ItShouldRefuseEach();
+        ItShouldKeepWhatItWas();
+
+        void ItShouldRefuseEach() => new[] { zero, noSplits, longNote }.ShouldAllBe(r => r.IsFailure);
+
+        void ItShouldKeepWhatItWas() => payment.ShouldSatisfyAllConditions(
+            p => p.Amount.Amount.ShouldBe(500m),
+            p => p.Splits.ShouldHaveSingleItem().Amount.Amount.ShouldBe(500m));
+    }
+
+    [Test]
+    public void NothingThisMonthCanNotBeChanged()
+    {
+        Fixture f = new();
+        Payment nothing = Payment.RecordNothingThisMonth(f.Budget, f.Water.Id, 5, Wilma, false).Value;
+
+        UnitResult<PaymentError> result = nothing.Change(f.Budget, f.Expense(10m, f.Split(f.Water, 10m)));
+
+        ItShouldBeRefused();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<NothingThisMonthCannotBeChangedError>();
+    }
+
+    // Sorting
+
+    [Test]
+    public void AnUnsortedSplitIsSortedOntoALineInItsCategory()
+    {
+        Fixture f = new();
+        Category water = f.Budget.FindCategory(f.Water.CategoryId)!;
+        Line second = f.AddLine(water, "Sewage", LineDirection.Expense);
+        Payment payment = Payment.Record(f.Budget, f.Expense(200m, f.UnsortedSplit(f.Water, 200m))).Value;
+        payment.ClearDomainEvents();
+        PaymentSplitId splitId = payment.Splits.Single().Id;
+
+        UnitResult<PaymentError> result = payment.SortSplit(f.Budget, splitId, second.Id);
+
+        ItShouldBeSorted();
+        ItShouldMoveTheSplitToTheLine();
+        ItShouldAnnounceIt();
+
+        void ItShouldBeSorted() => result.IsSuccess.ShouldBeTrue();
+
+        void ItShouldMoveTheSplitToTheLine() => payment.Splits.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            s => s.Id.ShouldBe(splitId),
+            s => s.LineId.ShouldBe(second.Id),
+            s => s.CategoryId.ShouldBeNull(),
+            s => s.IsUnsorted.ShouldBeFalse(),
+            s => s.Amount.Amount.ShouldBe(200m));
+
+        void ItShouldAnnounceIt() => payment.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentChangedEvent>();
+    }
+
+    [Test]
+    public void ASplitIsNotSortedOntoALineOutsideItsCategoryOrOfTheWrongDirectionOrOneThatTakesNoPayments()
+    {
+        Fixture f = new();
+        Category water = f.Budget.FindCategory(f.Water.CategoryId)!;
+        Line payslip = f.AddLine(water, "Payslip", LineDirection.Income, takesPayments: false);
+        Line income = f.AddLine(water, "Rebate", LineDirection.Income);
+        Payment payment = Payment.Record(f.Budget, f.Expense(200m, f.UnsortedSplit(f.Water, 200m))).Value;
+        PaymentSplitId splitId = payment.Splits.Single().Id;
+
+        UnitResult<PaymentError> otherCategory = payment.SortSplit(f.Budget, splitId, f.Transport.Id);
+        UnitResult<PaymentError> unknown = payment.SortSplit(f.Budget, splitId, LineId.NewId());
+        UnitResult<PaymentError> takesNone = payment.SortSplit(f.Budget, splitId, payslip.Id);
+        UnitResult<PaymentError> wrongDirection = payment.SortSplit(f.Budget, splitId, income.Id);
+
+        ItShouldRefuseEach();
+        ItShouldLeaveTheSplitUnsorted();
+
+        void ItShouldRefuseEach() => ItShouldRefuseWith();
+
+        void ItShouldLeaveTheSplitUnsorted() => payment.Splits.Single().IsUnsorted.ShouldBeTrue();
+
+        void ItShouldRefuseWith()
+        {
+            otherCategory.Error.ShouldBeOfType<SortLineNotInCategoryError>();
+            unknown.Error.ShouldBeOfType<PaymentLineNotFoundError>();
+            takesNone.Error.ShouldBeOfType<LineTakesNoPaymentsError>();
+            wrongDirection.Error.ShouldBeOfType<PaymentKindDoesNotSuitLineError>();
+        }
+    }
+
+    [Test]
+    public void OnlyAnUnsortedSplitOfThePaymentCanBeSorted()
+    {
+        Fixture f = new();
+        Payment payment = Payment.Record(f.Budget, f.Expense(200m, f.Split(f.Water, 200m))).Value;
+
+        UnitResult<PaymentError> alreadySorted = payment.SortSplit(f.Budget, payment.Splits.Single().Id, f.Water.Id);
+        UnitResult<PaymentError> unknown = payment.SortSplit(f.Budget, PaymentSplitId.NewId(), f.Water.Id);
+
+        ItShouldRefuseASplitAlreadyOnALine();
+        ItShouldRefuseAnUnknownSplit();
+
+        void ItShouldRefuseASplitAlreadyOnALine() => alreadySorted.Error.ShouldBeOfType<SplitAlreadySortedError>();
+
+        void ItShouldRefuseAnUnknownSplit() => unknown.Error.ShouldBeOfType<PaymentSplitNotFoundError>();
+    }
+
+    // Removing
+
+    [Test]
+    public void RemovingAPaymentAnnouncesIt()
+    {
+        Fixture f = new();
+        Payment payment = Payment.Record(f.Budget, f.Expense(200m, f.Split(f.Water, 200m))).Value;
+        payment.ClearDomainEvents();
+
+        payment.Remove();
+
+        ItShouldAnnounceIt();
+
+        void ItShouldAnnounceIt() => payment.DomainEvents.ShouldHaveSingleItem().ShouldBeOfType<PaymentRemovedEvent>();
+    }
+
     // Helpers
 
     private static Money Rands(decimal amount) => Money.Create(amount, "ZAR").Value;

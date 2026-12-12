@@ -34,6 +34,31 @@ public static class PaymentEndpoints
             .WithSummary("Records a payment on a year's budget: one or more splits, each on a line or unsorted on a lowest-level category.")
             .Produces<PaymentDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        budgets
+            .MapPut("/payments/{paymentId:guid}", Change)
+            .WithName("ChangeBudgetPayment")
+            .WithSummary("Changes a payment. A date in another year moves it to that year's budget. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
+            .Produces<PaymentDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        budgets
+            .MapDelete("/payments/{paymentId:guid}", Remove)
+            .WithName("RemoveBudgetPayment")
+            .WithSummary("Removes a payment, for good.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        budgets
+            .MapPut("/payments/{paymentId:guid}/splits/{splitId:guid}", SortSplit)
+            .WithName("SortBudgetPaymentSplit")
+            .WithSummary("Sorts an unsorted split onto a line in the category it is on.")
+            .Produces<PaymentDto>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         budgets
@@ -83,6 +108,46 @@ public static class PaymentEndpoints
         return recorded.IsSuccess
             ? Results.Created($"/api/budgets/{year}/payments/{recorded.Value.Id}", recorded.Value)
             : Problem(recorded.Error, "The payment can't be recorded", missingIsNotFound: false);
+    }
+
+    private static async Task<IResult> Change(
+        int year,
+        Guid paymentId,
+        ChangePaymentRequest request,
+        PaymentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<PaymentDto, Error> changed = await handlers.ChangeAsync(year, paymentId, request, cancellationToken);
+
+        return changed.IsSuccess
+            ? Results.Ok(changed.Value)
+            : Problem(changed.Error, "The payment can't be changed", missingIsNotFound: false);
+    }
+
+    private static async Task<IResult> Remove(
+        int year,
+        Guid paymentId,
+        PaymentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<Error> removed = await handlers.RemoveAsync(year, paymentId, cancellationToken);
+
+        return removed.IsSuccess ? Results.NoContent() : Problem(removed.Error, "The payment can't be removed");
+    }
+
+    private static async Task<IResult> SortSplit(
+        int year,
+        Guid paymentId,
+        Guid splitId,
+        SortSplitRequest request,
+        PaymentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<PaymentDto, Error> sorted = await handlers.SortSplitAsync(year, paymentId, splitId, request.LineId, cancellationToken);
+
+        return sorted.IsSuccess
+            ? Results.Ok(sorted.Value)
+            : Problem(sorted.Error, "The split can't be sorted", missingIsNotFound: false);
     }
 
     private static async Task<IResult> NothingThisMonth(
@@ -146,7 +211,19 @@ public static class PaymentEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(error, "The year has no budget", StatusCodes.Status404NotFound),
             PaymentLineNotFoundError or PaymentCategoryNotFoundError when missingIsNotFound =>
                 BudgetEndpoints.Problem(error, "Not found in the year's budget", StatusCodes.Status404NotFound),
+            PaymentNotFoundError or PaymentSplitNotFoundError =>
+                BudgetEndpoints.Problem(error, "Not found in the year's budget", StatusCodes.Status404NotFound),
             NothingThisMonthNotAllowedError => BudgetEndpoints.Problem(error, title, StatusCodes.Status409Conflict),
+            PossibleDuplicatePaymentError duplicate => Results.Problem(
+                title: "A payment like this is already recorded",
+                detail: duplicate.Message,
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["code"] = duplicate.Code,
+                    ["match"] = new PossibleDuplicateDto(
+                        duplicate.PaymentId.Value, duplicate.MemberId.Value, duplicate.Amount, duplicate.Date, duplicate.LineId?.Value)
+                }),
             _ => BudgetEndpoints.Problem(error, title, StatusCodes.Status400BadRequest)
         };
 }
