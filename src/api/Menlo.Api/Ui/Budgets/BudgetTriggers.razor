@@ -1,7 +1,8 @@
 @*
     The side rail's Triggers section: the year's triggers, earliest month first, each with its month and whether it is
     still expected, and the form that adds one. A trigger that is still expected can be edited in place or marked as
-    happened; the frame reloads when either saves.
+    happened; the frame reloads when either saves. Below them, the triggers year copy carried over as happened,
+    each with a "Not happened" button, when there are any.
 *@
 <MnlStack Gap="MnlGap.Md" data-testid="budget-triggers">
     @if (Model.Empty is { } empty)
@@ -18,6 +19,18 @@
         </ul>
     }
     <BudgetTriggerAddForm Model="Model.Add" />
+    @if (Model.Folded.Count > 0)
+    {
+        <MnlStack Gap="MnlGap.Sm" data-testid="budget-folded-triggers">
+            <MnlHeading Level="3" Size="MnlTextSize.Sm">Carried as happened</MnlHeading>
+            <ul class="budget-triggers__list" aria-label="Carried as happened" data-testid="budget-folded-triggers-list">
+                @foreach (BudgetTriggerItem item in Model.Folded)
+                {
+                    <BudgetTriggerRow Model="item" />
+                }
+            </ul>
+        </MnlStack>
+    }
 </MnlStack>
 
 @code {

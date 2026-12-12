@@ -87,6 +87,10 @@ internal static class BudgetsEndpoints
             ? await triggerHandlers.ListAsync(query.Year, cancellationToken)
             : null;
 
+        IReadOnlyList<FoldedTriggerDto>? foldedTriggers = triggers is not null
+            ? await triggerHandlers.ListFoldedAsync(query.Year, cancellationToken)
+            : null;
+
         // And the proposals, only while the Proposals section is open
         IReadOnlyList<ProposalDto>? proposals = budget is not null && query.Panel == BudgetRailSection.ProposalsKey
             ? await proposalHandlers.ListAsync(query.Year, cancellationToken)
@@ -156,7 +160,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear));
+            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers));
     }
 
     private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)

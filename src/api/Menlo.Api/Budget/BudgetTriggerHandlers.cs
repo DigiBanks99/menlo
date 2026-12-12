@@ -258,6 +258,23 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     }
 
     /// <summary>
+    /// Lists the triggers year copy folded into a year's budget, earliest month first.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The folded triggers, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<IReadOnlyList<FoldedTriggerDto>?> ListFoldedAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+
+        return budget?.FoldedTriggers
+            .OrderBy(f => f.ExpectedMonth)
+            .ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(f => new FoldedTriggerDto(f.Id.Value, f.Name, f.ExpectedMonth))
+            .ToList();
+    }
+
+    /// <summary>
     /// Finds a trigger of the budget by name, as it is loaded now: trimmed, ignoring case.
     /// </summary>
     /// <param name="year">The calendar year.</param>
