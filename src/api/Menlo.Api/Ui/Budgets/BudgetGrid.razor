@@ -93,7 +93,7 @@
                         {
                             @if (row.PayableActualIn(i) is { } payable && Model.CategoryPayUrl(row.Id, i + 1) is { } payUrl)
                             {
-                                <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-testid="budget-category-amount"><div class="budget-grid__stack"><span class="budget-grid__plan">@row.PlannedIn(i)</span><BudgetActual Cell="payable" Href="@payUrl" Expanded="@Model.IsCategoryPayOpen(row.Id, i + 1)" /></div></td>
+                                <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" title="@($"Actual {payable.Text}")" data-testid="budget-category-amount">@row.PlannedIn(i)<a href="@payUrl" class="budget-grid__pay" aria-expanded="@(Model.IsCategoryPayOpen(row.Id, i + 1) ? "true" : "false")" title="Payments behind the actual" data-testid="budget-actual" @attributes="BudgetRegion.GoTo(payUrl)"><MnlIcon Name="MnlIconName.Receipt" Size="MnlSize.Sm" /><span class="mnl-visually-hidden">Actual @payable.Text, show its payments</span></a></td>
                             }
                             else
                             {

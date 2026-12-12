@@ -535,3 +535,21 @@
     padding: 0;
     text-align: start;
 }
+
+/* A category's actual is a small link beside its plan: the figure itself is in the cell's title and for a screen reader,
+   so the row stays as low as a line's */
+.budget-grid__pay {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: var(--mnl-space-1);
+    padding: 0 var(--mnl-space-1);
+    color: var(--mnl-subtext);
+    border-radius: var(--mnl-radius-sm);
+    vertical-align: middle;
+}
+
+.budget-grid__pay:hover,
+.budget-grid__pay[aria-expanded="true"] {
+    color: var(--mnl-accent);
+    outline: 2px solid var(--mnl-accent);
+}

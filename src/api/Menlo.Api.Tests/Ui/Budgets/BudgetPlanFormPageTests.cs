@@ -59,6 +59,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
                 p => p.GetAttribute("hx-select").ShouldBe("#budget-frame"));
             closed.QuerySelectorAll("[data-testid='budget-category-menu'], [data-testid='budget-category-add-child']").ShouldBeEmpty();
             closed.QuerySelectorAll("[data-testid='budget-category-row'] a, [data-testid='budget-category-row'] button")
+                .Where(c => c.GetAttribute("data-testid") != "budget-actual")
                 .Select(c => c.GetAttribute("data-testid")).Distinct().ShouldBe(["budget-category-toggle", "budget-category-edit"], ignoreOrder: true);
         }
 
@@ -141,6 +142,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         void ItShouldGiveACategoryRowOnlyTheChevronAndThePencil() => folded.QuerySelectorAll("[data-testid='budget-category-row']")
             .SelectMany(r => r.QuerySelectorAll("a, button"))
             .Select(c => c.GetAttribute("data-testid"))
+            .Where(id => id != "budget-actual")
             .Distinct()
             .ShouldBe(["budget-category-toggle", "budget-category-edit"], ignoreOrder: true);
 
