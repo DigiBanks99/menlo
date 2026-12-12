@@ -244,7 +244,7 @@ public sealed class BudgetCopyTriggerEndpointTests(PostgresApiFixture fixture) :
     }
 
     // Writes next year's budget row from another connection, once, just before a save, so the save finds it changed
-    private sealed class RivalWrite(string connectionString, int year) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    internal sealed class RivalWrite(string connectionString, int year) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
     {
         private int _armed;
 
