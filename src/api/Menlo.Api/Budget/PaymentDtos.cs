@@ -1,0 +1,94 @@
+using Menlo.Lib.Budget.Entities;
+
+namespace Menlo.Api.Budget;
+
+/// <summary>
+/// The body of <c>POST /api/budgets/{year}/payments</c>: money the household paid, received or got back on one date,
+/// and what it was for.
+/// </summary>
+/// <param name="Kind">Whether it is an expense payment, an income payment or a refund.</param>
+/// <param name="Date">The date of the payment. Its year must be the budget's year.</param>
+/// <param name="Amount">The payment's amount in rands, above R0. It is the sum of the splits.</param>
+/// <param name="MemberId">The household member who made or received it. Left out, it is the signed-in member.</param>
+/// <param name="Note">An optional note, such as the merchant, at most 500 characters.</param>
+/// <param name="Splits">One or more splits that add up to the amount.</param>
+public sealed record RecordPaymentRequest(
+    PaymentKind? Kind,
+    DateOnly Date,
+    decimal Amount,
+    Guid? MemberId,
+    string? Note,
+    IReadOnlyList<PaymentSplitRequest>? Splits);
+
+/// <summary>
+/// One split of a payment: an amount on a budget line, or on a lowest-level category when no line fits yet. Exactly
+/// one of <paramref name="LineId"/> and <paramref name="CategoryId"/> is given.
+/// </summary>
+/// <param name="LineId">The budget line the amount is for.</param>
+/// <param name="CategoryId">The lowest-level category the amount is for, as an unsorted split.</param>
+/// <param name="Amount">The split's amount in rands, above R0.</param>
+public sealed record PaymentSplitRequest(Guid? LineId, Guid? CategoryId, decimal Amount);
+
+/// <summary>
+/// A recorded payment.
+/// </summary>
+/// <param name="Id">The payment's ID.</param>
+/// <param name="Kind">Whether it is an expense payment, an income payment or a refund.</param>
+/// <param name="Date">Its date.</param>
+/// <param name="Amount">Its amount in rands. R0 only for Nothing this month.</param>
+/// <param name="MemberId">The member who made or received it.</param>
+/// <param name="Note">Its note, or <see langword="null"/> when it has none.</param>
+/// <param name="IsNothingThisMonth">Whether it says nothing was paid on a line in a month.</param>
+/// <param name="Splits">Its splits.</param>
+public sealed record PaymentDto(
+    Guid Id,
+    PaymentKind Kind,
+    DateOnly Date,
+    decimal Amount,
+    Guid MemberId,
+    string? Note,
+    bool IsNothingThisMonth,
+    IReadOnlyList<PaymentSplitDto> Splits);
+
+/// <summary>
+/// A split of a recorded payment.
+/// </summary>
+/// <param name="Id">The split's ID.</param>
+/// <param name="LineId">The line it is on, or <see langword="null"/> for an unsorted split.</param>
+/// <param name="CategoryId">The category an unsorted split is on, or <see langword="null"/> for a split on a line.</param>
+/// <param name="Amount">Its amount in rands.</param>
+public sealed record PaymentSplitDto(Guid Id, Guid? LineId, Guid? CategoryId, decimal Amount);
+
+/// <summary>
+/// A payment's share in a line's or a category's month: the payment and the one split of it that is there.
+/// </summary>
+/// <param name="PaymentId">The payment's ID.</param>
+/// <param name="Date">Its date.</param>
+/// <param name="Note">Its note, or <see langword="null"/> when it has none.</param>
+/// <param name="MemberId">The member who made or received it.</param>
+/// <param name="Kind">Whether it is an expense payment, an income payment or a refund.</param>
+/// <param name="LineId">The line the split is on, or <see langword="null"/> for an unsorted split.</param>
+/// <param name="SplitAmount">The split's amount in rands.</param>
+/// <param name="PaymentAmount">The whole payment's amount in rands.</param>
+/// <param name="IsUnsorted">Whether the split is on a category because no line fits yet.</param>
+/// <param name="IsNothingThisMonth">Whether the payment says nothing was paid on the line in the month.</param>
+public sealed record MonthPaymentDto(
+    Guid PaymentId,
+    DateOnly Date,
+    string? Note,
+    Guid MemberId,
+    PaymentKind Kind,
+    Guid? LineId,
+    decimal SplitAmount,
+    decimal PaymentAmount,
+    bool IsUnsorted,
+    bool IsNothingThisMonth);
+
+/// <summary>
+/// What the payment form fills in.
+/// </summary>
+/// <param name="MemberId">The member to fill in.</param>
+/// <param name="MatchedLineId">The line matched from the note, or <see langword="null"/> for no match.</param>
+/// <param name="MatchedNote">The note of the payment the line was picked from, as it was written, or
+/// <see langword="null"/> for no match.</param>
+public sealed record PaymentDefaultsDto(Guid MemberId, Guid? MatchedLineId, string? MatchedNote);

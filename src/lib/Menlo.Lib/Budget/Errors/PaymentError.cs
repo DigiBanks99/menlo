@@ -197,3 +197,16 @@ public sealed class NothingThisMonthNotAllowedError(LineId lineId, int month)
     /// </summary>
     public int Month { get; } = month;
 }
+
+/// <summary>
+/// Error indicating the member a payment is for hasn't signed in, so isn't a household member.
+/// </summary>
+/// <param name="memberId">The member given.</param>
+public sealed class PaymentMemberNotAMemberError(Guid memberId)
+    : PaymentError("Payment.MemberNotAMember", "A payment is made or received by a member who has signed in.")
+{
+    /// <summary>
+    /// Gets the member given.
+    /// </summary>
+    public Guid MemberId { get; } = memberId;
+}

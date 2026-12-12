@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Common.Abstractions;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -20,6 +21,7 @@ public static class BudgetEndpoints
         builder.AddMenloBudgetProposals();
         builder.AddMenloBudgetAgent();
         builder.AddMenloPayslips();
+        builder.AddMenloPayments();
         builder.AddMenloBudgetViews();
         return builder;
     }
@@ -112,6 +114,7 @@ public static class BudgetEndpoints
         api.MapBudgetProposalEndpoints();
         api.MapBudgetAgentEndpoints();
         api.MapPayslipEndpoints();
+        api.MapPaymentEndpoints();
         api.MapBudgetViewEndpoints();
 
         return api;
@@ -275,7 +278,7 @@ public static class BudgetEndpoints
         };
     }
 
-    internal static IResult Problem(BudgetError error, string title, int statusCode) =>
+    internal static IResult Problem(Error error, string title, int statusCode) =>
         Results.Problem(
             title: title,
             detail: error.Message,
