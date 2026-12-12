@@ -52,6 +52,7 @@ public sealed record ReceiptCountModel(int Count)
 /// <param name="Photos">How many photos it holds, such as "2 photos".</param>
 /// <param name="DiscardUrl">Where Discard sends its request.</param>
 /// <param name="DiscardConfirm">The question Discard asks before it goes ahead.</param>
+/// <param name="CheckUrl">Where Check opens the receipt's check page, or null while it is waiting or being read.</param>
 public sealed record ReceiptRowModel(
     Guid Id,
     string Status,
@@ -60,7 +61,8 @@ public sealed record ReceiptRowModel(
     string Taken,
     string Photos,
     string DiscardUrl,
-    string DiscardConfirm)
+    string DiscardConfirm,
+    string? CheckUrl = null)
 {
     /// <summary>The row for a receipt in the list.</summary>
     public static ReceiptRowModel From(ReceiptSummaryDto receipt) => new(
@@ -71,7 +73,8 @@ public sealed record ReceiptRowModel(
         ReceiptsPresentation.Taken(receipt.TakenAt),
         ReceiptsPresentation.Photos(receipt.Photos),
         DiscardUrlFor(receipt.Year, receipt.Id),
-        "Discard this receipt? Its photos are deleted for good.");
+        "Discard this receipt? Its photos are deleted for good.",
+        receipt.Status is "ReadyToCheck" or "CouldntRead" ? ReceiptCheckPageModel.Url(receipt.Year, receipt.Id) : null);
 
     /// <summary>Where a receipt is discarded.</summary>
     public static string DiscardUrlFor(int year, Guid id) =>

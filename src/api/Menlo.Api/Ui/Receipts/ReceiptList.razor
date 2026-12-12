@@ -17,6 +17,11 @@ else
                     <MnlBadge Tone="row.Tone" Size="MnlSize.Sm" Dot="true" data-testid="receipt-status">@row.StatusLabel</MnlBadge>
                 </span>
                 <span class="receipt-row__meta">@row.Taken · @row.Photos</span>
+                @if (row.CheckUrl is { } checkUrl)
+                {
+                    <MnlButton Href="@checkUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Check"
+                               data-testid="receipt-check">Check</MnlButton>
+                }
                 <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
                            hx-delete="@row.DiscardUrl" hx-confirm="@row.DiscardConfirm"
                            hx-target="closest [data-receipt-list]" hx-swap="innerHTML"

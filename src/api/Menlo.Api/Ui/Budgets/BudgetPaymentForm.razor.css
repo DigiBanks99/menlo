@@ -21,3 +21,9 @@
         flex-basis: 100%;
     }
 }
+
+/* The rule messages of a checked receipt, one to a line */
+.budget-payment-form__messages {
+    margin: 0;
+    padding-inline-start: var(--mnl-space-4);
+}

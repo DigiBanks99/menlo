@@ -208,6 +208,29 @@ public sealed class SurfaceComponentTests
     }
 
     [Test]
+    public async Task GivenTwoPhotos_WhenTheyAreRendered_ThenEachHasAThumbnailAndAFullScreenViewItLinksTo()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlPhotos>(new Dictionary<string, object?>
+        {
+            ["Id"] = "slip",
+            ["Photos"] = (IReadOnlyList<MnlPhoto>)[new("/a.jpg", "Photo 1"), new("/b.jpg", "Photo 2")]
+        });
+
+        ItShouldLinkEachThumbnailToItsFullScreenView();
+        ItShouldGiveEachFullScreenViewACloseLinkBackToThePhotos();
+
+        void ItShouldLinkEachThumbnailToItsFullScreenView()
+        {
+            document.QuerySelectorAll(".mnl-photos__thumb").Select(link => link.GetAttribute("href")).ShouldBe(["#slip-1", "#slip-2"]);
+            document.QuerySelectorAll(".mnl-photos__full").Select(view => view.Id).ShouldBe(["slip-1", "slip-2"]);
+            document.QuerySelectorAll(".mnl-photos__thumb img").Select(img => img.GetAttribute("alt")).ShouldBe(["Photo 1", "Photo 2"]);
+        }
+
+        void ItShouldGiveEachFullScreenViewACloseLinkBackToThePhotos() =>
+            document.QuerySelectorAll(".mnl-photos__close").Select(link => link.GetAttribute("href")).ShouldBe(["#slip", "#slip"]);
+    }
+
+    [Test]
     [Arguments(1, "H1", "display")]
     [Arguments(3, "H3", "xl")]
     [Arguments(9, "H4", "md")]

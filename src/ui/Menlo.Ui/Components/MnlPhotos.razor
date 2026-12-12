@@ -1,0 +1,38 @@
+@inherits MnlComponent
+@*
+    Pictures a person can look at closely: each is shown at the width of its column, and a tap or click shows it full
+    screen over the page until it is closed. Use it for photos of something being checked, such as a slip beside the
+    form that records it. It needs no script: the full-screen view is the element the thumbnail's link points to
+    (CSS :target), so the browser's Back button closes it too. Give it an Id that is unique on the page.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-photos")" id="@Id">
+    @for (int index = 0; index < Photos.Count; index++)
+    {
+        MnlPhoto photo = Photos[index];
+        <a class="mnl-photos__thumb" href="@($"#{FullId(index)}")" aria-label="@($"View {photo.Alt} full screen")" data-testid="mnl-photo">
+            <img src="@photo.Src" alt="@photo.Alt" loading="lazy" />
+        </a>
+    }
+    @for (int index = 0; index < Photos.Count; index++)
+    {
+        MnlPhoto photo = Photos[index];
+        <div class="mnl-photos__full" id="@FullId(index)" role="dialog" aria-modal="true" aria-label="@photo.Alt" data-testid="mnl-photo-full">
+            <a class="mnl-photos__close" href="@($"#{Id}")" aria-label="Close photo" data-testid="mnl-photo-close">
+                <MnlIcon Name="MnlIconName.X" />
+            </a>
+            <img src="@photo.Src" alt="@photo.Alt" loading="lazy" />
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The element's id, which the full-screen views and their close links are named from. Unique on the page.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The pictures, in the order they are shown.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlPhoto> Photos { get; set; } = [];
+
+    private string FullId(int index) => $"{Id}-{index + 1}";
+}

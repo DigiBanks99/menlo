@@ -566,6 +566,8 @@ public sealed class BudgetPaymentsLoader(
         string[] suitable = [.. next.OptionsFor(splits[0]).Select(option => option.Value)];
         next = next with { Splits = [.. splits.Select(split => split.Target.Length == 0 || suitable.Contains(split.Target) ? split : split with { Target = string.Empty })] };
 
+        // A receipt's line isn't matched from its note: the agent proposed its splits and the member places the rest
+        bool matchesNote = next.Splits.Count == 1 && changed == "note" && form.Receipt is null;
         Guid[] lines = [.. ChosenIds(next, "line")];
         Guid[] categories = [.. ChosenIds(next, "category")];
         Result<PaymentDefaultsDto, Error> defaults = await payments.DefaultsAsync(
@@ -573,14 +575,14 @@ public sealed class BudgetPaymentsLoader(
             next.KindValue,
             lines,
             categories,
-            next.Splits.Count == 1 && changed == "note" ? form.Note : null,
+            matchesNote ? form.Note : null,
             cancellationToken);
         if (defaults.IsFailure)
         {
             return next;
         }
 
-        if (next.Splits.Count == 1 && changed == "note" && defaults.Value.MatchedLineId is { } matched)
+        if (matchesNote && defaults.Value.MatchedLineId is { } matched)
         {
             next = next with
             {
@@ -641,7 +643,7 @@ public sealed class BudgetPaymentsLoader(
         plan.Categories.SelectMany(category => category.Lines).FirstOrDefault(line => line.Id == lineId && line.ProposalId is null);
 
     // Every line of the plan, and every lowest-level category, which an unsorted split can be on
-    private static IReadOnlyList<BudgetPaymentTarget> TargetsOf(PlanDto plan)
+    internal static IReadOnlyList<BudgetPaymentTarget> TargetsOf(PlanDto plan)
     {
         HashSet<Guid> parents = [.. plan.Categories.Where(category => category.ParentId is not null).Select(category => category.ParentId!.Value)];
         List<BudgetPaymentTarget> targets = [];

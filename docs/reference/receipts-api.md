@@ -122,6 +122,19 @@ The side rail's Payments section and the All receipts page (`/receipts`) call th
 | `GET /receipts?view=`          | The All receipts page. `view` is where Close goes back to.                      |
 | `POST /receipts/{year}`        | Sends a receipt from the rail's form; answers with the form (422 on a refusal). |
 | `DELETE /receipts/{year}/{id}` | Discards a receipt; answers with the list as it now is.                         |
+| `GET /receipts/{year}/{id}`    | The check page of a receipt that is ReadyToCheck or CouldntRead (see below). A receipt that isn't in the year, or isn't read yet, goes back to `/receipts` with a toast. |
+| `POST /receipts/{year}/{id}/refresh` | The payment form again with a choice applied (the kind, a split added or removed). |
+| `POST /receipts/{year}/{id}/payment` | Saves the form through `ReceiptHandlers.SaveAsPaymentAsync`. Saved: a toast and a move to the receipts list while other receipts wait, otherwise to the budget view. A refusal (422) or a possible duplicate (422 with Save anyway) shows the form again. |
+| `POST /receipts/{year}/{id}/discard` | Discards the receipt from its check page and goes where saving would. |
+
+### The check page
+
+Each ReadyToCheck or CouldntRead row in the receipts list (and in the rail) has a Check link to `/receipts/{year}/{id}`. The page shows the receipt's photos (`/api/budgets/{year}/receipts/{id}/photos/{n}`) beside the typed payment's form (`BudgetPaymentForm`), filled in from `ReceiptHandlers.CheckAsync`: the kind, date, amount, member (whoever took the photo), the merchant as the note, and the proposed splits. A split the agent couldn't place has no line or category, so its select is empty until the member picks one. The photos are `MnlPhotos`: side by side with the form from 64rem wide, and a tap shows one full screen.
+
+- **Couldn't read** marks the amount, date or note the agent left empty, until the member fills the field in. A receipt that couldn't be read at all opens the same page with an empty form and a message above it, to type in from the photos or to discard.
+- **Rule messages** from the check sit above the splits.
+- **Close and Cancel** go back to the budget view the receipt was sent from (`BudgetView`), or the year's budget when it has none.
+- **The note doesn't match a line** on this form: editing it never changes the splits.
 
 ## Storage
 
