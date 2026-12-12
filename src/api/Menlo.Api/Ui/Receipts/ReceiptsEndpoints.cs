@@ -1,8 +1,12 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Receipts.Errors;
 using Menlo.Ui.Components;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +15,7 @@ using IResult = Microsoft.AspNetCore.Http.IResult;
 namespace Menlo.Api.Ui.Receipts;
 
 /// <summary>
-/// The receipts page and its actions: send a receipt, and discard one. Like the JSON endpoints they answer 404 while
+/// The receipts page and its actions: send a receipt, discard one, and check one into a payment. Like the JSON endpoints they answer 404 while
 /// <c>Features:Budget</c> is off, they call the same <see cref="ReceiptHandlers"/>, and every signed-in member may use them.
 /// </summary>
 internal static class ReceiptsEndpoints
@@ -25,6 +29,10 @@ internal static class ReceiptsEndpoints
             .MapPost("{year:int}", Send)
             .WithMetadata(new RequestSizeLimitAttribute(ReceiptUpload.MaxRequestBytes));
         receipts.MapDelete("{year:int}/{id:guid}", Discard);
+        receipts.MapGet("{year:int}/{id:guid}", Check);
+        receipts.MapPost("{year:int}/{id:guid}/refresh", Refresh);
+        receipts.MapPost("{year:int}/{id:guid}/payment", Save);
+        receipts.MapPost("{year:int}/{id:guid}/discard", DiscardChecked);
 
         return app;
     }
@@ -64,5 +72,107 @@ internal static class ReceiptsEndpoints
             .Apply(context.Response);
 
         return Render.Fragment<ReceiptList>(ReceiptListModel.From(list));
+    }
+
+    // The check page: the photos beside the payment form filled in from the read. A receipt not read yet goes back to the list
+    private static async Task<IResult> Check(int year, Guid id, HttpContext context, ReceiptCheckLoader loader, CancellationToken cancellationToken)
+    {
+        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.LoadAsync(year, id, cancellationToken);
+
+        return page.IsSuccess ? Render.Page<ReceiptCheckPage>(context, page.Value) : Gone(context, page.Error);
+    }
+
+    // The form again, with its choices applied: the kind, a split added or removed
+    private static async Task<IResult> Refresh(
+        int year,
+        Guid id,
+        HttpContext context,
+        ReceiptCheckLoader loader,
+        BudgetPaymentsLoader payments,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
+        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.ReloadAsync(year, id, submitted, cancellationToken);
+        if (page.IsFailure)
+        {
+            return Gone(context, page.Error);
+        }
+
+        string changed = submitted[BudgetPaymentFormModel.Changed].ToString();
+
+        return Render.Fragment<BudgetPaymentForm>(await payments.ApplyAsync(page.Value.Form, changed, cancellationToken));
+    }
+
+    // Saves the checked payment and the receipt goes. A refusal or a possible duplicate shows the form again
+    private static async Task<IResult> Save(
+        int year,
+        Guid id,
+        HttpContext context,
+        ReceiptCheckLoader loader,
+        ReceiptHandlers handlers,
+        BudgetPaymentsLoader payments,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
+        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.ReloadAsync(year, id, submitted, cancellationToken);
+        if (page.IsFailure)
+        {
+            return Gone(context, page.Error);
+        }
+
+        BudgetPaymentFormModel form = page.Value.Form;
+        bool saveAnyway = submitted[BudgetPaymentFormModel.SaveAnyway] == "true";
+        (RecordPaymentRequest? request, FormErrors errors) = form.ToRequest(saveAnyway);
+        if (request is not null)
+        {
+            Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, cancellationToken);
+            if (saved.IsSuccess)
+            {
+                Flash.Set(context, "Payment recorded.");
+
+                return Navigate.To(context, await loader.AfterUrlAsync(year, page.Value.BudgetView, cancellationToken));
+            }
+
+            if (saved.Error is ReceiptError gone)
+            {
+                return Gone(context, gone);
+            }
+
+            if (saved.Error is PossibleDuplicatePaymentError duplicate)
+            {
+                return Render.Invalid<BudgetPaymentForm>(form with { DuplicateWarning = await payments.DuplicateWarningAsync(duplicate, cancellationToken) });
+            }
+
+            errors = errors.AddForm(saved.Error.Message);
+        }
+
+        return Render.Invalid<BudgetPaymentForm>(form with { Errors = errors });
+    }
+
+    // Discards the receipt from its check page, and goes where saving would
+    private static async Task<IResult> DiscardChecked(
+        int year,
+        Guid id,
+        HttpContext context,
+        ReceiptCheckLoader loader,
+        ReceiptHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        string? view = await loader.BudgetViewAsync(year, id, cancellationToken);
+        bool discarded = await handlers.DiscardAsync(year, id, cancellationToken);
+        Flash.Set(context, discarded ? "Receipt discarded." : "That receipt is already gone.", discarded ? MnlTone.Success : MnlTone.Info);
+
+        return Navigate.To(context, await loader.AfterUrlAsync(year, view, cancellationToken));
+    }
+
+    // A receipt that isn't in the year, was saved or discarded, or hasn't been read: the list says what is there
+    private static IResult Gone(HttpContext context, ReceiptError error)
+    {
+        Flash.Set(
+            context,
+            error is InvalidReceiptStatusError ? "That receipt hasn't been read yet." : "That receipt is already gone.",
+            MnlTone.Info);
+
+        return Navigate.To(context, ReceiptsQuery.Path);
     }
 }

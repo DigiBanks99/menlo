@@ -1,0 +1,42 @@
+@using Menlo.Api.Ui.Budgets
+@*
+    Check a receipt: the slip's photos beside the payment form, filled in from what was read. On a computer they sit side
+    by side; on a phone the photos come first and a tap shows one full screen. A receipt that couldn't be read opens the
+    same page with an empty form, to type in from the photos or to discard. Close and the form's Cancel go back to the
+    budget view the receipt came from; saving goes to the receipts list while others wait, otherwise to the budget.
+*@
+<AppPage Page="Page" Title="Check receipt">
+    <MnlStack Gap="MnlGap.Lg" data-testid="receipt-check-page">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlEyebrow Tone="MnlTextTone.Subtle">Payments</MnlEyebrow>
+                <MnlHeading Level="1" data-testid="receipt-check-title">Check receipt</MnlHeading>
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="receipt-check-taken">Sent @Model.Taken</MnlText>
+            </MnlStack>
+            <MnlCluster Gap="MnlGap.Sm">
+                <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                           hx-post="@Model.DiscardUrl" hx-confirm="@Model.DiscardConfirm"
+                           data-testid="receipt-check-discard">Discard</MnlButton>
+                <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="receipt-check-close">Close</MnlButton>
+            </MnlCluster>
+        </MnlCluster>
+
+        @if (Model.CouldntRead)
+        {
+            <MnlAlert Tone="MnlTone.Warning" data-testid="receipt-check-couldnt-read">@ReceiptCheckPageModel.CouldntReadMessage</MnlAlert>
+        }
+
+        <MnlSplit Ratio="MnlSplitRatio.WideEnd">
+            <MnlPhotos Id="receipt-photos" Photos="Model.Photos" data-testid="receipt-photos" />
+            <BudgetPaymentForm Model="Model.Form" />
+        </MnlSplit>
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ReceiptCheckPageModel Model { get; set; } = null!;
+}

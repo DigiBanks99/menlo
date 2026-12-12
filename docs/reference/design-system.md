@@ -76,6 +76,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlEmptyState` | What a list shows when it has nothing in it. |
 | `MnlListItem` | A row with optional leading and trailing content. |
 | `MnlDisclosure` | A row that expands, built on `<details>`. |
+| `MnlPhotos` | Pictures to look at closely: a tap shows one full screen, with no script (CSS `:target`), and Back closes it. Give it a unique `Id`. |
 | `MnlStat` | One headline figure with its label and trend. |
 | `MnlProgress` | How much of something is used, 0 to 100. |
 

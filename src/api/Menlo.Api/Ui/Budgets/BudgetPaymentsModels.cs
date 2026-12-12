@@ -172,6 +172,15 @@ public sealed record BudgetPaymentTarget(string Value, string Label, bool IsInco
     public static string CategoryValue(Guid id) => $"category:{id}";
 }
 
+/// <summary>
+/// What a receipt adds to the payment form when the form checks one: the fields the agent couldn't read, the rule messages
+/// above the splits, and where Close and Cancel go.
+/// </summary>
+/// <param name="CouldntRead">The fields the reading left empty: <c>amount</c>, <c>date</c> or <c>note</c>.</param>
+/// <param name="Messages">What doesn't add up or stand right, in plain words.</param>
+/// <param name="CloseUrl">Where Cancel goes back to.</param>
+public sealed record BudgetPaymentReceipt(IReadOnlyList<string> CouldntRead, IReadOnlyList<string> Messages, string CloseUrl);
+
 /// <summary>One split of the form: where it goes and, when the payment has several, how much.</summary>
 public sealed record BudgetPaymentSplitInput(string Target, string Amount);
 
@@ -198,8 +207,24 @@ public sealed record BudgetPaymentFormModel(
     Guid? PaymentId = null,
     string? CancelUrl = null,
     string? DuplicateWarning = null,
-    string DateYear = "")
+    string DateYear = "",
+    BudgetPaymentReceipt? Receipt = null)
 {
+    /// <summary>What marks a field the agent couldn't read.</summary>
+    public const string CouldntReadMark = "Couldn't read";
+
+    /// <summary>
+    /// "Couldn't read" for a field of a receipt that the reading left empty and that is still empty, otherwise null.
+    /// The mark goes once the member fills the field in.
+    /// </summary>
+    /// <param name="field">The field: <c>amount</c>, <c>date</c> or <c>note</c>.</param>
+    public string? CouldntReadFor(string field)
+    {
+        string value = field switch { "amount" => Amount, "date" => Date, _ => Note };
+
+        return Receipt is { } receipt && receipt.CouldntRead.Contains(field) && string.IsNullOrWhiteSpace(value) ? CouldntReadMark : null;
+    }
+
     /// <summary>The names of the form's controls.</summary>
     public const string Changed = "changed";
 

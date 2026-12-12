@@ -3,7 +3,9 @@
     first on the line that was clicked, more on other lines, or on a category when no line fits yet. Changing the kind,
     the note or the splits asks the server for the form again with its defaults filled in; the member's own choices
     stay. It answers 422 with this form again and its errors. The same form changes a payment that is recorded: it then
-    hints when the date moves into another year, and warns about a possible duplicate with Save anyway.
+    hints when the date moves into another year, and warns about a possible duplicate with Save anyway. Checking a receipt
+    fills it in from the read slip: it marks the fields the agent couldn't read, shows the rule messages above the splits,
+    and its Cancel goes back to the budget view the receipt came from.
 *@
 <form class="budget-payment-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
       data-testid="budget-payment-form">
@@ -42,7 +44,8 @@
                            hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"kind"}'
                            data-testid="budget-payment-kind" />
             </MnlFormField>
-            <MnlFormField Label="Date" For="@Id("date")" Error="@Model.Errors.For("date")">
+            <MnlFormField Label="Date" For="@Id("date")" Error="@Model.Errors.For("date")" Hint="@Model.CouldntReadFor("date")"
+                          data-testid="budget-payment-date-field">
                 @if (Model.IsChange)
                 {
                     <MnlInput Name="date" Id="@Id("date")" Type="date" Value="@Model.Date" Invalid="@Model.Errors.Has("date")"
@@ -60,7 +63,8 @@
             {
                 <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-payment-year-hint">@hint</MnlText>
             }
-            <MnlFormField Label="Amount" For="@Id("amount")" Error="@Model.Errors.For("amount")">
+            <MnlFormField Label="Amount" For="@Id("amount")" Error="@Model.Errors.For("amount")" Hint="@Model.CouldntReadFor("amount")"
+                          data-testid="budget-payment-amount-field">
                 <MnlAmountInput Name="amount" Id="@Id("amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
                                 data-testid="budget-payment-amount" />
             </MnlFormField>
@@ -71,13 +75,25 @@
                            data-testid="budget-payment-member" />
             </MnlFormField>
             <input type="hidden" name="member-picked" value="@(Model.MemberPicked ? "true" : "false")" />
-            <MnlFormField Label="Note" For="@Id("note")" Error="@Model.Errors.For("note")" Hint="@Model.MatchedMessage">
+            <MnlFormField Label="Note" For="@Id("note")" Error="@Model.Errors.For("note")" Hint="@(Model.CouldntReadFor("note") ?? Model.MatchedMessage)"
+                          data-testid="budget-payment-note-field">
                 <MnlInput Name="note" Id="@Id("note")" Value="@Model.Note" maxlength="500" autocomplete="off"
                           Invalid="@Model.Errors.Has("note")"
                           hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
                           hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"note"}'
                           data-testid="budget-payment-note" />
             </MnlFormField>
+            @if (Model.Receipt is { Messages.Count: > 0 } receipt)
+            {
+                <MnlAlert Tone="MnlTone.Warning" data-testid="receipt-check-messages">
+                    <ul class="budget-payment-form__messages">
+                        @foreach (string message in receipt.Messages)
+                        {
+                            <li data-testid="receipt-check-message">@message</li>
+                        }
+                    </ul>
+                </MnlAlert>
+            }
             @for (int index = 0; index < Model.Splits.Count; index++)
             {
                 int position = index;
@@ -112,7 +128,12 @@
             </div>
         </ChildContent>
         <Actions>
-            @if (Model.IsChange)
+            @if (Model.Receipt is { } checking)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Href="@checking.CloseUrl" data-testid="receipt-check-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-payment-save">Save payment</MnlButton>
+            }
+            else if (Model.IsChange)
             {
                 <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
                            data-testid="budget-payment-cancel">Cancel</MnlButton>

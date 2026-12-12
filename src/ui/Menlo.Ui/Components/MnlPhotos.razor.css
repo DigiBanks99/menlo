@@ -1,0 +1,61 @@
+.mnl-photos {
+  display: grid;
+  gap: var(--mnl-space-3);
+  min-width: 0;
+}
+
+.mnl-photos__thumb {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--mnl-border-subtle);
+  border-radius: var(--mnl-radius-md);
+  background-color: var(--mnl-surface);
+}
+
+.mnl-photos__thumb img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+/* The full-screen view stays out of the way until a link points to it */
+.mnl-photos__full {
+  display: none;
+}
+
+.mnl-photos__full:target {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: var(--mnl-space-4);
+  background-color: var(--mnl-backdrop);
+}
+
+.mnl-photos__full img {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  object-fit: contain;
+  border-radius: var(--mnl-radius-md);
+}
+
+.mnl-photos__close {
+  position: absolute;
+  inset-block-start: var(--mnl-space-3);
+  inset-inline-end: var(--mnl-space-3);
+  display: inline-flex;
+  padding: var(--mnl-space-2);
+  border-radius: var(--mnl-radius-md);
+  background-color: var(--mnl-surface);
+  color: var(--mnl-text);
+}
+
+/* Beside nothing on a phone, a thumbnail shows the top of the photo so the form stays near; a tap shows all of it */
+@media (max-width: 63.99rem) {
+  .mnl-photos__thumb img {
+    max-block-size: 12rem;
+    object-fit: cover;
+    object-position: top;
+  }
+}

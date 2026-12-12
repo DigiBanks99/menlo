@@ -142,6 +142,12 @@
         </MnlStack>
     </GalleryExample>
 
+    <GalleryExample Id="photos" Title="Photos"
+                    Description="Pictures to look at closely, such as a slip beside the form that records it. A tap shows one full screen, with no script: the full-screen view is the element the link points to, so Back closes it too."
+                    Code="@PhotosCode">
+        <MnlPhotos Id="gallery-photos" Photos="@SamplePhotos" data-testid="photos" />
+    </GalleryExample>
+
     <GalleryExample Id="stats" Title="Stats and progress" Code="@StatCode">
         <MnlGrid Columns="MnlGridColumns.Three">
             <MnlStat Label="Total budget" Value="R 15 500" Trend="+5.2% from last month" TrendDirection="MnlTrendDirection.Up" TrendTone="MnlTone.Success" />
@@ -226,6 +232,17 @@
             <ChildContent>...child rows...</ChildContent>
         </MnlDisclosure>
         """;
+
+    private const string PhotosCode = """
+        <MnlPhotos Id="slip-photos" Photos="@photos" />
+        @* photos: [new MnlPhoto("/photos/1.jpg", "Photo 1 of the slip")] *@
+        """;
+
+    private static readonly IReadOnlyList<MnlPhoto> SamplePhotos =
+    [
+        new(MnlAssets.Url("img/sample-slip.svg"), "Photo 1 of a slip"),
+        new(MnlAssets.Url("img/sample-slip.svg"), "Photo 2 of a slip")
+    ];
 
     private const string StatCode = """
         <MnlStat Label="Total budget" Value="R 15 500" Trend="+5.2% from last month"
