@@ -1,6 +1,8 @@
 using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 
 namespace Menlo.Api.Budget;
@@ -8,9 +10,11 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What a line is already used for, which decides whether it can be removed.
 /// </summary>
-/// <param name="HasPayments">Whether any payment was recorded against the line.</param>
+/// <param name="HasPayments">Whether any payment was recorded against the line, Nothing this month included.</param>
 /// <param name="HasFrozenPlannedAmount">Whether the line has a non-zero planned amount in a frozen month.</param>
-public sealed record LineUsage(bool HasPayments, bool HasFrozenPlannedAmount);
+/// <param name="HasPaymentsToKeep">Whether any payment other than Nothing this month has a split on the line. Those
+/// stop the line being removed; Nothing this month is removed with it.</param>
+public sealed record LineUsage(bool HasPayments, bool HasFrozenPlannedAmount, bool HasPaymentsToKeep);
 
 /// <summary>
 /// Tells what a line is used for. Payments and planned amounts are stored elsewhere than the budget, so removing a
@@ -62,6 +66,9 @@ public sealed class StoredLineUsage(IBudgetContext context, TimeProvider time) :
     {
         bool hasPayments = await context.Payments
             .AnyAsync(payment => payment.Splits.Any(split => split.LineId == lineId), cancellationToken);
+        Money nothing = Money.Zero(Payment.Currency);
+        bool hasPaymentsToKeep = hasPayments && await context.Payments
+            .AnyAsync(payment => payment.Amount != nothing && payment.Splits.Any(split => split.LineId == lineId), cancellationToken);
 
         // The line's budget may already be loaded and tracked, as when the line is being removed; if not, read only this
         // line's planned amounts and its budget's year, not the whole budget
@@ -87,6 +94,6 @@ public sealed class StoredLineUsage(IBudgetContext context, TimeProvider time) :
             .Any(amount => amount.Amount.Amount != 0m
                 && BudgetCalendar.StateOf(planned.Year, amount.Month, currentMonth) == BudgetMonthState.Frozen) ?? false;
 
-        return new LineUsage(hasPayments, hasFrozenPlannedAmount);
+        return new LineUsage(hasPayments, hasFrozenPlannedAmount, hasPaymentsToKeep);
     }
 }

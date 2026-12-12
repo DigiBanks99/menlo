@@ -91,7 +91,7 @@ In the tables, a field with `?` is optional.
 | --- | --- | --- |
 | `add_categories` | `{ name, parentId? }` | At the root, or under a root category; two levels only. A category that has lines can't have subcategories. |
 | `change_categories` | `{ categoryId, name?, parentId?, toRoot? }` | Give at least one, and not both `parentId` and `toRoot`. A category keeps its id and lines. |
-| `remove_categories` | category id | Only an empty category: no lines and no subcategories. |
+| `remove_categories` | category id | Only an empty category: no lines, no subcategories and no unsorted splits. |
 
 #### Household records
 
@@ -120,7 +120,7 @@ Payslip lines are added with `add_lines` and joined to a payslip with `change_li
 | --- | --- | --- |
 | `add_lines` | `{ categoryId, name, direction, lineType, payers: [{ userId, percent }], beneficiary: { memberId } or { tagId } or { household: true }, canBeCut, rentalUnitId? }` | In a lowest-level category. Payers are members who have signed in, with whole-number percents adding to 100. `rentalUnitId` ties an income line to a rental unit. No amounts are set here. |
 | `change_lines` | `{ lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind?, taxRate? }` | What an item leaves out stays. `payslipId` goes with `payslipKind`: `earning`, `companyContribution`, `deductionBeforeTax`, `tax` or `deductionAfterTax`. `taxRate` is for a payslip's tax line: a percentage from 0 to 100 with up to four decimals, and `null` clears it. |
-| `remove_lines` | line id | Refused with payments or an amount in a frozen month; end the line with `commit_amounts` and `"0"` instead. |
+| `remove_lines` | line id | Refused with payments (Nothing this month goes with the line) or an amount in a frozen month; end the line with `commit_amounts` and `"0"` instead. |
 | `change_payers` | `{ lineId, fromMonth, payers: [{ userId, percent }] }` | The whole split from a month (1 to 12, the current month or later); earlier months keep their payers. It changes no amount. A line can be in the list again for a later month. |
 | `set_rental_shares` | `{ lineId, rentalUnitId, percent, fromMonth }` | A rental unit's share of an expense line from a month, 0 to 100, where 0 ends it. The units that share a line can't have more than 100 percent between them in any month. It changes no amount. |
 
