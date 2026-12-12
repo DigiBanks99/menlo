@@ -85,6 +85,8 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
             Line line => line.BudgetId,
             Payslip payslip => payslip.BudgetId,
             Trigger trigger => trigger.BudgetId,
+            FoldedTrigger folded => folded.BudgetId,
+            FoldedProposalChange foldedChange => foldedChange.BudgetId,
             Proposal proposal => proposal.BudgetId,
             DismissedSuggestion dismissed => dismissed.BudgetId,
             ProposalChange change => BudgetOfProposal(change.ProposalId),

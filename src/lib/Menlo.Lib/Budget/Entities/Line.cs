@@ -563,6 +563,182 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
+    /// Puts back what one folded trigger did on this line: its conditional changes, triggered who-pays changes and
+    /// triggered rental shares come back, following the trigger that has taken its place. Its part of the baseline, of
+    /// who pays and of each rental unit's share is taken out of what year copy wrote, unless the household has changed
+    /// it since, in which case that is left alone. Only the budget calls this.
+    /// </summary>
+    /// <param name="foldedTriggerId">The folded trigger being put back.</param>
+    /// <param name="triggerId">The expected trigger that takes its place.</param>
+    /// <param name="foldedMonths">The month of each folded trigger of the budget, the one being put back included.</param>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="currentMonth">The current month.</param>
+    /// <param name="before">The month each trigger is expected in before the trigger is put back.</param>
+    /// <param name="after">The month each trigger is expected in once it is back.</param>
+    /// <returns>Whether the line had something of the trigger to put back.</returns>
+    internal bool Unfold(
+        FoldedTriggerId foldedTriggerId,
+        TriggerId triggerId,
+        IReadOnlyDictionary<FoldedTriggerId, int> foldedMonths,
+        int year,
+        DateOnly currentMonth,
+        IReadOnlyDictionary<TriggerId, int> before,
+        IReadOnlyDictionary<TriggerId, int> after)
+    {
+        FoldedLineEffect? effect = _foldedEffects.Find(e => e.FoldedTriggerId == foldedTriggerId);
+        if (effect is null)
+        {
+            return false;
+        }
+
+        FrozenMonths frozen = Freeze(year, currentMonth, before);
+        List<FoldedLineEffect> remaining = [.. _foldedEffects.Where(e => e != effect && foldedMonths.ContainsKey(e.FoldedTriggerId))];
+        FoldedLineBase? folding = FoldedBase;
+
+        // The baseline year copy wrote is worked out again without this trigger. It only replaces the January baseline when
+        // the household hasn't changed that since
+        Money? foldedBaseline = folding?.FoldedBaseline;
+        if (folding is { UnfoldedBaseline: { } unfolded, FoldedBaseline: { } wasFolded })
+        {
+            Money recomputed = BaselineWith(unfolded, remaining, foldedMonths);
+            foldedBaseline = recomputed;
+            DatedChange? january = _changes.Find(change => change.Month == 1);
+            if (effect.ConditionalChanges.Count > 0 && january is not null && january.Amount.Amount == wasFolded.Amount)
+            {
+                january.Amount = recomputed;
+            }
+        }
+
+        // Who pays: the split year copy wrote is replaced only while the line still has it
+        IReadOnlyList<Payer> foldedPayers = folding?.FoldedPayers ?? [];
+        if (folding is not null && effect.PayerChanges.Count > 0)
+        {
+            IReadOnlyList<Payer> without = LatestPayers(remaining, foldedMonths) ?? folding.UnfoldedPayers;
+            if (SamePayers(_payers, folding.FoldedPayers))
+            {
+                _payers.Clear();
+                _payers.AddRange(without);
+            }
+
+            foldedPayers = without;
+        }
+
+        // Each rental unit the trigger shared is the same, unit by unit
+        Dictionary<RentalUnitId, decimal> foldedShares = folding?.RentalShares.ToDictionary(s => s.RentalUnitId, s => s.FoldedPercent) ?? [];
+        if (folding is not null)
+        {
+            foreach (FoldedBaseShare share in folding.RentalShares.Where(s => effect.RentalShares.Any(r => r.RentalUnitId == s.RentalUnitId)))
+            {
+                decimal without = LatestShare(share.RentalUnitId, remaining, foldedMonths) ?? share.UnfoldedPercent;
+                decimal current = ShareIn(_rentalShares, [], new Dictionary<TriggerId, int>(), share.RentalUnitId, 1);
+                if (current == share.FoldedPercent)
+                {
+                    _rentalShares.RemoveAll(r => r.RentalUnitId == share.RentalUnitId && r.FromMonth == 1);
+                    if (without > 0)
+                    {
+                        _rentalShares.Add(new RentalShare(share.RentalUnitId, 1, without));
+                    }
+                }
+
+                foldedShares[share.RentalUnitId] = without;
+            }
+        }
+
+        // The trigger's effects come back as expected, in the order they had
+        foreach (FoldedConditionalChange change in effect.ConditionalChanges)
+        {
+            _conditionalChanges.Insert(
+                Math.Min(change.Position, _conditionalChanges.Count),
+                new ConditionalChange(ConditionalChangeId.NewId(), triggerId, change.Percent, change.Amount));
+        }
+
+        foreach (FoldedPayerChange change in effect.PayerChanges.OrderBy(c => c.Sequence))
+        {
+            AddTriggeredPayers(triggerId, change.Payers);
+        }
+
+        foreach (FoldedRentalShare share in effect.RentalShares.OrderBy(s => s.Sequence))
+        {
+            AddTriggeredRentalShare(triggerId, share.RentalUnitId, share.Percent);
+        }
+
+        _foldedEffects.Remove(effect);
+        if (folding is not null)
+        {
+            FoldedBase = remaining.Count == 0 ? null : Refolded(folding, foldedBaseline, foldedPayers, foldedShares);
+        }
+
+        KeepFrozen(frozen, after);
+
+        return true;
+    }
+
+    // The line's baseline for a month: the unfolded baseline with the conditional changes of the triggers still folded
+    // applied in the order of their months, clamped at R0 as the plan is
+    private static Money BaselineWith(Money unfolded, IReadOnlyList<FoldedLineEffect> remaining, IReadOnlyDictionary<FoldedTriggerId, int> foldedMonths)
+    {
+        Money baseline = unfolded;
+        foreach (FoldedConditionalChange change in remaining
+                     .SelectMany(e => e.ConditionalChanges.Select(c => (Month: foldedMonths[e.FoldedTriggerId], Change: c)))
+                     .OrderBy(c => c.Month)
+                     .ThenBy(c => c.Change.Position)
+                     .Select(c => c.Change))
+        {
+            baseline = new ConditionalChange(ConditionalChangeId.NewId(), default, change.Percent, change.Amount).Apply(baseline);
+        }
+
+        return baseline;
+    }
+
+    // The split of the folded trigger that wins in December: the latest month, and of two in one month the one added later
+    private static IReadOnlyList<Payer>? LatestPayers(IReadOnlyList<FoldedLineEffect> remaining, IReadOnlyDictionary<FoldedTriggerId, int> foldedMonths) =>
+        remaining
+            .SelectMany(e => e.PayerChanges.Select(c => (Month: foldedMonths[e.FoldedTriggerId], Change: c)))
+            .OrderByDescending(c => c.Month)
+            .ThenByDescending(c => c.Change.Sequence)
+            .Select(c => c.Change.Payers)
+            .FirstOrDefault();
+
+    private static decimal? LatestShare(RentalUnitId unit, IReadOnlyList<FoldedLineEffect> remaining, IReadOnlyDictionary<FoldedTriggerId, int> foldedMonths)
+    {
+        (int Month, int Sequence, decimal Percent)? latest = remaining
+            .SelectMany(e => e.RentalShares.Where(s => s.RentalUnitId == unit).Select(s => (Month: foldedMonths[e.FoldedTriggerId], s.Sequence, s.Percent)))
+            .OrderByDescending(s => s.Month)
+            .ThenByDescending(s => s.Sequence)
+            .Select(s => ((int, int, decimal)?)s)
+            .FirstOrDefault();
+        return latest?.Percent;
+    }
+
+    private static bool SamePayers(IReadOnlyList<Payer> a, IReadOnlyList<Payer> b) =>
+        a.OrderBy(p => p.UserId.Value).SequenceEqual(b.OrderBy(p => p.UserId.Value));
+
+    private static FoldedLineBase Refolded(
+        FoldedLineBase folding,
+        Money? foldedBaseline,
+        IReadOnlyList<Payer> foldedPayers,
+        IReadOnlyDictionary<RentalUnitId, decimal> foldedShares)
+    {
+        FoldedLineBase refolded = new(folding.UnfoldedBaseline, foldedBaseline);
+        foreach (Payer payer in foldedPayers)
+        {
+            refolded.Add(new FoldedBasePayer(true, payer.UserId, payer.Percent));
+        }
+
+        foreach (Payer payer in folding.UnfoldedPayers)
+        {
+            refolded.Add(new FoldedBasePayer(false, payer.UserId, payer.Percent));
+        }
+
+        foreach (FoldedBaseShare share in folding.RentalShares)
+        {
+            refolded.Add(new FoldedBaseShare(share.RentalUnitId, share.UnfoldedPercent, foldedShares[share.RentalUnitId]));
+        }
+
+        return refolded;
+    }
+
+    /// <summary>
     /// Sets or clears the tax rate. Only the budget calls this, once it has checked its rules.
     /// </summary>
     internal void SetTaxRate(decimal? taxRate) => TaxRate = taxRate;
