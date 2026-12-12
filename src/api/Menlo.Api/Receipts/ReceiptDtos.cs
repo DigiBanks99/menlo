@@ -1,3 +1,4 @@
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Lib.Receipts.ValueObjects;
@@ -114,3 +115,68 @@ public sealed record ReceiptMoneyDto(decimal Amount, string Currency)
     internal static ReceiptMoneyDto? From(Money? money) =>
         money is { } value ? new ReceiptMoneyDto(value.Amount, value.Currency) : null;
 }
+
+/// <summary>
+/// A receipt checked: the payment filled in from what was read, the fields it couldn't read, and what the rules flag.
+/// None of the rules blocks saving.
+/// </summary>
+/// <param name="Payment">The payment filled in, for a member to change and save.</param>
+/// <param name="CouldntRead">The form fields the reading left empty, <c>amount</c>, <c>date</c> or <c>note</c>. A
+/// receipt that couldn't be read has all three.</param>
+/// <param name="Messages">What doesn't add up or stand right, in plain words.</param>
+public sealed record ReceiptCheckDto(
+    FilledInPaymentDto Payment,
+    IReadOnlyList<string> CouldntRead,
+    IReadOnlyList<string> Messages)
+{
+    internal static ReceiptCheckDto From(ReceiptCheck check) => new(
+        FilledInPaymentDto.From(check.Payment),
+        [.. check.CouldntRead.Select(field => field switch
+        {
+            ReceiptFormField.Amount => "amount",
+            ReceiptFormField.Date => "date",
+            _ => "note"
+        })],
+        check.Messages);
+}
+
+/// <summary>
+/// The payment a receipt fills in. It has the shape of <see cref="Budget.RecordPaymentRequest"/>, so a page can
+/// change it and send it back to save, but the date and amount are empty when they couldn't be read.
+/// </summary>
+/// <param name="Kind">A refund when the slip is one, otherwise an expense payment.</param>
+/// <param name="Date">The date on the slip.</param>
+/// <param name="Amount">The slip's total in rands.</param>
+/// <param name="MemberId">The member who took the photos.</param>
+/// <param name="Note">The merchant.</param>
+/// <param name="Splits">The proposed splits. One may be unsorted with neither a line nor a category, for the member to
+/// place.</param>
+public sealed record FilledInPaymentDto(
+    PaymentKind Kind,
+    DateOnly? Date,
+    decimal? Amount,
+    Guid MemberId,
+    string? Note,
+    IReadOnlyList<FilledInSplitDto> Splits)
+{
+    internal static FilledInPaymentDto From(FilledInPayment payment) => new(
+        payment.Kind,
+        payment.Date,
+        payment.Amount?.Amount,
+        payment.Member.Value,
+        payment.Note,
+        [.. payment.Splits.Select(split => new FilledInSplitDto(
+            split.LineId?.Value,
+            split.CategoryId?.Value,
+            split.Amount.Amount,
+            [.. split.Items.Select(item => new ReceiptLineDto(item.Description, ReceiptMoneyDto.From(item.Amount)))]))]);
+}
+
+/// <summary>
+/// A proposed split of the filled-in payment.
+/// </summary>
+/// <param name="LineId">The budget line, or null for an unsorted split.</param>
+/// <param name="CategoryId">The category of an unsorted split, or null when none is named.</param>
+/// <param name="Amount">The split's amount in rands.</param>
+/// <param name="Items">The read items in it. The difference from the total has none.</param>
+public sealed record FilledInSplitDto(Guid? LineId, Guid? CategoryId, decimal Amount, IReadOnlyList<ReceiptLineDto> Items);

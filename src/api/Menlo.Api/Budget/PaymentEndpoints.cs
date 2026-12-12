@@ -205,7 +205,7 @@ public static class PaymentEndpoints
 
     // A line or category missing from the year is a 404 where the route names it, and a broken rule of the payment where
     // the body does
-    private static IResult Problem(Error error, string title, bool missingIsNotFound = true) =>
+    internal static IResult Problem(Error error, string title, bool missingIsNotFound = true) =>
         error switch
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(error, "The year has no budget", StatusCodes.Status404NotFound),

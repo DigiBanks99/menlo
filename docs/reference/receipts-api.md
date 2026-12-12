@@ -18,10 +18,42 @@ A receipt is 1 to 3 photos of a payment, such as a till slip, that the agent rea
 | `GET /api/budgets/{year}/receipts`               | Lists the year's receipts, newest first: `id`, `year`, `status`, `takenBy`, `takenAt`, `photos`, `budgetView`. |
 | `GET /api/budgets/{year}/receipts/{id}`          | Gets one receipt: the list's fields, plus `attempts` and `reading`, what was read (`null` until read).  |
 | `GET /api/budgets/{year}/receipts/{id}/photos/{n}` | Gets photo `n`, counting from 1, as `image/jpeg`. `404` if there is no such photo.                     |
+| `GET /api/budgets/{year}/receipts/{id}/check`    | Checks a receipt that has been read: the filled-in payment, the fields it couldn't read and the rule messages (see [Checking a receipt](#checking-a-receipt)). |
+| `POST /api/budgets/{year}/receipts/{id}/payment` | Saves the checked payment and deletes the receipt and its photos. Returns `201` with the payment (see [Saving a receipt as a payment](#saving-a-receipt-as-a-payment)). |
 | `DELETE /api/budgets/{year}/receipts/{id}`       | Discards the receipt, photos and all. Returns `204`.                                                     |
 | `GET /api/receipts/events`                       | Streams receipt changes as server-sent events (see [The events stream](#the-events-stream)).             |
 
-`status` is `Waiting`, `Reading`, `ReadyToCheck` or `CouldntRead`. `reading` has `total`, `date`, `merchant`, `isRefund`, `lines` (each a `description` and an `amount`), `unreadLines` and `sawMoreThanOneTotal`; any of them may be empty. Amounts are `{ amount, currency }`.
+`status` is `Waiting`, `Reading`, `ReadyToCheck` or `CouldntRead`. `reading` has `total`, `date`, `merchant`, `isRefund`, `lines` (each a `description` and an `amount`), `unreadLines` and `sawMoreThanOneTotal` and `proposedSplits` (the items grouped onto budget lines or left unsorted); any of them may be empty. Amounts are `{ amount, currency }`.
+
+## Checking a receipt
+
+`GET /api/budgets/{year}/receipts/{id}/check` works from what was read, with no model call (`ReceiptCheck.Of` in `Menlo.Lib.Receipts.ValueObjects`, called by `ReceiptHandlers.CheckAsync`). It answers `200` for a receipt that is ReadyToCheck or CouldntRead, and:
+
+- `404` when the year has no such receipt, with `code` `Receipt.NotFound`;
+- `409` when the receipt is still Waiting or Reading, with `code` `Receipt.InvalidStatus`.
+
+The body has three parts:
+
+- **`payment`**, the form filled in, in the shape of the body that saves it: `kind` (`Refund` when the slip is a refund, otherwise `ExpensePayment`), `date`, `amount` (the total, in rands), `memberId` (who took the photos), `note` (the merchant) and `splits`, each with `lineId`, `categoryId`, `amount` and the read `items` in it. `date`, `amount` and `note` are `null` when they weren't read. A split with neither a line nor a category is unsorted and has to be placed before it can be saved. When the total was read and the items add up to less, the difference is added as an unsorted split with no items; when the total was read and no items were, the whole total is one unsorted split.
+- **`couldntRead`**: the form fields the reading left empty, from `amount`, `date` and `note`. A receipt that couldn't be read gives an empty payment with all three.
+- **`messages`**: what the rules flag. None blocks saving. They are, in this order:
+
+| Rule                                         | Message                                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| More than one total seen                     | `This photo may hold more than one slip`                                                       |
+| The items don't add up to the total          | `The items add up to R395, the slip says R420`                                                 |
+| The date is over a month from the photo      | `The date, 3 March 2026, is more than a month from the day the photo was taken`                |
+| Items not sorted                             | `R45 not sorted`, the sum of the unsorted splits, the difference included                      |
+
+The month is counted from the day the photo was taken by Africa/Johannesburg time. Rand is written without cents when whole, as the budget's judgements write it.
+
+## Saving a receipt as a payment
+
+`POST /api/budgets/{year}/receipts/{id}/payment` takes the payment as the member checked it, in the body of `POST /api/budgets/{year}/payments` (`RecordPaymentRequest`: `kind`, `date`, `amount`, `memberId`, `note`, `splits` of `lineId`, `categoryId` and `amount`, and `saveAnyway`), and records it through `PaymentHandlers.RecordAsync`, the handler a typed payment uses, so it follows every rule of a typed payment, the duplicate warning included. The line isn't matched from the note: that match only fills in the form of a typed payment. The payment and the deletion of the receipt, photos and all, are saved together.
+
+- `201` with the payment and its URL in `Location`; the receipt is gone.
+- `400` and `409` as for recording a payment (a possible duplicate is a `409` with the matching payment, unless `saveAnyway` is set). The receipt stays.
+- `404` when the year has no such receipt; `409` with `code` `Receipt.InvalidStatus` when it is still Waiting or Reading.
 
 ## Sending a receipt
 

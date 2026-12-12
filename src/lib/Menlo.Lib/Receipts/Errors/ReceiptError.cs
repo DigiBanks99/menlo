@@ -62,3 +62,19 @@ public sealed class InvalidReceiptStatusError(string operation, ReceiptStatus st
     /// <summary>Gets the receipt's status.</summary>
     public ReceiptStatus Status { get; } = status;
 }
+
+/// <summary>
+/// Error indicating a year has no such receipt: it was never sent, belongs to another year, or has been saved or
+/// discarded.
+/// </summary>
+/// <param name="year">The budget year asked under.</param>
+/// <param name="id">The receipt asked for.</param>
+public sealed class ReceiptNotFoundError(int year, Guid id)
+    : ReceiptError("Receipt.NotFound", $"The {year} budget has no receipt {id}.")
+{
+    /// <summary>Gets the budget year asked under.</summary>
+    public int Year { get; } = year;
+
+    /// <summary>Gets the receipt asked for.</summary>
+    public Guid Id { get; } = id;
+}
