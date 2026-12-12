@@ -126,6 +126,20 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
     }
 
     [Test]
+    public async Task GivenAValidToken_WhenReadingTheRealizeTriggersDescription()
+    {
+        HttpResponseMessage response = await Post(
+            _issuer.Issue(),
+            """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""");
+        JsonElement tools = (await ReadRpc(response)).GetProperty("result").GetProperty("tools");
+        string description = tools.EnumerateArray()
+            .Single(t => t.GetProperty("name").GetString() == "realize_triggers")
+            .GetProperty("description").GetString()!;
+
+        description.ShouldContain("A trigger can't be put back by the agent: the household does that on the triggers page.");
+    }
+
+    [Test]
     public async Task GivenAValidToken_WhenReadingTheAddLinesDescription()
     {
         HttpResponseMessage response = await Post(

@@ -166,6 +166,36 @@ public sealed partial class Budget
     }
 
     /// <summary>
+    /// Puts a trigger that has happened back to expected. Its name, month and effects stay and the plan doesn't change,
+    /// since the state isn't read by it. A trigger that is already expected changes nothing, and one whose month has
+    /// passed can be put back and keeps its month. A budget with no open month can't change its triggers.
+    /// </summary>
+    /// <param name="triggerId">The trigger.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The trigger, or why it can't be put back: the budget has no such trigger, or its year is closed.</returns>
+    public Result<Trigger, BudgetError> UnrealizeTrigger(TriggerId triggerId, DateOnly currentMonth)
+    {
+        Trigger? trigger = _triggers.Find(t => t.Id == triggerId);
+        if (trigger is null)
+        {
+            return new TriggerNotFoundError(triggerId);
+        }
+
+        if (BudgetCalendar.FirstOpenMonth(Year, currentMonth) > PlanCalculator.MonthsInYear)
+        {
+            return new TriggerYearClosedError(Year);
+        }
+
+        if (trigger.State == TriggerState.Realized)
+        {
+            trigger.Unrealize();
+            AddDomainEvent(new TriggerUnrealizedEvent(Id, triggerId));
+        }
+
+        return trigger;
+    }
+
+    /// <summary>
     /// Removes a trigger from the budget, for good. A trigger that has effects can't go: conditional changes, triggered
     /// who-pays changes and triggered rental shares have to be removed first.
     /// </summary>

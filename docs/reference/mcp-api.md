@@ -146,7 +146,7 @@ Give exactly one of `percent` (a number such as `25` for +25%, not below -100) o
 | --- | --- | --- |
 | `add_triggers` | `{ name, expectedMonth }` | Something expected to happen, such as a new job. `expectedMonth` is 1 to 12, not before the current month. A name that exists in the same month answers `created: false`; in another month it is refused, naming that trigger and its month. The answer's `id` is the trigger's. |
 | `change_triggers` | `{ triggerId, name?, expectedMonth? }` | Moving a trigger recalculates every line that follows it from the current month; months before it keep their amounts, payers and rental shares. A trigger once per list. |
-| `realize_triggers` | trigger id | Marks it as having happened. No month or amount changes. |
+| `realize_triggers` | trigger id | Marks it as having happened. No month or amount changes. A trigger can't be put back by the agent: the household does that on the triggers page. |
 | `remove_triggers` | trigger id | Refused with `Budget.TriggerHasEffects` while a conditional change, triggered who-pays change or triggered rental share follows it, and while a proposal uses it. |
 | `add_conditional_changes` | `{ lineId, triggerId, percent or amount }` | The line rises or falls from the trigger's month and moves with the trigger. The same trigger and rate as one on the line answers `created: false`. |
 | `remove_conditional_changes` | change id | Ids from a line's `conditionalChanges`. |

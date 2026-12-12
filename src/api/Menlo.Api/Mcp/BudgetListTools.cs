@@ -529,7 +529,7 @@ public sealed class BudgetListTools
     }
 
     [McpServerTool(Name = "realize_triggers", ReadOnly = false, Idempotent = true, Destructive = false)]
-    [Description(Convention + "Marks triggers as having happened. It doesn't move the trigger's month and doesn't change any amount by itself. A trigger that has already happened stays as it is and is accepted.")]
+    [Description(Convention + "Marks triggers as having happened. It doesn't move the trigger's month and doesn't change any amount by itself. A trigger that has already happened stays as it is and is accepted. A trigger can't be put back by the agent: the household does that on the triggers page.")]
     public static async Task<ListAnswer> RealizeTriggers(
         ToolList list,
         BudgetTriggerHandlers triggers,

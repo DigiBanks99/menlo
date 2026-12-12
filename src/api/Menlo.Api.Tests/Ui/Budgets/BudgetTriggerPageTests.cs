@@ -73,7 +73,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
     }
 
     [Test]
-    public async Task ATriggerThatHappenedHasNoButtons()
+    public async Task ATriggerThatHappenedHasOnlyTheNotHappenedButton()
     {
         await using Setup setup = await SetupAsync();
         TriggerDto trigger = await setup.AddAsync("New job", 9);
@@ -81,10 +81,40 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
 
         IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
         IElement row = page.ByTestId("budget-trigger");
+        IElement notHappened = row.ByTestId("budget-trigger-not-happened");
 
         row.ByTestId("budget-trigger-state").TextContent.Trim().ShouldBe("Happened");
         row.FindByTestId("budget-trigger-edit").ShouldBeNull();
         row.FindByTestId("budget-trigger-realize").ShouldBeNull();
+        notHappened.GetAttribute("hx-post").ShouldBe($"/budgets/{setup.Year}/triggers/{trigger.Id}/not-happened");
+        notHappened.GetAttribute("hx-swap").ShouldBe("none");
+        notHappened.GetAttribute("aria-label").ShouldBe("Not happened");
+    }
+
+    [Test]
+    public async Task ATriggerStillExpectedHasNoNotHappenedButton()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.AddAsync("New job", 9);
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
+
+        page.ByTestId("budget-trigger").FindByTestId("budget-trigger-not-happened").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task ATriggerOfAnEarlierYearShowsNoNotHappenedButton()
+    {
+        await using Setup setup = await SetupAsync();
+        TriggerDto trigger = await setup.AddAsync("New job", 9);
+        (await setup.Client.PostAsync($"/api/budgets/{setup.Year}/triggers/{trigger.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+        await using Setup later = await setup.AtAsync(2, yearsLater: 1);
+
+        IHtmlDocument page = await (await later.Client.GetAsync($"/budgets?year={later.Year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
+        IElement row = page.ByTestId("budget-trigger");
+
+        row.ByTestId("budget-trigger-state").TextContent.Trim().ShouldBe("Happened");
+        row.FindByTestId("budget-trigger-not-happened").ShouldBeNull();
     }
 
     [Test]
@@ -338,6 +368,58 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
     }
 
     [Test]
+    public async Task AMemberPutsATriggerThatHappenedBackWithoutMovingIt()
+    {
+        await using Setup setup = await SetupAsync();
+        TriggerDto trigger = await setup.AddAsync("New job", 9);
+        (await setup.Client.PostAsync($"/api/budgets/{setup.Year}/triggers/{trigger.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/triggers/{trigger.Id}/not-happened");
+        TriggerDto after = (await setup.ListAsync()).Single();
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("New job is expected again.");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        after.ShouldSatisfyAllConditions(
+            t => t.State.ShouldBe(TriggerState.Expected),
+            t => t.Name.ShouldBe("New job"),
+            t => t.ExpectedMonth.ShouldBe(9));
+    }
+
+    [Test]
+    public async Task PuttingBackATriggerThatIsExpectedChangesNothingAndStillSucceeds()
+    {
+        await using Setup setup = await SetupAsync();
+        TriggerDto trigger = await setup.AddAsync("New job", 9);
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/triggers/{trigger.Id}/not-happened");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("New job is expected again.");
+        (await setup.ListAsync()).Single().State.ShouldBe(TriggerState.Expected);
+    }
+
+    [Test]
+    public async Task ATriggerOfAnEarlierYearCannotBePutBack()
+    {
+        await using Setup setup = await SetupAsync();
+        TriggerDto trigger = await setup.AddAsync("New job", 9);
+        (await setup.Client.PostAsync($"/api/budgets/{setup.Year}/triggers/{trigger.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+        await using Setup later = await setup.AtAsync(2, yearsLater: 1);
+
+        HttpResponseMessage response = await later.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{later.Year}/triggers/{trigger.Id}/not-happened");
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString()
+            .ShouldBe("That year is closed, so its triggers stay as they are.");
+        (await later.ListAsync()).Single().State.ShouldBe(TriggerState.Realized);
+    }
+
+    [Test]
     public async Task ATriggerThatHasGoneCannotBeEditedMovedOrMarkedAsHappened()
     {
         await using Setup setup = await SetupAsync();
@@ -347,8 +429,9 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         HttpResponseMessage row = await setup.Client.HtmxAsync(HttpMethod.Get, url);
         HttpResponseMessage update = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "Gone"), new("month", "9")]);
         HttpResponseMessage realize = await setup.Client.HtmxAsync(HttpMethod.Post, $"{url}/realize");
+        HttpResponseMessage notHappened = await setup.Client.HtmxAsync(HttpMethod.Post, $"{url}/not-happened");
 
-        foreach (HttpResponseMessage response in new[] { edit, row, update, realize })
+        foreach (HttpResponseMessage response in new[] { edit, row, update, realize, notHappened })
         {
             using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -374,7 +457,8 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
             await client.HtmxAsync(HttpMethod.Get, $"{url}/{id}"),
             await client.HtmxAsync(HttpMethod.Get, $"{url}/{id}/edit"),
             await client.HtmxAsync(HttpMethod.Put, $"{url}/{id}", [new("name", "Job"), new("month", "9")]),
-            await client.HtmxAsync(HttpMethod.Post, $"{url}/{id}/realize")
+            await client.HtmxAsync(HttpMethod.Post, $"{url}/{id}/realize"),
+            await client.HtmxAsync(HttpMethod.Post, $"{url}/{id}/not-happened")
         ];
 
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);

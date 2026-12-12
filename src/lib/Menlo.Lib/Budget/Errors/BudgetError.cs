@@ -682,6 +682,19 @@ public sealed class TriggerMonthFrozenError(int month)
 }
 
 /// <summary>
+/// Error indicating a trigger can't be put back to expected because its budget's year has no open month.
+/// </summary>
+/// <param name="year">The budget's year.</param>
+public sealed class TriggerYearClosedError(int year)
+    : BudgetError("Budget.TriggerYearClosed", "That year is closed, so its triggers stay as they are.")
+{
+    /// <summary>
+    /// Gets the budget's year.
+    /// </summary>
+    public int Year { get; } = year;
+}
+
+/// <summary>
 /// Error indicating the budget has no trigger with the ID given.
 /// </summary>
 /// <param name="triggerId">The ID given.</param>
