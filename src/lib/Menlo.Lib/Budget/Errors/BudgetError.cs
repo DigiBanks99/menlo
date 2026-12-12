@@ -695,6 +695,20 @@ public sealed class TriggerYearClosedError(int year)
 }
 
 /// <summary>
+/// Error indicating the budget has no folded trigger with the ID given: year copy didn't fold that trigger into it, or
+/// it has been put back since.
+/// </summary>
+/// <param name="foldedTriggerId">The ID given.</param>
+public sealed class TriggerNotFoldedError(FoldedTriggerId foldedTriggerId)
+    : BudgetError("Budget.FoldedTriggerNotFound", "The budget has no such trigger carried as happened.")
+{
+    /// <summary>
+    /// Gets the ID given.
+    /// </summary>
+    public FoldedTriggerId FoldedTriggerId { get; } = foldedTriggerId;
+}
+
+/// <summary>
 /// Error indicating the budget has no trigger with the ID given.
 /// </summary>
 /// <param name="triggerId">The ID given.</param>

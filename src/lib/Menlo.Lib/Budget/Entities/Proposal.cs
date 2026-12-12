@@ -233,6 +233,21 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     internal void TakeOutLine(LineId lineId) => _changes.RemoveAll(c => c.Target == lineId);
 
     /// <summary>
+    /// Puts back a change year copy dismissed, at the place it had: the changes from there on move down one. It doesn't
+    /// count as a member working on the proposal. Only the budget calls this.
+    /// </summary>
+    internal void Restore(ProposalChange change, int position)
+    {
+        foreach (ProposalChange later in _changes.Where(c => c.Position >= position))
+        {
+            later.Place(later.Position + 1);
+        }
+
+        change.Place(position);
+        _changes.Add(change);
+    }
+
+    /// <summary>
     /// Adds a copy of a change carried from last year's proposal. Only the budget calls this.
     /// </summary>
     internal void CarryChange(ProposalChange change) => Stage(change);
