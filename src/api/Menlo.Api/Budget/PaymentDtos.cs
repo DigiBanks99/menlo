@@ -12,13 +12,42 @@ namespace Menlo.Api.Budget;
 /// <param name="MemberId">The household member who made or received it. Left out, it is the signed-in member.</param>
 /// <param name="Note">An optional note, such as the merchant, at most 500 characters.</param>
 /// <param name="Splits">One or more splits that add up to the amount.</param>
+/// <param name="SaveAnyway">Saves although another payment of the same kind and amount is already recorded on the date.</param>
 public sealed record RecordPaymentRequest(
     PaymentKind? Kind,
     DateOnly Date,
     decimal Amount,
     Guid? MemberId,
     string? Note,
-    IReadOnlyList<PaymentSplitRequest>? Splits);
+    IReadOnlyList<PaymentSplitRequest>? Splits,
+    bool SaveAnyway = false);
+
+/// <summary>
+/// The body of <c>PUT /api/budgets/{year}/payments/{id}</c>: what the payment should be now. Every field can change. A
+/// date in another year moves the payment to that year's budget, and the splits must then be on that year's lines.
+/// </summary>
+/// <param name="Kind">Whether it is an expense payment, an income payment or a refund.</param>
+/// <param name="Date">The date of the payment.</param>
+/// <param name="Amount">The payment's amount in rands, above R0. With one split, the split follows it.</param>
+/// <param name="MemberId">The household member who made or received it. Left out, it stays as it was.</param>
+/// <param name="Note">An optional note, such as the merchant, at most 500 characters.</param>
+/// <param name="Splits">One or more splits that add up to the amount.</param>
+/// <param name="SaveAnyway">Saves although another payment of the same kind and amount is already recorded on the new
+/// date.</param>
+public sealed record ChangePaymentRequest(
+    PaymentKind? Kind,
+    DateOnly Date,
+    decimal Amount,
+    Guid? MemberId,
+    string? Note,
+    IReadOnlyList<PaymentSplitRequest>? Splits,
+    bool SaveAnyway = false);
+
+/// <summary>
+/// The body of <c>PUT /api/budgets/{year}/payments/{id}/splits/{splitId}</c>: the line to sort an unsorted split onto.
+/// </summary>
+/// <param name="LineId">A line in the category the split is on.</param>
+public sealed record SortSplitRequest(Guid LineId);
 
 /// <summary>
 /// One split of a payment: an amount on a budget line, or on a lowest-level category when no line fits yet. Exactly
@@ -92,3 +121,13 @@ public sealed record MonthPaymentDto(
 /// <param name="MatchedNote">The note of the payment the line was picked from, as it was written, or
 /// <see langword="null"/> for no match.</param>
 public sealed record PaymentDefaultsDto(Guid MemberId, Guid? MatchedLineId, string? MatchedNote);
+
+/// <summary>
+/// The payment a possible duplicate matches, in the 409 answer.
+/// </summary>
+/// <param name="PaymentId">The matching payment's ID.</param>
+/// <param name="MemberId">The member who made or received it.</param>
+/// <param name="Amount">Its amount in rands.</param>
+/// <param name="Date">Its date.</param>
+/// <param name="LineId">The line of its largest split on a line, or <see langword="null"/> when it is unsorted.</param>
+public sealed record PossibleDuplicateDto(Guid PaymentId, Guid MemberId, decimal Amount, DateOnly Date, Guid? LineId);

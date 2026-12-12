@@ -2,6 +2,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
+using Menlo.Application.Common;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
@@ -348,6 +349,290 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
     }
 
     [Test]
+    public async Task AMemberChangesEveryFieldOfAPayment()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        User other = await NewMemberAsync(factory);
+        PaymentDto original = await RecordedAsync(client, year, Request(setup, 3, 350m, "Pick n Pay", (setup.Water.Id, null, 300m), (setup.Rates.Id, null, 50m)));
+
+        HttpResponseMessage response = await ChangeAsync(
+            client, year, original.Id, ChangeOf(setup, 5, 90m, "Checkers", (setup.Rates.Id, null, 1m)) with { MemberId = other.Id.Value, Kind = PaymentKind.Refund });
+        PaymentDto? changed = await response.Content.ReadFromJsonAsync<PaymentDto>(Json, Cancellation);
+        IReadOnlyList<MonthPaymentDto> inMarch = await ReadAsync(client, $"/api/budgets/{year}/lines/{setup.Water.Id}/months/3/payments");
+        IReadOnlyList<MonthPaymentDto> inMay = await ReadAsync(client, $"/api/budgets/{year}/lines/{setup.Rates.Id}/months/5/payments");
+
+        ItShouldBeOk();
+        ItShouldAnswerWithTheChangedPayment();
+        ItShouldLeaveTheOldMonthAndShowTheNewOne();
+
+        void ItShouldBeOk() => response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        void ItShouldAnswerWithTheChangedPayment() => changed.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            p => p.Id.ShouldBe(original.Id),
+            p => p.Kind.ShouldBe(PaymentKind.Refund),
+            p => p.Date.ShouldBe(new DateOnly(year, 5, 14)),
+            p => p.Amount.ShouldBe(90m),
+            p => p.MemberId.ShouldBe(other.Id.Value),
+            p => p.Note.ShouldBe("Checkers"),
+            p => p.Splits.Select(split => (split.LineId, split.Amount)).ShouldBe([(setup.Rates.Id, 90m)]));
+
+        void ItShouldLeaveTheOldMonthAndShowTheNewOne() => (inMarch.Count, inMay.Single().SplitAmount).ShouldBe((0, 90m));
+    }
+
+    [Test]
+    public async Task ChangingTheDateIntoAnotherYearMovesThePaymentToThatYearsBudget()
+    {
+        int year = TestYears.Next();
+        int nextYear = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        Setup next = await SetUpAsync(factory, client, nextYear);
+        int noBudgetYear = TestYears.Next();
+        PaymentDto original = await RecordedAsync(client, year, Request(setup, 3, 100m, null, (setup.Water.Id, null, 100m)));
+
+        HttpResponseMessage oldLines = await ChangeAsync(
+            client, year, original.Id, ChangeOf(next, 3, 100m, null, (setup.Water.Id, null, 100m)));
+        HttpResponseMessage noBudget = await ChangeAsync(
+            client, year, original.Id, ChangeOf(setup, 3, 100m, null, (setup.Water.Id, null, 100m)) with { Date = new DateOnly(noBudgetYear, 3, 1) });
+        HttpResponseMessage moved = await ChangeAsync(
+            client, year, original.Id, ChangeOf(next, 3, 100m, null, (next.Water.Id, null, 100m)));
+        HttpResponseMessage inOldYear = await client.PutAsJsonAsync(
+            $"/api/budgets/{year}/payments/{original.Id}", ChangeOf(setup, 3, 100m, null, (setup.Water.Id, null, 100m)), Cancellation);
+        IReadOnlyList<MonthPaymentDto> inNewYear = await ReadAsync(client, $"/api/budgets/{nextYear}/lines/{next.Water.Id}/months/3/payments");
+
+        ItShouldRefuseSplitsOnTheOldYearsLines();
+        ItShouldRefuseAYearWithNoBudget();
+        ItShouldMoveIt();
+
+        void ItShouldRefuseSplitsOnTheOldYearsLines() => oldLines.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        void ItShouldRefuseAYearWithNoBudget() => noBudget.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        void ItShouldMoveIt() => (moved.StatusCode, inOldYear.StatusCode, inNewYear.Single().PaymentId)
+            .ShouldBe((HttpStatusCode.OK, HttpStatusCode.NotFound, original.Id));
+    }
+
+    [Test]
+    public async Task APaymentThatBreaksARuleIsNotChanged()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        PaymentDto original = await RecordedAsync(
+            client, year, Request(setup, 3, 100m, "Pick n Pay", (setup.Water.Id, null, 60m), (setup.Rates.Id, null, 40m)));
+
+        HttpResponseMessage doNotAddUp = await ChangeAsync(
+            client, year, original.Id, ChangeOf(setup, 3, 100m, null, (setup.Water.Id, null, 60m), (setup.Rates.Id, null, 10m)));
+        HttpResponseMessage incomeOnExpenseLine = await ChangeAsync(
+            client, year, original.Id, ChangeOf(setup, 3, 100m, null, (setup.Water.Id, null, 100m)) with { Kind = PaymentKind.IncomePayment });
+        HttpResponseMessage zero = await ChangeAsync(client, year, original.Id, ChangeOf(setup, 3, 0m, null, (setup.Water.Id, null, 1m)));
+        HttpResponseMessage notAMember = await ChangeAsync(
+            client, year, original.Id, ChangeOf(setup, 3, 100m, null, (setup.Water.Id, null, 100m)) with { MemberId = Guid.NewGuid() });
+        IReadOnlyList<MonthPaymentDto> stored = await ReadAsync(client, $"/api/budgets/{year}/lines/{setup.Water.Id}/months/3/payments");
+
+        ItShouldRefuseEach();
+        ItShouldKeepThePayment();
+
+        void ItShouldRefuseEach() => new[] { doNotAddUp, incomeOnExpenseLine, zero, notAMember }
+            .ShouldAllBe(response => response.StatusCode == HttpStatusCode.BadRequest);
+
+        void ItShouldKeepThePayment() => stored.Single().ShouldSatisfyAllConditions(
+            p => p.PaymentAmount.ShouldBe(100m),
+            p => p.SplitAmount.ShouldBe(60m),
+            p => p.Note.ShouldBe("Pick n Pay"));
+    }
+
+    [Test]
+    public async Task NothingThisMonthCanBeRemovedButNotChanged()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        HttpResponseMessage recorded = await NothingAsync(client, year, setup.Water.Id, 4);
+        PaymentDto nothing = (await recorded.Content.ReadFromJsonAsync<PaymentDto>(Json, Cancellation)).ShouldNotBeNull();
+
+        HttpResponseMessage change = await ChangeAsync(client, year, nothing.Id, ChangeOf(setup, 4, 10m, null, (setup.Water.Id, null, 10m)));
+        HttpResponseMessage remove = await client.DeleteAsync($"/api/budgets/{year}/payments/{nothing.Id}", Cancellation);
+
+        (change.StatusCode, remove.StatusCode).ShouldBe((HttpStatusCode.BadRequest, HttpStatusCode.NoContent));
+        (await StoredCountAsync(factory, year)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task AMemberRemovesAPaymentForGood()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        PaymentDto first = await RecordedAsync(client, year, Request(setup, 3, 100m, null, (setup.Water.Id, null, 60m), (setup.Rates.Id, null, 40m)));
+        PaymentDto second = await RecordedAsync(client, year, Request(setup, 3, 25m, null, (setup.Water.Id, null, 25m)));
+
+        HttpResponseMessage removed = await client.DeleteAsync($"/api/budgets/{year}/payments/{first.Id}", Cancellation);
+        HttpResponseMessage again = await client.DeleteAsync($"/api/budgets/{year}/payments/{first.Id}", Cancellation);
+        IReadOnlyList<MonthPaymentDto> left = await ReadAsync(client, $"/api/budgets/{year}/lines/{setup.Water.Id}/months/3/payments");
+        int splitsStored = await StoredSplitCountAsync(factory, first.Id);
+
+        ItShouldBeRemoved();
+        ItShouldNotFindItAgain();
+        ItShouldLeaveTheOthersAndDropTheSplits();
+
+        void ItShouldBeRemoved() => removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        void ItShouldNotFindItAgain() => again.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        void ItShouldLeaveTheOthersAndDropTheSplits() => (left.Single().PaymentId, splitsStored).ShouldBe((second.Id, 0));
+    }
+
+    [Test]
+    public async Task APaymentOfAnotherYearIsNotFoundThroughThisYear()
+    {
+        int year = TestYears.Next();
+        int other = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        Setup otherSetup = await SetUpAsync(factory, client, other);
+        PaymentDto payment = await RecordedAsync(client, year, Request(setup, 3, 100m, null, (setup.Water.Id, null, 100m)));
+
+        HttpResponseMessage change = await ChangeAsync(client, other, payment.Id, ChangeOf(otherSetup, 3, 100m, null, (otherSetup.Water.Id, null, 100m)));
+        HttpResponseMessage remove = await client.DeleteAsync($"/api/budgets/{other}/payments/{payment.Id}", Cancellation);
+        HttpResponseMessage sort = await SortAsync(client, other, payment.Id, Guid.NewGuid(), otherSetup.Water.Id);
+        HttpResponseMessage noBudget = await client.DeleteAsync($"/api/budgets/{TestYears.Next()}/payments/{payment.Id}", Cancellation);
+
+        new[] { change, remove, sort, noBudget }.ShouldAllBe(response => response.StatusCode == HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task APossibleDuplicateIsWarnedOnAddingUnlessSaveAnywayIsSet()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        PaymentDto first = await RecordedAsync(client, year, Request(setup, 3, 1000m, "Pick n Pay", (setup.Water.Id, null, 1000m)));
+
+        HttpResponseMessage warned = await RecordAsync(client, year, Request(setup, 3, 1000m, "Checkers", (setup.Rates.Id, null, 1000m)));
+        using JsonDocument problem = JsonDocument.Parse(await warned.Content.ReadAsStringAsync(Cancellation));
+        int afterWarning = await StoredCountAsync(factory, year);
+        HttpResponseMessage otherAmount = await RecordAsync(client, year, Request(setup, 3, 999m, null, (setup.Rates.Id, null, 999m)));
+        HttpResponseMessage otherDate = await RecordAsync(
+            client, year, Request(setup, 3, 1000m, null, (setup.Rates.Id, null, 1000m)) with { Date = new DateOnly(year, 3, 15) });
+        HttpResponseMessage otherKind = await RecordAsync(
+            client, year, Request(setup, 3, 1000m, null, (setup.Rates.Id, null, 1000m)) with { Kind = PaymentKind.Refund });
+        HttpResponseMessage anyway = await RecordAsync(
+            client, year, Request(setup, 3, 1000m, "Checkers", (setup.Rates.Id, null, 1000m)) with { SaveAnyway = true });
+
+        ItShouldWarnWithTheMatchingPayment();
+        ItShouldStoreNothingOnTheWarning();
+        ItShouldOnlyWarnForTheSameKindAmountAndDate();
+        ItShouldSaveAnyway();
+
+        void ItShouldWarnWithTheMatchingPayment()
+        {
+            warned.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            JsonElement match = problem.RootElement.GetProperty("match");
+            match.GetProperty("paymentId").GetGuid().ShouldBe(first.Id);
+            match.GetProperty("memberId").GetGuid().ShouldBe(setup.Member.Id.Value);
+            match.GetProperty("lineId").GetGuid().ShouldBe(setup.Water.Id);
+            match.GetProperty("amount").GetDecimal().ShouldBe(1000m);
+        }
+
+        void ItShouldStoreNothingOnTheWarning() => afterWarning.ShouldBe(1);
+
+        void ItShouldOnlyWarnForTheSameKindAmountAndDate() => new[] { otherAmount, otherDate, otherKind }
+            .ShouldAllBe(response => response.StatusCode == HttpStatusCode.Created);
+
+        void ItShouldSaveAnyway() => anyway.StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task APossibleDuplicateIsWarnedOnChangingTheDateOrAmountUnlessSaveAnywayIsSet()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        PaymentDto existing = await RecordedAsync(client, year, Request(setup, 3, 1000m, null, (setup.Water.Id, null, 1000m)));
+        PaymentDto moving = await RecordedAsync(client, year, Request(setup, 4, 400m, "Checkers", (setup.Rates.Id, null, 400m)));
+
+        HttpResponseMessage sameAsItself = await ChangeAsync(
+            client, year, existing.Id, ChangeOf(setup, 3, 1000m, "Renamed", (setup.Water.Id, null, 1000m)));
+        HttpResponseMessage newAmount = await ChangeAsync(client, year, moving.Id, ChangeOf(setup, 3, 1000m, "Checkers", (setup.Rates.Id, null, 1000m)));
+        using JsonDocument problem = JsonDocument.Parse(await newAmount.Content.ReadAsStringAsync(Cancellation));
+        IReadOnlyList<MonthPaymentDto> unchanged = await ReadAsync(client, $"/api/budgets/{year}/lines/{setup.Rates.Id}/months/4/payments");
+        HttpResponseMessage anyway = await ChangeAsync(
+            client, year, moving.Id, ChangeOf(setup, 3, 1000m, "Checkers", (setup.Rates.Id, null, 1000m)) with { SaveAnyway = true });
+
+        ItShouldNotWarnAboutItself();
+        ItShouldWarnWithTheMatchingPayment();
+        ItShouldStoreNothingOnTheWarning();
+        ItShouldSaveAnyway();
+
+        void ItShouldNotWarnAboutItself() => sameAsItself.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        void ItShouldWarnWithTheMatchingPayment()
+        {
+            newAmount.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            problem.RootElement.GetProperty("match").GetProperty("paymentId").GetGuid().ShouldBe(existing.Id);
+        }
+
+        void ItShouldStoreNothingOnTheWarning() => unchanged.Single().PaymentAmount.ShouldBe(400m);
+
+        void ItShouldSaveAnyway() => anyway.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task AnUnsortedSplitIsSortedOntoALineInItsCategory()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        HttpResponseMessage otherCategory = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/categories", new AddCategoryRequest("Transport"), Cancellation);
+        CategoryDto transport = (await otherCategory.Content.ReadFromJsonAsync<CategoryDto>(Json, Cancellation)).ShouldNotBeNull();
+        LineDto fuel = await AddLineAsync(
+            client, year, transport, "Fuel", LineDirection.Expense, [new PayerDto(setup.Member.Id.Value, 100)], new BeneficiaryDto(Household: true));
+        PaymentDto payment = await RecordedAsync(client, year, Request(setup, 6, 200m, null, (null, setup.Home.Id, 200m)));
+        Guid splitId = payment.Splits.Single().Id;
+
+        HttpResponseMessage outsideCategory = await SortAsync(client, year, payment.Id, splitId, fuel.Id);
+        HttpResponseMessage unknownSplit = await SortAsync(client, year, payment.Id, Guid.NewGuid(), setup.Water.Id);
+        HttpResponseMessage sorted = await SortAsync(client, year, payment.Id, splitId, setup.Water.Id);
+        PaymentDto? answer = await sorted.Content.ReadFromJsonAsync<PaymentDto>(Json, Cancellation);
+        HttpResponseMessage again = await SortAsync(client, year, payment.Id, splitId, setup.Rates.Id);
+        IReadOnlyList<MonthPaymentDto> onLine = await ReadAsync(client, $"/api/budgets/{year}/lines/{setup.Water.Id}/months/6/payments");
+
+        ItShouldRefuseALineOutsideTheCategory();
+        ItShouldNotFindAnUnknownSplit();
+        ItShouldMoveTheSplitToTheLine();
+        ItShouldRefuseSortingItAgain();
+
+        void ItShouldRefuseALineOutsideTheCategory() => outsideCategory.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        void ItShouldNotFindAnUnknownSplit() => unknownSplit.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        void ItShouldMoveTheSplitToTheLine()
+        {
+            sorted.StatusCode.ShouldBe(HttpStatusCode.OK);
+            answer.ShouldNotBeNull().Splits.Single().ShouldSatisfyAllConditions(
+                s => s.Id.ShouldBe(splitId),
+                s => s.LineId.ShouldBe(setup.Water.Id),
+                s => s.CategoryId.ShouldBeNull());
+            onLine.Single().ShouldSatisfyAllConditions(m => m.IsUnsorted.ShouldBeFalse(), m => m.SplitAmount.ShouldBe(200m));
+        }
+
+        void ItShouldRefuseSortingItAgain() => again.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
     public async Task ThePaymentEndpointsAreSwitchedOff()
     {
         int year = TestYears.Next();
@@ -449,6 +734,40 @@ public sealed class PaymentEndpointTests(PostgresApiFixture fixture) : TestFixtu
 
     private static Task<HttpResponseMessage> RecordAsync(HttpClient client, int year, RecordPaymentRequest request) =>
         client.PostAsJsonAsync($"/api/budgets/{year}/payments", request, Cancellation);
+
+    private static ChangePaymentRequest ChangeOf(
+        Setup setup,
+        int month,
+        decimal amount,
+        string? note,
+        params (Guid? LineId, Guid? CategoryId, decimal Amount)[] splits) =>
+        new(
+            PaymentKind.ExpensePayment,
+            new DateOnly(setup.Year, month, 14),
+            amount,
+            null,
+            note,
+            [.. splits.Select(s => new PaymentSplitRequest(s.LineId, s.CategoryId, s.Amount))]);
+
+    private static async Task<PaymentDto> RecordedAsync(HttpClient client, int year, RecordPaymentRequest request)
+    {
+        HttpResponseMessage response = await RecordAsync(client, year, request);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        return (await response.Content.ReadFromJsonAsync<PaymentDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private static Task<HttpResponseMessage> ChangeAsync(HttpClient client, int year, Guid paymentId, ChangePaymentRequest request) =>
+        client.PutAsJsonAsync($"/api/budgets/{year}/payments/{paymentId}", request, Cancellation);
+
+    private static Task<HttpResponseMessage> SortAsync(HttpClient client, int year, Guid paymentId, Guid splitId, Guid lineId) =>
+        client.PutAsJsonAsync($"/api/budgets/{year}/payments/{paymentId}/splits/{splitId}", new SortSplitRequest(lineId), Cancellation);
+
+    private static async Task<int> StoredSplitCountAsync(PostgresTestWebApplicationFactory factory, Guid paymentId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        MenloDbContext context = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        return await context.Set<PaymentSplit>().CountAsync(split => split.PaymentId == new PaymentId(paymentId), Cancellation);
+    }
 
     private static Task<HttpResponseMessage> NothingAsync(HttpClient client, int year, Guid lineId, int month) =>
         client.PostAsync($"/api/budgets/{year}/lines/{lineId}/months/{month}/nothing-this-month", null, Cancellation);

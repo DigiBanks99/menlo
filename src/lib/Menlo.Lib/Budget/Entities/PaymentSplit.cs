@@ -35,13 +35,13 @@ public sealed class PaymentSplit : IEntity<PaymentSplitId>
     /// <summary>
     /// Gets the ID of the budget line the amount is for, or <see langword="null"/> for an unsorted split.
     /// </summary>
-    public LineId? LineId { get; }
+    public LineId? LineId { get; private set; }
 
     /// <summary>
     /// Gets the ID of the lowest-level category an unsorted split is on, or <see langword="null"/> for a split on a
     /// line.
     /// </summary>
-    public CategoryId? CategoryId { get; }
+    public CategoryId? CategoryId { get; private set; }
 
     /// <summary>
     /// Gets the split's amount.
@@ -52,6 +52,15 @@ public sealed class PaymentSplit : IEntity<PaymentSplitId>
     /// Gets whether this split is on a category because no line fits yet.
     /// </summary>
     public bool IsUnsorted => LineId is null;
+
+    /// <summary>
+    /// Puts an unsorted split on a line. Only the payment calls this, once it has checked its rules.
+    /// </summary>
+    internal void MoveToLine(LineId lineId)
+    {
+        LineId = lineId;
+        CategoryId = null;
+    }
 
     /// <summary>
     /// Makes a split of a payment. Only the payment calls this, once it has checked its rules.

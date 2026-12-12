@@ -54,7 +54,7 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
     /// <summary>
     /// Gets the ID of the budget this payment belongs to, the one for its date's year.
     /// </summary>
-    public BudgetId BudgetId { get; }
+    public BudgetId BudgetId { get; private set; }
 
     /// <summary>
     /// Gets what the payment is.
@@ -125,6 +125,121 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
     /// doesn't suit it.</returns>
     public static Result<Payment, PaymentError> Record(Budget budget, NewPayment payment)
     {
+        Result<string?, PaymentError> checkedPayment = Check(budget, payment);
+        if (checkedPayment.IsFailure)
+        {
+            return checkedPayment.Error;
+        }
+
+        Payment recorded = new(
+            id: PaymentId.NewId(),
+            budgetId: budget.Id,
+            kind: payment.Kind!.Value,
+            date: payment.Date,
+            amount: payment.Amount,
+            memberId: payment.Member,
+            note: checkedPayment.Value);
+
+        recorded._splits.AddRange(payment.Splits.Select(split =>
+            PaymentSplit.Create(recorded.Id, split.LineId, split.CategoryId, split.Amount)));
+        recorded.AddDomainEvent(new PaymentRecordedEvent(budget.Id, recorded.Id, recorded.Kind, recorded.Date, recorded.Amount));
+
+        return recorded;
+    }
+
+    /// <summary>
+    /// Changes a payment: every field can change, in any month. With one split, the split's amount follows the
+    /// payment's amount; with several, they must add up. The kind and splits are checked as when recording, so a kind
+    /// the splits don't suit, or a move into another year while its splits are on the old year's lines, is refused: the
+    /// caller gives the splits again. Moving the date into another year moves the payment to that year's budget. Nothing
+    /// this month can't be changed.
+    /// </summary>
+    /// <param name="budget">The budget for the new date's year, loaded with its categories and lines. It is the payment's
+    /// own budget unless the date moves into another year.</param>
+    /// <param name="change">What the payment should be now.</param>
+    /// <returns>Nothing on success, or the first rule it breaks: it is Nothing this month, or any rule of recording.</returns>
+    public UnitResult<PaymentError> Change(Budget budget, NewPayment change)
+    {
+        if (IsNothingThisMonth)
+        {
+            return new NothingThisMonthCannotBeChangedError();
+        }
+
+        NewPayment given = change.Splits.Count == 1
+            ? change with { Splits = [change.Splits[0] with { Amount = change.Amount }] }
+            : change;
+
+        Result<string?, PaymentError> checkedPayment = Check(budget, given);
+        if (checkedPayment.IsFailure)
+        {
+            return checkedPayment.Error;
+        }
+
+        BudgetId = budget.Id;
+        Kind = given.Kind!.Value;
+        Date = given.Date;
+        Amount = given.Amount;
+        MemberId = given.Member;
+        Note = checkedPayment.Value;
+        _splits.Clear();
+        _splits.AddRange(given.Splits.Select(split => PaymentSplit.Create(Id, split.LineId, split.CategoryId, split.Amount)));
+        AddDomainEvent(new PaymentChangedEvent(BudgetId, Id, Kind, Date, Amount));
+
+        return UnitResult.Success<PaymentError>();
+    }
+
+    /// <summary>
+    /// Sorts an unsorted split onto a line: the split's target becomes a line in the category it is on.
+    /// </summary>
+    /// <param name="budget">The payment's budget, loaded with its categories and lines.</param>
+    /// <param name="splitId">The unsorted split.</param>
+    /// <param name="lineId">The line to put it on.</param>
+    /// <returns>Nothing on success, or why it can't be sorted: the payment has no such split, it is already on a line, the
+    /// line isn't in the budget, takes no payments or isn't in the split's category, or its direction doesn't suit the
+    /// payment's kind.</returns>
+    public UnitResult<PaymentError> SortSplit(Budget budget, PaymentSplitId splitId, LineId lineId)
+    {
+        PaymentSplit? split = _splits.Find(s => s.Id == splitId);
+        if (split is null)
+        {
+            return new PaymentSplitNotFoundError(splitId);
+        }
+
+        if (!split.IsUnsorted)
+        {
+            return new SplitAlreadySortedError(splitId);
+        }
+
+        Line? line = budget.Lines.FirstOrDefault(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new PaymentLineNotFoundError(lineId);
+        }
+
+        if (line.CategoryId != split.CategoryId)
+        {
+            return new SortLineNotInCategoryError(lineId, split.CategoryId!.Value);
+        }
+
+        if (SplitProblem(budget, Kind, new NewPaymentSplit(lineId, null, split.Amount)) is { } problem)
+        {
+            return problem;
+        }
+
+        split.MoveToLine(lineId);
+        AddDomainEvent(new PaymentChangedEvent(BudgetId, Id, Kind, Date, Amount));
+
+        return UnitResult.Success<PaymentError>();
+    }
+
+    /// <summary>
+    /// Says the payment is being removed, for good. The caller deletes it.
+    /// </summary>
+    public void Remove() => AddDomainEvent(new PaymentRemovedEvent(BudgetId, Id));
+
+    // The rules a payment follows when it is recorded or changed. Gives the trimmed note, or null for none.
+    private static Result<string?, PaymentError> Check(Budget budget, NewPayment payment)
+    {
         if (payment.Kind is not { } kind || !Enum.IsDefined(kind))
         {
             return new InvalidPaymentKindError();
@@ -165,20 +280,7 @@ public sealed class Payment : IAggregateRoot<PaymentId>, IHasDomainEvents, IAudi
             return new SplitsDoNotAddUpError(payment.Amount.Amount, splitsTotal);
         }
 
-        Payment recorded = new(
-            id: PaymentId.NewId(),
-            budgetId: budget.Id,
-            kind: kind,
-            date: payment.Date,
-            amount: payment.Amount,
-            memberId: payment.Member,
-            note: string.IsNullOrEmpty(note) ? null : note);
-
-        recorded._splits.AddRange(payment.Splits.Select(split =>
-            PaymentSplit.Create(recorded.Id, split.LineId, split.CategoryId, split.Amount)));
-        recorded.AddDomainEvent(new PaymentRecordedEvent(budget.Id, recorded.Id, kind, recorded.Date, recorded.Amount));
-
-        return recorded;
+        return Result.Success<string?, PaymentError>(string.IsNullOrEmpty(note) ? null : note);
     }
 
     /// <summary>

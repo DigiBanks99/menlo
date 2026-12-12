@@ -12,7 +12,7 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// What can be done with a budget's payments: record one, record Nothing this month for a line, read a month of
+/// What can be done with a budget's payments: record one, change, remove or sort one, record Nothing this month for a line, read a month of
 /// payments on a line or a category, and work out what the payment form fills in. The JSON endpoints call these, and
 /// so will the budget page.
 /// </summary>
@@ -45,14 +45,219 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
             return member.Error;
         }
 
-        Result<Money, PaymentError> amount = RandsOf(request.Amount);
-        if (amount.IsFailure)
+        Result<NewPayment, PaymentError> given = ToNewPayment(
+            request.Kind, request.Date, request.Amount, member.Value, request.Note, request.Splits);
+        if (given.IsFailure)
         {
-            return amount.Error;
+            return given.Error;
+        }
+
+        Result<Payment, PaymentError> recorded = Payment.Record(budget, given.Value);
+        if (recorded.IsFailure)
+        {
+            return recorded.Error;
+        }
+
+        if (!request.SaveAnyway && await PossibleDuplicateAsync(recorded.Value, cancellationToken) is { } duplicate)
+        {
+            return duplicate;
+        }
+
+        context.Payments.Add(recorded.Value);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(recorded.Value);
+    }
+
+    /// <summary>
+    /// Changes a payment. Every field can change; a date in another year moves it to that year's budget.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget the payment is in now.</param>
+    /// <param name="paymentId">The payment.</param>
+    /// <param name="request">What the payment should be now.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The changed payment, or why it is refused: the year has no budget or payment, the new date's year has no
+    /// budget, the member hasn't signed in, it breaks a rule of the domain, or it is a possible duplicate and the request
+    /// doesn't say to save anyway.</returns>
+    public async Task<Result<PaymentDto, Error>> ChangeAsync(
+        int year,
+        Guid paymentId,
+        ChangePaymentRequest request,
+        CancellationToken cancellationToken)
+    {
+        Result<(BudgetAggregate Budget, Payment Payment), Error> found = await FindAsync(year, paymentId, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        (BudgetAggregate budget, Payment payment) = found.Value;
+        BudgetAggregate? target = request.Date.Year == year ? budget : await context.LoadBudgetAsync(request.Date.Year, cancellationToken);
+        if (target is null)
+        {
+            return new PaymentYearHasNoBudgetError(request.Date.Year);
+        }
+
+        Result<UserId, Error> member = request.MemberId is null
+            ? Result.Success<UserId, Error>(payment.MemberId)
+            : await MemberAsync(request.MemberId, cancellationToken);
+        if (member.IsFailure)
+        {
+            return member.Error;
+        }
+
+        Result<NewPayment, PaymentError> given = ToNewPayment(
+            request.Kind, request.Date, request.Amount, member.Value, request.Note, request.Splits);
+        if (given.IsFailure)
+        {
+            return given.Error;
+        }
+
+        bool dateOrAmountChanged = payment.Date != request.Date || payment.Amount.Amount != request.Amount;
+        UnitResult<PaymentError> changed = payment.Change(target, given.Value);
+        if (changed.IsFailure)
+        {
+            return changed.Error;
+        }
+
+        // Nothing is stored on a possible duplicate: the changes only live on this request's tracked payment
+        if (!request.SaveAnyway && dateOrAmountChanged && await PossibleDuplicateAsync(payment, cancellationToken) is { } duplicate)
+        {
+            return duplicate;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(payment);
+    }
+
+    /// <summary>
+    /// Removes a payment, for good.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget the payment is in.</param>
+    /// <param name="paymentId">The payment.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Nothing when it is removed, or why it isn't: the year has no budget or payment.</returns>
+    public async Task<UnitResult<Error>> RemoveAsync(int year, Guid paymentId, CancellationToken cancellationToken)
+    {
+        Result<(BudgetAggregate Budget, Payment Payment), Error> found = await FindAsync(year, paymentId, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        found.Value.Payment.Remove();
+        context.Payments.Remove(found.Value.Payment);
+        await context.SaveChangesAsync(cancellationToken);
+
+        return UnitResult.Success<Error>();
+    }
+
+    /// <summary>
+    /// Sorts an unsorted split of a payment onto a line in the category it is on.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget the payment is in.</param>
+    /// <param name="paymentId">The payment.</param>
+    /// <param name="splitId">The unsorted split.</param>
+    /// <param name="lineId">The line to put it on.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The payment, or why the split can't be sorted: the year has no budget or payment, the payment has no such
+    /// split, it is already on a line, or the line doesn't suit it.</returns>
+    public async Task<Result<PaymentDto, Error>> SortSplitAsync(
+        int year,
+        Guid paymentId,
+        Guid splitId,
+        Guid lineId,
+        CancellationToken cancellationToken)
+    {
+        Result<(BudgetAggregate Budget, Payment Payment), Error> found = await FindAsync(year, paymentId, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        UnitResult<PaymentError> sorted = found.Value.Payment.SortSplit(found.Value.Budget, new PaymentSplitId(splitId), new LineId(lineId));
+        if (sorted.IsFailure)
+        {
+            return sorted.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(found.Value.Payment);
+    }
+
+    // The year's budget and one of its payments, loaded to be changed
+    private async Task<Result<(BudgetAggregate Budget, Payment Payment), Error>> FindAsync(
+        int year,
+        Guid paymentId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        PaymentId id = new(paymentId);
+        Payment? payment = await context.Payments.FirstOrDefaultAsync(p => p.Id == id && p.BudgetId == budget.Id, cancellationToken);
+
+        return payment is null ? new PaymentNotFoundError(id) : (budget, payment);
+    }
+
+    // Another payment of the same kind and amount on the same date, in the payment's budget. Nothing this month is no
+    // payment of an amount, so it never matches.
+    private async Task<PossibleDuplicatePaymentError?> PossibleDuplicateAsync(Payment payment, CancellationToken cancellationToken)
+    {
+        if (payment.IsNothingThisMonth)
+        {
+            return null;
+        }
+
+        List<Payment> sameDay = await context.Payments
+            .AsNoTracking()
+            .Where(other => other.BudgetId == payment.BudgetId
+                            && other.Id != payment.Id
+                            && other.Kind == payment.Kind
+                            && other.Date == payment.Date)
+            .ToListAsync(cancellationToken);
+
+        Payment? match = sameDay
+            .OrderBy(other => other.CreatedAt)
+            .FirstOrDefault(other => other.Amount.Amount == payment.Amount.Amount);
+        if (match is null)
+        {
+            return null;
+        }
+
+        LineId? line = match.Splits
+            .Where(split => split.LineId is not null)
+            .OrderByDescending(split => split.Amount.Amount)
+            .Select(split => split.LineId)
+            .FirstOrDefault();
+
+        return new PossibleDuplicatePaymentError(match.Id, match.MemberId, match.Amount.Amount, match.Date, line);
+    }
+
+    private static Result<NewPayment, PaymentError> ToNewPayment(
+        PaymentKind? kind,
+        DateOnly date,
+        decimal amount,
+        UserId member,
+        string? note,
+        IReadOnlyList<PaymentSplitRequest>? splitRequests)
+    {
+        Result<Money, PaymentError> total = RandsOf(amount);
+        if (total.IsFailure)
+        {
+            return total.Error;
         }
 
         List<NewPaymentSplit> splits = [];
-        foreach (PaymentSplitRequest split in request.Splits ?? [])
+        foreach (PaymentSplitRequest split in splitRequests ?? [])
         {
             Result<Money, PaymentError> splitAmount = RandsOf(split.Amount);
             if (splitAmount.IsFailure)
@@ -66,21 +271,7 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
                 splitAmount.Value));
         }
 
-        Result<Payment, PaymentError> recorded = Payment.Record(
-            budget,
-            new NewPayment(request.Kind, request.Date, amount.Value, member.Value, request.Note, splits));
-        if (recorded.IsFailure)
-        {
-            return recorded.Error;
-        }
-
-        context.Payments.Add(recorded.Value);
-        if (save)
-        {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-
-        return ToDto(recorded.Value);
+        return new NewPayment(kind, date, total.Value, member, note, splits);
     }
 
     /// <summary>

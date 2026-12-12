@@ -1,6 +1,7 @@
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget.Errors;
 
@@ -209,4 +210,119 @@ public sealed class PaymentMemberNotAMemberError(Guid memberId)
     /// Gets the member given.
     /// </summary>
     public Guid MemberId { get; } = memberId;
+}
+
+/// <summary>
+/// Error indicating the budget has no such payment.
+/// </summary>
+/// <param name="paymentId">The payment given.</param>
+public sealed class PaymentNotFoundError(PaymentId paymentId)
+    : PaymentError("Payment.NotFound", "The year's budget has no such payment.")
+{
+    /// <summary>
+    /// Gets the payment given.
+    /// </summary>
+    public PaymentId PaymentId { get; } = paymentId;
+}
+
+/// <summary>
+/// Error indicating the payment has no such split.
+/// </summary>
+/// <param name="splitId">The split given.</param>
+public sealed class PaymentSplitNotFoundError(PaymentSplitId splitId)
+    : PaymentError("Payment.SplitNotFound", "The payment has no such split.")
+{
+    /// <summary>
+    /// Gets the split given.
+    /// </summary>
+    public PaymentSplitId SplitId { get; } = splitId;
+}
+
+/// <summary>
+/// Error indicating a change to Nothing this month. It says nothing was paid, so it can only be removed.
+/// </summary>
+public sealed class NothingThisMonthCannotBeChangedError()
+    : PaymentError("Payment.NothingThisMonthCannotBeChanged", "Nothing this month can only be removed, not changed.");
+
+/// <summary>
+/// Error indicating a payment was moved to a year that has no budget.
+/// </summary>
+/// <param name="year">The year of the new date.</param>
+public sealed class PaymentYearHasNoBudgetError(int year)
+    : PaymentError("Payment.YearHasNoBudget", $"There is no budget for {year}, so the payment can't be dated in it.")
+{
+    /// <summary>
+    /// Gets the year of the new date.
+    /// </summary>
+    public int Year { get; } = year;
+}
+
+/// <summary>
+/// Error indicating a split being sorted is already on a line.
+/// </summary>
+/// <param name="splitId">The split given.</param>
+public sealed class SplitAlreadySortedError(PaymentSplitId splitId)
+    : PaymentError("Payment.SplitAlreadySorted", "Only an unsorted split can be sorted onto a line.")
+{
+    /// <summary>
+    /// Gets the split given.
+    /// </summary>
+    public PaymentSplitId SplitId { get; } = splitId;
+}
+
+/// <summary>
+/// Error indicating an unsorted split was sorted onto a line outside its category.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+/// <param name="categoryId">The category the split is on.</param>
+public sealed class SortLineNotInCategoryError(LineId lineId, CategoryId categoryId)
+    : PaymentError("Payment.SortLineNotInCategory", "An unsorted split is sorted onto a line in its own category.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+
+    /// <summary>
+    /// Gets the category the split is on.
+    /// </summary>
+    public CategoryId CategoryId { get; } = categoryId;
+}
+
+/// <summary>
+/// Error indicating another payment of the same kind and amount is already recorded on the date. It is a warning: the
+/// member can save anyway.
+/// </summary>
+/// <param name="paymentId">The payment that matches.</param>
+/// <param name="memberId">The member who made or received it.</param>
+/// <param name="amount">Its amount.</param>
+/// <param name="date">Its date.</param>
+/// <param name="lineId">The line of its largest split on a line, or <see langword="null"/> when it is unsorted.</param>
+public sealed class PossibleDuplicatePaymentError(PaymentId paymentId, UserId memberId, decimal amount, DateOnly date, LineId? lineId)
+    : PaymentError("Payment.PossibleDuplicate", "A payment of the same kind and amount is already recorded on that date.")
+{
+    /// <summary>
+    /// Gets the payment that matches.
+    /// </summary>
+    public PaymentId PaymentId { get; } = paymentId;
+
+    /// <summary>
+    /// Gets the member who made or received it.
+    /// </summary>
+    public UserId MemberId { get; } = memberId;
+
+    /// <summary>
+    /// Gets its amount.
+    /// </summary>
+    public decimal Amount { get; } = amount;
+
+    /// <summary>
+    /// Gets its date.
+    /// </summary>
+    public DateOnly Date { get; } = date;
+
+    /// <summary>
+    /// Gets the line of its largest split on a line, or <see langword="null"/> when it is unsorted.
+    /// </summary>
+    public LineId? LineId { get; } = lineId;
 }
