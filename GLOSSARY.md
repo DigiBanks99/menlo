@@ -129,7 +129,7 @@ What a trigger changes on a budget line from its date onwards: a conditional cha
 A trigger whose expected event has actually happened. At year copy, a realized trigger's effects fold into the new baseline, payers and rental shares; a trigger not yet realized carries over, and a date already past moves to January.
 
 **Not happened**:
-Putting a realized trigger back to expected from the triggers page, with its name, month and effects as they were. It changes nothing in the plan, and it is refused in a budget of an earlier year. The agent and the JSON API can't do it.
+Putting a realized trigger back to expected from the triggers page, with its name, month and effects as they were. It changes nothing in the plan, and it is refused in a budget of an earlier year. When next year's budget was copied with the trigger as happened, it is reversed there too: the trigger and its effects come back as expected, and what the trigger did to the January baseline, who pays and rental shares is taken out, unless the household has changed that since. The agent and the JSON API can't do it.
 
 **Override**:
 An amount typed over a budget line's calculated planned amount for one month. It is rare and always visible. It stays in place when the plan beneath it changes, and can only be set on the current month or later.

@@ -129,14 +129,16 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
     }
 
     /// <summary>
-    /// Puts a trigger that has happened back to expected. Only the triggers page calls it: the JSON API and the
-    /// connector have no way to put a trigger back.
+    /// Puts a trigger that has happened back to expected. When next year's budget holds a record of the trigger as
+    /// folded into it at year copy, that is reversed too, and both budgets are saved together, or neither. Only the
+    /// triggers page calls it: the JSON API and the connector have no way to put a trigger back.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="triggerId">The trigger's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The trigger, or why it is refused: the year has no budget or no such trigger, or the year is closed.</returns>
-    public async Task<Result<TriggerDto, BudgetError>> UnrealizeAsync(
+    /// <returns>The trigger and the year reversed with it, or why it is refused: the year has no budget or no such
+    /// trigger, or the year is closed. A budget someone else changed since it was loaded refuses the save, and neither is saved.</returns>
+    public async Task<Result<TriggerPutBackDto, BudgetError>> UnrealizeAsync(
         int year,
         Guid triggerId,
         CancellationToken cancellationToken)
@@ -147,17 +149,64 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             return new BudgetNotFoundError(year);
         }
 
-        Result<Trigger, BudgetError> unrealized = budget.UnrealizeTrigger(
-            new TriggerId(triggerId),
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        Result<Trigger, BudgetError> unrealized = budget.UnrealizeTrigger(new TriggerId(triggerId), currentMonth);
         if (unrealized.IsFailure)
         {
             return unrealized.Error;
         }
 
+        int? reversed = null;
+        BudgetAggregate? next = await FindAsync(year + 1, cancellationToken);
+        FoldedTrigger? folded = next?.FoldedTriggers.FirstOrDefault(f => f.SourceTriggerId == new TriggerId(triggerId));
+        if (next is not null && folded is not null)
+        {
+            Result<Trigger, BudgetError> unfolded = next.UnfoldTrigger(folded.Id, currentMonth);
+            if (unfolded.IsFailure)
+            {
+                return unfolded.Error;
+            }
+
+            reversed = next.Year;
+        }
+
+        // One save writes both budgets in one transaction, each against the version it was loaded at
         await context.SaveChangesAsync(cancellationToken);
 
-        return ToDto(unrealized.Value);
+        return new TriggerPutBackDto(ToDto(unrealized.Value), reversed);
+    }
+
+    /// <summary>
+    /// Puts back a trigger year copy folded into a year's budget, so it is expected again there. For a trigger chosen as
+    /// happened when the budget was copied.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget that holds the record.</param>
+    /// <param name="foldedTriggerId">The folded trigger's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The expected trigger, or why it is refused: the year has no budget or no such folded trigger, the year is
+    /// closed. A budget someone else changed since it was loaded refuses the save.</returns>
+    public async Task<Result<TriggerDto, BudgetError>> UnfoldAsync(
+        int year,
+        Guid foldedTriggerId,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<Trigger, BudgetError> unfolded = budget.UnfoldTrigger(
+            new FoldedTriggerId(foldedTriggerId),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        if (unfolded.IsFailure)
+        {
+            return unfolded.Error;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return ToDto(unfolded.Value);
     }
 
     /// <summary>

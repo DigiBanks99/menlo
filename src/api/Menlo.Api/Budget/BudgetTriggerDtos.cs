@@ -24,3 +24,11 @@ public sealed record UpdateTriggerRequest(string? Name, int? ExpectedMonth);
 /// <param name="ExpectedMonth">The month, from 1 to 12, it is expected in.</param>
 /// <param name="State">Whether it is still expected or has happened.</param>
 public sealed record TriggerDto(Guid Id, string Name, int ExpectedMonth, TriggerState State);
+
+/// <summary>
+/// A trigger put back to expected, and whether next year's budget was reversed with it.
+/// </summary>
+/// <param name="Trigger">The trigger, as it is in this year's budget.</param>
+/// <param name="NextYear">The year of the budget the reversal reached, or <see langword="null"/> when next year held no
+/// record of the trigger.</param>
+public sealed record TriggerPutBackDto(TriggerDto Trigger, int? NextYear);

@@ -2089,6 +2089,39 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberPutsBackATriggerCopiedAsHappenedAndNextYearShowsTheOldAmountsAndTheTriggerExpected()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            BudgetTriggerHandlers triggers = scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>();
+            BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            TriggerDto school = (await triggers.AddAsync(year, new AddTriggerRequest("New school", 8), cancellation)).Value;
+            (await plan.AddConditionalChangeAsync(year, rates, new ConditionalChangeRequest(school.Id, 10m, null), cancellation)).IsSuccess.ShouldBeTrue();
+            (await triggers.RealizeAsync(year, school.Id, cancellation)).IsSuccess.ShouldBeTrue();
+            (await budgets.CopyToNextYearAsync(year, null, cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}&panel=triggers&open=all");
+        await page.GetByTestId("budget-trigger").First.GetByTestId("budget-trigger-not-happened").ClickAsync();
+        await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync($"New school is expected again, here and in {year + 1}.");
+
+        await page.GotoAsync($"/budgets?year={year + 1}&panel=triggers&open=all");
+        await Expect(page.GetByTestId("budget-trigger").First.GetByTestId("budget-trigger-state")).ToHaveTextAsync("Expected");
+        await Expect(page.GetByTestId("budget-trigger").First.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"August {year + 1}");
+        await Expect(page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" })).ToContainTextAsync(new Regex("1.800"));
+
+        app.CspViolations.ShouldBeEmpty();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task TheConditionalChangeFormIsLegibleOnAPhoneInTheDarkTheme()
     {
         int year = TestYears.Next();
