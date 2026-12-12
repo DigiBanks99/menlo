@@ -1,0 +1,35 @@
+@*
+    One payment in a line's month: its date, note, who made or received it and its share of the payment, with Change and
+    Remove. Change swaps the row for its form; Remove asks to confirm and then deletes it. Nothing this month can only
+    be removed.
+*@
+<li class="budget-payments__item" data-testid="budget-payment" data-nothing="@Model.IsNothingThisMonth.ToString().ToLowerInvariant()">
+    <span class="budget-payments__date" data-testid="budget-payment-date">@Model.Date</span>
+    <span class="budget-payments__note" data-has-note="@Model.HasNote.ToString().ToLowerInvariant()" data-testid="budget-payment-note">@Model.Note</span>
+    <span class="budget-payments__member" data-testid="budget-payment-member">@Model.Member</span>
+    <span class="budget-payments__share" data-testid="budget-payment-share">@Model.Share</span>
+    @if (Model.KindLabel is { } kind)
+    {
+        <MnlBadge Size="MnlSize.Sm" data-testid="budget-payment-kind">@kind</MnlBadge>
+    }
+    @if (Model.IsUnsorted)
+    {
+        <MnlBadge Size="MnlSize.Sm" Tone="MnlTone.Warning" data-testid="budget-payment-unsorted">Unsorted</MnlBadge>
+    }
+    <span class="budget-payments__actions">
+        @if (Model.ChangeUrl is { } changeUrl)
+        {
+            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil" hx-get="@changeUrl"
+                       hx-target="closest li" hx-swap="outerHTML" aria-label="Change payment" title="Change payment"
+                       data-testid="budget-payment-change" />
+        }
+        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash" hx-delete="@Model.RemoveUrl"
+                   hx-confirm="@Model.RemoveConfirm" hx-swap="none" aria-label="Remove payment" title="Remove payment"
+                   data-testid="budget-payment-remove" />
+    </span>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPaymentItem Model { get; set; } = null!;
+}

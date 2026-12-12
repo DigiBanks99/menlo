@@ -21,20 +21,7 @@
         <ul class="budget-payments__list" data-testid="budget-payments-list">
             @foreach (BudgetPaymentItem item in Model.Items)
             {
-                <li class="budget-payments__item" data-testid="budget-payment" data-nothing="@item.IsNothingThisMonth.ToString().ToLowerInvariant()">
-                    <span class="budget-payments__date" data-testid="budget-payment-date">@item.Date</span>
-                    <span class="budget-payments__note" data-has-note="@item.HasNote.ToString().ToLowerInvariant()" data-testid="budget-payment-note">@item.Note</span>
-                    <span class="budget-payments__member" data-testid="budget-payment-member">@item.Member</span>
-                    <span class="budget-payments__share" data-testid="budget-payment-share">@item.Share</span>
-                    @if (item.KindLabel is { } kind)
-                    {
-                        <MnlBadge Size="MnlSize.Sm" data-testid="budget-payment-kind">@kind</MnlBadge>
-                    }
-                    @if (item.IsUnsorted)
-                    {
-                        <MnlBadge Size="MnlSize.Sm" Tone="MnlTone.Warning" data-testid="budget-payment-unsorted">Unsorted</MnlBadge>
-                    }
-                </li>
+                <BudgetPaymentRow Model="item" />
             }
         </ul>
     }

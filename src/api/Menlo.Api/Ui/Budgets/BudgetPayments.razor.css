@@ -61,3 +61,12 @@
     cursor: pointer;
     font-weight: var(--mnl-weight-semibold);
 }
+
+.budget-payments__actions {
+    display: inline-flex;
+    gap: var(--mnl-space-1);
+}
+
+.budget-payments__item--editing {
+    display: block;
+}

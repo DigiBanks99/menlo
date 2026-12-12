@@ -82,6 +82,59 @@ public sealed class BudgetPaymentsBrowserTests(PostgresApiFixture fixture, Brows
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    public async Task AMemberChangesOnePaymentAndRemovesAnotherFromALinesRow()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await WaterAsync(app.Services, year);
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        await page.GetByTestId("budget-line-amount").Nth(2).GetByTestId("budget-actual").ClickAsync();
+        ILocator add = page.GetByTestId("budget-payments-add");
+        await add.GetByTestId("budget-payment-amount").FillAsync("250.00");
+        await add.GetByTestId("budget-payment-note").FillAsync("Municipality");
+        await add.GetByTestId("budget-payment-save").ClickAsync();
+        await app.HtmxIdleAsync();
+        await add.Locator("summary").ClickAsync();
+        await add.GetByTestId("budget-payment-amount").FillAsync("100.00");
+        await add.GetByTestId("budget-payment-note").FillAsync("Electricity");
+        await add.GetByTestId("budget-payment-save").ClickAsync();
+        await app.HtmxIdleAsync();
+        await Expect(page.GetByTestId("budget-payment")).ToHaveCountAsync(2);
+
+        ILocator municipality = page.GetByTestId("budget-payment").Filter(new() { HasText = "Municipality" });
+        await municipality.GetByTestId("budget-payment-change").ClickAsync();
+        ILocator editing = page.Locator("[data-testid='budget-payment'][data-editing='true']");
+        await Expect(editing.GetByTestId("budget-payment-amount")).ToHaveValueAsync("250.00");
+        await editing.GetByTestId("budget-payment-amount").FillAsync("300.00");
+        await editing.GetByTestId("budget-payment-save").ClickAsync();
+        await app.HtmxIdleAsync();
+        await ItShouldShowTheChangedAmount();
+
+        await page.GetByTestId("budget-payment").Filter(new() { HasText = "Electricity" }).GetByTestId("budget-payment-remove").ClickAsync();
+        await app.HtmxIdleAsync();
+        await ItShouldHaveRemovedOnlyThatPayment();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldShowTheChangedAmount()
+        {
+            await Expect(page.Locator("[data-editing='true']")).ToHaveCountAsync(0);
+            await Expect(page.GetByTestId("budget-payment").Filter(new() { HasText = "Municipality" }).GetByTestId("budget-payment-share"))
+                .ToContainTextAsync("300.00");
+        }
+
+        async Task ItShouldHaveRemovedOnlyThatPayment()
+        {
+            await Expect(page.GetByTestId("budget-payment")).ToHaveCountAsync(1);
+            await Expect(page.GetByTestId("budget-payment")).ToContainTextAsync("Municipality");
+        }
+    }
+
     private static async Task WaterAsync(IServiceProvider services, int year)
     {
         CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
