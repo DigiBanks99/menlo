@@ -70,3 +70,8 @@
 .budget-payments__item--editing {
     display: block;
 }
+
+/* Under a category, the line a split is on */
+.budget-payments__line {
+    font-weight: var(--mnl-weight-semibold);
+}

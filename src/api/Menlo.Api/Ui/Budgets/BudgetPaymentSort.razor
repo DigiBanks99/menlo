@@ -1,0 +1,34 @@
+@*
+    An unsorted split's row opened for sorting: a select of the lines in its category that suit the payment, with Save
+    and Cancel. It answers 422 with itself and the reason when the split can't be put there.
+*@
+<li class="budget-payments__item budget-payments__item--editing" data-testid="budget-payment" data-sorting="true">
+    <form class="budget-payment-sort" hx-post="@Model.Action" hx-target="closest li" hx-swap="outerHTML" hx-sync="this:replace"
+          novalidate data-testid="budget-payment-sort-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="budget-payment-sort-error">@problem</MnlAlert>
+                }
+                <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-payment-sort-summary">@Model.Summary</MnlText>
+                <MnlFormField Label="Put it on" For="@FieldId" Error="@Model.Errors.For("line")">
+                    <MnlSelect Name="line" Id="@FieldId" Value="@Model.Line" Options="Model.Lines" Placeholder="Choose a line"
+                               data-testid="budget-payment-sort-line" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-payment-sort-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-payment-sort-save">Sort it</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    private const string FieldId = "budget-payment-sort-line-field";
+
+    [Parameter, EditorRequired]
+    public BudgetPaymentSortModel Model { get; set; } = null!;
+}

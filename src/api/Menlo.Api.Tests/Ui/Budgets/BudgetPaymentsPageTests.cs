@@ -462,12 +462,144 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
 
     private static string Plain(string text) => string.Join(' ', text.Replace(' ', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    private static IElement CategoryRow(IHtmlDocument page, string name) =>
+        page.QuerySelectorAll("[data-testid='budget-category-row']")
+            .Single(row => row.ByTestId("budget-category-name").TextContent.Trim() == name);
+
     private static IElement LineRow(IHtmlDocument page, string name) =>
         page.QuerySelectorAll("[data-testid='budget-line-row']")
             .Single(row => row.ByTestId("budget-line-name").TextContent.Trim() == name);
 
     private static IElement[] LineCells(IHtmlDocument page, string name) =>
         [.. LineRow(page, name).QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+    [Test]
+    public async Task ACategorysActualLeadsToItsMonthAndOpensItsLinesSplitsAndItsUnsortedSplits()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordAsync(3, "Municipality", 250m);
+        await setup.RecordAsync(3, "Council", 100m, line: setup.Rates);
+        await setup.RecordUnsortedAsync(3, "Plumber", 400m);
+
+        IHtmlDocument closed = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all", Cancellation)).DocumentAsync();
+        IElement[] cells = [.. CategoryRow(closed, "Home").QuerySelectorAll("[data-testid='budget-category-amount']")];
+        IElement march = cells[2].ByTestId("budget-actual");
+        march.TagName.ShouldBe("A");
+        march.GetAttribute("href").ShouldContain($"pay=c.{setup.Home}-3");
+        march.GetAttribute("aria-expanded").ShouldBe("false");
+        closed.FindByTestId("budget-payments").ShouldBeNull();
+
+        IHtmlDocument page = await setup.CategoryPageAsync(3);
+        IElement[] payments = [.. page.QuerySelectorAll("[data-testid='budget-payment']")];
+
+        page.ByTestId("budget-payments-row").PreviousElementSibling!.GetAttribute("data-testid").ShouldBe("budget-category-row");
+        page.ByTestId("budget-payments-title").TextContent.ShouldBe("Payments in March");
+        page.ByTestId("budget-payments-line").TextContent.ShouldBe("Home");
+        payments.Length.ShouldBe(3);
+        payments.Select(row => row.ByTestId("budget-payment-note").TextContent).ShouldBe(["Municipality", "Council", "Plumber"], ignoreOrder: true);
+        payments.Single(row => row.ByTestId("budget-payment-note").TextContent == "Council").ByTestId("budget-payment-line").TextContent.ShouldBe("Rates");
+        IElement plumber = payments.Single(row => row.ByTestId("budget-payment-note").TextContent == "Plumber");
+        plumber.FindByTestId("budget-payment-line").ShouldBeNull();
+        plumber.FindByTestId("budget-payment-unsorted").ShouldNotBeNull();
+        plumber.ByTestId("budget-payment-sort").GetAttribute("hx-get").ShouldContain("/sort");
+        payments.Count(row => row.FindByTestId("budget-payment-sort") is not null).ShouldBe(1);
+        payments.ShouldAllBe(row => row.FindByTestId("budget-payment-change") == null && row.FindByTestId("budget-payment-remove") == null);
+        page.FindByTestId("budget-payments-add").ShouldBeNull();
+        page.FindByTestId("budget-payments-nothing").ShouldBeNull();
+        CategoryRow(page, "Home").QuerySelectorAll("[data-testid='budget-category-amount']")[2].ByTestId("budget-actual").GetAttribute("aria-expanded").ShouldBe("true");
+    }
+
+    [Test]
+    public async Task ACategoryThatHasGoneOrIsntInTheYearOpensNothing()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument page = await (await setup.Client.GetAsync($"/budgets?year={setup.Year}&open=all&pay=c.{Guid.NewGuid()}-3", Cancellation)).DocumentAsync();
+
+        page.FindByTestId("budget-payments").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task SortItOpensTheLinesOfTheCategoryThatSuitTheKindAndCancelPutsTheRowBack()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordUnsortedAsync(3, "Plumber", 400m);
+        MonthPaymentDto split = (await setup.ListCategoryAsync(3)).Single();
+        string url = $"/budgets/{setup.Year}/categories/{setup.Home}/months/3/payments/{split.PaymentId}/splits/{split.SplitId}";
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"{url}/sort", [])).DocumentAsync();
+        IElement row = form.ByTestId("budget-payment");
+
+        row.GetAttribute("data-sorting").ShouldBe("true");
+        Plain(row.ByTestId("budget-payment-sort-summary").TextContent).ShouldContain("R 400.00 unsorted on Home");
+        row.ByTestId("budget-payment-sort-form").GetAttribute("hx-post").ShouldBe($"{url}/sort");
+        row.ByTestId("budget-payment-sort-cancel").GetAttribute("hx-get").ShouldBe(url);
+        IHtmlSelectElement select = (IHtmlSelectElement)row.ByTestId("budget-payment-sort-line");
+        select.Options.Where(option => option.Value.Length > 0).Select(option => option.Text).ShouldBe(["Water", "Rates"], ignoreOrder: true);
+
+        IHtmlDocument back = await (await setup.Client.HtmxAsync(HttpMethod.Get, url, [])).DocumentAsync();
+        back.ByTestId("budget-payment-note").TextContent.ShouldBe("Plumber");
+        back.ByTestId("budget-payment-sort").ShouldNotBeNull();
+        back.FindByTestId("budget-payment-sort-form").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task SortingASplitPutsItOnTheLineAndReloadsTheFrame()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordUnsortedAsync(3, "Plumber", 400m);
+        MonthPaymentDto split = (await setup.ListCategoryAsync(3)).Single();
+
+        HttpResponseMessage response = await setup.SortAsync(split, setup.Rates.ToString());
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Payment sorted.");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        MonthPaymentDto sorted = (await setup.ListCategoryAsync(3)).Single();
+        sorted.LineId.ShouldBe(setup.Rates);
+        sorted.IsUnsorted.ShouldBeFalse();
+        (await setup.CategoryPageAsync(3)).FindByTestId("budget-payment-sort").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task SortingWithoutALineOrOnALineThatDoesntSuitComesBackWithTheReason()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordUnsortedAsync(3, "Plumber", 400m);
+        MonthPaymentDto split = (await setup.ListCategoryAsync(3)).Single();
+
+        HttpResponseMessage none = await setup.SortAsync(split, string.Empty);
+        HttpResponseMessage elsewhere = await setup.SortAsync(split, setup.Salary.ToString());
+
+        none.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await none.DocumentAsync()).ByTestId("budget-payment").TextContent.ShouldContain("Choose the line to put it on.");
+        elsewhere.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await elsewhere.DocumentAsync()).ByTestId("budget-payment-sort-error").ShouldNotBeNull();
+        (await setup.ListCategoryAsync(3)).Single().IsUnsorted.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task ASplitThatIsAlreadySortedOrGoneSaysSoInAToast()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.RecordUnsortedAsync(3, "Plumber", 400m);
+        MonthPaymentDto split = (await setup.ListCategoryAsync(3)).Single();
+        (await setup.SortAsync(split, setup.Water.ToString())).EnsureSuccessStatusCode();
+
+        HttpResponseMessage again = await setup.SortAsync(split, setup.Rates.ToString());
+        HttpResponseMessage form = await setup.Client.HtmxAsync(
+            HttpMethod.Get,
+            $"/budgets/{setup.Year}/categories/{setup.Home}/months/3/payments/{split.PaymentId}/splits/{split.SplitId}/sort",
+            []);
+        using JsonDocument triggers = JsonDocument.Parse(again.Triggers());
+
+        again.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
+        triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
+        form.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await setup.ListCategoryAsync(3)).Single().LineId.ShouldBe(setup.Water);
+    }
 
     private static List<KeyValuePair<string, string>> Form(
         Setup setup,
@@ -579,6 +711,33 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
 
         public async Task<IHtmlDocument> PageAsync(int month) =>
             await (await client.GetAsync($"/budgets?year={year}&open=all&pay={water}-{month}", Cancellation)).DocumentAsync();
+
+        public async Task<IHtmlDocument> CategoryPageAsync(int month) =>
+            await (await client.GetAsync($"/budgets?year={year}&open=all&pay=c.{home}-{month}", Cancellation)).DocumentAsync();
+
+        public async Task<MonthPaymentDto[]> ListCategoryAsync(int month) =>
+            (await client.GetFromJsonAsync<MonthPaymentDto[]>($"/api/budgets/{year}/categories/{home}/months/{month}/payments", Json, Cancellation)).ShouldNotBeNull();
+
+        public async Task RecordUnsortedAsync(int month, string note, decimal amount)
+        {
+            HttpResponseMessage response = await client.PostAsJsonAsync(
+                $"/api/budgets/{year}/payments",
+                new RecordPaymentRequest(
+                    PaymentKind.ExpensePayment,
+                    new DateOnly(year, month, 20),
+                    amount,
+                    member.Id.Value,
+                    note,
+                    [new PaymentSplitRequest(null, home, amount)]),
+                Cancellation);
+            response.EnsureSuccessStatusCode();
+        }
+
+        public Task<HttpResponseMessage> SortAsync(MonthPaymentDto split, string line) =>
+            client.HtmxAsync(
+                HttpMethod.Post,
+                $"/budgets/{year}/categories/{home}/months/{split.Date.Month}/payments/{split.PaymentId}/splits/{split.SplitId}/sort",
+                [new("line", line)]);
 
         public Task<HttpResponseMessage> RefreshAsync(List<KeyValuePair<string, string>> form) =>
             client.HtmxAsync(HttpMethod.Post, $"/budgets/{year}/lines/{water}/months/3/payments/refresh", form);

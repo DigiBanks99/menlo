@@ -28,6 +28,9 @@ internal static class BudgetPaymentsEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/months/{month:int}/payments/{paymentId:guid}/change", ChangeForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/months/{month:int}/payments/{paymentId:guid}", Change);
         budgets.MapDelete("{year:int}/payments/{paymentId:guid}", Remove);
+        budgets.MapGet("{year:int}/categories/{categoryId:guid}/months/{month:int}/payments/{paymentId:guid}/splits/{splitId:guid}", CategoryRow);
+        budgets.MapGet("{year:int}/categories/{categoryId:guid}/months/{month:int}/payments/{paymentId:guid}/splits/{splitId:guid}/sort", SortForm);
+        budgets.MapPost("{year:int}/categories/{categoryId:guid}/months/{month:int}/payments/{paymentId:guid}/splits/{splitId:guid}/sort", Sort);
 
         return budgets;
     }
@@ -154,6 +157,72 @@ internal static class BudgetPaymentsEndpoints
             : new HxResponse().Toast(removed.Error.Message, MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
     }
 
+    // An unsorted split's row under a category again, as Cancel puts it back
+    private static async Task<IResult> CategoryRow(
+        int year,
+        Guid categoryId,
+        int month,
+        Guid paymentId,
+        Guid splitId,
+        HttpContext context,
+        BudgetPaymentsLoader loader,
+        CancellationToken cancellationToken)
+    {
+        BudgetPaymentItem? row = await loader.CategoryRowAsync(year, categoryId, month, paymentId, splitId, cancellationToken);
+
+        return row is null ? GoneSplit(context) : Render.Fragment<BudgetPaymentRow>(row);
+    }
+
+    // The row opened for sorting: the lines it can go on
+    private static async Task<IResult> SortForm(
+        int year,
+        Guid categoryId,
+        int month,
+        Guid paymentId,
+        Guid splitId,
+        HttpContext context,
+        BudgetPaymentsLoader loader,
+        CancellationToken cancellationToken)
+    {
+        BudgetPaymentSortModel? form = await loader.LoadSortFormAsync(year, categoryId, month, paymentId, splitId, string.Empty, FormErrors.None, cancellationToken);
+
+        return form is null ? GoneSplit(context) : Render.Fragment<BudgetPaymentSort>(form);
+    }
+
+    private static async Task<IResult> Sort(
+        int year,
+        Guid categoryId,
+        int month,
+        Guid paymentId,
+        Guid splitId,
+        HttpContext context,
+        BudgetPaymentsLoader loader,
+        PaymentHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        string line = form["line"].ToString();
+        FormErrors errors = FormErrors.None;
+        if (!Guid.TryParse(line, out Guid lineId))
+        {
+            errors.Add("line", "Choose the line to put it on.");
+        }
+        else
+        {
+            Result<PaymentDto, Error> sorted = await handlers.SortSplitAsync(year, paymentId, splitId, lineId, cancellationToken);
+            if (sorted.IsSuccess)
+            {
+                return new HxResponse().Toast("Payment sorted.").Raise(UiEvents.BudgetChanged).NoContent(context);
+            }
+
+            errors = errors.AddForm(sorted.Error.Message);
+        }
+
+        BudgetPaymentSortModel? again = await loader.LoadSortFormAsync(year, categoryId, month, paymentId, splitId, line, errors, cancellationToken);
+
+        return again is null ? GoneSplit(context) : Render.Invalid<BudgetPaymentSort>(again);
+    }
+
     // The form again with what changed applied: the kind, a note that matches an earlier payment, a split added or removed
     private static async Task<IResult> Refresh(
         int year,
@@ -189,6 +258,9 @@ internal static class BudgetPaymentsEndpoints
             : new HxResponse().Toast(recorded.Error.Message, MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
     }
 
+    private static IResult GoneSplit(HttpContext context) =>
+        new HxResponse().Toast("That payment has gone or is sorted already. The page has been refreshed.", MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
+
     private static IResult Missing(HttpContext context) =>
         new HxResponse().Toast("That line has gone. The page has been refreshed.", MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
 }
@@ -202,30 +274,141 @@ public sealed class BudgetPaymentsLoader(
     MemberHandlers members,
     TimeProvider time)
 {
-    /// <summary>The row for a line and month in a plan; null when the line isn't in it.</summary>
+    /// <summary>The row for a line or a category and month in a plan; null when it isn't in it.</summary>
     public async Task<BudgetPaymentsModel?> LoadAsync(BudgetQuery query, BudgetPaymentsTarget target, PlanDto? plan, CancellationToken cancellationToken)
     {
-        if (plan is null || LineOf(plan, target.LineId) is not { } line)
+        if (plan is null)
         {
             return null;
         }
 
         IReadOnlyList<MemberDto> people = await members.ListAsync(cancellationToken);
         Dictionary<Guid, string> names = people.ToDictionary(member => member.Id, member => member.DisplayName);
-        IReadOnlyList<MonthPaymentDto> listed = (await payments.ListForLineAsync(query.Year, target.LineId, target.Month, cancellationToken)).GetValueOrDefault() ?? [];
+        string title = $"Payments in {CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(target.Month)}";
+        string closeUrl = (query with { Pay = null }).Url();
+
+        if (target.IsCategory)
+        {
+            if (plan.Categories.FirstOrDefault(category => category.Id == target.Id) is not { } category)
+            {
+                return null;
+            }
+
+            Dictionary<Guid, string> lines = category.Lines.ToDictionary(line => line.Id, line => line.Name);
+            IReadOnlyList<MonthPaymentDto> inCategory = (await payments.ListForCategoryAsync(query.Year, target.Id, target.Month, cancellationToken)).GetValueOrDefault() ?? [];
+
+            return new BudgetPaymentsModel(
+                query.Year,
+                target.Id,
+                true,
+                target.Month,
+                title,
+                category.Name,
+                [.. inCategory.Select(payment => BudgetPaymentItem.ForCategory(payment, names, lines, query.Year, target.Id, target.Month))],
+                closeUrl,
+                null,
+                null);
+        }
+
+        if (LineOf(plan, target.Id) is not { } line)
+        {
+            return null;
+        }
+
+        IReadOnlyList<MonthPaymentDto> listed = (await payments.ListForLineAsync(query.Year, target.Id, target.Month, cancellationToken)).GetValueOrDefault() ?? [];
 
         BudgetPaymentFormModel form = await BlankAsync(query.Year, target, line, plan, people, cancellationToken);
 
         return new BudgetPaymentsModel(
             query.Year,
-            target.LineId,
+            target.Id,
+            false,
             target.Month,
-            $"Payments in {CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(target.Month)}",
+            title,
             line.Name,
-            BudgetPaymentItem.From(listed, names, query.Year, target.LineId, target.Month),
-            (query with { Pay = null }).Url(),
-            listed.Count == 0 ? $"/budgets/{query.Year}/lines/{target.LineId}/months/{target.Month}/nothing-this-month" : null,
+            BudgetPaymentItem.From(listed, names, query.Year, target.Id, target.Month),
+            closeUrl,
+            listed.Count == 0 ? $"/budgets/{query.Year}/lines/{target.Id}/months/{target.Month}/nothing-this-month" : null,
             form);
+    }
+
+    /// <summary>A split's row under a category's month; null when it isn't there any more.</summary>
+    public async Task<BudgetPaymentItem?> CategoryRowAsync(int year, Guid categoryId, int month, Guid paymentId, Guid splitId, CancellationToken cancellationToken)
+    {
+        (MonthPaymentDto Split, Dictionary<Guid, string> Lines)? found = await FindSplitAsync(year, categoryId, month, paymentId, splitId, cancellationToken);
+        if (found is null)
+        {
+            return null;
+        }
+
+        Dictionary<Guid, string> names = (await members.ListAsync(cancellationToken)).ToDictionary(member => member.Id, member => member.DisplayName);
+
+        return BudgetPaymentItem.ForCategory(found.Value.Split, names, found.Value.Lines, year, categoryId, month);
+    }
+
+    /// <summary>The form that sorts an unsorted split; null when the split has gone or is sorted already.</summary>
+    public async Task<BudgetPaymentSortModel?> LoadSortFormAsync(
+        int year,
+        Guid categoryId,
+        int month,
+        Guid paymentId,
+        Guid splitId,
+        string line,
+        FormErrors errors,
+        CancellationToken cancellationToken)
+    {
+        (MonthPaymentDto Split, Dictionary<Guid, string> Lines)? found = await FindSplitAsync(year, categoryId, month, paymentId, splitId, cancellationToken);
+        if (found is not { } split || !split.Split.IsUnsorted)
+        {
+            return null;
+        }
+
+        PlanDto? plan = await plans.GetAsync(year, cancellationToken);
+        PlanCategoryDto? category = plan?.Categories.FirstOrDefault(candidate => candidate.Id == categoryId);
+        if (category is null)
+        {
+            return null;
+        }
+
+        // An expense payment or a refund goes on an expense line, an income payment on an income line
+        bool income = split.Split.Kind == PaymentKind.IncomePayment;
+        MnlOption[] options =
+        [
+            .. category.Lines
+                .Where(candidate => candidate.ProposalId is null && (candidate.Direction == LineDirection.Income) == income)
+                .Select(candidate => new MnlOption(candidate.Id.ToString(), candidate.Name))
+        ];
+
+        string url = BudgetPaymentItem.CategorySplitUrl(year, categoryId, month, split.Split);
+
+        return new BudgetPaymentSortModel(
+            $"{url}/sort",
+            url,
+            $"{split.Split.Date.ToString("d MMM", CultureInfo.InvariantCulture)} · {MoneyFormat.Rand(split.Split.SplitAmount)} unsorted on {category.Name}",
+            options,
+            line,
+            errors);
+    }
+
+    // A split under a category's month and the names of the category's lines
+    private async Task<(MonthPaymentDto Split, Dictionary<Guid, string> Lines)?> FindSplitAsync(
+        int year,
+        Guid categoryId,
+        int month,
+        Guid paymentId,
+        Guid splitId,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MonthPaymentDto> listed = (await payments.ListForCategoryAsync(year, categoryId, month, cancellationToken)).GetValueOrDefault() ?? [];
+        if (listed.FirstOrDefault(payment => payment.PaymentId == paymentId && payment.SplitId == splitId) is not { } found)
+        {
+            return null;
+        }
+
+        PlanDto? plan = await plans.GetAsync(year, cancellationToken);
+        Dictionary<Guid, string> lines = plan?.Categories.FirstOrDefault(category => category.Id == categoryId)?.Lines.ToDictionary(line => line.Id, line => line.Name) ?? [];
+
+        return (found, lines);
     }
 
     /// <summary>The form as it comes back from the browser; null when its line has gone.</summary>

@@ -1,7 +1,8 @@
 @*
     A month's payments under a line in the grid: a heading with a way to close it, each payment's date, note, who made or
     received it and its share of the payment, Nothing this month while nothing is recorded, and the form that adds a
-    payment. It spans the grid's columns but stays as wide as the scroll's viewport, so on a phone it stays in view
+    payment. Under a category it lists the splits on the category's lines and the unsorted ones, with Sort it, and has
+    no form. It spans the grid's columns but stays as wide as the scroll's viewport, so on a phone it stays in view
     when the grid scrolls sideways.
 *@
 <div class="budget-payments" data-testid="budget-payments">
@@ -32,10 +33,13 @@
                        data-testid="budget-payments-nothing">Nothing this month</MnlButton>
         </div>
     }
-    <details class="budget-payments__add" open="@Model.IsEmpty" data-testid="budget-payments-add">
-        <summary>Add a payment</summary>
-        <BudgetPaymentForm Model="Model.Form" />
-    </details>
+    @if (Model.Form is { } form)
+    {
+        <details class="budget-payments__add" open="@Model.IsEmpty" data-testid="budget-payments-add">
+            <summary>Add a payment</summary>
+            <BudgetPaymentForm Model="form" />
+        </details>
+    }
 </div>
 
 @code {
