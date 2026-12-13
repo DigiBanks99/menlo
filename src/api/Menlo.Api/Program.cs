@@ -83,11 +83,11 @@ apiGroup.MapReceiptEvents();
 
 // Add simple AI health check endpoint
 apiGroup
-    .MapGet("/ai/health", async (IChatService chatService) =>
+    .MapGet("/ai/health", async (IChatService chatService, CancellationToken cancellationToken) =>
     {
         try
         {
-            string response = await chatService.GetResponseAsync("Hello, respond with 'AI service is working'");
+            string response = await chatService.GetResponseAsync("Hello, respond with 'AI service is working'", cancellationToken);
             return Results.Ok(new { Status = "Healthy", Response = response });
         }
         catch (Exception ex)
