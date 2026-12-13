@@ -27,6 +27,7 @@ Reach for these before writing markup or CSS:
 | Nothing to show | `MnlEmptyState` |
 | A row in a list | `MnlListItem` (`Leading`, `Trailing`) |
 | An expandable row | `MnlDisclosure` |
+| A drop-down from a trigger (avatar, "more") | `MnlMenu` |
 | A figure | `MnlStat`; a share: `MnlProgress`; a headline %: `MnlRadialChart` |
 | Charts | `MnlBarChart`, `MnlLineChart`, `MnlDonutChart` |
 | A modal task | `MnlPanel` (`Mode=Dialog` for confirmations) |

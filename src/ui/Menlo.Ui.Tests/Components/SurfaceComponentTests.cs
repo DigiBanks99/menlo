@@ -247,4 +247,53 @@ public sealed class SurfaceComponentTests
         heading.TagName.ShouldBe(tag);
         heading.GetAttribute("data-size").ShouldBe(size);
     }
+
+    [Test]
+    public async Task GivenATriggerAndContent_WhenTheMenuIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlMenu>(new Dictionary<string, object?>
+        {
+            ["Id"] = "account-menu",
+            ["Label"] = "Account menu for Sam Example",
+            ["Trigger"] = Rendered.Text("SE"),
+            ["ChildContent"] = Rendered.Text("Sign out"),
+            ["data-testid"] = "menu"
+        });
+
+        ItShouldOpenThePanelFromAButtonTheKeyboardCanReach();
+        ItShouldNameTheTriggerAndThePanel();
+        ItShouldHoldTheContentInAClosedPopover();
+        ItShouldNeedNoScriptOrInlineStyle();
+
+        void ItShouldOpenThePanelFromAButtonTheKeyboardCanReach()
+        {
+            IElement trigger = document.Find("button.mnl-menu__trigger");
+            trigger.GetAttribute("type").ShouldBe("button");
+            trigger.GetAttribute("popovertarget").ShouldBe("account-menu");
+            trigger.GetAttribute("aria-controls").ShouldBe("account-menu");
+            trigger.TextContent.ShouldBe("SE");
+        }
+
+        void ItShouldNameTheTriggerAndThePanel()
+        {
+            document.Find("button.mnl-menu__trigger").GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
+            document.Find("#account-menu").GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
+        }
+
+        void ItShouldHoldTheContentInAClosedPopover()
+        {
+            IElement panel = document.Find("#account-menu");
+            panel.GetAttribute("popover").ShouldBe("auto");
+            panel.TextContent.ShouldBe("Sign out");
+            document.Find(".mnl-menu").GetAttribute("data-testid").ShouldBe("menu");
+        }
+
+        void ItShouldNeedNoScriptOrInlineStyle()
+        {
+            document.QuerySelectorAll("[style], script").ShouldBeEmpty();
+            document.All.SelectMany(element => element.Attributes)
+                .Where(attribute => attribute.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) || attribute.Name.StartsWith("hx-on", StringComparison.OrdinalIgnoreCase))
+                .ShouldBeEmpty();
+        }
+    }
 }

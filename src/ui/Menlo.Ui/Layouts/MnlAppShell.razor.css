@@ -97,6 +97,13 @@
   background-color: var(--mnl-surface);
 }
 
+.mnl-app-shell__user {
+  display: grid;
+  gap: var(--mnl-space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .mnl-app-shell__content {
   flex: 1;
   width: 100%;
