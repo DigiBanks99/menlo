@@ -50,6 +50,50 @@ public sealed class ApiResponseTests(TestWebApplicationFactory factory) : TestFi
         ItShouldHaveProblemDetailsContentType(response);
     }
 
+    [Test]
+    public async Task GivenRequestIsAborted_WhenCheckingAiHealth_ThenTheModelCallIsCancelled()
+    {
+        CancellationToken testToken = TestContext.Current!.Execution.CancellationToken;
+        TaskCompletionSource<CancellationToken> modelCallStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> modelCallCancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        IChatService hangingChatService = Substitute.For<IChatService>();
+        hangingChatService
+            .GetResponseAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                CancellationToken token = call.Arg<CancellationToken>();
+                token.Register(() => modelCallCancelled.TrySetResult(true));
+                modelCallStarted.TrySetResult(token);
+                return Task.Delay(Timeout.Infinite, CancellationToken.None).ContinueWith(_ => string.Empty, CancellationToken.None);
+            });
+
+        using WebApplicationFactory<Program> hangingFactory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            {
+                ServiceDescriptor? existing = services.FirstOrDefault(d => d.ServiceType == typeof(IChatService));
+                if (existing is not null) services.Remove(existing);
+                services.AddSingleton(hangingChatService);
+            }));
+        using HttpClient client = hangingFactory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        });
+        using CancellationTokenSource abort = CancellationTokenSource.CreateLinkedTokenSource(testToken);
+
+        Task<HttpResponseMessage> request = client.GetAsync("/api/ai/health", abort.Token);
+        CancellationToken receivedToken = await modelCallStarted.Task.WaitAsync(TimeSpan.FromSeconds(30), testToken);
+        receivedToken.IsCancellationRequested.ShouldBeFalse();
+        await abort.CancelAsync();
+        await modelCallCancelled.Task.WaitAsync(TimeSpan.FromSeconds(30), testToken);
+
+        ItShouldHaveCancelledTheModelCall(receivedToken);
+        await Should.ThrowAsync<OperationCanceledException>(() => request);
+    }
+
+    private static void ItShouldHaveCancelledTheModelCall(CancellationToken receivedToken)
+    {
+        receivedToken.IsCancellationRequested.ShouldBeTrue();
+    }
+
     private static void ItShouldHaveHealthyStatus(JsonElement body)
     {
         body.GetProperty("status").GetString().ShouldBe("Healthy");
