@@ -33,6 +33,16 @@ Tests that call a real model are skipped unless `MENLO_AI_LIVE_ENDPOINT` is set 
 
 CI runs the coverage command, then `scripts/check-api-coverage-baseline.ps1`, which fails if a changed file under `src/api/Menlo.Api/` is below 70% line coverage. To leave infrastructure code out of coverage, see [Coverage exclusions](#coverage-exclusions).
 
+### Trace a test run
+
+Set `MENLO_TEST_TRACE` to a file path to record every span the run makes: TUnit's tests and hooks, the test host's `host.create` and `host.dispose`, ASP.NET Core requests, HttpClient calls and Npgsql commands. The file is written as JSON Lines when the session ends, one span per line with its source, name, start, duration in milliseconds and test name.
+
+```shell
+MENLO_TEST_TRACE=/tmp/trace.jsonl dotnet test --project src/api/Menlo.Api.Tests --treenode-filter "/*/Menlo.Api.Tests.Budget/*/*"
+```
+
+Recording every span slows the run, so leave it unset otherwise.
+
 ## Coverage exclusions
 
 When Codecov or the CI guardrail flags uncovered code, add tests. Exclude code only when it's infrastructure with no business logic, such as startup or seeding.
