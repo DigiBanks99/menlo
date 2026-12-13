@@ -64,7 +64,7 @@ public sealed class ApiResponseTests(TestWebApplicationFactory factory) : TestFi
                 CancellationToken token = call.Arg<CancellationToken>();
                 token.Register(() => modelCallCancelled.TrySetResult(true));
                 modelCallStarted.TrySetResult(token);
-                return Task.Delay(Timeout.Infinite, CancellationToken.None).ContinueWith(_ => string.Empty, CancellationToken.None);
+                return Task.Delay(Timeout.Infinite, token).ContinueWith(_ => string.Empty, token);
             });
 
         using WebApplicationFactory<Program> hangingFactory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
