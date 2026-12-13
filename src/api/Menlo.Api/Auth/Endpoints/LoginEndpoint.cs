@@ -27,15 +27,10 @@ public static class LoginEndpoint
 
     private static IResult Handle(HttpContext context, string? returnUrl = "/")
     {
-        // Prevent open redirect attacks - only allow relative URLs
-        if (string.IsNullOrEmpty(returnUrl) || !Uri.IsWellFormedUriString(returnUrl, UriKind.Relative))
-        {
-            returnUrl = "/";
-        }
-
+        // Prevent open redirect attacks - only allow local URLs
         AuthenticationProperties properties = new()
         {
-            RedirectUri = returnUrl
+            RedirectUri = LocalUrl.OrRoot(returnUrl)
         };
 
         return Results.Challenge(properties, [OpenIdConnectDefaults.AuthenticationScheme]);

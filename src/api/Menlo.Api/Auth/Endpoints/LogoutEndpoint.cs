@@ -29,7 +29,7 @@ public static class LogoutEndpoint
     {
         AuthenticationProperties properties = new()
         {
-            RedirectUri = returnUrl
+            RedirectUri = LocalUrl.OrRoot(returnUrl)
         };
 
         return Results.SignOut(
