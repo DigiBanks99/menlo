@@ -4,6 +4,7 @@ using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -24,7 +25,7 @@ internal static class BudgetRentalUnitsEndpoints
         return budgets;
     }
 
-    private static async Task<IResult> Add(HttpContext context, RentalUnitHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Add(HttpContext context, [FromServices] RentalUnitHandlers handlers, CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
         string name = form["name"].ToString();
@@ -41,17 +42,17 @@ internal static class BudgetRentalUnitsEndpoints
         return Render.Invalid<BudgetRentalUnitAddForm>(BudgetRentalUnitAddFormModel.With(name, ErrorsFor(added.Error)));
     }
 
-    private static async Task<IResult> Row(Guid rentalUnitId, HttpContext context, RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> Row(Guid rentalUnitId, HttpContext context, [FromServices] RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(rentalUnitId, cancellationToken) is { } unit
             ? Render.Fragment<BudgetRentalUnitRow>(BudgetRentalUnitItem.For(unit))
             : Gone(context, rentalUnitId);
 
-    private static async Task<IResult> EditForm(Guid rentalUnitId, HttpContext context, RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> EditForm(Guid rentalUnitId, HttpContext context, [FromServices] RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(rentalUnitId, cancellationToken) is { } unit
             ? Render.Fragment<BudgetRentalUnitEditForm>(BudgetRentalUnitEditFormModel.For(unit))
             : Gone(context, rentalUnitId);
 
-    private static async Task<IResult> Update(Guid rentalUnitId, HttpContext context, RentalUnitHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Update(Guid rentalUnitId, HttpContext context, [FromServices] RentalUnitHandlers handlers, CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
         string name = form["name"].ToString();

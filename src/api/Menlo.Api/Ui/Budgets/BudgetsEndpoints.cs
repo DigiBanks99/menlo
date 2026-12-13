@@ -12,6 +12,7 @@ using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
 using System.Globalization;
 using static Menlo.Api.Ui.Budgets.BudgetResponses;
@@ -51,21 +52,21 @@ internal static class BudgetsEndpoints
 
     private static async Task<IResult> Page(
         HttpContext context,
-        BudgetHandlers handlers,
-        BudgetPlanHandlers planHandlers,
-        BudgetTriggerHandlers triggerHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        BudgetAgentHandlers agentHandlers,
-        ReceiptHandlers receiptHandlers,
-        BudgetViewHandlers viewHandlers,
-        BudgetLineHandlers lineHandlers,
-        MemberHandlers memberHandlers,
-        BeneficiaryTagHandlers tagHandlers,
-        RentalUnitHandlers rentalUnitHandlers,
-        RentalViewHandlers rentalViewHandlers,
-        RentalTaxYearHandlers taxYearHandlers,
-        BudgetPaymentsLoader paymentsLoader,
-        TimeProvider time,
+        [FromServices] BudgetHandlers handlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetTriggerHandlers triggerHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetAgentHandlers agentHandlers,
+        [FromServices] ReceiptHandlers receiptHandlers,
+        [FromServices] BudgetViewHandlers viewHandlers,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        [FromServices] MemberHandlers memberHandlers,
+        [FromServices] BeneficiaryTagHandlers tagHandlers,
+        [FromServices] RentalUnitHandlers rentalUnitHandlers,
+        [FromServices] RentalViewHandlers rentalViewHandlers,
+        [FromServices] RentalTaxYearHandlers taxYearHandlers,
+        [FromServices] BudgetPaymentsLoader paymentsLoader,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
@@ -170,7 +171,7 @@ internal static class BudgetsEndpoints
             BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments));
     }
 
-    private static async Task<IResult> Create(HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Create(HttpContext context, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
         if (!int.TryParse(form["year"], NumberStyles.None, CultureInfo.InvariantCulture, out int year))
@@ -198,7 +199,7 @@ internal static class BudgetsEndpoints
     }
 
     // The form again, empty, with a top-level category chosen as the parent: the "add a subcategory" buttons ask for it
-    private static async Task<IResult> NewCategory(int year, Guid? parentId, BudgetHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> NewCategory(int year, Guid? parentId, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)
     {
         BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
         if (budget is null)
@@ -212,7 +213,7 @@ internal static class BudgetsEndpoints
         return Render.Fragment<BudgetCategoryForm>(form.With(string.Empty, parent, FormErrors.None));
     }
 
-    private static async Task<IResult> AddCategory(int year, HttpContext context, BudgetHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> AddCategory(int year, HttpContext context, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
         string name = form["name"].ToString();
@@ -245,7 +246,7 @@ internal static class BudgetsEndpoints
         int year,
         Guid categoryId,
         HttpContext context,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
@@ -260,7 +261,7 @@ internal static class BudgetsEndpoints
         int year,
         Guid categoryId,
         HttpContext context,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -299,7 +300,7 @@ internal static class BudgetsEndpoints
         int year,
         Guid categoryId,
         HttpContext context,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         BudgetDto? budget = await handlers.GetAsync(year, cancellationToken);
@@ -333,9 +334,9 @@ internal static class BudgetsEndpoints
         int year,
         Guid categoryId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
@@ -371,9 +372,9 @@ internal static class BudgetsEndpoints
         int year,
         Guid categoryId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);

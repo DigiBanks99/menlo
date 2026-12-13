@@ -6,6 +6,7 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
+using Microsoft.AspNetCore.Mvc;
 using static Menlo.Api.Ui.Budgets.BudgetResponses;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -250,13 +251,13 @@ internal static class BudgetLinesEndpoints
 /// constructor parameter matches a property.
 /// </summary>
 internal sealed class LinePageServices(
-    BudgetHandlers budgets,
-    BudgetLineHandlers lines,
-    MemberHandlers members,
-    BeneficiaryTagHandlers tags,
-    BudgetProposalHandlers proposals,
-    BudgetViewHandlers views,
-    RentalUnitHandlers rentalUnits)
+    [FromServices] BudgetHandlers budgets,
+    [FromServices] BudgetLineHandlers lines,
+    [FromServices] MemberHandlers members,
+    [FromServices] BeneficiaryTagHandlers tags,
+    [FromServices] BudgetProposalHandlers proposals,
+    [FromServices] BudgetViewHandlers views,
+    [FromServices] RentalUnitHandlers rentalUnits)
 {
     public BudgetHandlers Budgets { get; } = budgets;
 

@@ -100,7 +100,7 @@ public static class PaymentEndpoints
     private static async Task<IResult> Record(
         int year,
         RecordPaymentRequest request,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> recorded = await handlers.RecordAsync(year, request, cancellationToken);
@@ -114,7 +114,7 @@ public static class PaymentEndpoints
         int year,
         Guid paymentId,
         ChangePaymentRequest request,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> changed = await handlers.ChangeAsync(year, paymentId, request, cancellationToken);
@@ -127,7 +127,7 @@ public static class PaymentEndpoints
     private static async Task<IResult> Remove(
         int year,
         Guid paymentId,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<Error> removed = await handlers.RemoveAsync(year, paymentId, cancellationToken);
@@ -140,7 +140,7 @@ public static class PaymentEndpoints
         Guid paymentId,
         Guid splitId,
         SortSplitRequest request,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> sorted = await handlers.SortSplitAsync(year, paymentId, splitId, request.LineId, cancellationToken);
@@ -154,7 +154,7 @@ public static class PaymentEndpoints
         int year,
         Guid lineId,
         int month,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> recorded = await handlers.RecordNothingThisMonthAsync(year, lineId, month, cancellationToken);
@@ -168,7 +168,7 @@ public static class PaymentEndpoints
         int year,
         Guid lineId,
         int month,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<IReadOnlyList<MonthPaymentDto>, Error> payments = await handlers.ListForLineAsync(year, lineId, month, cancellationToken);
@@ -180,7 +180,7 @@ public static class PaymentEndpoints
         int year,
         Guid categoryId,
         int month,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<IReadOnlyList<MonthPaymentDto>, Error> payments = await handlers.ListForCategoryAsync(year, categoryId, month, cancellationToken);
@@ -190,7 +190,7 @@ public static class PaymentEndpoints
 
     private static async Task<IResult> Defaults(
         int year,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken,
         PaymentKind? kind = null,
         [FromQuery] Guid[]? lines = null,

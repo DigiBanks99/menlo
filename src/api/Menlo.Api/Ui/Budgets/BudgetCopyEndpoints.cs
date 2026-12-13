@@ -4,6 +4,7 @@ using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Ui.Components;
+using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -25,7 +26,7 @@ internal static class BudgetCopyEndpoints
     private static async Task<IResult> Page(
         int year,
         HttpContext context,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         CopyChecklistDto? checklist = await handlers.GetCopyChecklistAsync(year, cancellationToken);
@@ -42,7 +43,7 @@ internal static class BudgetCopyEndpoints
     private static async Task<IResult> Confirm(
         int year,
         HttpContext context,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         CopyChecklistDto? checklist = await handlers.GetCopyChecklistAsync(year, cancellationToken);

@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -70,7 +71,7 @@ public static class RentalUnitEndpoints
     private static async Task<IResult> GetTaxYear(
         Guid id,
         int startYear,
-        RentalTaxYearHandlers handlers,
+        [FromServices] RentalTaxYearHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<RentalTaxYearDto, BudgetError> report = await handlers.GetAsync(id, startYear, cancellationToken);
@@ -88,7 +89,7 @@ public static class RentalUnitEndpoints
 
     private static async Task<IResult> Create(
         CreateRentalUnitRequest request,
-        RentalUnitHandlers handlers,
+        [FromServices] RentalUnitHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<RentalUnitDto, BudgetError> created = await handlers.CreateAsync(request.Name, cancellationToken);
@@ -97,10 +98,10 @@ public static class RentalUnitEndpoints
             : Problem(created.Error, "The rental unit can't be added");
     }
 
-    private static async Task<IResult> List(RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> List([FromServices] RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
         Results.Ok(await handlers.ListAsync(cancellationToken));
 
-    private static async Task<IResult> Get(Guid id, RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> Get(Guid id, [FromServices] RentalUnitHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(id, cancellationToken) is { } unit
             ? Results.Ok(unit)
             : Problem(new RentalUnitNotFoundError(new RentalUnitId(id)), "There is no such rental unit");
@@ -108,7 +109,7 @@ public static class RentalUnitEndpoints
     private static async Task<IResult> Update(
         Guid id,
         UpdateRentalUnitRequest request,
-        RentalUnitHandlers handlers,
+        [FromServices] RentalUnitHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<RentalUnitDto, BudgetError> updated = await handlers.UpdateAsync(id, request.Name, cancellationToken);

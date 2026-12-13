@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -170,7 +171,7 @@ public static class BudgetPlanEndpoints
     private static async Task<IResult> Commit(
         int year,
         CommitRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<CommitDto, BudgetError> committed = await handlers.CommitAsync(year, request, cancellationToken);
@@ -193,7 +194,7 @@ public static class BudgetPlanEndpoints
         Guid lineId,
         int month,
         OverrideRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<OverrideDto, BudgetError> overridden = await handlers.OverrideAsync(year, lineId, month, request, cancellationToken);
@@ -216,7 +217,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         int month,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveOverrideAsync(year, lineId, month, cancellationToken);
@@ -240,7 +241,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         YearlyChangeRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<YearlyChangeDto, BudgetError> added = await handlers.AddYearlyChangeAsync(year, lineId, request, cancellationToken);
@@ -263,7 +264,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         PayersChangeRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PayersChangeDto, BudgetError> changed = await handlers.ChangePayersAsync(year, lineId, request, cancellationToken);
@@ -286,7 +287,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         RentalShareRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<RentalShareDto, BudgetError> set = await handlers.SetRentalShareAsync(year, lineId, request, cancellationToken);
@@ -309,7 +310,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         TriggeredPayersRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggeredPayersDto, BudgetError> added = await handlers.AddTriggeredPayersAsync(year, lineId, request, cancellationToken);
@@ -331,7 +332,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         Guid effectId,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveTriggeredPayersAsync(year, lineId, effectId, cancellationToken);
@@ -342,7 +343,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         TriggeredRentalShareRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggeredRentalShareDto, BudgetError> added = await handlers.AddTriggeredRentalShareAsync(year, lineId, request, cancellationToken);
@@ -364,7 +365,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         Guid effectId,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveTriggeredRentalShareAsync(year, lineId, effectId, cancellationToken);
@@ -384,7 +385,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         Guid changeId,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveYearlyChangeAsync(year, lineId, changeId, cancellationToken);
@@ -406,7 +407,7 @@ public static class BudgetPlanEndpoints
         Guid lineId,
         int month,
         EventAmountRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<EventAmountDto, BudgetError> set = await handlers.SetEventAmountAsync(year, lineId, month, request, cancellationToken);
@@ -429,7 +430,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         int month,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveEventAmountAsync(year, lineId, month, cancellationToken);
@@ -453,7 +454,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         ConditionalChangeRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<ConditionalChangeDto, BudgetError> added = await handlers.AddConditionalChangeAsync(year, lineId, request, cancellationToken);
@@ -477,7 +478,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         Guid changeId,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveConditionalChangeAsync(year, lineId, changeId, cancellationToken);
@@ -498,7 +499,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         SeasonalVariationRequest request,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<SeasonalVariationDto, BudgetError> added = await handlers.AddSeasonalVariationAsync(year, lineId, request, cancellationToken);
@@ -521,7 +522,7 @@ public static class BudgetPlanEndpoints
         int year,
         Guid lineId,
         Guid variationId,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveSeasonalVariationAsync(year, lineId, variationId, cancellationToken);
@@ -541,7 +542,7 @@ public static class BudgetPlanEndpoints
     private static async Task<IResult> GetMonth(
         int year,
         int month,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<MonthTableDto, BudgetError> table = await handlers.GetMonthAsync(year, month, cancellationToken);
@@ -560,7 +561,7 @@ public static class BudgetPlanEndpoints
     private static async Task<IResult> GetPlan(
         int year,
         string? proposals,
-        BudgetPlanHandlers handlers,
+        [FromServices] BudgetPlanHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<IReadOnlyList<Guid>, BudgetError> ids = ParseProposalIds(proposals);

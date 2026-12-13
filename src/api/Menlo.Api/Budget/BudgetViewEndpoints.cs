@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -52,7 +53,7 @@ public static class BudgetViewEndpoints
     private static async Task<IResult> GetRentalUnit(
         int year,
         Guid rentalUnitId,
-        RentalViewHandlers handlers,
+        [FromServices] RentalViewHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<RentalViewDto, BudgetError> view = await handlers.GetAsync(year, rentalUnitId, cancellationToken);
@@ -70,14 +71,14 @@ public static class BudgetViewEndpoints
 
     private static async Task<IResult> GetHousehold(
         int year,
-        BudgetViewHandlers handlers,
+        [FromServices] BudgetViewHandlers handlers,
         CancellationToken cancellationToken) =>
         ToResult(await handlers.GetHouseholdAsync(year, cancellationToken));
 
     private static async Task<IResult> GetMember(
         int year,
         Guid userId,
-        BudgetViewHandlers handlers,
+        [FromServices] BudgetViewHandlers handlers,
         CancellationToken cancellationToken) =>
         ToResult(await handlers.GetMemberAsync(year, userId, cancellationToken));
 

@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -64,7 +65,7 @@ public static class PayslipEndpoints
     private static async Task<IResult> Add(
         int year,
         CreatePayslipRequest request,
-        PayslipHandlers handlers,
+        [FromServices] PayslipHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PayslipDto, BudgetError> added = await handlers.AddAsync(year, request, cancellationToken);
@@ -86,7 +87,7 @@ public static class PayslipEndpoints
     private static async Task<IResult> Get(
         int year,
         Guid payslipId,
-        PayslipHandlers handlers,
+        [FromServices] PayslipHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PayslipDto, BudgetError> payslip = await handlers.GetAsync(year, payslipId, cancellationToken);
@@ -106,7 +107,7 @@ public static class PayslipEndpoints
         int year,
         Guid payslipId,
         UpdatePayslipRequest request,
-        PayslipHandlers handlers,
+        [FromServices] PayslipHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PayslipDto, BudgetError> updated = await handlers.UpdateAsync(year, payslipId, request, cancellationToken);
@@ -127,7 +128,7 @@ public static class PayslipEndpoints
     private static async Task<IResult> Remove(
         int year,
         Guid payslipId,
-        PayslipHandlers handlers,
+        [FromServices] PayslipHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveAsync(year, payslipId, cancellationToken);

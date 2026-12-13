@@ -20,6 +20,8 @@ Menlo's UI is HTML rendered by the API: static Razor components returned from mi
 
 Map new endpoints from `UiEndpoints.MapMenloUi` so they get the UI marker (sign-in redirect, anti-forgery, user stamping).
 
+Mark every service parameter of an endpoint `[FromServices]`, and the constructor parameters of an `[AsParameters]` type. The Request Delegate Generator builds the endpoints at compile time and can't tell a service from a JSON body: unmarked, the endpoint only accepts JSON, so htmx form posts and GETs no longer reach it.
+
 ## The separation rule
 
 - **State** is a view model: an immutable record holding everything the markup shows, already formatted as text and `MnlTone`s. `"R 1 700.00 spent of R 2 000.00"`, not two decimals.

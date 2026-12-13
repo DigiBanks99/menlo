@@ -1,6 +1,7 @@
 using Menlo.Api.Auth.Policies;
 using Menlo.Application.Auth;
 using Menlo.Lib.Auth.Models;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Data.Common;
@@ -33,8 +34,8 @@ public static class GetUserEndpoint
 
     private static async Task<IResult> Handle(
         ClaimsPrincipal user,
-        IServiceProvider serviceProvider,
-        EntraTenant tenant,
+        [FromServices] IServiceProvider serviceProvider,
+        [FromServices] EntraTenant tenant,
         CancellationToken cancellationToken)
     {
         if (user.Identity?.IsAuthenticated != true)

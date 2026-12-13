@@ -6,6 +6,7 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
+using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -33,8 +34,8 @@ internal static class BudgetTriggersEndpoints
     private static async Task<IResult> Add(
         int year,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
-        TimeProvider time,
+        [FromServices] BudgetTriggerHandlers handlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -75,8 +76,8 @@ internal static class BudgetTriggersEndpoints
         int year,
         Guid triggerId,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
-        TimeProvider time,
+        [FromServices] BudgetTriggerHandlers handlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (TriggerDto? trigger, BudgetError? missing) = await FindAsync(year, triggerId, handlers, cancellationToken);
@@ -90,8 +91,8 @@ internal static class BudgetTriggersEndpoints
         int year,
         Guid triggerId,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
-        TimeProvider time,
+        [FromServices] BudgetTriggerHandlers handlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (TriggerDto? trigger, BudgetError? missing) = await FindAsync(year, triggerId, handlers, cancellationToken);
@@ -106,8 +107,8 @@ internal static class BudgetTriggersEndpoints
         int year,
         Guid triggerId,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
-        TimeProvider time,
+        [FromServices] BudgetTriggerHandlers handlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -159,7 +160,7 @@ internal static class BudgetTriggersEndpoints
         int year,
         Guid triggerId,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggerDto, BudgetError> realized = await handlers.RealizeAsync(year, triggerId, cancellationToken);
@@ -176,7 +177,7 @@ internal static class BudgetTriggersEndpoints
         int year,
         Guid triggerId,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggerPutBackDto, BudgetError> unrealized = await handlers.UnrealizeAsync(year, triggerId, cancellationToken);
@@ -195,7 +196,7 @@ internal static class BudgetTriggersEndpoints
         int year,
         Guid foldedTriggerId,
         HttpContext context,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggerDto, BudgetError> unfolded = await handlers.UnfoldAsync(year, foldedTriggerId, cancellationToken);

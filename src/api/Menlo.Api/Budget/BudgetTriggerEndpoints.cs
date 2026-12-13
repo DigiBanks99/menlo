@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -62,7 +63,7 @@ public static class BudgetTriggerEndpoints
         return api;
     }
 
-    private static async Task<IResult> List(int year, BudgetTriggerHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> List(int year, [FromServices] BudgetTriggerHandlers handlers, CancellationToken cancellationToken)
     {
         IReadOnlyList<TriggerDto>? triggers = await handlers.ListAsync(year, cancellationToken);
 
@@ -74,7 +75,7 @@ public static class BudgetTriggerEndpoints
     private static async Task<IResult> Add(
         int year,
         AddTriggerRequest request,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggerDto, BudgetError> added = await handlers.AddAsync(year, request, cancellationToken);
@@ -96,7 +97,7 @@ public static class BudgetTriggerEndpoints
         int year,
         Guid triggerId,
         UpdateTriggerRequest request,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggerDto, BudgetError> updated = await handlers.UpdateAsync(year, triggerId, request, cancellationToken);
@@ -118,7 +119,7 @@ public static class BudgetTriggerEndpoints
     private static async Task<IResult> Realize(
         int year,
         Guid triggerId,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<TriggerDto, BudgetError> realized = await handlers.RealizeAsync(year, triggerId, cancellationToken);
@@ -135,7 +136,7 @@ public static class BudgetTriggerEndpoints
     private static async Task<IResult> Remove(
         int year,
         Guid triggerId,
-        BudgetTriggerHandlers handlers,
+        [FromServices] BudgetTriggerHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveAsync(year, triggerId, cancellationToken);

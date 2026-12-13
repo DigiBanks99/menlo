@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Common.Abstractions;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -122,7 +123,7 @@ public static class BudgetEndpoints
 
     private static async Task<IResult> Create(
         CreateBudgetRequest request,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<BudgetDto, BudgetError> created = await handlers.CreateAsync(request.Year, cancellationToken);
@@ -136,7 +137,7 @@ public static class BudgetEndpoints
             : Problem(created.Error, "The budget can't be created", StatusCodes.Status400BadRequest);
     }
 
-    private static async Task<IResult> Delete(int year, BudgetHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Delete(int year, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> deleted = await handlers.DeleteAsync(year, cancellationToken);
         if (deleted.IsSuccess)
@@ -153,7 +154,7 @@ public static class BudgetEndpoints
         };
     }
 
-    private static async Task<IResult> Get(int year, BudgetHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> Get(int year, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(year, cancellationToken) is { } budget
             ? Results.Ok(budget)
             : Problem(new BudgetNotFoundError(year), "The year has no budget", StatusCodes.Status404NotFound);
@@ -161,7 +162,7 @@ public static class BudgetEndpoints
     private static async Task<IResult> GetCategory(
         int year,
         Guid categoryId,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<CategoryDto, BudgetError> category = await handlers.GetCategoryAsync(year, categoryId, cancellationToken);
@@ -177,7 +178,7 @@ public static class BudgetEndpoints
         };
     }
 
-    private static async Task<IResult> GetCopyChecklist(int year, BudgetHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> GetCopyChecklist(int year, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetCopyChecklistAsync(year, cancellationToken) is { } checklist
             ? Results.Ok(checklist)
             : Problem(new BudgetNotFoundError(year), "The year has no budget", StatusCodes.Status404NotFound);
@@ -185,7 +186,7 @@ public static class BudgetEndpoints
     private static async Task<IResult> CopyToNextYear(
         int year,
         HttpRequest httpRequest,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         // The checklist's answers are optional: a copy with no body takes what the budget records
@@ -211,7 +212,7 @@ public static class BudgetEndpoints
     private static async Task<IResult> AddCategory(
         int year,
         AddCategoryRequest request,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<CategoryDto, BudgetError> added = await handlers.AddCategoryAsync(year, request.Name, request.ParentId, cancellationToken);
@@ -234,7 +235,7 @@ public static class BudgetEndpoints
         int year,
         Guid categoryId,
         UpdateCategoryRequest request,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<CategoryDto, BudgetError> updated = await handlers.UpdateCategoryAsync(
@@ -260,7 +261,7 @@ public static class BudgetEndpoints
     private static async Task<IResult> RemoveCategory(
         int year,
         Guid categoryId,
-        BudgetHandlers handlers,
+        [FromServices] BudgetHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveCategoryAsync(year, categoryId, cancellationToken);

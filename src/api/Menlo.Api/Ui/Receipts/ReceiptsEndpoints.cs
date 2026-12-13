@@ -37,14 +37,14 @@ internal static class ReceiptsEndpoints
         return app;
     }
 
-    private static async Task<IResult> Page(HttpContext context, ReceiptHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Page(HttpContext context, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken)
     {
         IReadOnlyList<ReceiptSummaryDto> list = await handlers.ListAllAsync(cancellationToken);
         return Render.Page<ReceiptsPage>(context, ReceiptsPageModel.For(list, ReceiptsQuery.From(context.Request)));
     }
 
     // The photos are read straight off the request body, so they are never buffered to a temporary file
-    private static async Task<IResult> Send(int year, HttpContext context, ReceiptHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Send(int year, HttpContext context, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken)
     {
         ReceiptUpload? upload = await ReceiptUpload.ReadAsync(context.Request, cancellationToken);
         ReceiptUploadFormModel form = ReceiptUploadFormModel.Blank(year, upload?.BudgetView ?? new BudgetQuery(year).Url());
@@ -62,7 +62,7 @@ internal static class ReceiptsEndpoints
     }
 
     // Answers with the list as it is now, which Discard swaps into the list it sits in
-    private static async Task<IResult> Discard(int year, Guid id, HttpContext context, ReceiptHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Discard(int year, Guid id, HttpContext context, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken)
     {
         bool discarded = await handlers.DiscardAsync(year, id, cancellationToken);
         IReadOnlyList<ReceiptSummaryDto> list = await handlers.ListAllAsync(cancellationToken);
@@ -75,7 +75,7 @@ internal static class ReceiptsEndpoints
     }
 
     // The check page: the photos beside the payment form filled in from the read. A receipt not read yet goes back to the list
-    private static async Task<IResult> Check(int year, Guid id, HttpContext context, ReceiptCheckLoader loader, CancellationToken cancellationToken)
+    private static async Task<IResult> Check(int year, Guid id, HttpContext context, [FromServices] ReceiptCheckLoader loader, CancellationToken cancellationToken)
     {
         Result<ReceiptCheckPageModel, ReceiptError> page = await loader.LoadAsync(year, id, cancellationToken);
 
@@ -87,8 +87,8 @@ internal static class ReceiptsEndpoints
         int year,
         Guid id,
         HttpContext context,
-        ReceiptCheckLoader loader,
-        BudgetPaymentsLoader payments,
+        [FromServices] ReceiptCheckLoader loader,
+        [FromServices] BudgetPaymentsLoader payments,
         CancellationToken cancellationToken)
     {
         IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
@@ -108,9 +108,9 @@ internal static class ReceiptsEndpoints
         int year,
         Guid id,
         HttpContext context,
-        ReceiptCheckLoader loader,
-        ReceiptHandlers handlers,
-        BudgetPaymentsLoader payments,
+        [FromServices] ReceiptCheckLoader loader,
+        [FromServices] ReceiptHandlers handlers,
+        [FromServices] BudgetPaymentsLoader payments,
         CancellationToken cancellationToken)
     {
         IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
@@ -154,8 +154,8 @@ internal static class ReceiptsEndpoints
         int year,
         Guid id,
         HttpContext context,
-        ReceiptCheckLoader loader,
-        ReceiptHandlers handlers,
+        [FromServices] ReceiptCheckLoader loader,
+        [FromServices] ReceiptHandlers handlers,
         CancellationToken cancellationToken)
     {
         string? view = await loader.BudgetViewAsync(year, id, cancellationToken);
