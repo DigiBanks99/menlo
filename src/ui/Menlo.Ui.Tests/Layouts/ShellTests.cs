@@ -30,11 +30,13 @@ public sealed class ShellTests
             ["NavItems"] = NavItems,
             ["CurrentPath"] = "/budgets/123",
             ["UserName"] = "Sam Example",
+            ["UserMenu"] = Rendered.Text("Sign out"),
             ["ChildContent"] = Rendered.Text("Page")
         });
 
         ItShouldMarkOnlyBudgetsAsCurrent();
         ItShouldShowWhoIsSignedIn();
+        ItShouldMakeTheAvatarTheTriggerOfTheUserMenu();
         ItShouldRenderThePageInMain();
 
         void ItShouldMarkOnlyBudgetsAsCurrent()
@@ -45,7 +47,33 @@ public sealed class ShellTests
 
         void ItShouldShowWhoIsSignedIn() => document.Find(".mnl-avatar").GetAttribute("aria-label").ShouldBe("Sam Example");
 
+        void ItShouldMakeTheAvatarTheTriggerOfTheUserMenu()
+        {
+            IElement trigger = document.Find("header button.mnl-menu__trigger");
+            trigger.GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
+            trigger.QuerySelector(".mnl-avatar").ShouldNotBeNull();
+            IElement panel = document.Find("#" + trigger.GetAttribute("popovertarget"));
+            panel.TextContent.ShouldContain("Signed in as");
+            panel.TextContent.ShouldContain("Sam Example");
+            panel.TextContent.ShouldContain("Sign out");
+        }
+
         void ItShouldRenderThePageInMain() => document.Find("main").TextContent.Trim().ShouldBe("Page");
+    }
+
+    [Test]
+    public async Task GivenNoOneIsSignedIn_WhenTheAppShellIsRendered_ThenThereIsNoUserMenu()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlAppShell>(new Dictionary<string, object?>
+        {
+            ["NavItems"] = NavItems,
+            ["CurrentPath"] = "/",
+            ["UserMenu"] = Rendered.Text("Sign out"),
+            ["ChildContent"] = Rendered.Text("Page")
+        });
+
+        document.QuerySelector(".mnl-menu").ShouldBeNull();
+        document.QuerySelector(".mnl-avatar").ShouldBeNull();
     }
 
     [Test]

@@ -20,7 +20,7 @@ flowchart LR
     subgraph Shell[MnlAppShell]
         Nav[Primary navigation]
         subgraph Column[ ]
-            Header[Header: theme toggle, avatar, sign out]
+            Header[Header: theme toggle, avatar menu]
             Content[main: the page]
         end
     end
@@ -30,7 +30,7 @@ flowchart LR
 - **Navigation.** One `<nav>` that CSS lays out two ways:
   - Below 64rem wide, a tab bar fixed to the bottom of the screen.
   - From 64rem up, a sidebar on the left with the Menlo name.
-- **Header.** The theme toggle, the signed-in person's avatar (their initials) and a sign-out button.
+- **Header.** The theme toggle and the signed-in person's avatar (their initials). The avatar is the trigger of a menu (`MnlMenu`, labelled "Account menu for {name}") that shows who is signed in and holds the content the page passes in `UserMenu`. `AppPage` passes the sign-out form.
 - **Content area.** A `<main>` element with the page width capped and padded. It leaves space at the bottom on small screens so the tab bar doesn't cover content.
 
 ## Navigation items
@@ -78,16 +78,13 @@ The document has a panel host (`#mnl-panel-host`) after the shell. A form or con
 
 ## Signing out
 
-The sign-out button is a form that posts to `/auth/logout`. It isn't boosted, because the response redirects to Microsoft.
+Sign out is in the avatar menu: a form that posts to `/auth/logout`, with `hx-boost="false"` because the response redirects to Microsoft. The submit button has `data-testid="sign-out-button"`.
 
 ## Accessibility
 
 - The navigation is a `<nav>` labelled "Primary navigation". The page is in `<main>`.
 - The header is a `<header>` element. The theme button is labelled "Switch between light and dark mode".
+- The avatar menu is a native popover: the trigger is a button reached with Tab, Enter or Space opens it, Tab moves into it, and Escape or a click outside closes it. Escape returns focus to the trigger.
 - Links and buttons have a visible focus ring, and transitions are off when the system asks for reduced motion.
 - Panels are native `<dialog>` elements, so the browser traps focus and closes them on Escape.
 - There is no skip-to-content link yet.
-
-## Not in the shell
-
-The shell has no user menu, breadcrumbs or footer.

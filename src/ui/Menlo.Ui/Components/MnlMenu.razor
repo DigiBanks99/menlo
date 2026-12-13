@@ -1,0 +1,40 @@
+@inherits MnlComponent
+@*
+    A drop-down opened from a trigger: the person's avatar, a "more" button. ChildContent is the menu's
+    content, so a host can put anything in it: a heading, links, a form with a button.
+    It is built on the native popover attribute, so it works without script: Enter or Space on the
+    trigger opens it, Escape and a click outside close it, and Escape returns focus to the trigger.
+    Use MnlPanel for a modal task and MnlDisclosure for a row that expands in the page.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-menu")">
+    <button type="button"
+            class="mnl-menu__trigger"
+            popovertarget="@Id"
+            aria-controls="@Id"
+            aria-label="@Label"
+            data-testid="mnl-menu-trigger">@Trigger</button>
+    <div id="@Id"
+         class="mnl-menu__panel"
+         popover="auto"
+         role="group"
+         aria-label="@Label"
+         data-testid="mnl-menu-panel">@ChildContent</div>
+</div>
+
+@code {
+    /// <summary>The id of the menu's panel. The trigger points to it, so it must be unique in the page.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>The accessible name of the trigger and of the menu, such as "Account menu for Sam Example".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>What the trigger shows: an avatar, an icon.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment? Trigger { get; set; }
+
+    /// <summary>The menu's content.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

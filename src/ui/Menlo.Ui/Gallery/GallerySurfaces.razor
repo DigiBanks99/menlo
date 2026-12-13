@@ -142,6 +142,20 @@
         </MnlStack>
     </GalleryExample>
 
+    <GalleryExample Id="menu" Title="Menu"
+                    Description="A drop-down opened from a trigger, such as the avatar in the header. It is built on the native popover attribute, so it works without script: Enter or Space opens it, Escape or a click outside closes it, and Escape returns focus to the trigger. Put anything in it."
+                    Code="@MenuCode">
+        <MnlMenu Id="gallery-menu" Label="Account menu for Sam Example" data-testid="menu">
+            <Trigger>
+                <MnlAvatar Name="Sam Example" Size="MnlSize.Sm" />
+            </Trigger>
+            <ChildContent>
+                <MnlText Weight="MnlWeight.Semibold">Sam Example</MnlText>
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.LogOut">Sign out</MnlButton>
+            </ChildContent>
+        </MnlMenu>
+    </GalleryExample>
+
     <GalleryExample Id="photos" Title="Photos"
                     Description="Pictures to look at closely, such as a slip beside the form that records it. A tap shows one full screen, with no script: the full-screen view is the element the link points to, so Back closes it too."
                     Code="@PhotosCode">
@@ -231,6 +245,18 @@
             <Summary>Housing</Summary>
             <ChildContent>...child rows...</ChildContent>
         </MnlDisclosure>
+        """;
+
+    private const string MenuCode = """
+        <MnlMenu Id="account-menu" Label="Account menu for Sam Example">
+            <Trigger><MnlAvatar Name="Sam Example" Size="MnlSize.Sm" /></Trigger>
+            <ChildContent>
+                <MnlText Weight="MnlWeight.Semibold">Sam Example</MnlText>
+                <form method="post" action="/auth/logout">
+                    <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Ghost">Sign out</MnlButton>
+                </form>
+            </ChildContent>
+        </MnlMenu>
         """;
 
     private const string PhotosCode = """

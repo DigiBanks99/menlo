@@ -1,0 +1,43 @@
+.mnl-menu {
+  display: inline-flex;
+}
+
+.mnl-menu__trigger {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  border-radius: var(--mnl-radius-full);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The panel is in the top layer, so it is placed against the trigger that opened it (the popover's
+   implicit anchor), and falls back to the top right corner of the screen where that isn't supported */
+.mnl-menu__panel {
+  position: fixed;
+  inset: var(--mnl-space-16) var(--mnl-space-4) auto auto;
+  min-width: 14rem;
+  max-width: calc(100vw - 2 * var(--mnl-space-4));
+  margin: 0;
+  padding: var(--mnl-space-3);
+  border: var(--mnl-border-width) solid var(--mnl-border);
+  border-radius: var(--mnl-radius-xl);
+  background-color: var(--mnl-surface);
+  box-shadow: var(--mnl-shadow-md);
+  color: var(--mnl-text);
+}
+
+.mnl-menu__panel:popover-open {
+  display: grid;
+  gap: var(--mnl-space-3);
+}
+
+@supports (position-area: bottom span-left) {
+  .mnl-menu__panel {
+    inset: auto;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+    margin-block: var(--mnl-space-2);
+  }
+}
