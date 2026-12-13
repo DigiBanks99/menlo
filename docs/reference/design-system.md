@@ -21,7 +21,7 @@ Every colour, size and shadow is a CSS custom property in `wwwroot/css/tokens.cs
 | Charts | `--mnl-chart-1` to `--mnl-chart-8` |
 | Type | `--mnl-font`, `--mnl-text-xs` to `--mnl-text-5xl`, `--mnl-weight-*`, `--mnl-leading-*` |
 | Spacing | `--mnl-space-1` to `--mnl-space-16`, a 4px scale |
-| Shape | `--mnl-radius-sm` to `--mnl-radius-full`, `--mnl-shadow-sm`, `--mnl-shadow-md`, `--mnl-focus-ring` |
+| Shape | `--mnl-radius-sm` to `--mnl-radius-full`, `--mnl-border-width` (2px, on controls and frames), `--mnl-shadow-sm`, `--mnl-shadow-md`, `--mnl-shadow-raised` (controls and cards), `--mnl-focus-ring` |
 
 ### Theme
 
@@ -61,7 +61,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlBadge` | A solid pill for a status: Active, On track. |
 | `MnlTag` | A soft tint for a label that isn't a status: a flow, an attribution, a count. |
 | `MnlAvatar` | A person, shown as their initials. |
-| `MnlSegmented` | Mutually exclusive views, such as Yearly and Monthly. |
+| `MnlSegmented` | Mutually exclusive views, such as Yearly and Monthly. One joined, pill-shaped group that never wraps: it scrolls sideways inside its frame. |
 | `MnlThemeToggle` | The light and dark switch. |
 
 ### Surfaces and feedback

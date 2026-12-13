@@ -5,10 +5,10 @@
   width: 100%;
   min-height: 2.75rem;
   padding-inline: var(--mnl-space-3);
-  border: 1px solid var(--mnl-border);
+  border: var(--mnl-border-width) solid var(--mnl-border);
   border-radius: var(--mnl-radius-md);
   background-color: var(--mnl-surface);
-  box-shadow: var(--mnl-shadow-sm);
+  box-shadow: var(--mnl-shadow-raised);
   transition:
     border-color var(--mnl-duration),
     box-shadow var(--mnl-duration);

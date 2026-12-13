@@ -115,8 +115,10 @@
     --mnl-radius-xl: 1rem;
     --mnl-radius-2xl: 1.75rem;
     --mnl-radius-full: 999px;
+    --mnl-border-width: 2px;
     --mnl-shadow-sm: 0 1px 2px rgb(0 0 0 / 8%);
     --mnl-shadow-md: 0 4px 12px rgb(0 0 0 / 12%), 0 1px 3px rgb(0 0 0 / 8%);
+    --mnl-shadow-raised: 0 1px 2px rgb(0 0 0 / 6%), 0 3px 8px rgb(0 0 0 / 7%);
     --mnl-focus-ring: 0 0 0 2px var(--mnl-bg), 0 0 0 4px var(--mnl-accent);
 
     /* Layout */
