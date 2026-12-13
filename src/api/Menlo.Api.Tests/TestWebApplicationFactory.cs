@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.AI.Interfaces;
 using Menlo.Api.Receipts;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Tracing;
 using Menlo.Application.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.Errors;
@@ -21,6 +22,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using NSubstitute;
+using System.Diagnostics;
 
 namespace Menlo.Api.Tests;
 
@@ -230,6 +232,19 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IStartupFilter>(_ => new DelegateStartupFilter(ConfigureApp));
             }
         });
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        using Activity? activity = TestTracing.Source.StartActivity("host.create");
+        return base.CreateHost(builder);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        using Activity? activity = TestTracing.Source.StartActivity("host.dispose");
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
     }
 
     protected override void ConfigureClient(HttpClient client)

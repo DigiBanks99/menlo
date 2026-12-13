@@ -110,4 +110,5 @@ gh issue list --state open --label ready-for-agent -L 200 --json number,labels,p
 - Database and browser tests start PostgreSQL with Testcontainers, which needs a Docker-compatible engine pipe. Where there is none, browser tests (`PostgresApiFixture`) can use `MENLO_TEST_POSTGRES`, a connection string for an empty database.
 - `BannedSymbols.txt` (BannedApiAnalyzers, in every project) bans `DateTime.Now`/`UtcNow`/`Today` and `DateTimeOffset.Now`/`UtcNow`, and `RS0030` is an error: read `TimeProvider` and test with `FakeTimeProvider`.
 - `Menlo.Api` builds its minimal API endpoints at compile time (`EnableRequestDelegateGenerator`), so each test host starts in tens of milliseconds, not a second. Mark service parameters `[FromServices]`: the generator reads an unmarked one as a possible JSON body.
+- Set `MENLO_TEST_TRACE=<file>` to write every span of a test run (TUnit, test host, ASP.NET Core, Npgsql) as JSON Lines; see `docs/guides/testing-howto.md`.
 - Vendored front-end files (htmx, fonts) live in `src/ui/Menlo.Ui/wwwroot`; versions and sources are in `wwwroot/vendor/README.md`. Dependabot doesn't see them.
