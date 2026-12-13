@@ -325,7 +325,7 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     {
         IChatService mockChatService = Substitute.For<IChatService>();
         mockChatService
-            .GetResponseAsync(Arg.Any<string>())
+            .GetResponseAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult("AI service is working"));
 
         IVisionService mockVisionService = Substitute.For<IVisionService>();
