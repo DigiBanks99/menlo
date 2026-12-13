@@ -86,7 +86,7 @@ public static class ReceiptEndpoints
     private static async Task<IResult> Send(
         int year,
         HttpRequest request,
-        ReceiptHandlers handlers,
+        [FromServices] ReceiptHandlers handlers,
         CancellationToken cancellationToken)
     {
         if (await ReceiptUpload.ReadAsync(request, cancellationToken) is not { } upload)
@@ -107,15 +107,15 @@ public static class ReceiptEndpoints
                 extensions: new Dictionary<string, object?> { ["code"] = sent.Error.Code });
     }
 
-    private static async Task<IResult> List(int year, ReceiptHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> List(int year, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken) =>
         Results.Ok(await handlers.ListAsync(year, cancellationToken));
 
-    private static async Task<IResult> Get(int year, Guid id, ReceiptHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> Get(int year, Guid id, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.GetAsync(year, id, cancellationToken) is { } receipt
             ? Results.Ok(receipt)
             : Results.NotFound();
 
-    private static async Task<IResult> Check(int year, Guid id, ReceiptHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Check(int year, Guid id, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken)
     {
         Result<ReceiptCheckDto, ReceiptError> check = await handlers.CheckAsync(year, id, cancellationToken);
 
@@ -126,7 +126,7 @@ public static class ReceiptEndpoints
         int year,
         Guid id,
         RecordPaymentRequest request,
-        ReceiptHandlers handlers,
+        [FromServices] ReceiptHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, cancellationToken);
@@ -157,13 +157,13 @@ public static class ReceiptEndpoints
         int year,
         Guid id,
         int n,
-        ReceiptHandlers handlers,
+        [FromServices] ReceiptHandlers handlers,
         CancellationToken cancellationToken) =>
         await handlers.GetPhotoAsync(year, id, n, cancellationToken) is { } jpeg
             ? Results.File(jpeg, "image/jpeg")
             : Results.NotFound();
 
-    private static async Task<IResult> Discard(int year, Guid id, ReceiptHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> Discard(int year, Guid id, [FromServices] ReceiptHandlers handlers, CancellationToken cancellationToken) =>
         await handlers.DiscardAsync(year, id, cancellationToken)
             ? Results.NoContent()
             : Results.NotFound();

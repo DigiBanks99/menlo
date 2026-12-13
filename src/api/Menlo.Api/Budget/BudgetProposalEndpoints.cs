@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -74,7 +75,7 @@ public static class BudgetProposalEndpoints
         return api;
     }
 
-    private static async Task<IResult> List(int year, BudgetProposalHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> List(int year, [FromServices] BudgetProposalHandlers handlers, CancellationToken cancellationToken)
     {
         IReadOnlyList<ProposalDto>? proposals = await handlers.ListAsync(year, cancellationToken);
 
@@ -86,7 +87,7 @@ public static class BudgetProposalEndpoints
     private static async Task<IResult> Create(
         int year,
         CreateProposalRequest request,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<ProposalDto, BudgetError> created = await handlers.CreateAsync(year, request, cancellationToken);
@@ -106,7 +107,7 @@ public static class BudgetProposalEndpoints
         int year,
         Guid proposalId,
         RenameProposalRequest request,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<ProposalDto, BudgetError> renamed = await handlers.RenameAsync(year, proposalId, request, cancellationToken);
@@ -126,7 +127,7 @@ public static class BudgetProposalEndpoints
     private static async Task<IResult> Dismiss(
         int year,
         Guid proposalId,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> dismissed = await handlers.DismissAsync(year, proposalId, cancellationToken);
@@ -143,7 +144,7 @@ public static class BudgetProposalEndpoints
     private static async Task<IResult> Commit(
         int year,
         Guid proposalId,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PlanDto, BudgetError> committed = await handlers.CommitAsync(year, proposalId, cancellationToken);
@@ -164,7 +165,7 @@ public static class BudgetProposalEndpoints
         int year,
         Guid proposalId,
         StageProposalChangeRequest request,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<ProposalChangeDto, BudgetError> staged = await handlers.StageAsync(year, proposalId, request, cancellationToken);
@@ -190,7 +191,7 @@ public static class BudgetProposalEndpoints
         int year,
         Guid proposalId,
         Guid changeId,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> takenOut = await handlers.TakeOutAsync(year, proposalId, changeId, cancellationToken);

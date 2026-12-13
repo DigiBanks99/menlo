@@ -7,6 +7,7 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
+using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using static Menlo.Api.Ui.Budgets.BudgetResponses;
 using IResult = Microsoft.AspNetCore.Http.IResult;
@@ -54,8 +55,8 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -68,9 +69,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -87,9 +88,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -174,9 +175,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetLineHandlers lineHandlers,
-        MemberHandlers memberHandlers,
-        TimeProvider time,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        [FromServices] MemberHandlers memberHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
@@ -193,11 +194,11 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetLineHandlers lineHandlers,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        MemberHandlers memberHandlers,
-        TimeProvider time,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] MemberHandlers memberHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -273,9 +274,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetLineHandlers lineHandlers,
-        RentalUnitHandlers rentalUnitHandlers,
-        TimeProvider time,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        [FromServices] RentalUnitHandlers rentalUnitHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
@@ -292,11 +293,11 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetLineHandlers lineHandlers,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        RentalUnitHandlers rentalUnitHandlers,
-        TimeProvider time,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] RentalUnitHandlers rentalUnitHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -378,9 +379,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -397,9 +398,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -469,8 +470,8 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         int month,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -503,9 +504,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -522,9 +523,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -588,8 +589,8 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         Guid changeId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -622,9 +623,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -641,9 +642,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -720,8 +721,8 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         Guid variationId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -754,10 +755,10 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        BudgetTriggerHandlers triggerHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetTriggerHandlers triggerHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -775,10 +776,10 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        BudgetTriggerHandlers triggerHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetTriggerHandlers triggerHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -905,8 +906,8 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         Guid changeId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -939,9 +940,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
@@ -960,9 +961,9 @@ internal static class BudgetAdjustEndpoints
         int year,
         Guid lineId,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
-        TimeProvider time,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -1049,8 +1050,8 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         int month,
         HttpContext context,
-        BudgetPlanHandlers planHandlers,
-        BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);

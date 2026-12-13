@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -103,7 +104,7 @@ public static class BudgetLineEndpoints
     private static async Task<IResult> AddLine(
         int year,
         AddLineRequest request,
-        BudgetLineHandlers handlers,
+        [FromServices] BudgetLineHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<LineDto, BudgetError> added = await handlers.AddLineAsync(year, request, cancellationToken);
@@ -126,7 +127,7 @@ public static class BudgetLineEndpoints
     private static async Task<IResult> GetLine(
         int year,
         Guid lineId,
-        BudgetLineHandlers handlers,
+        [FromServices] BudgetLineHandlers handlers,
         CancellationToken cancellationToken) =>
         await handlers.GetLineAsync(year, lineId, cancellationToken) is { } line
             ? Results.Ok(line)
@@ -139,7 +140,7 @@ public static class BudgetLineEndpoints
         int year,
         Guid lineId,
         EditLineRequest request,
-        BudgetLineHandlers handlers,
+        [FromServices] BudgetLineHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<LineDto, BudgetError> edited = await handlers.EditLineAsync(year, lineId, request, cancellationToken);
@@ -163,7 +164,7 @@ public static class BudgetLineEndpoints
     private static async Task<IResult> RemoveLine(
         int year,
         Guid lineId,
-        BudgetLineHandlers handlers,
+        [FromServices] BudgetLineHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> removed = await handlers.RemoveLineAsync(year, lineId, cancellationToken);
@@ -180,15 +181,15 @@ public static class BudgetLineEndpoints
         };
     }
 
-    private static async Task<IResult> ListMembers(MemberHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> ListMembers([FromServices] MemberHandlers handlers, CancellationToken cancellationToken) =>
         Results.Ok(await handlers.ListAsync(cancellationToken));
 
-    private static async Task<IResult> ListTags(BeneficiaryTagHandlers handlers, CancellationToken cancellationToken) =>
+    private static async Task<IResult> ListTags([FromServices] BeneficiaryTagHandlers handlers, CancellationToken cancellationToken) =>
         Results.Ok(await handlers.ListAsync(cancellationToken));
 
     private static async Task<IResult> GetTag(
         Guid id,
-        BeneficiaryTagHandlers handlers,
+        [FromServices] BeneficiaryTagHandlers handlers,
         CancellationToken cancellationToken) =>
         await handlers.GetAsync(id, cancellationToken) is { } tag
             ? Results.Ok(tag)
@@ -196,7 +197,7 @@ public static class BudgetLineEndpoints
 
     private static async Task<IResult> CreateTag(
         BeneficiaryTagRequest request,
-        BeneficiaryTagHandlers handlers,
+        [FromServices] BeneficiaryTagHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<BeneficiaryTagDto, BudgetError> created = await handlers.CreateAsync(request.Name, cancellationToken);
@@ -211,7 +212,7 @@ public static class BudgetLineEndpoints
     private static async Task<IResult> RenameTag(
         Guid id,
         BeneficiaryTagRequest request,
-        BeneficiaryTagHandlers handlers,
+        [FromServices] BeneficiaryTagHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<BeneficiaryTagDto, BudgetError> renamed = await handlers.RenameAsync(id, request.Name, cancellationToken);

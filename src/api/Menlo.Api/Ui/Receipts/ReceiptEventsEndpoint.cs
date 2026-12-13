@@ -3,6 +3,7 @@ using Menlo.Api.Receipts;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using System.Text;
 
 namespace Menlo.Api.Ui.Receipts;
@@ -34,7 +35,7 @@ internal static class ReceiptEventsEndpoint
         return api;
     }
 
-    private static async Task Stream(HttpContext context, ReceiptEvents events, ReceiptHandlers handlers, IConfiguration configuration)
+    private static async Task Stream(HttpContext context, [FromServices] ReceiptEvents events, [FromServices] ReceiptHandlers handlers, [FromServices] IConfiguration configuration)
     {
         TimeSpan heartbeat = configuration.GetValue(HeartbeatKey, DefaultHeartbeat);
         CancellationToken cancellationToken = context.RequestAborted;

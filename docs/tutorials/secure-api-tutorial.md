@@ -52,12 +52,12 @@ This ensures that only users satisfying the `CanViewBudget` policy (Admins, User
 
 ## Step 3: Accessing User Information
 
-If you need to access the current user's ID or claims, inject `ClaimsPrincipal` or use `HttpContext`.
+If you need to access the current user's ID or claims, inject `ClaimsPrincipal` or use `HttpContext`. Mark each service parameter `[FromServices]`: the API builds its request delegates at compile time with the Request Delegate Generator, which can't tell a service from a JSON body otherwise.
 
 ```csharp
 private static async Task<IResult> HandleAsync(
     ClaimsPrincipal user,
-    IBudgetService service,
+    [FromServices] IBudgetService service,
     CancellationToken cancellationToken)
 {
     var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;

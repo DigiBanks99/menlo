@@ -7,6 +7,7 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
+using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -40,8 +41,8 @@ internal static class BudgetPaymentsEndpoints
         Guid lineId,
         int month,
         HttpContext context,
-        BudgetPaymentsLoader loader,
-        PaymentHandlers handlers,
+        [FromServices] BudgetPaymentsLoader loader,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         BudgetPaymentFormModel? form = await loader.ReadFormAsync(year, lineId, month, context, cancellationToken);
@@ -78,7 +79,7 @@ internal static class BudgetPaymentsEndpoints
         int month,
         Guid paymentId,
         HttpContext context,
-        BudgetPaymentsLoader loader,
+        [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
         BudgetPaymentItem? row = await loader.RowAsync(year, lineId, month, paymentId, cancellationToken);
@@ -93,7 +94,7 @@ internal static class BudgetPaymentsEndpoints
         int month,
         Guid paymentId,
         HttpContext context,
-        BudgetPaymentsLoader loader,
+        [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
         BudgetPaymentFormModel? form = await loader.LoadChangeFormAsync(year, lineId, month, paymentId, cancellationToken);
@@ -109,8 +110,8 @@ internal static class BudgetPaymentsEndpoints
         int month,
         Guid paymentId,
         HttpContext context,
-        BudgetPaymentsLoader loader,
-        PaymentHandlers handlers,
+        [FromServices] BudgetPaymentsLoader loader,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         BudgetPaymentFormModel? form = await loader.ReadFormAsync(year, lineId, month, context, cancellationToken);
@@ -147,7 +148,7 @@ internal static class BudgetPaymentsEndpoints
         int year,
         Guid paymentId,
         HttpContext context,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<Error> removed = await handlers.RemoveAsync(year, paymentId, cancellationToken);
@@ -165,7 +166,7 @@ internal static class BudgetPaymentsEndpoints
         Guid paymentId,
         Guid splitId,
         HttpContext context,
-        BudgetPaymentsLoader loader,
+        [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
         BudgetPaymentItem? row = await loader.CategoryRowAsync(year, categoryId, month, paymentId, splitId, cancellationToken);
@@ -181,7 +182,7 @@ internal static class BudgetPaymentsEndpoints
         Guid paymentId,
         Guid splitId,
         HttpContext context,
-        BudgetPaymentsLoader loader,
+        [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
         BudgetPaymentSortModel? form = await loader.LoadSortFormAsync(year, categoryId, month, paymentId, splitId, string.Empty, FormErrors.None, cancellationToken);
@@ -196,8 +197,8 @@ internal static class BudgetPaymentsEndpoints
         Guid paymentId,
         Guid splitId,
         HttpContext context,
-        BudgetPaymentsLoader loader,
-        PaymentHandlers handlers,
+        [FromServices] BudgetPaymentsLoader loader,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -229,7 +230,7 @@ internal static class BudgetPaymentsEndpoints
         Guid lineId,
         int month,
         HttpContext context,
-        BudgetPaymentsLoader loader,
+        [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
         BudgetPaymentFormModel? form = await loader.ReadFormAsync(year, lineId, month, context, cancellationToken);
@@ -248,7 +249,7 @@ internal static class BudgetPaymentsEndpoints
         Guid lineId,
         int month,
         HttpContext context,
-        PaymentHandlers handlers,
+        [FromServices] PaymentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> recorded = await handlers.RecordNothingThisMonthAsync(year, lineId, month, cancellationToken);

@@ -13,6 +13,7 @@ using Menlo.Api.Receipts;
 using Menlo.Api.Ui;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Application.Common;
+using Microsoft.AspNetCore.Mvc;
 using Scalar.AspNetCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -83,7 +84,7 @@ apiGroup.MapReceiptEvents();
 
 // Add simple AI health check endpoint
 apiGroup
-    .MapGet("/ai/health", async (IChatService chatService, CancellationToken cancellationToken) =>
+    .MapGet("/ai/health", async ([FromServices] IChatService chatService, CancellationToken cancellationToken) =>
     {
         try
         {

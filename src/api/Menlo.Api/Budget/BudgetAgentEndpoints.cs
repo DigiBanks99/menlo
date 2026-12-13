@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Features;
 using Menlo.Lib.Budget.Errors;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Budget;
@@ -50,7 +51,7 @@ public static class BudgetAgentEndpoints
         return api;
     }
 
-    private static async Task<IResult> StartRun(int year, BudgetAgentHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> StartRun(int year, [FromServices] BudgetAgentHandlers handlers, CancellationToken cancellationToken)
     {
         Result<AgentRunDto, BudgetError> started = await handlers.StartRunAsync(year, cancellationToken);
 
@@ -59,7 +60,7 @@ public static class BudgetAgentEndpoints
             : BudgetEndpoints.Problem(started.Error, "The year has no budget", StatusCodes.Status404NotFound);
     }
 
-    private static async Task<IResult> Status(int year, BudgetAgentHandlers handlers, CancellationToken cancellationToken)
+    private static async Task<IResult> Status(int year, [FromServices] BudgetAgentHandlers handlers, CancellationToken cancellationToken)
     {
         Result<AgentStatusDto, BudgetError> status = await handlers.StatusAsync(year, cancellationToken);
 

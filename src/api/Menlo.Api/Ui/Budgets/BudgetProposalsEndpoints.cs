@@ -4,6 +4,7 @@ using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
+using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -39,7 +40,7 @@ internal static class BudgetProposalsEndpoints
     private static async Task<IResult> CheckNow(
         int year,
         HttpContext context,
-        BudgetAgentHandlers handlers,
+        [FromServices] BudgetAgentHandlers handlers,
         CancellationToken cancellationToken)
     {
         Result<AgentRunDto, BudgetError> run = await handlers.StartRunAsync(year, cancellationToken);
@@ -57,7 +58,7 @@ internal static class BudgetProposalsEndpoints
     private static async Task<IResult> Create(
         int year,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -81,8 +82,8 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
-        BudgetPlanHandlers plans,
+        [FromServices] BudgetProposalHandlers handlers,
+        [FromServices] BudgetPlanHandlers plans,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -101,7 +102,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -115,7 +116,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -149,7 +150,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -184,7 +185,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -220,7 +221,7 @@ internal static class BudgetProposalsEndpoints
         Guid proposalId,
         Guid changeId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         UnitResult<BudgetError> takenOut = await handlers.TakeOutAsync(year, proposalId, changeId, cancellationToken);
@@ -240,7 +241,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -265,7 +266,7 @@ internal static class BudgetProposalsEndpoints
     private static async Task<IResult> StopWork(
         int year,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         ProposalDto? working = await BudgetWork.CurrentAsync(context, year, handlers, cancellationToken);
@@ -282,7 +283,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -309,7 +310,7 @@ internal static class BudgetProposalsEndpoints
         int year,
         Guid proposalId,
         HttpContext context,
-        BudgetProposalHandlers handlers,
+        [FromServices] BudgetProposalHandlers handlers,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ProposalDto>? proposals = await handlers.ListAsync(year, cancellationToken);

@@ -174,8 +174,8 @@ public static class McpExtensions
 
     private static IResult ProtectedResourceMetadata(
         HttpContext context,
-        IOptions<McpOptions> mcp,
-        IConfiguration configuration)
+        [FromServices] IOptions<McpOptions> mcp,
+        [FromServices] IConfiguration configuration)
     {
         string origin = $"{context.Request.Scheme}://{context.Request.Host}";
         string instance = configuration["AzureAd:Instance"] is { Length: > 0 } configured
