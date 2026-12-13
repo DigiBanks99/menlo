@@ -49,6 +49,7 @@ Tone carries meaning, not decoration: `Success` good, `Warning` needs attention 
 ## Tokens and styles
 
 - Colours, sizes and shadows come from `wwwroot/css/tokens.css`. Use the **role** tokens (`--mnl-surface`, `--mnl-text`, `--mnl-subtext`, `--mnl-accent`, `--mnl-success`, `--mnl-*-soft`, `--mnl-space-*`, `--mnl-radius-*`). Use `--ctp-*` palette tokens only to define a new role.
+- Controls (buttons, inputs, selects, segmented) and frames (card, disclosure, panel) use `--mnl-border-width` borders in `--mnl-border`; controls and cards use `--mnl-shadow-raised`, the panel `--mnl-shadow-md`. Buttons and the segmented group are pills.
 - Never write a hex value or pixel spacing in a component or page. Add a token first.
 - Light is Catppuccin Latte, dark is Mocha, via `light-dark(latte, mocha)` on each palette token. A new role that differs by theme uses `light-dark()` too. Text on an accent or status fill is `--mnl-on-accent` in both themes.
 - Component CSS lives in `Thing.razor.css` (scoped). Style variants with `data-*` attributes (`.mnl-button[data-variant='ghost']`), set from enums via `Css.Token(...)`.

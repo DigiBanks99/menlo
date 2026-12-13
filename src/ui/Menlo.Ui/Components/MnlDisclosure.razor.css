@@ -7,7 +7,8 @@
   align-items: center;
   gap: var(--mnl-space-3);
   padding: var(--mnl-space-3) var(--mnl-space-4);
-  border: 1px solid var(--mnl-border-subtle);
+  border: var(--mnl-border-width) solid var(--mnl-border);
+  box-shadow: var(--mnl-shadow-raised);
   border-radius: var(--mnl-radius-xl);
   background-color: var(--mnl-surface);
   list-style: none;

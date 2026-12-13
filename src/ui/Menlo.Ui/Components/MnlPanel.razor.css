@@ -24,7 +24,7 @@
   flex-direction: column;
   max-height: calc(100dvh - 2rem);
   overflow: hidden;
-  border: 1px solid var(--mnl-border-subtle);
+  border: var(--mnl-border-width) solid var(--mnl-border);
   border-radius: var(--mnl-radius-2xl) var(--mnl-radius-2xl) 0 0;
   background-color: var(--mnl-surface);
   box-shadow: var(--mnl-shadow-md);

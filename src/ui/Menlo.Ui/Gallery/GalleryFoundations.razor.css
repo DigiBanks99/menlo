@@ -107,4 +107,6 @@
 .gallery-shape[data-radius='full'] { border-radius: var(--mnl-radius-full); }
 
 .gallery-shape[data-shadow='sm'] { border-color: transparent; background-color: var(--mnl-surface); box-shadow: var(--mnl-shadow-sm); }
+.gallery-shape[data-shadow='raised'] { border-color: transparent; background-color: var(--mnl-surface); box-shadow: var(--mnl-shadow-raised); }
+.gallery-shape[data-border='width'] { border: var(--mnl-border-width) solid var(--mnl-border); background-color: var(--mnl-surface); }
 .gallery-shape[data-shadow='md'] { border-color: transparent; background-color: var(--mnl-surface); box-shadow: var(--mnl-shadow-md); }
