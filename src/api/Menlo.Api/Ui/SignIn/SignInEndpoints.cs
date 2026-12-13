@@ -1,3 +1,4 @@
+using Menlo.Api.Auth;
 using Menlo.Api.Ui.Shared;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -17,7 +18,7 @@ internal static class SignInEndpoints
         string? error = null)
     {
         // Only local addresses, so the sign-in page can't be used to bounce someone to another site
-        string target = IsLocalUrl(returnUrl) ? returnUrl! : "/";
+        string target = LocalUrl.OrRoot(returnUrl);
 
         if (context.User.Identity?.IsAuthenticated == true)
         {
@@ -30,9 +31,4 @@ internal static class SignInEndpoints
 
         return Render.Page<SignInPage>(context, model);
     }
-
-    private static bool IsLocalUrl(string? url) =>
-        !string.IsNullOrEmpty(url)
-        && url[0] == '/'
-        && (url.Length == 1 || (url[1] != '/' && url[1] != '\\'));
 }

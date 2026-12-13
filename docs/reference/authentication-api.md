@@ -64,8 +64,8 @@ Because the session is a cookie, state-changing API calls need an anti-forgery t
 
 | Endpoint            | Auth                         | Does                                                                                                                                       |
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /auth/login`   | Anonymous                    | Starts sign-in. `returnUrl` must be relative; anything else becomes `/`, which prevents open redirects.                                     |
-| `POST /auth/logout` | Signed in                    | Signs out of the cookie and Entra ID sessions, then redirects to `returnUrl`.                                                               |
+| `GET /auth/login`   | Anonymous                    | Starts sign-in. `returnUrl` must be a local path (one `/` at the start, not `//` or `/\`); anything else becomes `/`, which prevents open redirects.                                     |
+| `POST /auth/logout` | Signed in                    | Signs out of the cookie and Entra ID sessions, then redirects to `returnUrl`, which must be a local path; anything else becomes `/`.                                                               |
 | `GET /auth/user`    | `RequireAuthenticated`       | Returns the current `UserProfile`. See [`GET /auth/user`](#get-authuser).                                                                  |
 
 Every endpoint under `/api` requires `RequireAuthenticated` and then [records the caller as the current user](#recording-the-caller-on-each-request).
