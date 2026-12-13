@@ -19,6 +19,10 @@ namespace Menlo.Api.Tests.E2E;
 [Category("E2E")]
 public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixture browser) : TestFixture
 {
+    // Reading runs in the background (the photo is converted, then the model reads and maps it), so on a cold runner it
+    // can take longer than an assertion's default 5 seconds even though it finishes. Only waits on the read use this.
+    private static readonly LocatorAssertionsToContainTextOptions UntilRead = new() { Timeout = 20_000 };
+
     private const string Slip = """
         { "total": 89.90, "date": "2026-11-27", "merchant": "Corner Shop",
           "isRefund": false, "lines": [ { "description": "Bread", "amount": 19.90 } ],
@@ -92,7 +96,7 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
 
         async Task ItShouldMoveItToReadyToCheckWithoutAReload()
         {
-            await Expect(status).ToContainTextAsync("Ready to check");
+            await Expect(status).ToContainTextAsync("Ready to check", UntilRead);
             await Expect(navBadge).ToContainTextAsync("1");
         }
 
@@ -149,7 +153,7 @@ public sealed class ReceiptsBrowserTests(PostgresApiFixture fixture, BrowserFixt
         await page.GetByTestId("receipt-photos").SetInputFilesAsync(
             new FilePayload { Name = "slip.jpg", MimeType = "image/jpeg", Buffer = TestPhotos.Jpeg(400, 600) });
         await page.GetByTestId("receipt-send").ClickAsync();
-        await Expect(page.GetByTestId("receipt-status")).ToContainTextAsync("Ready to check");
+        await Expect(page.GetByTestId("receipt-status")).ToContainTextAsync("Ready to check", UntilRead);
 
         await page.GetByTestId("receipt-check").ClickAsync();
         await ItShouldOpenTheCheckPageWithThePhotoBesideTheFilledInForm();
