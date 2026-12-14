@@ -116,7 +116,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 | Concept                            | Description                                             | Document                                                                                                   |
 | ---------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | **Blueberry Muffin AI**            | AI embedded throughout workflows, not separate features | [Concepts Guide](explanations/concepts-and-terminology.md#the-blueberry-muffin-approach-to-ai-integration) |
-| **CFO-COO Dynamic**                | Strategic vs operational family roles                   | [Concepts Guide](explanations/concepts-and-terminology.md#the-cfo-coo-family-dynamic)                      |
+| **CFO-COO Dynamic**                | Strategic vs operational family roles                   | [Concepts Guide](explanations/concepts-and-terminology.md#the-cfo-coo-household-dynamic)                      |
 | **Natural Workflow Preservation**  | Enhance existing habits, don't replace them             | [Concepts Guide](explanations/concepts-and-terminology.md#natural-workflow-preservation)                   |
 | **Privacy-First Local AI**         | All AI processing on home server                        | [Concepts Guide](explanations/concepts-and-terminology.md#privacy-first-local-ai)                          |
 | **Hybrid Cloud-Local**             | Cloudflare Tunnel + home server (the API serves the UI) | [ADR-005](decisions/adr-005-bundled-spa-hosting.md)                                                        |
