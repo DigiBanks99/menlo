@@ -4,14 +4,14 @@
 
 ```csharp
 // Menlo.Application/Common/MenloDbContext.cs
-public sealed class MenloDbContext : DbContext, IUserContext /*, IBudgetContext, etc. */
+public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
+    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext
 {
-    public MenloDbContext(DbContextOptions<MenloDbContext> options) : base(options) { }
-
-    // Shared / Auth
     public DbSet<User> Users => Set<User>();
+    public DbSet<Receipt> Receipts => Set<Receipt>();
+    public DbSet<BudgetAggregate> Budgets => Set<BudgetAggregate>();
 
-    // (Add other bounded context DbSets as they are introduced)
+    // Each bounded context's DbSets sit here, one slice interface per context
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,12 +37,11 @@ public sealed class MenloDbContext : DbContext, IUserContext /*, IBudgetContext,
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // Centrally map all strongly typed IDs (UserId, BudgetId, etc.) to uuid
-        // Pattern: any readonly record struct wrapping a Guid with a Value property
+        // Centrally map every strongly typed ID (UserId, BudgetId, ...) to uuid
         configurationBuilder
             .Properties<UserId>()
             .HaveConversion<UserIdValueConverter>();
-        // Add other typed ID converters here as new entities are introduced
+        // Add a converter line here for each new typed ID
     }
 }
 ```
@@ -53,29 +52,32 @@ public sealed class MenloDbContext : DbContext, IUserContext /*, IBudgetContext,
 // Menlo.Application/Common/ServiceCollectionExtensions.cs
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddMenloApplication(
-        this IServiceCollection services,
-        string connectionString)
+    public static IHostApplicationBuilder AddMenloApplication(this IHostApplicationBuilder builder)
     {
-        services.AddDbContext<MenloDbContext>((sp, options) =>
-        {
-            options
-                .UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
-                .UseSnakeCaseNamingConvention()
-                .AddInterceptors(
-                    sp.GetRequiredService<AuditingInterceptor>(),
-                    sp.GetRequiredService<SoftDeleteInterceptor>());
-        });
+        builder.Services
+            .AddSingleton(TimeProvider.System)
+            .AddScoped<CurrentUser>()
+            .AddScoped<IAuditStampFactory>(sp => new AuditStampFactory(sp.ResolveCurrentUser(), sp.GetRequiredService<TimeProvider>()))
+            .AddScoped<ISoftDeleteStampFactory>(sp => new SoftDeleteStampFactory(sp.ResolveCurrentUser(), sp.GetRequiredService<TimeProvider>()))
+            .AddScoped<AuditingInterceptor>()
+            .AddScoped<SoftDeleteInterceptor>()
+            .AddDbContext<MenloDbContext>((sp, options) =>
+            {
+                // The connection string is read from the "menlo" connection string
+                options
+                    .UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
+                    .UseSnakeCaseNamingConvention()
+                    .AddInterceptors(
+                        sp.GetRequiredService<AuditingInterceptor>(),
+                        sp.GetRequiredService<SoftDeleteInterceptor>());
+            });
 
-        // Interceptors
-        services.AddScoped<AuditingInterceptor>();
-        services.AddScoped<SoftDeleteInterceptor>();
+        // Slice interface registrations: each maps back to the same scoped MenloDbContext
+        builder.Services.AddScoped<IUserContext>(sp => sp.GetRequiredService<MenloDbContext>());
+        builder.Services.AddScoped<IBudgetContext>(sp => sp.GetRequiredService<MenloDbContext>());
+        builder.Services.AddScoped<IReceiptContext>(sp => sp.GetRequiredService<MenloDbContext>());
 
-        // Slice interface registrations
-        services.AddScoped<IUserContext>(sp => sp.GetRequiredService<MenloDbContext>());
-        // services.AddScoped<IBudgetContext>(sp => sp.GetRequiredService<MenloDbContext>());
-
-        return services;
+        return builder;
     }
 }
 ```
@@ -101,20 +103,25 @@ public sealed class UserEntityTypeConfiguration : IEntityTypeConfiguration<User>
     {
         builder.ToTable("users", "shared");
 
-        // Primary key — typed ID, mapped to uuid by central value converter
-        builder.HasKey(u => u.Id);
+        // Primary key: typed ID, mapped to uuid by the central value converter
+        builder.HasKey(user => user.Id);
 
-        // Required string constraints
-        builder.Property(u => u.Email).HasMaxLength(256).IsRequired();
-        builder.Property(u => u.DisplayName).HasMaxLength(100).IsRequired();
+        builder.Property(user => user.Id).ValueGeneratedNever();
 
-        // Unique index
-        builder.HasIndex(u => u.Email).IsUnique();
+        builder.Property(user => user.Email).HasMaxLength(320).IsRequired();
+        builder.Property(user => user.DisplayName).HasMaxLength(200).IsRequired();
 
-        // Note: audit columns (created_by, created_at, modified_by, modified_at)
-        // and soft-delete columns (is_deleted, deleted_at, deleted_by)
-        // are created automatically from the entity's interface implementations.
-        // No explicit configuration needed here.
+        // Audit columns (created_by, created_at, modified_by, modified_at) come from the AuditInfo value object
+        builder.HasAuditInfo(user => user.AuditInfo);
+
+        // Soft-delete columns (is_deleted, deleted_at, deleted_by)
+        builder.Property(user => user.IsDeleted).HasDefaultValue(false).IsRequired();
+        builder.Property(user => user.DeletedAt).IsRequired(false);
+        builder.Property(user => user.DeletedBy).IsRequired(false);
+
+        builder.HasIndex(user => user.ExternalId).IsUnique();
+
+        builder.Ignore(user => user.DomainEvents);
     }
 }
 ```
@@ -123,30 +130,31 @@ public sealed class UserEntityTypeConfiguration : IEntityTypeConfiguration<User>
 
 ```csharp
 // Menlo.Application/Common/Interceptors/AuditingInterceptor.cs
-public sealed class AuditingInterceptor : SaveChangesInterceptor
+internal sealed class AuditingInterceptor(IAuditStampFactory factory) : SaveChangesInterceptor
 {
-    private readonly IAuditStampFactory _factory;
-
-    public AuditingInterceptor(IAuditStampFactory factory) => _factory = factory;
-
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
-        if (eventData.Context is null) return base.SavingChangesAsync(eventData, result, cancellationToken);
-
-        foreach (var entry in eventData.Context.ChangeTracker.Entries<IAuditable>())
+        if (eventData.Context is null)
         {
-            var operation = entry.State switch
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        foreach (EntityEntry<IAuditable> entry in eventData.Context.ChangeTracker.Entries<IAuditable>())
+        {
+            AuditOperation? operation = entry.State switch
             {
                 EntityState.Added => AuditOperation.Create,
                 EntityState.Modified => AuditOperation.Update,
-                _ => (AuditOperation?)null
+                _ => null
             };
 
             if (operation.HasValue)
-                entry.Entity.Audit(_factory, operation.Value);
+            {
+                entry.Entity.Audit(factory, operation.Value);
+            }
         }
 
         return base.SavingChangesAsync(eventData, result, cancellationToken);
@@ -158,25 +166,26 @@ public sealed class AuditingInterceptor : SaveChangesInterceptor
 
 ```csharp
 // Menlo.Application/Common/Interceptors/SoftDeleteInterceptor.cs
-public sealed class SoftDeleteInterceptor : SaveChangesInterceptor
+internal sealed class SoftDeleteInterceptor(ISoftDeleteStampFactory factory) : SaveChangesInterceptor
 {
-    private readonly ISoftDeleteStampFactory _factory;
-
-    public SoftDeleteInterceptor(ISoftDeleteStampFactory factory) => _factory = factory;
-
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
         InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
     {
-        if (eventData.Context is null) return base.SavingChangesAsync(eventData, result, cancellationToken);
+        if (eventData.Context is null)
+        {
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
 
-        foreach (var entry in eventData.Context.ChangeTracker.Entries<ISoftDeletable>()
+        foreach (EntityEntry<ISoftDeletable> entry in eventData.Context.ChangeTracker
+            .Entries<ISoftDeletable>()
             .Where(e => e.State == EntityState.Deleted))
         {
             entry.State = EntityState.Modified;
-            var stamp = _factory.CreateStamp();
-            entry.Entity.MarkDeleted(stamp.ActorId, stamp.Timestamp);
+
+            ISoftDeletable deletable = entry.Entity;
+            deletable.Delete(factory);
         }
 
         return base.SavingChangesAsync(eventData, result, cancellationToken);
@@ -188,98 +197,125 @@ public sealed class SoftDeleteInterceptor : SaveChangesInterceptor
 
 ```csharp
 // Menlo.Application.Tests/Fixtures/PersistenceFixture.cs
-public sealed class PersistenceFixture : IAsyncLifetime
+public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder()
-        .WithImage("postgres:17")
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
         .Build();
 
     public IServiceProvider Services { get; private set; } = null!;
+
+    /// <summary>The app's clock. It stands still unless a test moves it.</summary>
+    public FakeTimeProvider Clock { get; } = new(TestClock.Start);
 
     public async Task InitializeAsync()
     {
         await _container.StartAsync();
 
-        var services = new ServiceCollection();
-        services.AddMenloApplication(_container.GetConnectionString());
-        services.AddScoped<IAuditStampFactory, TestAuditStampFactory>();
-        services.AddScoped<ISoftDeleteStampFactory, TestSoftDeleteStampFactory>();
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            EnvironmentName = Environments.Production
+        });
 
-        Services = services.BuildServiceProvider();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:menlo"] = $"{_container.GetConnectionString()};SSL Mode=Disable",
+            ["AzureAd:TenantId"] = "test-tenant-id"
+        });
+
+        builder.AddMenloApplication();
+        builder.Services.RemoveAll<TimeProvider>();
+        builder.Services.AddSingleton<TimeProvider>(Clock);
+        builder.Services.AddScoped<IAuditStampFactory, TestAuditStampFactory>();
+        builder.Services.AddScoped<ISoftDeleteStampFactory, TestSoftDeleteStampFactory>();
+
+        Services = builder.Services.BuildServiceProvider();
 
         // Apply all migrations to a clean database
-        using var scope = Services.CreateScope();
+        using IServiceScope scope = Services.CreateScope();
         await scope.ServiceProvider
             .GetRequiredService<MenloDbContext>()
             .Database.MigrateAsync();
     }
 
-    public async Task DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
 }
 
-// Test stub factories
-// The fixture registers a FakeTimeProvider as the app's TimeProvider
+// Test stub factories: stamp with a fixed user at the app's TimeProvider time
 public sealed class TestAuditStampFactory(TimeProvider time) : IAuditStampFactory
 {
     public static readonly UserId TestUserId = UserId.NewId();
+
     public AuditStamp CreateStamp() => new(TestUserId, time.GetUtcNow());
+}
+
+public sealed class TestSoftDeleteStampFactory(TimeProvider time) : ISoftDeleteStampFactory
+{
+    public SoftDeleteStamp CreateStamp() => new(TestAuditStampFactory.TestUserId, time.GetUtcNow());
 }
 ```
 
 ## Example integration test
 
+Tests use TUnit and Shouldly. The fixture is shared for the whole test session, and persistence tests run one at a time.
+
 ```csharp
-[Collection("Persistence")]
+[ClassDataSource<PersistenceFixture>(Shared = SharedType.PerTestSession)]
+[NotInParallel("Persistence")]
 public sealed class UserContextTests(PersistenceFixture fixture)
 {
-    [Fact]
-    public async Task GivenNewUser_WhenSaved_ThenCanBeRetrieved()
+    [Test]
+    public async Task SaveChangesAsync_WithNewUser_CanBeRetrieved()
     {
-        using var scope = fixture.Services.CreateScope();
-        var ctx = scope.ServiceProvider.GetRequiredService<IUserContext>();
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
 
-        var user = User.Create(new ExternalUserId("ext-123"), "test@menlo.app", "Test User", TestClock.Start).Value;
-        ctx.Users.Add(user);
-        await ctx.SaveChangesAsync();
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IUserContext context = scope.ServiceProvider.GetRequiredService<IUserContext>();
+
+        User user = User.Create(new ExternalUserId("ext-123"), "test@menlo.app", "Test User", TestClock.Start).Value;
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
 
         // Retrieve in a fresh scope (no change tracker cache)
-        using var readScope = fixture.Services.CreateScope();
-        var readCtx = readScope.ServiceProvider.GetRequiredService<IUserContext>();
-        var retrieved = await readCtx.Users.FindAsync(user.Id);
+        using IServiceScope readScope = fixture.Services.CreateScope();
+        IUserContext readContext = readScope.ServiceProvider.GetRequiredService<IUserContext>();
+        User? retrieved = await readContext.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == user.Id, ct);
 
-        Assert.NotNull(retrieved);
-        Assert.Equal("test@menlo.app", retrieved.Email);
-        Assert.NotNull(retrieved.CreatedAt);   // AuditingInterceptor set this
-        Assert.NotNull(retrieved.CreatedBy);
+        retrieved.ShouldNotBeNull();
+        retrieved.Email.ShouldBe("test@menlo.app");
+        retrieved.CreatedAt.ShouldNotBeNull();   // AuditingInterceptor set this
+        retrieved.CreatedBy.ShouldNotBeNull();
     }
 
-    [Fact]
-    public async Task GivenExistingUser_WhenDeleted_ThenExcludedFromStandardQuery()
+    [Test]
+    public async Task SaveChangesAsync_WithRemovedUser_SoftDeletesIt()
     {
-        using var scope = fixture.Services.CreateScope();
-        var ctx = scope.ServiceProvider.GetRequiredService<IUserContext>();
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
 
-        var user = User.Create(new ExternalUserId("ext-soft-delete"), "soft@menlo.app", "Soft").Value;
-        ctx.Users.Add(user);
-        await ctx.SaveChangesAsync();
+        using IServiceScope scope = fixture.Services.CreateScope();
+        IUserContext context = scope.ServiceProvider.GetRequiredService<IUserContext>();
 
-        ctx.Users.Remove(user);
-        await ctx.SaveChangesAsync();
+        User user = User.Create(new ExternalUserId("ext-soft-delete"), "soft@menlo.app", "Soft", TestClock.Start).Value;
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
 
-        // Standard query — should not see deleted record
-        using var readScope = fixture.Services.CreateScope();
-        var readCtx = readScope.ServiceProvider.GetRequiredService<IUserContext>();
-        var found = await readCtx.Users.FindAsync(user.Id);
-        Assert.Null(found);
+        context.Users.Remove(user);
+        await context.SaveChangesAsync(ct);
 
-        // IgnoreQueryFilters — should see it with IsDeleted = true
-        var deleted = await readCtx.Users
+        // Standard query: the deleted record is filtered out
+        using IServiceScope readScope = fixture.Services.CreateScope();
+        IUserContext readContext = readScope.ServiceProvider.GetRequiredService<IUserContext>();
+        User? found = await readContext.Users.SingleOrDefaultAsync(u => u.Id == user.Id, ct);
+        found.ShouldBeNull();
+
+        // IgnoreQueryFilters: the record is there, marked deleted
+        User? deleted = await readContext.Users
             .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(u => u.Id == user.Id);
-        Assert.NotNull(deleted);
-        Assert.True(deleted.IsDeleted);
-        Assert.NotNull(deleted.DeletedAt);
-        Assert.NotNull(deleted.DeletedBy);
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == user.Id, ct);
+        deleted.ShouldNotBeNull();
+        deleted.IsDeleted.ShouldBeTrue();
+        deleted.DeletedAt.ShouldNotBeNull();
+        deleted.DeletedBy.ShouldNotBeNull();
     }
 }
 ```

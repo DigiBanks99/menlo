@@ -93,11 +93,12 @@ public interface ISoftDeletable
     bool IsDeleted { get; }
     DateTimeOffset? DeletedAt { get; }
     UserId? DeletedBy { get; }
+    void Delete(ISoftDeleteStampFactory factory);
 }
 ```
 
 Two things make soft deletes work automatically:
-- **`SoftDeleteInterceptor`**: Intercepts `EntityState.Deleted`, changes it to `EntityState.Modified`, stamps `IsDeleted = true`, `DeletedAt`, `DeletedBy` via `ISoftDeleteStampFactory`
+- **`SoftDeleteInterceptor`**: Intercepts `EntityState.Deleted`, changes it to `EntityState.Modified`, calls `entity.Delete(factory)`, which stamps `IsDeleted = true`, `DeletedAt`, `DeletedBy` from `ISoftDeleteStampFactory`
 - **Global query filter**: Registered in `OnModelCreating` for every `ISoftDeletable` type — excludes `IsDeleted = true` from all queries automatically
 
 Callers **never** set `IsDeleted`, `DeletedAt`, or `DeletedBy` manually. Use `.Remove()` on the DbSet and the interceptor does the rest.
@@ -155,14 +156,6 @@ Migrations live in `Menlo.Application/Common/Migrations/` (or the default EF Cor
 - ❌ Assert that `Audit()` was called
 - ❌ Assert that a value converter was registered
 
-**Minimal test fixture pattern:**
-```csharp
-var container = new PostgreSqlBuilder().Build();
-await container.StartAsync();
-var services = new ServiceCollection();
-services.AddMenloApplication(container.GetConnectionString());
-var provider = services.BuildServiceProvider();
-await provider.GetRequiredService<MenloDbContext>().Database.MigrateAsync();
-```
+**Test fixture pattern:** `Menlo.Application.Tests/Fixtures/PersistenceFixture.cs` starts a PostgreSQL container, builds a `HostApplicationBuilder`, calls `builder.AddMenloApplication()` with the container's connection string under `ConnectionStrings:menlo`, and migrates. Tests are TUnit with Shouldly, sharing the fixture with `[ClassDataSource<PersistenceFixture>(Shared = SharedType.PerTestSession)]` and `[NotInParallel("Persistence")]`.
 
 For full code examples of the DbContext skeleton, DI registration, and test fixtures, read `references/patterns.md`.
