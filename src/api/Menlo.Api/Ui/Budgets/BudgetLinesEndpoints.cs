@@ -144,7 +144,9 @@ internal static class BudgetLinesEndpoints
         }
 
         BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
-        BudgetLineFormModel form = BudgetLineFormModel.ForEdit(year, line, BudgetLineInput.Of(line), choices, FormErrors.None);
+        await PrototypePercent.LoadAsync(context, year); // PROTOTYPE
+        BudgetLineFormModel form = BudgetLineFormModel.ForEdit(year, line, BudgetLineInput.Of(line), choices, FormErrors.None)
+            with { Percent = PrototypeLineFields.For(lineId) };
 
         return Render.Fragment<BudgetLinePanel>(BudgetLinePanelModel.ForEdit(year, line, form));
     }
@@ -156,7 +158,8 @@ internal static class BudgetLinesEndpoints
         [AsParameters] LinePageServices services,
         CancellationToken cancellationToken)
     {
-        BudgetLineInput input = BudgetLineInput.From(await context.Request.ReadFormAsync(cancellationToken));
+        IFormCollection raw = await context.Request.ReadFormAsync(cancellationToken);
+        BudgetLineInput input = BudgetLineInput.From(raw);
         (BudgetDto? budget, LineDto? line) = await services.LineAsync(year, lineId, cancellationToken);
         if (budget is null || line is null)
         {
@@ -164,6 +167,17 @@ internal static class BudgetLinesEndpoints
         }
 
         (BudgetLineValues? values, FormErrors errors) = input.Validate(adding: false);
+
+        // PROTOTYPE (variant B): the percentage is checked with the rest, and kept once the line is saved
+        PrototypeSnapshot? proto = await PrototypePercent.LoadAsync(context, year);
+        PrototypeFollow? follow = null;
+        bool percentField = PrototypePercent.Variant == "B" && proto is not null && raw.ContainsKey("pctMode");
+        if (percentField && raw["pctMode"] == "pct"
+            && proto!.Problem(lineId, raw["pctRate"], raw["pctBase"], out follow) is { } problem)
+        {
+            errors = errors.Add("pctBase", problem);
+            values = null;
+        }
         BudgetWorkState work = await BudgetWork.StateAsync(context, year, services.Proposals, cancellationToken);
         if (work.Lost)
         {
@@ -187,6 +201,15 @@ internal static class BudgetLinesEndpoints
                 cancellationToken);
             if (edited.IsSuccess)
             {
+                if (percentField && follow is not null)
+                {
+                    PrototypePercent.Set(lineId, follow);
+                }
+                else if (percentField)
+                {
+                    PrototypePercent.Clear(lineId);
+                }
+
                 return Saved(context, $"Saved {edited.Value.Name}.");
             }
 
@@ -199,7 +222,8 @@ internal static class BudgetLinesEndpoints
         }
 
         BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
-        return Render.Invalid<BudgetLineForm>(BudgetLineFormModel.ForEdit(year, line, input, choices, errors));
+        return Render.Invalid<BudgetLineForm>(BudgetLineFormModel.ForEdit(year, line, input, choices, errors)
+            with { Percent = PrototypeLineFields.For(lineId, raw) });
     }
 
     private static async Task<IResult> RemoveLine(
@@ -226,6 +250,16 @@ internal static class BudgetLinesEndpoints
         {
             return Render.Invalid<BudgetLineRemoveForm>(
                 BudgetLineRemoveFormModel.For(year, line.Id, line.Name) with { Error = BudgetWork.CantHold("Removing a line", working) });
+        }
+
+        // PROTOTYPE: a line others follow can't be removed until they stop
+        if (await PrototypePercent.LoadAsync(context, year) is { } proto && proto.Followers(lineId) is [_, ..] followers)
+        {
+            string who = string.Join(", ", followers);
+            return Render.Invalid<BudgetLineRemoveForm>(BudgetLineRemoveFormModel.For(year, line.Id, line.Name) with
+            {
+                Error = $"{who} {(followers.Count == 1 ? "follows" : "follow")} {line.Name}. Change or clear {(followers.Count == 1 ? "its" : "their")} percentage first."
+            });
         }
 
         UnitResult<BudgetError> removed = await services.Lines.RemoveLineAsync(year, lineId, cancellationToken);

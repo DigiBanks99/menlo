@@ -3,6 +3,7 @@ using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -72,7 +73,8 @@ public sealed record BudgetPlanFormModel(
         int? fromMonth = null,
         IReadOnlyDictionary<Guid, string>? typed = null,
         FormErrors? errors = null,
-        bool holdsLines = true)
+        bool holdsLines = true,
+        PrototypeInline? inline = null)
     {
         int[] open = OpenMonths(query.Year, currentMonth);
         int? from = fromMonth is { } chosen && open.Contains(chosen) ? chosen : open.Length > 0 ? open[0] : null;
@@ -101,7 +103,10 @@ public sealed record BudgetPlanFormModel(
                     from is { } month ? line.Months[month - 1] : null,
                     typed?.GetValueOrDefault(line.Id),
                     BudgetLinePanelModel.EditUrl(query.Year, line.Id),
-                    BudgetAdjustPanelModel.Url(query.Year, line.Id)))
+                    BudgetAdjustPanelModel.Url(query.Year, line.Id))
+                {
+                    Proto = PrototypeFormLine.For(line, from, inline, errors)
+                })
             ],
             (query with { Edit = null }).Url(),
             message,
@@ -158,6 +163,12 @@ public sealed record BudgetPlanFormModel(
 /// <param name="AdjustUrl">The address of the panel that adjusts its plan.</param>
 public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionLabel, decimal? Amount, string? Text, string EditUrl, string AdjustUrl)
 {
+    /// <summary>PROTOTYPE. How the line follows a base, if it does or may.</summary>
+    public PrototypeFormLine? Proto { get; init; }
+
+    /// <summary>PROTOTYPE. Whether its amount is typed in the form.</summary>
+    public bool Typed => Proto is null || Proto is { Following: false, Editing: false };
+
     /// <summary>The accessible name of the button that opens its panel.</summary>
     public string EditLabel => $"Change or remove {Name}";
 
@@ -172,4 +183,86 @@ public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionL
 
     /// <summary>The label of its amount input.</summary>
     public string Label => DirectionLabel is null ? Name : $"{Name} ({DirectionLabel})";
+}
+
+/// <summary>PROTOTYPE. What the category form was sent about percentages (variant C): the lines switched to a
+/// percentage or back, and what was typed for each.</summary>
+public sealed record PrototypeInline(
+    IReadOnlySet<Guid> On,
+    IReadOnlySet<Guid> Off,
+    IReadOnlyDictionary<Guid, (string Rate, string Base)> Typed)
+{
+    public static PrototypeInline From(IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>> values)
+    {
+        Dictionary<string, Microsoft.Extensions.Primitives.StringValues> all = values.ToDictionary(v => v.Key, v => v.Value);
+        Microsoft.Extensions.Primitives.StringValues Get(string key) => all.TryGetValue(key, out var v) ? v : default;
+        HashSet<Guid> off = [.. Get("pctOff").Select(v => Guid.TryParse(v, out Guid id) ? id : Guid.Empty)];
+        HashSet<Guid> on = [.. Get("pctOn").Select(v => Guid.TryParse(v, out Guid id) ? id : Guid.Empty).Where(id => !off.Contains(id))];
+        var ids = Get("pctLineId");
+        var rates = Get("pctRate");
+        var bases = Get("pctBase");
+        Dictionary<Guid, (string, string)> typed = [];
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (Guid.TryParse(ids[i], out Guid id) && !off.Contains(id))
+            {
+                typed[id] = (i < rates.Count ? rates[i] ?? "" : "", i < bases.Count ? bases[i] ?? "" : "");
+            }
+        }
+
+        return new(on, off, typed);
+    }
+}
+
+/// <summary>PROTOTYPE. A line of the category form that follows a base, or (variant C) may be set to.</summary>
+public sealed record PrototypeFormLine(
+    Guid Id,
+    bool Following,
+    bool Editing,
+    bool OfferPercent,
+    string Amount,
+    string Describe,
+    string Rate,
+    string Base,
+    IReadOnlyList<MnlOption> Options,
+    string? Error)
+{
+    public string RateId => $"pct-rate-{Id}";
+
+    public string BaseId => $"pct-base-{Id}";
+
+    public string OnVals => $"{{\"pctOn\":\"{Id}\"}}";
+
+    public string OffVals => $"{{\"pctOff\":\"{Id}\"}}";
+
+    public static string ErrorKey(Guid id) => $"pct-{id}";
+
+    internal static PrototypeFormLine? For(PlanLineDto line, int? from, PrototypeInline? inline, FormErrors? errors)
+    {
+        if (PrototypePercent.Current is not { } s)
+        {
+            return null;
+        }
+
+        bool c = PrototypePercent.Variant == "C";
+        bool isEvent = line.LineType == LineType.Event;
+        PrototypeFollow? follow = s.Of(line.Id);
+        bool off = inline?.Off.Contains(line.Id) == true;
+        bool editing = c && !off && !isEvent && (follow is not null || inline?.On.Contains(line.Id) == true || inline?.Typed.ContainsKey(line.Id) == true);
+        bool following = follow is not null && !(c && off);
+        (string rate, string key) = inline?.Typed.TryGetValue(line.Id, out var t) == true
+            ? t
+            : follow is null ? ("", "") : (PrototypePercent.Rate(follow.Rate), follow.Base);
+        return new(
+            line.Id,
+            following,
+            editing,
+            c && !editing && !isEvent,
+            from is { } month && following ? MoneyFormat.Rand(s.Months(line.Id)[month - 1]) : "",
+            follow is null ? "" : s.Describe(follow),
+            rate,
+            key,
+            s.Options(line.Id),
+            errors?.For(ErrorKey(line.Id)));
+    }
 }

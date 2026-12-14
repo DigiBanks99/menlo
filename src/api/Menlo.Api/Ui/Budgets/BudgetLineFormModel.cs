@@ -429,6 +429,9 @@ public sealed record BudgetLineFormModel(
     bool InPayslip = false,
     IReadOnlyList<MnlOption>? RentalUnits = null)
 {
+    /// <summary>PROTOTYPE (variant B). Whether the line's amount is typed or a percentage of another line.</summary>
+    public PrototypeLineFields? Percent { get; init; }
+
     /// <summary>The choices of direction.</summary>
     public static IReadOnlyList<MnlOption> Directions { get; } = [new("expense", "Expense"), new("income", "Income")];
 
@@ -530,4 +533,27 @@ public sealed record BudgetLineRemoveFormModel(string Action, string Message, st
             BudgetLineFormModel.LineUrl(year, lineId),
             $"Removing {name} can't be undone. A line with payments, or with an amount planned in a month that has passed, can't be removed: end it by saving R0 from this month instead.",
             $"Remove {name}");
+}
+
+/// <summary>PROTOTYPE (variant B). The percentage fields of a line's edit panel.</summary>
+public sealed record PrototypeLineFields(string Mode, string Rate, string Base, IReadOnlyList<MnlOption> Options)
+{
+    public static IReadOnlyList<MnlOption> Modes { get; } =
+    [
+        new("", "Typed in the category's form"),
+        new("pct", "A percentage of another line")
+    ];
+
+    internal static PrototypeLineFields? For(Guid lineId, IFormCollection? form = null)
+    {
+        if (PrototypePercent.Variant != "B" || PrototypePercent.Current is not { } s)
+        {
+            return null;
+        }
+
+        PrototypeFollow? follow = s.Of(lineId);
+        return form is not null
+            ? new(form["pctMode"].ToString(), form["pctRate"].ToString(), form["pctBase"].ToString(), s.Options(lineId))
+            : new(follow is null ? "" : "pct", follow is null ? "" : PrototypePercent.Rate(follow.Rate), follow?.Base ?? "", s.Options(lineId));
+    }
 }

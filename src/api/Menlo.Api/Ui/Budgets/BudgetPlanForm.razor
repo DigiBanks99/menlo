@@ -51,11 +51,55 @@
                     {
                         BudgetPlanFormLine current = line;
                         <div class="budget-plan-form__line" data-testid="plan-line">
-                            <input type="hidden" name="lineId" value="@current.Id" />
-                            <MnlFormField Label="@current.Label" For="@current.InputId" Error="@Model.Errors.For(current.ErrorKey)">
-                                <MnlAmountInput Name="amount" Id="@current.InputId" Value="current.Amount" Text="@current.Text"
-                                                Invalid="@Model.Errors.Has(current.ErrorKey)" data-testid="plan-line-amount" />
-                            </MnlFormField>
+                            @* PROTOTYPE: a followed line is read-only; in variant C it is set inline *@
+                            @if (current.Proto is { Editing: true } inline)
+                            {
+                                <input type="hidden" name="pctLineId" value="@current.Id" />
+                                <input type="hidden" name="pctOn" value="@current.Id" />
+                                <MnlFormField Label="@current.Label" For="@inline.RateId" Error="@inline.Error"
+                                              Hint="A percentage of another line. It follows that line every month.">
+                                    <div class="budget-plan-form__pct">
+                                        <MnlInput Name="pctRate" Id="@inline.RateId" Value="@inline.Rate" inputmode="decimal" autocomplete="off"
+                                                  aria-label="Percentage" Invalid="@(inline.Error is not null)" />
+                                        <span>% of</span>
+                                        <MnlSelect Name="pctBase" Id="@inline.BaseId" Value="@inline.Base" Options="inline.Options"
+                                                   Placeholder="Choose a line" aria-label="Of" Invalid="@(inline.Error is not null)"
+                                                   hx-get="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form"
+                                                   hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace" />
+                                    </div>
+                                    @if (inline.Following)
+                                    {
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@inline.Amount in the chosen month</MnlText>
+                                    }
+                                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm"
+                                               hx-get="@Model.RefreshUrl" hx-vals="@inline.OffVals" hx-include="closest form"
+                                               hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace">Type an amount instead</MnlButton>
+                                </MnlFormField>
+                            }
+                            else if (current.Proto is { Following: true } follows)
+                            {
+                                <MnlFormField Label="@current.Label" For="@current.InputId">
+                                    <MnlStack Gap="MnlGap.Xs">
+                                        <MnlText Weight="MnlWeight.Semibold" id="@current.InputId" data-testid="plan-line-calculated">@follows.Amount</MnlText>
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@follows.Describe</MnlText>
+                                    </MnlStack>
+                                </MnlFormField>
+                            }
+                            else
+                            {
+                                <input type="hidden" name="lineId" value="@current.Id" />
+                                <MnlFormField Label="@current.Label" For="@current.InputId" Error="@Model.Errors.For(current.ErrorKey)">
+                                    <MnlAmountInput Name="amount" Id="@current.InputId" Value="current.Amount" Text="@current.Text"
+                                                    Invalid="@Model.Errors.Has(current.ErrorKey)" data-testid="plan-line-amount" />
+                                </MnlFormField>
+                                @if (current.Proto is { OfferPercent: true } offer)
+                                {
+                                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" title="Make it a percentage of another line"
+                                               aria-label="@($"Make {current.Name} a percentage of another line")"
+                                               hx-get="@Model.RefreshUrl" hx-vals="@offer.OnVals" hx-include="closest form"
+                                               hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace">%</MnlButton>
+                                }
+                            }
                             <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" aria-label="@current.AdjustLabel"
                                        title="@current.AdjustLabel" aria-haspopup="dialog"
                                        hx-get="@current.AdjustUrl" hx-target="@MnlPanel.HostSelector"

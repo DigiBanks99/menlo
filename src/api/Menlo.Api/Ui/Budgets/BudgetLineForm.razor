@@ -49,6 +49,21 @@
                 <MnlSelect Name="lineType" Id="line-type" Value="@Model.Input.LineType" Options="BudgetLineFormModel.LineTypes"
                            Invalid="@Model.Errors.Has("lineType")" data-testid="line-type" />
             </MnlFormField>
+            @* PROTOTYPE (variant B) *@
+            @if (Model.Percent is { } pct)
+            {
+                <MnlFormField Label="Its amount" For="line-pct-mode"
+                              Hint="A percentage follows the other line every month, so the category's form shows it but doesn't take one.">
+                    <MnlSelect Name="pctMode" Id="line-pct-mode" Value="@pct.Mode" Options="PrototypeLineFields.Modes" />
+                </MnlFormField>
+                <MnlFormField Label="Percentage" For="line-pct-rate" Hint="Used when “A percentage of another line” is chosen. From 0 to 100, such as 10.">
+                    <MnlInput Name="pctRate" Id="line-pct-rate" Value="@pct.Rate" inputmode="decimal" autocomplete="off" />
+                </MnlFormField>
+                <MnlFormField Label="Of" For="line-pct-base" Error="@Model.Errors.For("pctBase")" Hint="A payslip's gross pay, or any other line.">
+                    <MnlSelect Name="pctBase" Id="line-pct-base" Value="@pct.Base" Options="pct.Options" Placeholder="Choose a line"
+                               Invalid="@Model.Errors.Has("pctBase")" />
+                </MnlFormField>
+            }
             <div class="budget-line-form__payers" data-mnl-rows data-testid="line-payers">
                 <MnlFormField Label="Who pays" For="line-payer" Error="@Model.Errors.For(BudgetLineInput.PayersKey)"
                               Hint="Members who have signed in, with shares adding to 100%.">

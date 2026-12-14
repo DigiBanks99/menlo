@@ -900,7 +900,7 @@ public sealed record BudgetCategoryRow(
 
         IReadOnlyList<BudgetLineRow> LinesOf(Guid categoryId, string level) =>
             planned.TryGetValue(categoryId, out PlanCategoryDto? category)
-                ? [.. category.Lines.Select(line => BudgetLineRow.From(line, level))]
+                ? [.. category.Lines.Select(line => PrototypePercent.Overlay(BudgetLineRow.From(line, level)))]
                 : [];
 
         // A category whose form is open, or has one open under it, folds by closing the form too: it would stay open otherwise

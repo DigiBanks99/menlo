@@ -46,6 +46,8 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetProposalPages();
         budgets.MapBudgetCopyPages();
         budgets.MapBudgetRentalUnitPages();
+        budgets.MapPrototypePercent(); // PROTOTYPE
+        budgets.MapPrototypePercentAdjust(); // PROTOTYPE
 
         return app;
     }
@@ -78,6 +80,7 @@ internal static class BudgetsEndpoints
             ? new BudgetPageState(null, null, BudgetWorkState.Plan, [])
             : await BudgetWork.PageAsync(context, query.Year, planHandlers, proposalHandlers, cancellationToken);
         PlanDto? plan = state.Plan;
+        await PrototypePercent.LoadAsync(context, query.Year, plan); // PROTOTYPE
         ProposalDto? working = state.Work.Proposal;
 
         // The receipts are listed only while the Payments section is open to show them
@@ -348,6 +351,8 @@ internal static class BudgetsEndpoints
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new CategoryNotFoundError(new CategoryId(categoryId)));
         }
 
+        await PrototypePercent.LoadAsync(context, year, plan); // PROTOTYPE
+        PrototypeInline inline = PrototypeInline.From(context.Request.Query);
         int? shown = MonthOf(context.Request.Query["shown"]);
         Dictionary<Guid, string> typed = [];
         foreach ((Guid lineId, string text) in AmountsOf(context.Request.Query["lineId"], context.Request.Query["amount"]))
@@ -362,7 +367,7 @@ internal static class BudgetsEndpoints
         }
 
         return Render.Fragment<BudgetPlanForm>(
-            BudgetPlanFormModel.For(query, category, currentMonth, MonthOf(context.Request.Query["fromMonth"]), typed));
+            BudgetPlanFormModel.For(query, category, currentMonth, MonthOf(context.Request.Query["fromMonth"]), typed, inline: inline));
     }
 
     // Saving a category's form commits every line's amount from the chosen month. Then the frame reloads with the next
@@ -396,6 +401,24 @@ internal static class BudgetsEndpoints
 
         int? fromMonth = MonthOf(form["fromMonth"]);
         FormErrors errors = FormErrors.None;
+
+        // PROTOTYPE: a line that follows a base takes no amount from the form (the bug's fix); in variant C the form
+        // sets, changes or clears the percentage, and a line switched back to an amount stops following
+        PrototypeSnapshot? proto = await PrototypePercent.LoadAsync(context, year, plan);
+        PrototypeInline inline = PrototypeInline.From(form);
+        List<(Guid LineId, PrototypeFollow Follow)> follows = [];
+        foreach ((Guid lineId, (string rate, string key)) in inline.Typed)
+        {
+            PrototypeFollow? follow = null;
+            if (proto is not null && proto.Problem(lineId, rate, key, out follow) is { } problem)
+            {
+                errors = errors.Add(PrototypeFormLine.ErrorKey(lineId), problem);
+            }
+            else if (follow is not null)
+            {
+                follows.Add((lineId, follow));
+            }
+        }
         if (fromMonth is not { } month || !BudgetPlanFormModel.OpenMonths(year, currentMonth).Contains(month))
         {
             errors = errors.Add("fromMonth", "Choose a month from this month to December.");
@@ -412,6 +435,16 @@ internal static class BudgetsEndpoints
             }
 
             typed[lineId] = text;
+            if (proto?.Of(lineId) is not null && !inline.Off.Contains(lineId))
+            {
+                continue; // PROTOTYPE
+            }
+
+            if (category.Lines.First(l => l.Id == lineId).TaxRate is not null)
+            {
+                continue; // PROTOTYPE: a real tax rate isn't cleared here
+            }
+
             if (!MoneyFormat.TryParse(text, out decimal amount))
             {
                 errors = errors.Add(BudgetPlanFormModel.AmountKey(lineId), "Enter an amount in rand, such as 2 200.00. Enter 0 to end the line.");
@@ -428,6 +461,26 @@ internal static class BudgetsEndpoints
             {
                 changes.Add(new LineAmountDto(lineId, amount));
             }
+        }
+
+        if (errors.IsValid)
+        {
+            // PROTOTYPE
+            foreach ((Guid lineId, PrototypeFollow follow) in follows)
+            {
+                PrototypePercent.Set(lineId, follow);
+            }
+
+            foreach (Guid lineId in inline.Off)
+            {
+                PrototypePercent.Clear(lineId);
+            }
+        }
+
+        if (errors.IsValid && changes.Count == 0 && follows.Count > 0)
+        {
+            new HxResponse().Toast($"Saved {category.Name}.").Apply(context.Response);
+            return Navigate.To(context, (query with { Edit = categoryId }).Url(), BudgetRegion.Selector);
         }
 
         if (errors.IsValid && changes.Count == 0)
@@ -466,7 +519,7 @@ internal static class BudgetsEndpoints
             };
         }
 
-        return Render.Invalid<BudgetPlanForm>(BudgetPlanFormModel.For(query, category, currentMonth, fromMonth, typed, errors));
+        return Render.Invalid<BudgetPlanForm>(BudgetPlanFormModel.For(query, category, currentMonth, fromMonth, typed, errors, inline: inline));
     }
 
     // Only the lines whose amount in the chosen month differs from what the proposal already shows are staged, as dated

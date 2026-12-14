@@ -12,3 +12,11 @@
     align-items: end;
     gap: var(--mnl-space-1);
 }
+
+/* PROTOTYPE: a percentage typed inline, "[10] % of [line]" on one row. */
+.budget-plan-form__pct {
+    display: grid;
+    grid-template-columns: 6rem auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--mnl-space-2);
+}

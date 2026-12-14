@@ -1,0 +1,14 @@
+@*
+    PROTOTYPE, throwaway. The bar at the bottom of the budget page that switches between the percentage-line variants.
+    It is plain links: each sets the variant and comes back to the same page.
+*@
+<nav class="prototype-switcher" aria-label="Prototype variants" data-testid="prototype-switcher">
+    <a class="prototype-switcher__arrow" href="@Model.PreviousUrl" aria-label="Previous variant">←</a>
+    <span>@Model.Label</span>
+    <a class="prototype-switcher__arrow" href="@Model.NextUrl" aria-label="Next variant">→</a>
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public PrototypeSwitcherModel Model { get; set; } = null!;
+}

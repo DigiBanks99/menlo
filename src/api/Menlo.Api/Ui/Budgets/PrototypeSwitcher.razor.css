@@ -1,0 +1,25 @@
+/* PROTOTYPE: high contrast, so it is plainly not part of the design being judged. */
+.prototype-switcher {
+    position: fixed;
+    bottom: 1.25rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 999px;
+    background: #111;
+    color: #fff;
+    font: 600 0.8125rem system-ui, sans-serif;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+}
+
+.prototype-switcher__arrow {
+    color: #fff;
+    background: #333;
+    border-radius: 999px;
+    padding: 0.2rem 0.6rem;
+    text-decoration: none;
+}

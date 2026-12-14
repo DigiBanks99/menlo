@@ -1,0 +1,56 @@
+@*
+    PROTOTYPE (variant A). A line as a percentage of another line, in its Adjust panel. What it follows now is listed
+    first, with a button that stops it. Choosing a line asks for the form again to show what the line would plan.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="prototype-adjust-percentage-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error">@problem</MnlAlert>
+            }
+            @if (Model.Current is { } current)
+            {
+                <ul class="budget-adjust-changes" aria-label="What this line follows">
+                    <li class="budget-adjust-changes__item">
+                        <span>
+                            <span>@current</span>
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">every month that can still change</MnlText>
+                        </span>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                   aria-label="@Model.ClearLabel" title="@Model.ClearLabel"
+                                   hx-delete="@Model.ClearUrl" hx-target="this" hx-swap="none" />
+                    </li>
+                </ul>
+            }
+            <MnlFormField Label="Percentage" For="adjust-pct-rate" Hint="From 0 to 100, such as 10 or 32.8002.">
+                <MnlInput Name="rate" Id="adjust-pct-rate" Value="@Model.Rate" inputmode="decimal" autocomplete="off"
+                          hx-get="@Model.RefreshUrl" hx-trigger="input changed delay:400ms" hx-include="closest form"
+                          hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace" hx-preserve="true" />
+            </MnlFormField>
+            <MnlFormField Label="Of" For="adjust-pct-base" Hint="A payslip's gross pay, or any other line.">
+                <MnlSelect Name="base" Id="adjust-pct-base" Value="@Model.Base" Options="Model.Options" Placeholder="Choose a line"
+                           hx-get="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form"
+                           hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace" />
+            </MnlFormField>
+            @if (Model.Preview is { } preview)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@preview</MnlText>
+            }
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">
+                Its amount is then worked out, so the category's form shows it but doesn't take one. A single month can
+                still be set with "Only in one month".
+            </MnlText>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public PrototypeAdjustFormModel Model { get; set; } = null!;
+}
