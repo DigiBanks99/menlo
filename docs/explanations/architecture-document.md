@@ -446,36 +446,7 @@ main (production-ready)
 
 ### Code Organization Structure
 
-```tree
-src/
-├── api/                         # Backend API layer
-│   ├── Menlo.Api/               # Main API host
-│   │   ├── Planning/            # Planning slice endpoints
-│   │   ├── Budget/              # Budget slice endpoints
-│   │   ├── Financial/           # Financial slice endpoints
-│   │   ├── Events/              # Events slice endpoints
-│   │   └── Household/           # Household slice endpoints
-│   └── Menlo.AppHost/           # Aspire AppHost
-├── lib/                         # Domain and infrastructure
-│   ├── Menlo.Lib/               # Core domain library
-│   │   ├── Planning/            # Planning domain
-│   │   ├── Budget/              # Budget domain
-│   │   ├── Financial/           # Financial domain
-│   │   ├── Events/              # Events domain
-│   │   ├── Household/           # Household domain
-│   │   ├── Auth/                # Authentication domain
-│   │   └── Common/              # Shared domain patterns
-│   ├── Menlo.Application/       # EF Core + persistence layer
-│   │   ├── Common/              # DbContext, interceptors, DI setup
-│   │   │   └── Interceptors/    # AuditingInterceptor, SoftDeleteInterceptor
-│   │   ├── Auth/                # IUserContext, User entity configuration
-│   │   └── Migrations/          # EF Core migrations
-│   ├── Menlo.AI/                # AI infrastructure layer
-│   └── Menlo.ServiceDefaults/   # Shared infrastructure
-└── ui/                          # UI library
-    ├── Menlo.Ui/                # Design system: tokens, components, layouts, charts
-    └── Menlo.Ui.Tests/          # Component tests
-```
+[Repository Structure](../reference/repo-structure.md) describes where each project and feature lives and how the projects depend on each other.
 
 **Slice Context Interface Pattern**: Feature code does not inject `MenloDbContext` directly. Instead, each bounded context has a focused interface (e.g., `IUserContext`) exposing only its own `DbSet<T>` and `SaveChangesAsync()`. `MenloDbContext` implements all slice interfaces, ensuring shared change tracking while enforcing domain boundary access control at the type system level.
 
