@@ -3,6 +3,7 @@ using Menlo.Application.Auth;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.Errors;
 using Menlo.Lib.Auth.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -68,6 +69,22 @@ public sealed class UserProvisioningService(
             User? winner = await FindAsync(normalizedExternalId, cancellationToken);
             return winner ?? throw new InvalidOperationException("User vanished after a unique violation.", ex);
         }
+    }
+
+    /// <summary>
+    /// Records a sign-in on the user: sets <see cref="User.LastLoginAt"/> to the clock's time and raises
+    /// <see cref="Menlo.Lib.Users.Events.UserLoggedInEvent"/>. Call it once per sign-in, not when a session is revalidated. Does nothing when the user no longer exists.
+    /// </summary>
+    public async Task RecordLoginAsync(UserId userId, CancellationToken cancellationToken = default)
+    {
+        User? user = await userContext.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null)
+        {
+            return;
+        }
+
+        user.RecordLogin(timeProvider.GetUtcNow());
+        await userContext.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<User?> MoveAsync(

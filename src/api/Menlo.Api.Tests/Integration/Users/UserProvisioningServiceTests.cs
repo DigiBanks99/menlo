@@ -105,6 +105,40 @@ public sealed class UserProvisioningServiceTests(UserPersistenceFixture fixture)
         (await CountAsync(externalId)).ShouldBe(0);
     }
 
+    [Test]
+    public async Task GivenExistingUser_WhenALoginIsRecorded_LastLoginAtIsTheClocksTime()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        await ProvisionAndRecordLoginAsync(externalId, email, displayName);
+
+        fixture.Clock.Advance(TimeSpan.FromDays(30));
+        DateTimeOffset secondSignIn = fixture.Clock.GetUtcNow();
+        await ProvisionAndRecordLoginAsync(externalId, email, displayName);
+
+        (await FindAsync(externalId)).ShouldNotBeNull().LastLoginAt.ShouldBe(secondSignIn);
+    }
+
+    [Test]
+    public async Task GivenNewUser_WhenALoginIsRecorded_LastLoginAtIsTheClocksTime()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        fixture.Clock.Advance(TimeSpan.FromHours(5));
+        DateTimeOffset signIn = fixture.Clock.GetUtcNow();
+
+        await ProvisionAndRecordLoginAsync(externalId, email, displayName);
+
+        (await FindAsync(externalId)).ShouldNotBeNull().LastLoginAt.ShouldBe(signIn);
+    }
+
+    private async Task ProvisionAndRecordLoginAsync(string externalId, string email, string displayName)
+    {
+        using IServiceScope scope = fixture.Services.CreateScope();
+        UserProvisioningService service = scope.ServiceProvider.GetRequiredService<UserProvisioningService>();
+        CancellationToken cancellationToken = TestContext.Current!.Execution.CancellationToken;
+        User user = (await service.ProvisionAsync(externalId, email, displayName, cancellationToken)).Value;
+        await service.RecordLoginAsync(user.Id, cancellationToken);
+    }
+
     private async Task<User?> FindAsync(string externalId)
     {
         using IServiceScope scope = fixture.Services.CreateScope();
