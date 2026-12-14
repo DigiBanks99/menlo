@@ -47,6 +47,7 @@ public sealed class MenloOidcEvents(IServiceProvider serviceProvider)
             throw new InvalidOperationException(result.Error.Message);
         }
 
+        await provisioningService.RecordLoginAsync(result.Value.Id, context.HttpContext.RequestAborted);
         UserSessionClaims.AddUserId(context.Principal, result.Value.Id);
     }
 
