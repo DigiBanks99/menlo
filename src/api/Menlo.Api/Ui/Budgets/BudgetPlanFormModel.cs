@@ -4,6 +4,7 @@ using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
+using Microsoft.Extensions.Primitives;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -195,12 +196,12 @@ public sealed record PrototypeInline(
     public static PrototypeInline From(IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>> values)
     {
         Dictionary<string, Microsoft.Extensions.Primitives.StringValues> all = values.ToDictionary(v => v.Key, v => v.Value);
-        Microsoft.Extensions.Primitives.StringValues Get(string key) => all.TryGetValue(key, out var v) ? v : default;
+        Microsoft.Extensions.Primitives.StringValues Get(string key) => all.TryGetValue(key, out StringValues v) ? v : default;
         HashSet<Guid> off = [.. Get("pctOff").Select(v => Guid.TryParse(v, out Guid id) ? id : Guid.Empty)];
         HashSet<Guid> on = [.. Get("pctOn").Select(v => Guid.TryParse(v, out Guid id) ? id : Guid.Empty).Where(id => !off.Contains(id))];
-        var ids = Get("pctLineId");
-        var rates = Get("pctRate");
-        var bases = Get("pctBase");
+        StringValues ids = Get("pctLineId");
+        StringValues rates = Get("pctRate");
+        StringValues bases = Get("pctBase");
         Dictionary<Guid, (string, string)> typed = [];
         for (int i = 0; i < ids.Count; i++)
         {
@@ -250,7 +251,7 @@ public sealed record PrototypeFormLine(
         bool off = inline?.Off.Contains(line.Id) == true;
         bool editing = c && !off && !isEvent && (follow is not null || inline?.On.Contains(line.Id) == true || inline?.Typed.ContainsKey(line.Id) == true);
         bool following = follow is not null && !(c && off);
-        (string rate, string key) = inline?.Typed.TryGetValue(line.Id, out var t) == true
+        (string rate, string key) = inline?.Typed.TryGetValue(line.Id, out (string Rate, string Base) t) == true
             ? t
             : follow is null ? ("", "") : (PrototypePercent.Rate(follow.Rate), follow.Base);
         return new(

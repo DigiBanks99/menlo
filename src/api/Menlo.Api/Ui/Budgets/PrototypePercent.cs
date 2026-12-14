@@ -10,6 +10,7 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using System.Collections.Concurrent;
@@ -54,7 +55,7 @@ internal static class PrototypePercent
             return null;
         }
 
-        var view = await services.GetRequiredService<BudgetViewHandlers>().GetHouseholdAsync(year, cancellationToken);
+        CSharpFunctionalExtensions.Result<BudgetViewDto, BudgetError> view = await services.GetRequiredService<BudgetViewHandlers>().GetHouseholdAsync(year, cancellationToken);
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(services.GetRequiredService<TimeProvider>().GetUtcNow());
         Current = new PrototypeSnapshot(plan, view.IsSuccess ? view.Value.Payslips : [], currentMonth);
         return Current;

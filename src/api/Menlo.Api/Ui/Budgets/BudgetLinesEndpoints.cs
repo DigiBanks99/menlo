@@ -146,7 +146,8 @@ internal static class BudgetLinesEndpoints
         BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
         await PrototypePercent.LoadAsync(context, year); // PROTOTYPE
         BudgetLineFormModel form = BudgetLineFormModel.ForEdit(year, line, BudgetLineInput.Of(line), choices, FormErrors.None)
-            with { Percent = PrototypeLineFields.For(lineId) };
+            with
+        { Percent = PrototypeLineFields.For(lineId) };
 
         return Render.Fragment<BudgetLinePanel>(BudgetLinePanelModel.ForEdit(year, line, form));
     }
@@ -223,7 +224,8 @@ internal static class BudgetLinesEndpoints
 
         BudgetLineChoices choices = await services.ChoicesAsync(budget, cancellationToken);
         return Render.Invalid<BudgetLineForm>(BudgetLineFormModel.ForEdit(year, line, input, choices, errors)
-            with { Percent = PrototypeLineFields.For(lineId, raw) });
+            with
+        { Percent = PrototypeLineFields.For(lineId, raw) });
     }
 
     private static async Task<IResult> RemoveLine(
