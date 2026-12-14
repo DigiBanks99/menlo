@@ -5,6 +5,30 @@
   color: var(--mnl-text);
 }
 
+/* The first focusable element: hidden above the page until it has focus, then it drops into view. */
+.mnl-app-shell__skip {
+  position: fixed;
+  top: var(--mnl-space-2);
+  left: var(--mnl-space-2);
+  z-index: 60;
+  padding: var(--mnl-space-2) var(--mnl-space-3);
+  border-radius: var(--mnl-radius-md);
+  background-color: var(--mnl-surface);
+  color: var(--mnl-text);
+  font-weight: var(--mnl-weight-semibold);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.mnl-app-shell__skip:focus {
+  transform: none;
+}
+
+/* The skip link moves focus here; the page content is not a control, so it needs no ring. */
+.mnl-app-shell__content:focus {
+  box-shadow: none;
+}
+
 /* Narrow screens: a tab bar fixed to the bottom */
 .mnl-app-shell__nav {
   position: fixed;
