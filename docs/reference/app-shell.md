@@ -87,4 +87,4 @@ Sign out is in the avatar menu: a form that posts to `/auth/logout`, with `hx-bo
 - The avatar menu is a native popover: the trigger is a button reached with Tab, Enter or Space opens it, Tab moves into it, and Escape or a click outside closes it. Escape returns focus to the trigger.
 - Links and buttons have a visible focus ring, and transitions are off when the system asks for reduced motion.
 - Panels are native `<dialog>` elements, so the browser traps focus and closes them on Escape.
-- There is no skip-to-content link yet.
+- A "Skip to main content" link is the first focusable element. It stays out of sight until it has focus, and activating it moves focus to `<main>`.

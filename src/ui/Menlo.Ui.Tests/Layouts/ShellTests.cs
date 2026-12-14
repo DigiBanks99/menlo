@@ -38,6 +38,7 @@ public sealed class ShellTests
         ItShouldShowWhoIsSignedIn();
         ItShouldMakeTheAvatarTheTriggerOfTheUserMenu();
         ItShouldRenderThePageInMain();
+        ItShouldOfferASkipLinkAsTheFirstFocusableElement();
 
         void ItShouldMarkOnlyBudgetsAsCurrent()
         {
@@ -59,6 +60,17 @@ public sealed class ShellTests
         }
 
         void ItShouldRenderThePageInMain() => document.Find("main").TextContent.Trim().ShouldBe("Page");
+
+        void ItShouldOfferASkipLinkAsTheFirstFocusableElement()
+        {
+            document.QuerySelectorAll("main").Length.ShouldBe(1);
+            IElement skip = document.Find("a, button, [tabindex='0']");
+            skip.GetAttribute("data-testid").ShouldBe("mnl-skip-link");
+            skip.GetAttribute("href").ShouldBe("#main");
+            skip.TextContent.Trim().ShouldBe("Skip to main content");
+            document.Find("main").Id.ShouldBe("main");
+            document.Find("main").GetAttribute("tabindex").ShouldBe("-1");
+        }
     }
 
     [Test]
