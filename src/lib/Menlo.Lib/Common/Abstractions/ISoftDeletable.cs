@@ -5,7 +5,7 @@ namespace Menlo.Lib.Common.Abstractions;
 /// <summary>
 /// Interface for entities that support soft deletion.
 /// Soft-deleted records are excluded from standard queries via a global EF Core query filter.
-/// Use <see cref="MarkDeleted"/> to soft-delete; never set properties directly.
+/// Use <see cref="Delete(ISoftDeleteStampFactory)"/> to soft-delete; never set properties directly.
 /// </summary>
 public interface ISoftDeletable
 {
