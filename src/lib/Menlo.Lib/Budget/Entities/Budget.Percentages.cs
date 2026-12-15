@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget.Entities;
 
@@ -43,6 +44,44 @@ public sealed partial class Budget
         ApplyPercentage(line, percentage, currentMonth);
 
         return line;
+    }
+
+    /// <summary>
+    /// Whether a line may follow a base: the same rules <see cref="SetPercentage"/> applies to the base and the line
+    /// (the line can't be an event line or a payslip's net pay, and the base can't follow it, directly or through
+    /// others). The rate isn't looked at.
+    /// </summary>
+    /// <param name="lineId">The line that would follow.</param>
+    /// <param name="base">What it would follow.</param>
+    public bool CanFollow(LineId lineId, PercentageBase @base)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        return line is not null
+            && Percentage.Create(0m, @base) is { IsSuccess: true } percentage
+            && CheckPercentage(line, percentage.Value, line.LineType, line.PayslipId, line.PayslipKind) is null;
+    }
+
+    /// <summary>
+    /// What a line would plan in a month if it followed a percentage, without changing the budget.
+    /// </summary>
+    /// <param name="lineId">The line that would follow.</param>
+    /// <param name="percentage">The percentage it would follow.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <returns>The rate of what the base plans that month, rounded to the cent, or why the line can't follow it.</returns>
+    public Result<Money, BudgetError> PreviewPercentage(LineId lineId, Percentage percentage, int month)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+        if (line is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (CheckPercentage(line, percentage, line.LineType, line.PayslipId, line.PayslipKind) is { } problem)
+        {
+            return problem;
+        }
+
+        return PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month));
     }
 
     // Puts a percentage on a line, or clears it, and recalculates what follows. The rules were checked

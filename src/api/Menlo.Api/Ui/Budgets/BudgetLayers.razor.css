@@ -24,5 +24,6 @@
 .budget-grid__chip[data-mark="Y"] { background: var(--mnl-success-soft); color: var(--mnl-success); }
 .budget-grid__chip[data-mark="S"] { background: var(--mnl-info-soft); color: var(--mnl-info); }
 .budget-grid__chip[data-mark="C"] { background: var(--mnl-surface-muted); color: var(--mnl-text); outline: 1px solid var(--mnl-border); }
+.budget-grid__chip[data-mark="P"] { background: var(--mnl-accent-soft); color: var(--mnl-accent-strong); outline: 1px solid var(--mnl-accent); }
 .budget-grid__chip[data-mark="O"] { background: var(--mnl-warning-soft); color: var(--mnl-warning); }
 .budget-grid__chip[data-mark="E"] { background: var(--mnl-surface-muted); color: var(--mnl-subtext); outline: 1px solid var(--mnl-border); }

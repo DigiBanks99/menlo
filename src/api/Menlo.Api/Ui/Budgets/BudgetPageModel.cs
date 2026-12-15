@@ -1081,7 +1081,9 @@ public sealed record BudgetLineRow(
                 ? MoneyFormat.Rand(calculated)
                 : null)],
         [.. Enumerable.Range(1, line.Months.Count).Select(month =>
-            BudgetLayerKey.LettersFor(line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers))],
+            BudgetLayerKey.LettersFor(
+                line.MonthLayers?.FirstOrDefault(layer => layer.Month == month)?.Layers,
+                line.Percentage is { } percentage ? BudgetPercentageText.Of(percentage) : null))],
         WasOf(line),
         line.StoredMonths is { } stored && stored.Sum() != line.Total ? MoneyFormat.Rand(stored.Sum()) : null,
         line.ProposalId is null ? null : "New in the proposal",
@@ -1189,7 +1191,8 @@ public sealed record BudgetActualCell(string Text, string Band, string BandLabel
 /// </summary>
 /// <param name="Text">The letters, such as "B O".</param>
 /// <param name="Description">The layers they name, for a screen reader, such as "Baseline, override".</param>
-public sealed record BudgetLayerLetters(string Text, string Description);
+/// <param name="Detail">What a layer says about this month beyond its name, such as "Percentage: 10% of Net pay", or null.</param>
+public sealed record BudgetLayerLetters(string Text, string Description, string? Detail = null);
 
 /// <summary>
 /// The letters that name the layers shaping a planned amount, and the key to them in the rail's "How to read the grid".
@@ -1204,6 +1207,7 @@ public static class BudgetLayerKey
         new("YearlyChange", "Y", "Yearly change", "a rise or fall in the baseline from a month"),
         new("ConditionalChange", "C", "Conditional change", "a rise or fall once a trigger's month comes"),
         new("SeasonalVariation", "S", "Seasonal variation", "a rise or fall in chosen months only"),
+        new("Percentage", "P", "Percentage", "worked out as a percentage of another line"),
         new("Event", "E", "Event", "an event line's amount for the month"),
         new("Override", "O", "Override", "one month set by hand; the calculated amount sits beneath it")
     ];
@@ -1213,7 +1217,9 @@ public static class BudgetLayerKey
     /// layers without a letter.
     /// </summary>
     /// <param name="layers">The layers the plan reports for the month, by name.</param>
-    public static BudgetLayerLetters? LettersFor(IReadOnlyList<string>? layers)
+    /// <param name="percentage">What the line's percentage says, such as "10% of Net pay"; named in the details when the
+    /// month is worked out from it.</param>
+    public static BudgetLayerLetters? LettersFor(IReadOnlyList<string>? layers, string? percentage = null)
     {
         if (layers is null)
         {
@@ -1232,7 +1238,8 @@ public static class BudgetLayerKey
 
         return new BudgetLayerLetters(
             string.Join(' ', named.Select(entry => entry.Letter)),
-            string.Join(", ", named.Select(entry => entry.Name.ToLowerInvariant())));
+            string.Join(", ", named.Select(entry => entry.Name.ToLowerInvariant())),
+            percentage is not null && layers.Contains("Percentage", StringComparer.Ordinal) ? $"Percentage: {percentage}" : null);
     }
 }
 

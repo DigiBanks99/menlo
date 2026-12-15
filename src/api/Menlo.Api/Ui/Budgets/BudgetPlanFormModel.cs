@@ -105,7 +105,7 @@ public sealed record BudgetPlanFormModel(
                     BudgetAdjustPanelModel.Url(query.Year, line.Id))
                 {
                     Calculated = line.Percentage is { } percentage
-                        ? $"{percentage.Rate.ToString("0.####", CultureInfo.InvariantCulture)}% of {percentage.BaseName}"
+                        ? BudgetPercentageText.Of(percentage)
                         : null
                 })
             ],

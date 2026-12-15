@@ -4,13 +4,13 @@
 *@
 @if (Letters is { } letters)
 {
-    <span class="budget-grid__layers" data-testid="budget-line-layers" aria-hidden="true">
+    <span class="budget-grid__layers" data-testid="budget-line-layers" title="@letters.Detail" aria-hidden="true">
         @foreach (string letter in letters.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             <span class="budget-grid__chip" data-mark="@letter" data-testid="budget-line-layer">@letter</span>
         }
     </span>
-    <span class="mnl-visually-hidden" data-testid="budget-line-layers-description"> Layers: @letters.Description</span>
+    <span class="mnl-visually-hidden" data-testid="budget-line-layers-description"> Layers: @letters.Description@(letters.Detail is { } detail ? $". {detail}" : string.Empty)</span>
 }
 
 @code {

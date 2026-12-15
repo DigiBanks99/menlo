@@ -44,6 +44,9 @@ internal static class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/conditional", ConditionalForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/conditional", Conditional);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/conditional/{changeId:guid}", RemoveConditional);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/percentage", PercentageForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/percentage", Percentage);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/percentage", ClearPercentage);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/event-amounts", EventAmountsForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/event-amounts", EventAmount);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/event-amounts/{month:int}", RemoveEventAmount);
@@ -169,6 +172,159 @@ internal static class BudgetAdjustEndpoints
         }
 
         return Render.Invalid<BudgetAdjustFromForm>(BudgetAdjustFromFormModel.For(year, line, currentMonth, fromText, amountText, errors));
+    }
+
+    private static async Task<IResult> PercentageForm(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        // Asked again as the person types or chooses: what is in the form so far gives the preview
+        IQueryCollection query = context.Request.Query;
+        bool refresh = query.ContainsKey("refresh");
+        string? rate = refresh ? query["rate"].ToString() : null;
+        string? chosen = refresh ? query["base"].ToString() : null;
+
+        Result<PercentageFormDto, BudgetError> read = await lineHandlers.PercentageFormAsync(year, lineId, DraftOf(rate, chosen), cancellationToken);
+        return read.IsFailure
+            ? Gone(context, read.Error)
+            : Render.Fragment<BudgetAdjustPercentageForm>(BudgetAdjustPercentageFormModel.For(year, line, read.Value, rate, chosen));
+    }
+
+    private static async Task<IResult> Percentage(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        CancellationToken cancellationToken)
+    {
+        IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        string rateText = form["rate"].ToString();
+        string baseText = form["base"].ToString();
+        FormErrors errors = FormErrors.None;
+
+        // The domain refuses a rate outside 0 to 100 or with more than four decimals; here only what isn't a number is
+        bool rateOk = MoneyFormat.TryParse(rateText, out decimal rate);
+        if (!rateOk)
+        {
+            errors = errors.Add("rate", "Enter a percentage from 0 to 100, such as 10 or 32.8002.");
+        }
+
+        (Guid? baseLine, Guid? basePayslip) = BudgetAdjustPercentageFormModel.ParseKey(baseText);
+        if (baseLine is null && basePayslip is null)
+        {
+            errors = errors.Add("base", "Choose a payslip's gross pay or a line to follow.");
+        }
+
+        if (errors.IsValid && working is not null)
+        {
+            // A proposal holds amounts, not a percentage: the plan changes behind no banner
+            errors = errors.AddForm(BudgetWork.CantHold("Changing a percentage", working));
+        }
+        else if (errors.IsValid)
+        {
+            Result<LineDto, BudgetError> set = await lineHandlers.EditLineAsync(
+                year,
+                lineId,
+                new EditLineRequest(Percentage: new PercentageValue(rate, baseLine, basePayslip)),
+                cancellationToken);
+            if (set.IsSuccess)
+            {
+                return new HxResponse()
+                    .Toast($"{line.Name} is now {BudgetPercentageText.Of(set.Value.Percentage!)}.")
+                    .ClosePanel()
+                    .Raise(UiEvents.BudgetChanged)
+                    .NoContent(context);
+            }
+
+            if (set.Error is BudgetNotFoundError || set.Error is LineNotFoundError missing && missing.LineId.Value == lineId)
+            {
+                return Gone(context, set.Error);
+            }
+
+            errors = set.Error switch
+            {
+                InvalidPercentageError => errors.Add("rate", set.Error.Message),
+                LineNotFoundError or PayslipNotFoundError => errors.Add("base", set.Error.Message),
+                _ => errors.AddForm(set.Error.Message)
+            };
+        }
+
+        Result<PercentageFormDto, BudgetError> read = await lineHandlers.PercentageFormAsync(year, lineId, null, cancellationToken);
+        return read.IsFailure
+            ? Gone(context, read.Error)
+            : Render.Invalid<BudgetAdjustPercentageForm>(BudgetAdjustPercentageFormModel.For(year, line, read.Value, rateText, baseText, errors));
+    }
+
+    private static async Task<IResult> ClearPercentage(
+        int year,
+        Guid lineId,
+        HttpContext context,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] BudgetLineHandlers lineHandlers,
+        CancellationToken cancellationToken)
+    {
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
+        {
+            return BudgetWork.Lost(context);
+        }
+
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        if (working is not null)
+        {
+            return Refused(context, BudgetWork.CantHold("Clearing a percentage", working));
+        }
+
+        Result<LineDto, BudgetError> cleared = await lineHandlers.EditLineAsync(
+            year,
+            lineId,
+            new EditLineRequest(Percentage: new PercentageValue(null, Clears: true)),
+            cancellationToken);
+        return cleared.IsSuccess
+            ? new HxResponse()
+                .Toast($"{line.Name} no longer follows another line. Its amounts are typed again, from what it plans now.")
+                .ClosePanel()
+                .Raise(UiEvents.BudgetChanged)
+                .NoContent(context)
+            : Gone(context, cleared.Error);
+    }
+
+    // What the form holds so far as a percentage, or null while a rate or a base is still missing
+    private static PercentageValue? DraftOf(string? rateText, string? baseText)
+    {
+        (Guid? baseLine, Guid? basePayslip) = BudgetAdjustPercentageFormModel.ParseKey(baseText);
+        return rateText is not null && MoneyFormat.TryParse(rateText, out decimal rate) && (baseLine is not null || basePayslip is not null)
+            ? new PercentageValue(rate, baseLine, basePayslip)
+            : null;
     }
 
     private static async Task<IResult> PayersForm(

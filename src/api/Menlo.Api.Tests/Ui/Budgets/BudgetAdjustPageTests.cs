@@ -229,7 +229,7 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
         action.TextContent.Trim().ShouldBe("Only in one month");
         action.GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Line}/adjust/one-month");
         action.GetAttribute("hx-target").ShouldBe("#budget-adjust-slot");
-        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(7);
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']").Length.ShouldBe(8);
         IHtmlSelectElement month = (IHtmlSelectElement)form.ByTestId("adjust-one-month");
         month.Options.Select(o => o.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
         month.Value.ShouldBe("7");
@@ -386,9 +386,9 @@ public sealed class BudgetAdjustPageTests(PostgresApiFixture fixture) : TestFixt
 
         IElement key = page.ByTestId("budget-rail-panel").ByTestId("budget-key");
         key.ByTestId("budget-key-months").TextContent.ShouldContain("frozen");
-        key.QuerySelectorAll("[data-testid='budget-key-letter']").Select(e => e.TextContent).ShouldBe(["B", "Y", "C", "S", "E", "O"]);
+        key.QuerySelectorAll("[data-testid='budget-key-letter']").Select(e => e.TextContent).ShouldBe(["B", "Y", "C", "S", "P", "E", "O"]);
         key.QuerySelectorAll("[data-testid='budget-key-name']").Select(e => e.TextContent)
-            .ShouldBe(["Baseline", "Yearly change", "Conditional change", "Seasonal variation", "Event", "Override"]);
+            .ShouldBe(["Baseline", "Yearly change", "Conditional change", "Seasonal variation", "Percentage", "Event", "Override"]);
     }
 
     [Test]
