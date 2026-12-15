@@ -174,14 +174,31 @@ public sealed class BudgetTaxRateTests
     }
 
     [Test]
-    public void ARatedLineRefusesAProposalsDatedChange()
+    public void ARatedLineRefusesAProposalsChangeWhenItIsStaged()
     {
         Fixture f = NewFixture();
         Set(f, 10m);
         Proposal proposal = f.Budget.CreateProposal("Cut tax").Value;
-        f.Budget.StageDatedChange(proposal.Id, f.Tax.Id, 6, Rand(100));
+        Trigger trigger = f.Budget.AddTrigger("New school", 8, May2027).Value;
 
-        f.Budget.CommitProposal(proposal.Id, May2027).Error.ShouldBeOfType<LineIsCalculatedError>();
+        Result<ProposalChange, BudgetError> dated = f.Budget.StageDatedChange(proposal.Id, f.Tax.Id, 6, Rand(100));
+        Result<ProposalChange, BudgetError> conditional = f.Budget.StageConditionalChange(proposal.Id, f.Tax.Id, trigger.Id, 10m, null);
+
+        dated.Error.ShouldBeOfType<LineIsCalculatedError>();
+        conditional.Error.ShouldBeOfType<LineIsCalculatedError>();
+        proposal.Changes.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AnotherLineOfTheSamePayslipStillTakesAProposalsChanges()
+    {
+        Fixture f = NewFixture();
+        Set(f, 10m);
+        Proposal proposal = f.Budget.CreateProposal("Raise").Value;
+        Trigger trigger = f.Budget.AddTrigger("New school", 8, May2027).Value;
+
+        f.Budget.StageDatedChange(proposal.Id, f.Earning.Id, 6, Rand(100)).IsSuccess.ShouldBeTrue();
+        f.Budget.StageConditionalChange(proposal.Id, f.Earning.Id, trigger.Id, 10m, null).IsSuccess.ShouldBeTrue();
     }
 
     private static Result<Line, BudgetError> Set(Fixture f, decimal rate) => f.Budget.SetTaxRate(f.Tax.Id, rate, May2027);

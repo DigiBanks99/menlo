@@ -3,6 +3,7 @@ using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Budgets;
@@ -101,7 +102,12 @@ public sealed record BudgetPlanFormModel(
                     from is { } month ? line.Months[month - 1] : null,
                     typed?.GetValueOrDefault(line.Id),
                     BudgetLinePanelModel.EditUrl(query.Year, line.Id),
-                    BudgetAdjustPanelModel.Url(query.Year, line.Id)))
+                    BudgetAdjustPanelModel.Url(query.Year, line.Id))
+                {
+                    Calculated = line.TaxRate is { } rate
+                        ? $"{rate.ToString("0.####", CultureInfo.InvariantCulture)}% of gross"
+                        : null
+                })
             ],
             (query with { Edit = null }).Url(),
             message,
@@ -158,6 +164,12 @@ public sealed record BudgetPlanFormModel(
 /// <param name="AdjustUrl">The address of the panel that adjusts its plan.</param>
 public sealed record BudgetPlanFormLine(Guid Id, string Name, string? DirectionLabel, decimal? Amount, string? Text, string EditUrl, string AdjustUrl)
 {
+    /// <summary>What a calculated line follows, such as "32.8002% of gross"; null for a line whose amount is typed.</summary>
+    public string? Calculated { get; init; }
+
+    /// <summary>The calculated line's amount for the chosen month, as rand; empty when no month can be chosen.</summary>
+    public string CalculatedAmount => Amount is { } amount ? MoneyFormat.Rand(amount) : string.Empty;
+
     /// <summary>The accessible name of the button that opens its panel.</summary>
     public string EditLabel => $"Change or remove {Name}";
 

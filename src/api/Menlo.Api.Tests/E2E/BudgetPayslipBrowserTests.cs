@@ -84,6 +84,44 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    public async Task ACategoryHoldingARatedTaxLineSavesAndTheGridShowsTheNewTax()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        Guid category = await RatedPayslipAsync(app.Services, year);
+        ILocator form = page.GetByTestId("budget-plan-form");
+
+        await page.GotoAsync($"/budgets?year={year}&edit={category}&open=all");
+        await ItShouldShowTheTaxLineReadOnlyWithWhatItFollows();
+
+        await form.GetByLabel("Salary (Income)", new() { Exact = true }).FillAsync("30000");
+        await form.GetByTestId("plan-save").ClickAsync();
+        await ItShouldSayItWasSaved();
+        await ItShouldShowTheNewTaxInTheGrid();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowTheTaxLineReadOnlyWithWhatItFollows()
+        {
+            ILocator tax = form.GetByTestId("plan-line").Filter(new() { HasText = "PAYE" });
+            await Expect(tax.GetByTestId("plan-line-follows")).ToHaveTextAsync("25% of gross");
+            await Expect(tax.Locator("input")).ToHaveCountAsync(0);
+        }
+
+        async Task ItShouldSayItWasSaved() =>
+            await Expect(page.GetByTestId("mnl-toast").Last).ToContainTextAsync("Saved Payslips from March");
+
+        async Task ItShouldShowTheNewTaxInTheGrid() =>
+            await Expect(page.GetByTestId("budget-grid")).ToContainTextAsync(MoneyFormat.Rand(7_500m));
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
     // The id of a member's view, read from their choice in the picker
     private static async Task<string> ViewOfAsync(IPage page, string member)
     {
@@ -120,5 +158,28 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(salary, 20_000m)]), cancellation)).IsSuccess.ShouldBeTrue();
 
         return (name, category);
+    }
+
+    // A year with a payslip "Main job" holding salary R20 000 a month from March and a PAYE line at 25% of its gross;
+    // returns the category the payslip's lines sit in
+    private static async Task<Guid> RatedPayslipAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        (string _, Guid category) = await PayslipAsync(services, year);
+
+        using IServiceScope scope = services.CreateScope();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+        BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+        PayslipHandlers payslips = scope.ServiceProvider.GetRequiredService<PayslipHandlers>();
+
+        Guid payslip = (await payslips.ListAsync(year, cancellation))!.Single().Payslip.Id;
+        Guid tax = (await lines.AddLineAsync(
+            year,
+            new AddLineRequest(category, "PAYE", LineDirection.Expense, LineType.Fixed, null, null, PayslipId: payslip, PayslipKind: PayslipKind.Tax),
+            cancellation)).Value.Id;
+        (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(tax, 1m)]), cancellation)).IsSuccess.ShouldBeTrue();
+        (await lines.EditLineAsync(year, tax, new EditLineRequest(TaxRate: new TaxRateValue(25m)), cancellation)).IsSuccess.ShouldBeTrue();
+
+        return category;
     }
 }
