@@ -90,7 +90,7 @@ public sealed class BudgetTools
         await rentalUnits.ListAsync(cancellationToken);
 
     [McpServerTool(Name = "list_payslips", ReadOnly = true)]
-    [Description("Lists a year's payslips: each has an id, name, owner (ownerId, a userId from list_members), its net pay line (netPay: the income line whose amounts Menlo works out from the payslip's lines, with its amount for each month) and its lines (lines: id, name, direction and the kind each has on the payslip: earning, companyContribution, deductionBeforeTax, tax or deductionAfterTax; a line that plans a percentage of a base also has percentage ({ rate, baseLineId or basePayslipId, baseName }); the net pay line is not among them). Call it before renaming or removing payslips or joining lines to one with change_lines. Fails if the year has no budget: the budget must be created in Menlo first.")]
+    [Description("Lists a year's payslips: each has an id, name, owner (ownerId, a userId from list_members), its net pay line (netPay: the income line whose amounts Menlo works out from the payslip's lines, with its amount for each month) and its lines (lines: id, name, direction and the kind each has on the payslip: earning, companyContribution, deductionBeforeTax, tax or deductionAfterTax; a line that is a percentage of a base also has percentage ({ rate, baseLineId or basePayslipId, baseName }); the net pay line is not among them). Call it before renaming or removing payslips or joining lines to one with change_lines. Fails if the year has no budget: the budget must be created in Menlo first.")]
     public static async Task<IReadOnlyList<PayslipItem>> ListPayslips(
         PayslipHandlers payslips,
         [Description("The calendar year, e.g. 2027.")] int year,
