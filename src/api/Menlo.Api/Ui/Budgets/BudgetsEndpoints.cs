@@ -401,12 +401,13 @@ internal static class BudgetsEndpoints
             errors = errors.Add("fromMonth", "Choose a month from this month to December.");
         }
 
-        // Lines added to the category since the form opened aren't in it, and lines since removed are left out
+        // Lines added to the category since the form opened aren't in it, and lines since removed are left out. A
+        // calculated line has no input, so an amount posted for one (a stale form) is ignored
         Dictionary<Guid, string> typed = [];
         List<LineAmountDto> changes = [];
         foreach ((Guid lineId, string text) in AmountsOf(form["lineId"], form["amount"]))
         {
-            if (category.Lines.All(line => line.Id != lineId) || typed.ContainsKey(lineId))
+            if (category.Lines.All(line => line.Id != lineId || line.TaxRate is not null) || typed.ContainsKey(lineId))
             {
                 continue;
             }

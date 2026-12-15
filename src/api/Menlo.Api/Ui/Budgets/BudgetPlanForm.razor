@@ -51,11 +51,24 @@
                     {
                         BudgetPlanFormLine current = line;
                         <div class="budget-plan-form__line" data-testid="plan-line">
-                            <input type="hidden" name="lineId" value="@current.Id" />
-                            <MnlFormField Label="@current.Label" For="@current.InputId" Error="@Model.Errors.For(current.ErrorKey)">
-                                <MnlAmountInput Name="amount" Id="@current.InputId" Value="current.Amount" Text="@current.Text"
-                                                Invalid="@Model.Errors.Has(current.ErrorKey)" data-testid="plan-line-amount" />
-                            </MnlFormField>
+                            @if (current.Calculated is { } calculated)
+                            {
+                                @* A calculated line is worked out from what it follows, so the form holds no input for it *@
+                                <MnlFormField Label="@current.Label" For="@current.InputId">
+                                    <MnlStack Gap="MnlGap.Xs">
+                                        <MnlText Weight="MnlWeight.Semibold" id="@current.InputId" data-testid="plan-line-calculated">@current.CalculatedAmount</MnlText>
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="plan-line-follows">@calculated</MnlText>
+                                    </MnlStack>
+                                </MnlFormField>
+                            }
+                            else
+                            {
+                                <input type="hidden" name="lineId" value="@current.Id" />
+                                <MnlFormField Label="@current.Label" For="@current.InputId" Error="@Model.Errors.For(current.ErrorKey)">
+                                    <MnlAmountInput Name="amount" Id="@current.InputId" Value="current.Amount" Text="@current.Text"
+                                                    Invalid="@Model.Errors.Has(current.ErrorKey)" data-testid="plan-line-amount" />
+                                </MnlFormField>
+                            }
                             <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" aria-label="@current.AdjustLabel"
                                        title="@current.AdjustLabel" aria-haspopup="dialog"
                                        hx-get="@current.AdjustUrl" hx-target="@MnlPanel.HostSelector"

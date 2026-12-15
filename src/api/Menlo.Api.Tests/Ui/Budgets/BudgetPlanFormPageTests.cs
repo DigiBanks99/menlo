@@ -5,6 +5,7 @@ using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Ui.Utilities;
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 using System.Net.Http.Json;
@@ -185,6 +186,83 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
 
         void ItShouldKeepWhatWasTyped() =>
             form.QuerySelectorAll("[data-testid='plan-line-amount']")[1].GetAttribute("value").ShouldBe("150");
+    }
+
+    [Test]
+    public async Task ACategoryWithARatedTaxLineShowsItReadOnly()
+    {
+        await using Household household = await HouseholdAsync();
+        Payslip payslip = await household.AddRatedPayslipAsync(earning: 40_000m, tax: 7_000m, rate: 32.8002m);
+
+        IHtmlDocument page = await (await household.Client.GetAsync($"/budgets?year={household.Year}&edit={payslip.Category}&open=all", Cancellation)).DocumentAsync();
+        IElement form = page.ByTestId("budget-plan-form");
+        IElement taxRow = form.QuerySelectorAll("[data-testid='plan-line']")
+            .Single(row => row.QuerySelector("label")?.TextContent.Trim() == "PAYE");
+
+        ItShouldShowTheAmountForTheChosenMonth();
+        ItShouldShowWhatItFollows();
+        ItShouldHaveNoInputAndPostNothingForIt();
+        ItShouldKeepAnInputForTheOtherLines();
+
+        void ItShouldShowTheAmountForTheChosenMonth() =>
+            taxRow.ByTestId("plan-line-calculated").TextContent.Trim().ShouldBe(MoneyFormat.Rand(13_120.08m));
+
+        void ItShouldShowWhatItFollows() => taxRow.ByTestId("plan-line-follows").TextContent.Trim().ShouldBe("32.8002% of gross");
+
+        void ItShouldHaveNoInputAndPostNothingForIt()
+        {
+            taxRow.QuerySelectorAll("input, select, textarea").ShouldBeEmpty();
+            form.QuerySelectorAll("input[name=lineId]").Select(i => i.GetAttribute("value")).ShouldNotContain(payslip.Tax.ToString());
+        }
+
+        void ItShouldKeepAnInputForTheOtherLines() =>
+            form.QuerySelectorAll("input[name=lineId]").Select(i => i.GetAttribute("value")).ShouldContain(payslip.Earning.ToString());
+    }
+
+    [Test]
+    public async Task ACategoryWithARatedTaxLineSavesTheOtherLinesAndTheTaxStillFollowsItsGross()
+    {
+        await using Household household = await HouseholdAsync();
+        Payslip payslip = await household.AddRatedPayslipAsync(earning: 40_000m, tax: 7_000m, rate: 25m);
+
+        HttpResponseMessage saved = await household.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{household.Year}/categories/{payslip.Category}/commits",
+            [new("fromMonth", "8"), new("lineId", payslip.Earning.ToString()), new("amount", "50000")]);
+        PlanLineDto earning = await household.PlanLineAsync(payslip.Earning);
+        PlanLineDto tax = await household.PlanLineAsync(payslip.Tax);
+        using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldNotBeNullOrWhiteSpace();
+        earning.Months[6].ShouldBe(40_000m);
+        earning.Months[7].ShouldBe(50_000m);
+        tax.Months[6].ShouldBe(10_000m);
+        tax.Months[7].ShouldBe(12_500m);
+        tax.TaxRate.ShouldBe(25m);
+    }
+
+    [Test]
+    public async Task APostThatStillCarriesAnAmountForTheRatedLineLeavesTheTaxLineAsItWas()
+    {
+        await using Household household = await HouseholdAsync();
+        Payslip payslip = await household.AddRatedPayslipAsync(earning: 40_000m, tax: 7_000m, rate: 25m);
+
+        HttpResponseMessage saved = await household.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{household.Year}/categories/{payslip.Category}/commits",
+            [
+                new("fromMonth", "8"),
+                new("lineId", payslip.Earning.ToString()), new("amount", "50000"),
+                new("lineId", payslip.Tax.ToString()), new("amount", "1")
+            ]);
+        PlanLineDto earning = await household.PlanLineAsync(payslip.Earning);
+        PlanLineDto tax = await household.PlanLineAsync(payslip.Tax);
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        earning.Months[7].ShouldBe(50_000m);
+        tax.Months[7].ShouldBe(12_500m);
+        tax.TaxRate.ShouldBe(25m);
     }
 
     [Test]
@@ -512,6 +590,9 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         return household;
     }
 
+    // A payslip's category and its earnings and tax lines
+    private sealed record Payslip(Guid Category, Guid Earning, Guid Tax);
+
     // An app with the budget on and a budget for the year, a client signed in to it, and the household's categories
     private sealed class Household(PostgresTestWebApplicationFactory factory, HttpClient client, int year, User member) : IAsyncDisposable
     {
@@ -543,6 +624,41 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
             HttpResponseMessage response = await client.PostAsJsonAsync(
                 $"/api/budgets/{year}/lines",
                 new AddLineRequest(categoryId, name, direction, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+                Cancellation);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id;
+        }
+
+        // A payslip with an earnings line and a tax line at a rate of its gross, planned from the current month
+        public async Task<Payslip> AddRatedPayslipAsync(decimal earning, decimal tax, decimal rate)
+        {
+            HttpResponseMessage created = await client.PostAsJsonAsync(
+                $"/api/budgets/{year}/payslips", new CreatePayslipRequest(member.Id.Value, "Main job"), Cancellation);
+            created.EnsureSuccessStatusCode();
+            PayslipDto payslip = (await created.Content.ReadFromJsonAsync<PayslipDto>(Cancellation))!;
+            Guid category = payslip.NetPay.CategoryId;
+            Guid earningId = await AddPayslipLineAsync(category, payslip.Id, "Salary", LineDirection.Income, PayslipKind.Earning);
+            Guid taxId = await AddPayslipLineAsync(category, payslip.Id, "PAYE", LineDirection.Expense, PayslipKind.Tax);
+            await CommitAsync(7, (earningId, earning), (taxId, tax));
+            HttpResponseMessage rated = await client.PatchAsync(
+                $"/api/budgets/{year}/lines/{taxId}",
+                new StringContent($$"""{"taxRate": {{rate.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}""", System.Text.Encoding.UTF8, "application/json"),
+                Cancellation);
+            rated.EnsureSuccessStatusCode();
+            return new Payslip(category, earningId, taxId);
+        }
+
+        public async Task<PlanLineDto> PlanLineAsync(Guid lineId)
+        {
+            PlanDto plan = (await client.GetFromJsonAsync<PlanDto>($"/api/budgets/{year}/plan", Cancellation))!;
+            return plan.Categories.SelectMany(c => c.Lines).Single(l => l.Id == lineId);
+        }
+
+        private async Task<Guid> AddPayslipLineAsync(Guid categoryId, Guid payslipId, string name, LineDirection direction, PayslipKind kind)
+        {
+            HttpResponseMessage response = await client.PostAsJsonAsync(
+                $"/api/budgets/{year}/lines",
+                new AddLineRequest(categoryId, name, direction, LineType.Fixed, null, null, PayslipId: payslipId, PayslipKind: kind),
                 Cancellation);
             response.EnsureSuccessStatusCode();
             return (await response.Content.ReadFromJsonAsync<LineDto>(Cancellation))!.Id;
