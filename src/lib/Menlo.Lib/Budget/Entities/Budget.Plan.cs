@@ -576,35 +576,39 @@ public sealed partial class Budget
         }
 
         return line.Percentage is { } percentage
-            ? line.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month)))
+            ? line.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month, StoredAmount)))
             : line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
     }
 
     private IReadOnlyList<PlannedAmount> ReplanNetPay(Payslip payslip, Line netPay, DateOnly currentMonth) =>
-        netPay.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.NetPay(PayslipLinesFor(payslip, month)));
+        netPay.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.NetPay(PayslipLinesFor(payslip, month, StoredAmount)));
 
-    // What a percentage's base plans for a month: a line's amount, an override included, or a payslip's gross
-    private Money BaseAmountFor(Percentage percentage, int month)
+    // What a line plans for a month as stored; a month nothing is planned for plans R0
+    private static Money StoredAmount(Line line, int month) =>
+        line.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount ?? Money.Zero(PlanCalculator.Currency);
+
+    // What a percentage's base plans for a month, as amountOf reads each line: a line's amount, an override included,
+    // or a payslip's gross
+    private Money BaseAmountFor(Percentage percentage, int month, Func<Line, int, Money> amountOf)
     {
         if (percentage.Base.LineId is { } lineId)
         {
-            return _lines.Find(l => l.Id == lineId)?.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount
-                ?? Money.Zero(PlanCalculator.Currency);
+            return _lines.Find(l => l.Id == lineId) is { } baseLine
+                ? amountOf(baseLine, month)
+                : Money.Zero(PlanCalculator.Currency);
         }
 
         Payslip? payslip = _payslips.Find(p => p.Id == percentage.Base.PayslipId);
         return payslip is null
             ? Money.Zero(PlanCalculator.Currency)
-            : PayslipCalculator.Gross(PayslipLinesFor(payslip, month));
+            : PayslipCalculator.Gross(PayslipLinesFor(payslip, month, amountOf));
     }
 
-    // What each of a payslip's lines plans for a month; a month nothing is planned for plans R0
-    private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month) =>
+    // What each of a payslip's lines plans for a month, as amountOf reads each line
+    private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month, Func<Line, int, Money> amountOf) =>
         _lines
             .Where(l => l.PayslipId == payslip.Id && l.PayslipKind is not null)
-            .Select(l => (
-                l.PayslipKind!.Value,
-                l.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount ?? Money.Zero(PlanCalculator.Currency)));
+            .Select(l => (l.PayslipKind!.Value, amountOf(l, month)));
 
     /// <summary>
     /// Reads a payslip's taxable income for each month of the year: its earnings plus company contributions, less
@@ -623,6 +627,6 @@ public sealed partial class Budget
 
         return Result.Success<IReadOnlyList<Money>, BudgetError>(
             [.. Enumerable.Range(1, PlanCalculator.MonthsInYear)
-                .Select(month => PayslipCalculator.TaxableIncome(PayslipLinesFor(payslip, month)))]);
+                .Select(month => PayslipCalculator.TaxableIncome(PayslipLinesFor(payslip, month, StoredAmount)))]);
     }
 }

@@ -203,6 +203,35 @@ public sealed class LinePercentageEndpointTests(PostgresApiFixture fixture) : Te
         payslip.NetPayPlan.Select(m => m.Amount).ShouldBe([.. Enumerable.Repeat(30_000m, 6), .. Enumerable.Repeat(37_500m, 6)]);
     }
 
+    [Test]
+    public async Task APlanReadWithAProposalSwitchedOnShowsTaxAndNetPayFollowTheProposedRaiseAndStoresNothing()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetupAsync(factory, client, earning: 40_000, tax: 7_000);
+        (await PatchAsync(client, setup, setup.Tax.Id, GrossOf(setup, 25m))).EnsureSuccessStatusCode();
+        HttpResponseMessage created = await client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/proposals", new CreateProposalRequest("Raise"), Cancellation);
+        created.EnsureSuccessStatusCode();
+        ProposalDto proposal = (await created.Content.ReadFromJsonAsync<ProposalDto>(Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/proposals/{proposal.Id}/changes",
+            new StageProposalChangeRequest(ProposalChangeKind.DatedChange, setup.Earning.Id, 7, 50_000m),
+            Json,
+            Cancellation)).EnsureSuccessStatusCode();
+
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>($"/api/budgets/{setup.Year}/plan?proposals={proposal.Id}", Json, Cancellation)).ShouldNotBeNull();
+        PlanLineDto tax = await PlanLineAsync(client, setup.Year, setup.Tax.Id);
+
+        PlanLineDto previewedTax = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Id == setup.Tax.Id);
+        previewedTax.Months.ShouldBe([.. Enumerable.Repeat(10_000m, 6), .. Enumerable.Repeat(12_500m, 6)]);
+        previewedTax.StoredMonths.ShouldBe(Enumerable.Repeat(10_000m, 12));
+        previewedTax.MonthLayers.ShouldNotBeNull().Where(m => m.Proposed).Select(m => m.Month).ShouldBe([7, 8, 9, 10, 11, 12]);
+        PlanLineDto previewedNetPay = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Id == setup.Payslip.NetPay.Id);
+        previewedNetPay.Months.ShouldBe([.. Enumerable.Repeat(30_000m, 6), .. Enumerable.Repeat(37_500m, 6)]);
+        tax.Months.ShouldAllBe(m => m == 10_000m);
+    }
+
     private sealed record Setup(int Year, PayslipDto Payslip, LineDto Earning, LineDto Tax);
 
     private static async Task<Setup> SetupAsync(PostgresTestWebApplicationFactory factory, HttpClient client, decimal earning, decimal tax)

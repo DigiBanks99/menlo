@@ -70,6 +70,8 @@ public sealed partial class Budget
             }
         }
 
+        lines.AddRange(PreviewFollowers(lines, currentMonth, firstOpenMonth, triggerMonths));
+
         foreach (Proposal proposal in applied)
         {
             foreach (ProposalChange newLine in proposal.Changes.Where(c => c.Kind == ProposalChangeKind.NewLine))
@@ -79,6 +81,82 @@ public sealed partial class Budget
         }
 
         return new PlanPreview(previewed, lines);
+    }
+
+    // The lines that follow a previewed line, directly or through others, worked out from the previewed amounts in the
+    // order the plan replans them: a percentage line from its base, net pay from its payslip's lines. An override still
+    // wins in its month and a frozen month keeps what is stored, as in a replan. A follower whose plan doesn't change
+    // isn't in the answer
+    private List<PreviewedLine> PreviewFollowers(
+        IReadOnlyList<PreviewedLine> previewed,
+        DateOnly currentMonth,
+        int firstOpenMonth,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        Dictionary<LineId, PreviewedLine> byLine = previewed.Where(l => !l.IsNew).ToDictionary(l => l.Id);
+        List<Line> roots = [.. _lines.Where(l => byLine.ContainsKey(l.Id))];
+        List<PreviewedLine> followers = [];
+        if (roots.Count == 0)
+        {
+            return followers;
+        }
+
+        Money AmountOf(Line line, int month) =>
+            byLine.TryGetValue(line.Id, out PreviewedLine? shown) ? shown.Months[month - 1].Amount : StoredAmount(line, month);
+
+        foreach (Line follower in new PercentageGraph(_lines, _payslips).FollowersInOrder(roots, includeRoots: false))
+        {
+            Payslip? ownNetPay = _payslips.Find(p => p.NetPayLineId == follower.Id);
+            if (ownNetPay is null && follower.Percentage is null)
+            {
+                continue;
+            }
+
+            List<PreviewedMonth> months = [];
+            bool changes = false;
+            for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+            {
+                Money stored = StoredAmount(follower, month);
+                Money? overridden = follower.Overrides.FirstOrDefault(o => o.Month == month)?.Amount;
+                Money amount = stored;
+                Money? calculated = overridden is null ? null : follower.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.CalculatedAmount;
+                if (month >= firstOpenMonth)
+                {
+                    Money worked = ownNetPay is not null
+                        ? PayslipCalculator.NetPay(PayslipLinesFor(ownNetPay, month, AmountOf))
+                        : PayslipCalculator.PercentOf(follower.Percentage!.Rate, BaseAmountFor(follower.Percentage, month, AmountOf));
+                    amount = overridden ?? worked;
+                    calculated = overridden is null ? null : worked;
+                }
+
+                bool changed = amount != stored;
+                changes |= changed;
+                months.Add(new PreviewedMonth(
+                    month,
+                    amount,
+                    stored,
+                    calculated,
+                    PlanCalculator.LayersFor(
+                        follower.Changes,
+                        follower.YearlyChanges,
+                        follower.ConditionalChanges,
+                        triggerMonths,
+                        follower.Overrides,
+                        follower.LineType == LineType.Event ? follower.EventAmounts : null,
+                        month,
+                        follower.SeasonalVariations),
+                    changed));
+            }
+
+            if (changes)
+            {
+                PreviewedLine shown = new(follower.Id, null, follower.CategoryId, follower.Name, follower.Direction, follower.LineType, months);
+                byLine[follower.Id] = shown;
+                followers.Add(shown);
+            }
+        }
+
+        return followers;
     }
 
     // The first clash, in the order the proposal's changes were staged, with a proposal applied before it
