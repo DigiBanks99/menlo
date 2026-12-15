@@ -386,6 +386,68 @@ public sealed class BudgetPercentageTests
     }
 
     [Test]
+    public void APreviewedRaiseToAnEarningsLineChangesTaxNetPayAndATithePercentageFromJulyAndStoresNothing()
+    {
+        Fixture f = NewFixture();
+        f.Budget.Commit(5, [new LineAmount(f.Earning.Id, Rand(40_000))], May2027);
+        FollowGross(f, f.Tax, 25m);
+        Follow(f, f.Tithe, f.NetPay, 10m);
+        Proposal raise = f.Budget.CreateProposal("Raise").Value;
+        f.Budget.StageDatedChange(raise.Id, f.Earning.Id, 7, Rand(50_000));
+
+        PlanPreview preview = f.Budget.Preview([raise.Id], May2027).Value;
+
+        PreviewedLine Of(Line line) => preview.Lines.Single(l => l.Id == line.Id);
+        Of(f.Earning).Months[7].Amount.Amount.ShouldBe(50_000m);
+        Of(f.Tax).Months.Where(m => m.Month >= 5).Select(m => m.Amount.Amount).ShouldBe([10_000m, 10_000m, 12_500m, 12_500m, 12_500m, 12_500m, 12_500m, 12_500m]);
+        Of(f.NetPay).Months.Where(m => m.Month >= 5).Select(m => m.Amount.Amount).ShouldBe([30_000m, 30_000m, 37_500m, 37_500m, 37_500m, 37_500m, 37_500m, 37_500m]);
+        Of(f.Tithe).Months.Where(m => m.Month >= 5).Select(m => m.Amount.Amount).ShouldBe([3_000m, 3_000m, 3_750m, 3_750m, 3_750m, 3_750m, 3_750m, 3_750m]);
+        Of(f.Tithe).Months.Where(m => m.IsProposed).Select(m => m.Month).ShouldBe([7, 8, 9, 10, 11, 12]);
+        Of(f.Tithe).Months.ShouldAllBe(m => m.Month < 5 || m.StoredAmount.Amount == 3_000m);
+        f.Tithe.PlannedAmounts.Where(p => p.Month >= 5).ShouldAllBe(p => p.Amount.Amount == 3_000m);
+        f.Tax.PlannedAmounts.Where(p => p.Month >= 5).ShouldAllBe(p => p.Amount.Amount == 10_000m);
+        f.Earning.PlannedAmounts.Where(p => p.Month >= 5).ShouldAllBe(p => p.Amount.Amount == 40_000m);
+    }
+
+    [Test]
+    public void AChainOfThreeFollowsInThePreviewAndAnOverrideOnAFollowerStillWinsInItsMonth()
+    {
+        Fixture f = NewFixture();
+        Line second = AddPlainLine(f, "Second");
+        f.Budget.Commit(5, [new LineAmount(f.Rent.Id, Rand(10_000))], May2027);
+        Follow(f, second, f.Rent, 50m);
+        Follow(f, f.Tithe, second, 10m);
+        f.Budget.Override(f.Tithe.Id, 8, Rand(7), May2027);
+        Proposal raise = f.Budget.CreateProposal("Raise").Value;
+        f.Budget.StageDatedChange(raise.Id, f.Rent.Id, 6, Rand(20_000));
+
+        PlanPreview preview = f.Budget.Preview([raise.Id], May2027).Value;
+
+        PreviewedLine tithe = preview.Lines.Single(l => l.Id == f.Tithe.Id);
+        preview.Lines.Single(l => l.Id == second.Id).Months[5].Amount.Amount.ShouldBe(10_000m);
+        tithe.Months[4].Amount.Amount.ShouldBe(500m);
+        tithe.Months[5].Amount.Amount.ShouldBe(1_000m);
+        tithe.Months[7].Amount.Amount.ShouldBe(7m);
+        tithe.Months[7].CalculatedAmount!.Value.Amount.ShouldBe(1_000m);
+        tithe.Months[8].Amount.Amount.ShouldBe(1_000m);
+    }
+
+    [Test]
+    public void APreviewLeavesOutAFollowerWhoseAmountsDoNotChange()
+    {
+        Fixture f = NewFixture();
+        Line other = AddPlainLine(f, "Other");
+        f.Budget.Commit(5, [new LineAmount(f.Rent.Id, Rand(10_000))], May2027);
+        Follow(f, f.Tithe, f.Rent, 10m);
+        Proposal proposal = f.Budget.CreateProposal("Other").Value;
+        f.Budget.StageDatedChange(proposal.Id, other.Id, 6, Rand(100));
+
+        PlanPreview preview = f.Budget.Preview([proposal.Id], May2027).Value;
+
+        preview.Lines.Select(l => l.Id).ShouldBe([other.Id]);
+    }
+
+    [Test]
     public void AnotherLineOfTheSamePayslipStillTakesAProposalsChanges()
     {
         Fixture f = NewFixture();
