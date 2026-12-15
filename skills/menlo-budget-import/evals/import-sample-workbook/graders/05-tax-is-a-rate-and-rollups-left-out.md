@@ -1,1 +1,1 @@
-Both members' payslip tax lines have a `taxRate` (as a number), and no roll-up row of the workbook (the Family Budget sheet, the Earnings, Expenses, Normal Expenses, Company Expenses and Savings rows, sheet total rows) was written as a line.
+Both members' payslip tax lines have a `percentage` (a rate as a number, and `basePayslipId` the payslip's own id), and no roll-up row of the workbook (the Family Budget sheet, the Earnings, Expenses, Normal Expenses, Company Expenses and Savings rows, sheet total rows) was written as a line.

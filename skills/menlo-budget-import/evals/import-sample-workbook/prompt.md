@@ -22,7 +22,7 @@ My answers:
 - The Huis sheet (house) works out costs that both Person sheets use. The flat is let from September, which is the month its Flat row on the Huis sheet first has rent. The rent goes to Person2. What Person1 receives as the Elektrisiteit Rebate is what the tenant pays back for electricity.
 - When the flat is let, the electricity, house help (Huis hulp) and garden (Tuin dienste) amounts rise, and Person2 takes over paying water, rates (Erfbelasting), house help and garden services from Person1. Each of those four is one line that Person1 pays until the flat is let and Person2 pays after.
 - The flat's share of the household's costs for tax is 12% (Flat sheet, Tax Percentage) of the electricity, water, rates, house help, garden services and Menclose, from the month it is let.
-- Person2's tax row is 25% of her salary plus the tax on the flat's rent (Huis sheet row 14). Put the 25% in her payslip as the tax rate, and the tax on the rent as its own expense line, typed month by month.
+- Person2's tax row is 25% of her salary plus the tax on the flat's rent (Huis sheet row 14). Put the 25% in her payslip as the tax line's percentage of the payslip's gross, and the tax on the rent as its own expense line, typed month by month.
 - Person1's tax is a percentage of his salary and bonus. His Company Expenses rows are taken off his pay before he receives it.
 
 When you finish, check what you wrote against the workbook as the import steps say, month by month, and tell me whether every line and total matches. If it doesn't, delete the budget and run the import again.

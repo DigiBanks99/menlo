@@ -153,9 +153,11 @@ public static class BudgetLineEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(edited.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(edited.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            PayslipNotFoundError missing when missing.PayslipId.Value == request.Percentage?.BasePayslipId =>
+                BudgetEndpoints.Problem(edited.Error, "The percentage's base isn't in the budget", StatusCodes.Status404NotFound),
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
                 or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or PayslipNotFoundError
-                or PayslipLineHasPaymentsError or PayslipLineHasRentalUnitError or TaxRateNotTaxLineError
+                or PayslipLineHasPaymentsError or PayslipLineHasRentalUnitError
                 or EventLineCannotFollowError or NetPayCannotFollowError or PercentageCycleError =>
                 BudgetEndpoints.Problem(edited.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(edited.Error, "The line can't be changed", StatusCodes.Status400BadRequest)

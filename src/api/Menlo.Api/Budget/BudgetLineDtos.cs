@@ -68,8 +68,8 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// <param name="TriggeredPayers">Who pays from a trigger's month, in the order they were added.</param>
 /// <param name="TriggeredRentalShares">The rental units' shares that start in a trigger's month, in the order they were
 /// added. Only an expense line has any.</param>
-/// <param name="TaxRate">The percentage of its payslip's gross a payslip's tax line plans each month, or
-/// <see langword="null"/> when the line has no rate.</param>
+/// <param name="Percentage">What the line plans as a percentage of its base each month, or <see langword="null"/>
+/// when it plans typed amounts.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -87,7 +87,20 @@ public sealed record LineDto(
     IReadOnlyList<LinePayersDto>? PayerChanges = null,
     IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
     IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
-    decimal? TaxRate = null);
+    PercentageDto? Percentage = null);
+
+/// <summary>
+/// A line's percentage: the rate of its base it plans each month.
+/// </summary>
+/// <param name="Rate">The rate, from 0 to 100 with up to four decimals.</param>
+/// <param name="BaseLineId">The line it follows, or <see langword="null"/> when it follows a payslip's gross.</param>
+/// <param name="BasePayslipId">The payslip whose gross pay it follows, or <see langword="null"/> when it follows a line.</param>
+/// <param name="BaseName">The base's name: the line's name, or "&lt;payslip&gt; gross".</param>
+public sealed record PercentageDto(
+    decimal Rate,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? BaseLineId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? BasePayslipId,
+    string BaseName);
 
 /// <summary>
 /// Who pays for a line from a month onwards.
@@ -118,9 +131,9 @@ public sealed record LineRentalShareDto(Guid RentalUnitId, int FromMonth, decima
 /// too, and the line takes no payments. A line can move to another payslip but can't leave its payslip.</param>
 /// <param name="PayslipKind">What the line is on its payslip: <c>earning</c>, <c>companyContribution</c>,
 /// <c>deductionBeforeTax</c>, <c>tax</c> or <c>deductionAfterTax</c>.</param>
-/// <param name="TaxRate">A payslip tax line's tax rate: a number from 0 to 100 with up to four decimals, or
-/// <see langword="null"/> to clear it. Left out, the rate stays. While it has one, the line plans that percentage of its
-/// payslip's gross each month.</param>
+/// <param name="Percentage">The percentage the line plans of its base each month: <c>{ rate, baseLineId }</c> to follow a
+/// line or <c>{ rate, basePayslipId }</c> to follow a payslip's gross, the rate from 0 to 100 with up to four decimals;
+/// <see langword="null"/> to clear it. Left out, it stays.</param>
 public sealed record EditLineRequest(
     Guid? CategoryId = null,
     string? Name = null,
@@ -130,7 +143,7 @@ public sealed record EditLineRequest(
     bool? CanBeCut = null,
     Guid? PayslipId = null,
     PayslipKind? PayslipKind = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaxRateValue? TaxRate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null);
 
 /// <summary>
 /// A household member: someone who has signed in, who can pay for a line or be its beneficiary.

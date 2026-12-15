@@ -107,7 +107,7 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         async Task ItShouldShowTheTaxLineReadOnlyWithWhatItFollows()
         {
             ILocator tax = form.GetByTestId("plan-line").Filter(new() { HasText = "PAYE" });
-            await Expect(tax.GetByTestId("plan-line-follows")).ToHaveTextAsync("25% of gross");
+            await Expect(tax.GetByTestId("plan-line-follows")).ToHaveTextAsync("25% of Main job gross");
             await Expect(tax.Locator("input")).ToHaveCountAsync(0);
         }
 
@@ -178,7 +178,7 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
             new AddLineRequest(category, "PAYE", LineDirection.Expense, LineType.Fixed, null, null, PayslipId: payslip, PayslipKind: PayslipKind.Tax),
             cancellation)).Value.Id;
         (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(tax, 1m)]), cancellation)).IsSuccess.ShouldBeTrue();
-        (await lines.EditLineAsync(year, tax, new EditLineRequest(TaxRate: new TaxRateValue(25m)), cancellation)).IsSuccess.ShouldBeTrue();
+        (await lines.EditLineAsync(year, tax, new EditLineRequest(Percentage: new PercentageValue(25m, BasePayslipId: payslip)), cancellation)).IsSuccess.ShouldBeTrue();
 
         return category;
     }

@@ -407,7 +407,7 @@ internal static class BudgetsEndpoints
         List<LineAmountDto> changes = [];
         foreach ((Guid lineId, string text) in AmountsOf(form["lineId"], form["amount"]))
         {
-            if (category.Lines.All(line => line.Id != lineId || line.TaxRate is not null) || typed.ContainsKey(lineId))
+            if (category.Lines.All(line => line.Id != lineId || line.Percentage is not null) || typed.ContainsKey(lineId))
             {
                 continue;
             }

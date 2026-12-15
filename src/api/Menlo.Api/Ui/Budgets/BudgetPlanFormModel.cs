@@ -104,8 +104,8 @@ public sealed record BudgetPlanFormModel(
                     BudgetLinePanelModel.EditUrl(query.Year, line.Id),
                     BudgetAdjustPanelModel.Url(query.Year, line.Id))
                 {
-                    Calculated = line.TaxRate is { } rate
-                        ? $"{rate.ToString("0.####", CultureInfo.InvariantCulture)}% of gross"
+                    Calculated = line.Percentage is { } percentage
+                        ? $"{percentage.Rate.ToString("0.####", CultureInfo.InvariantCulture)}% of {percentage.BaseName}"
                         : null
                 })
             ],

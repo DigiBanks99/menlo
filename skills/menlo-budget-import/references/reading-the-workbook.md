@@ -23,7 +23,7 @@ For every row of a member's sheet, find out which of these it is by reading its 
 - **A pointer to a calculation sheet** (a house sheet that works out a bond payment, a cost that rises with a rate): the cached value is what you write; the rate behind it may be a yearly change.
 - **A row that is zero when something is switched on** (`=IF(Sheet!B10=0, Sheet!B17, 0)`), with a matching row on another member's sheet that is zero until it is switched on (`=IF(Sheet!B10>0, ...)`): that is one cost that someone else pays once the switch is on. It is one line whose payers change, tied to a trigger (menlo-trigger), not two lines.
 - **A typed number** with the same number in each month: a fixed line. Typed numbers that differ month by month: variable, or an event line when most months are empty.
-- **A row that follows pay**, such as a tithe or tax as a percentage of net or gross: if it is a percentage of the payslip's gross, it is the payslip's tax rate; otherwise it is typed amounts.
+- **A row that follows pay**, such as a tithe or tax as a percentage of net or gross: if it is a percentage of the payslip's gross, it is the payslip's tax line, with a percentage of the payslip's gross. If it is a percentage of another line, such as a tithe of net pay or of a salary line, give that line a percentage with that line as its base (menlo-categories-and-lines); otherwise it is typed amounts.
 
 Find the switch: a cell or row that is 0 for some months and a positive number from one month. Its first positive month is the trigger's month. Everything that reads it changes when it is switched on: amounts, who pays, a share of a cost.
 

@@ -207,7 +207,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         void ItShouldShowTheAmountForTheChosenMonth() =>
             taxRow.ByTestId("plan-line-calculated").TextContent.Trim().ShouldBe(MoneyFormat.Rand(13_120.08m));
 
-        void ItShouldShowWhatItFollows() => taxRow.ByTestId("plan-line-follows").TextContent.Trim().ShouldBe("32.8002% of gross");
+        void ItShouldShowWhatItFollows() => taxRow.ByTestId("plan-line-follows").TextContent.Trim().ShouldBe("32.8002% of Main job gross");
 
         void ItShouldHaveNoInputAndPostNothingForIt()
         {
@@ -239,7 +239,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         earning.Months[7].ShouldBe(50_000m);
         tax.Months[6].ShouldBe(10_000m);
         tax.Months[7].ShouldBe(12_500m);
-        tax.TaxRate.ShouldBe(25m);
+        tax.Percentage.ShouldNotBeNull().Rate.ShouldBe(25m);
     }
 
     [Test]
@@ -262,7 +262,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
         saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         earning.Months[7].ShouldBe(50_000m);
         tax.Months[7].ShouldBe(12_500m);
-        tax.TaxRate.ShouldBe(25m);
+        tax.Percentage.ShouldNotBeNull().Rate.ShouldBe(25m);
     }
 
     [Test]
@@ -642,7 +642,7 @@ public sealed class BudgetPlanFormPageTests(PostgresApiFixture fixture) : TestFi
             await CommitAsync(7, (earningId, earning), (taxId, tax));
             HttpResponseMessage rated = await client.PatchAsync(
                 $"/api/budgets/{year}/lines/{taxId}",
-                new StringContent($$"""{"taxRate": {{rate.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}""", System.Text.Encoding.UTF8, "application/json"),
+                new StringContent($$$"""{"percentage": {"rate": {{{rate.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}, "basePayslipId": "{{{payslip.Id}}}"}}""", System.Text.Encoding.UTF8, "application/json"),
                 Cancellation);
             rated.EnsureSuccessStatusCode();
             return new Payslip(category, earningId, taxId);

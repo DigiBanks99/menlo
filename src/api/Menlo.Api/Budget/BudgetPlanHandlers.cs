@@ -1089,9 +1089,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Dictionary<LineId, PreviewedLine> previewedLines = preview?.Lines.Where(l => !l.IsNew).ToDictionary(l => l.Id) ?? [];
         List<PreviewedLine> newLines = [.. preview?.Lines.Where(l => l.IsNew) ?? []];
         List<PlanCategoryDto> categories = [];
+        Func<PercentageBase, string> baseNames = BudgetLineHandlers.BaseNames(budget.Lines, budget.Payslips);
         foreach (Category category in CategoryTree.InTreeOrder(budget.Categories))
         {
-            categories.Add(ToDto(category, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth));
+            categories.Add(ToDto(category, budget, triggerMonths, previewedLines, newLines, actuals, currentMonth, baseNames));
         }
 
         return new PlanDto(
@@ -1200,7 +1201,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         IReadOnlyDictionary<LineId, PreviewedLine> previewedLines,
         IReadOnlyList<PreviewedLine> newLines,
         Actuals actuals,
-        DateOnly currentMonth) => new(
+        DateOnly currentMonth,
+        Func<PercentageBase, string> baseNames) => new(
         category.Id.Value,
         category.Name,
         category.ParentId?.Value,
@@ -1208,7 +1210,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         [
             .. budget.Lines
                 .Where(line => line.CategoryId == category.Id)
-                .Select(line => ToDto(line, triggerMonths, previewedLines.GetValueOrDefault(line.Id), actuals, currentMonth, budget.Year))
+                .Select(line => ToDto(line, triggerMonths, previewedLines.GetValueOrDefault(line.Id), actuals, currentMonth, budget.Year, baseNames))
                 .Concat(newLines.Where(line => line.CategoryId == category.Id).Select(ToDto))
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
         ],
@@ -1220,7 +1222,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         return months.Any(m => m is not null) ? months : null;
     }
 
-    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths, PreviewedLine? previewed, Actuals actuals, DateOnly currentMonth, int year)
+    private static PlanLineDto ToDto(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths, PreviewedLine? previewed, Actuals actuals, DateOnly currentMonth, int year, Func<PercentageBase, string> baseNames)
     {
         decimal[] months = new decimal[PlanCalculator.MonthsInYear];
         foreach (PlannedAmount planned in line.PlannedAmounts)
@@ -1262,7 +1264,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                 : null,
             TriggeredPayers: [.. line.TriggeredPayerChanges.OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(c => c.Sequence).Select(c => ToDto(c, line))],
             TriggeredRentalShares: [.. line.TriggeredRentalShares.OrderBy(s => triggerMonths.GetValueOrDefault(s.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(s => s.Sequence).Select(s => ToDto(s, line))],
-            TaxRate: TaxRateShim.RateOf(line));
+            Percentage: BudgetLineHandlers.ToDto(line.Percentage, baseNames));
     }
 
     internal static TriggeredPayersDto ToDto(TriggeredPayerChange change, Line line) => new(

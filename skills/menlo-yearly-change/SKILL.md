@@ -31,7 +31,7 @@ Every tool that changes a budget takes `year`, `version` and a list of `items`. 
 
 ## Notes
 
-- Income from pay is usually a dated amount: the new pay is re-entered once known. A payslip's tax is neither: it follows pay (see menlo-payslip). A line whose tax rate is set takes no commits or yearly changes.
+- Income from pay is usually a dated amount: the new pay is re-entered once known. A payslip's tax is neither: it follows pay (see menlo-payslip). A line with a percentage (a tax line at a percentage of gross, or any line that follows another line) takes no commits or yearly changes: change or clear its percentage first.
 - When the rise waits for something to happen (a job starts, a unit is let) it is a trigger effect: see menlo-trigger.
 - Menlo rounds each month to the cent. A percentage on an amount that gives half-cents can differ from the workbook by a cent; compare, and if it does, tell the user rather than switching models silently.
 

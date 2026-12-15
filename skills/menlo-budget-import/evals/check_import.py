@@ -16,7 +16,7 @@ rental unit's totals, equal the workbook month by month, to the cent; tax within
    prompt (one line per child per sheet; the rows Person1 and Person2 both carry for the house help, garden,
    water and rates are one line; the flat's tax is a line), has a line in Menlo with the same twelve months, to the
    cent, and Menlo has no other line with an amount. Names don't matter, only the months.
-2. Payslips. Net pay and tax of each payslip. A payslip's tax is a rate, so it is compared within 0.05%.
+2. Payslips. Net pay and tax of each payslip. A payslip's tax is a percentage of its gross, so it is compared within 0.05%.
 3. Members and household. Income, expenses and net of each member and of the household. A total that includes
    a payslip's tax may differ from the workbook by the tax's allowed 0.05%; every other figure is exact.
 4. The rental unit. Its income is the rent plus the electricity recovery; its expenses are the unit's 12% of the
@@ -218,6 +218,8 @@ def check(year, tok):
         return {"passed": False, "failures": [f"no budget for {year}: {budget}"], "summary": []}
     payslips = call(tok, "list_payslips", {"year": year})
     net_pay_ids = {p["netPay"]["lineId"] for p in payslips if isinstance(p.get("netPay"), dict) and "lineId" in p["netPay"]}
+    # A payslip's tax line follows its payslip's gross, so it is checked with the payslips, not as a workbook row
+    tax_line_ids = {l["lineId"] for p in payslips for l in p.get("lines", []) if str(l.get("kind")).lower() == "tax" and l.get("percentage")}
     members = call(tok, "list_members", {})
     by_name = {m["displayName"]: m["userId"] for m in members}
     ids = {1: by_name["Eval Member"], 2: by_name["Eval Partner"]}
@@ -226,7 +228,7 @@ def check(year, tok):
     menlo = []
     for category in budget["categories"]:
         for l in category["lines"]:
-            if l["id"] in net_pay_ids or l.get("taxRate") is not None:
+            if l["id"] in net_pay_ids or l["id"] in tax_line_ids:
                 continue
             months = [round(float(m), 2) for m in l["months"]]
             if any(months):
@@ -262,8 +264,11 @@ def check(year, tok):
                 for l in category["lines"]:
                     if l["id"] == tax_line["lineId"]:
                         got = [float(x) for x in l["months"]]
-            if tax_line.get("taxRate") is None:
-                failures.append(f"{who}'s tax line has no rate")
+            percentage = tax_line.get("percentage")
+            if percentage is None:
+                failures.append(f"{who}'s tax line has no percentage")
+            elif percentage.get("basePayslipId") != slip["id"]:
+                failures.append(f"{who}'s tax line is not a percentage of its payslip's gross")
             if got is None:
                 failures.append(f"{who}'s tax line is not in the budget")
             else:
