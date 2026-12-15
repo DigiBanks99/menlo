@@ -163,6 +163,7 @@ internal static class BudgetViewGrid
                         new DateOnly(year, index + 1, 1) < currentMonth ? VarianceBands.Judge(direction, line.Planned[index], amount) : VarianceBand.NotKnown,
                         false)
                     : null)
-            ]);
+            ],
+            Amounts: line.Planned);
     }
 }
