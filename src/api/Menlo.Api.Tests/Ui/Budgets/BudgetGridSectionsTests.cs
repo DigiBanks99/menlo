@@ -121,6 +121,29 @@ public sealed class BudgetGridSectionsTests
     }
 
     [Test]
+    public void AMembersViewRollsUpTheMembersShareOfEachLine()
+    {
+        Guid home = Guid.NewGuid();
+        Guid member = Guid.NewGuid();
+        CategoryDto[] categories = [new(home, "Home", null, [])];
+        PlanLineDto bond = Line("Bond", LineDirection.Expense, 3000m);
+        PlanDto plan = new(2026, [new(home, "Home", null, true, [bond])]);
+        BudgetViewDto personal = new(
+            2026,
+            member,
+            [],
+            [new ViewLineDto(bond.Id, bond.Name, home, "Expense", Year(1500m), [.. Year(1500m).Select(amount => (decimal?)amount)])],
+            new ViewTotalsDto(Year(0m), Year(0m), Year(1500m), Year(1500m), Year(-1500m), Year(-1500m)),
+            null);
+
+        BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, View: member.ToString(), Open: BudgetQuery.AllOpen), exists: true, July2026, categories, plan: plan, view: personal);
+
+        BudgetCategoryRow category = model.GridSections[1].Rows.ShouldHaveSingleItem();
+        category.PlannedIn(0).ShouldBe(Money(1500m));
+        model.GridSections[1].Total.PlannedYearText.ShouldBe(Money(18000m));
+    }
+
+    [Test]
     public void OnlyANetPayLineCountsInTheIncomeAndItsPayslipsOtherLinesNeverDo()
     {
         Guid payslips = Guid.NewGuid();
