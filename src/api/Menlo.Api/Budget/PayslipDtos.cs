@@ -6,7 +6,8 @@ namespace Menlo.Api.Budget;
 /// <param name="OwnerId">The ID of the member the payslip belongs to, from <c>GET /api/members</c>.</param>
 /// <param name="Name">The payslip's name, such as "Main job".</param>
 /// <param name="CategoryId">The ID of the lowest-level category its net pay sits in. When left out, the net pay goes
-/// in a top-level category called "Payslips", which is made if the budget has none.</param>
+/// with the other payslips' net pay or, for the budget's first payslip, in a top-level category called "Payslips",
+/// which is made if the budget has none.</param>
 public sealed record CreatePayslipRequest(Guid OwnerId, string? Name, Guid? CategoryId = null);
 
 /// <summary>

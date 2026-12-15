@@ -259,6 +259,61 @@ public sealed class BudgetPayslipTests
     }
 
     [Test]
+    public void ANetPayWithoutACategoryFollowsTheOtherPayslipsIntoARenamedCategory()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip first = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Category payslips = budget.Categories.Single();
+        budget.UpdateCategory(payslips.Id, "Salary", move: false, parentId: null).IsSuccess.ShouldBeTrue();
+
+        Result<Payslip, BudgetError> second = budget.AddPayslip("Side job", Pieter, Members(Pieter));
+
+        ItShouldBeAdded();
+        ItShouldPutItsNetPayWithTheFirst();
+        ItShouldMakeNoPayslipsCategory();
+
+        void ItShouldBeAdded() => second.IsSuccess.ShouldBeTrue();
+
+        void ItShouldPutItsNetPayWithTheFirst() =>
+            NetPayOf(budget, second.Value).CategoryId.ShouldBe(NetPayOf(budget, first).CategoryId);
+
+        void ItShouldMakeNoPayslipsCategory() => budget.Categories.ShouldHaveSingleItem().Name.ShouldBe("Salary");
+    }
+
+    [Test]
+    public void ANetPayWithoutACategoryGoesWhereMostPayslipsAre()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category wages = budget.AddCategory("Wages", parentId: null).Value;
+        Category income = budget.AddCategory("Income", parentId: null).Value;
+        budget.AddPayslip("Main job", Wilma, Members(Wilma), income.Id).IsSuccess.ShouldBeTrue();
+        budget.AddPayslip("Side job", Wilma, Members(Wilma), wages.Id).IsSuccess.ShouldBeTrue();
+        budget.AddPayslip("Weekend job", Wilma, Members(Wilma), wages.Id).IsSuccess.ShouldBeTrue();
+
+        Payslip added = budget.AddPayslip("Night job", Pieter, Members(Pieter)).Value;
+
+        ItShouldGoWithTheMost();
+
+        void ItShouldGoWithTheMost() => NetPayOf(budget, added).CategoryId.ShouldBe(wages.Id);
+    }
+
+    [Test]
+    public void ANetPayWithoutACategoryGoesInTheCategoryWhoseNameComesFirstOnATie()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category wages = budget.AddCategory("Wages", parentId: null).Value;
+        Category income = budget.AddCategory("income", parentId: null).Value;
+        budget.AddPayslip("Main job", Wilma, Members(Wilma), wages.Id).IsSuccess.ShouldBeTrue();
+        budget.AddPayslip("Side job", Wilma, Members(Wilma), income.Id).IsSuccess.ShouldBeTrue();
+
+        Payslip added = budget.AddPayslip("Night job", Pieter, Members(Pieter)).Value;
+
+        ItShouldGoInTheFirstByName();
+
+        void ItShouldGoInTheFirstByName() => NetPayOf(budget, added).CategoryId.ShouldBe(income.Id);
+    }
+
+    [Test]
     public void APayslipLineIsCreatedWithoutPaymentsAndAnOrdinaryLineWithThem()
     {
         BudgetAggregate budget = NewBudget();
@@ -509,6 +564,8 @@ public sealed class BudgetPayslipTests
     private static IReadOnlySet<BeneficiaryTagId> NoTags { get; } = new HashSet<BeneficiaryTagId>();
 
     private static IReadOnlySet<UserId> Members(params UserId[] members) => members.ToHashSet();
+
+    private static Line NetPayOf(BudgetAggregate budget, Payslip payslip) => budget.Lines.Single(l => l.Id == payslip.NetPayLineId);
 
     private static NewLine PayslipLine(BudgetAggregate budget, Payslip payslip, PayslipKind kind) => new(
         budget.Categories.First().Id,

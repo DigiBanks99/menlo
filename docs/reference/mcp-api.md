@@ -108,7 +108,7 @@ These belong to the household, not to a year; `year` and `version` name the budg
 
 | Tool | Item | Notes |
 | --- | --- | --- |
-| `add_payslips` | `{ ownerId, name, categoryId? }` | Made with its net pay line, `<name> net pay`, whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Without `categoryId` it goes in the root category "Payslips", made when the budget has none. The answer's `id` is the payslip's. |
+| `add_payslips` | `{ ownerId, name, categoryId? }` | Made with its net pay line, `<name> net pay`, whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Without `categoryId` it goes with the other payslips' net pay (the category holding the most of them, then by name), or, for the budget's first payslip, in the root category "Payslips", made when the budget has none. The answer's `id` is the payslip's. |
 | `rename_payslips` | `{ payslipId, name }` | The net pay line is renamed too. |
 | `remove_payslips` | payslip id | Refused while it has lines, or while its net pay has payments or an amount in a frozen month. |
 

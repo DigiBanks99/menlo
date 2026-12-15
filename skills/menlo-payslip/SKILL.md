@@ -27,7 +27,7 @@ A net pay row is a roll-up: don't import it, use it to check. Payers of every pa
 ## Steps
 
 1. `list_members` for the owner's `userId`.
-2. `add_payslips` with `{ ownerId, name }`. The answer's `id` is the payslip id. It also makes the line `<name> net pay`, in the root category "Payslips" unless you pass `categoryId` (a lowest-level category). Don't commit amounts to the net pay line.
+2. `add_payslips` with `{ ownerId, name }`. The answer's `id` is the payslip id. It also makes the line `<name> net pay`, with the other payslips' net pay unless you pass `categoryId` (a lowest-level category); the budget's first payslip goes in the root category "Payslips". Don't commit amounts to the net pay line.
 3. `add_categories` if needed (a category for the payslip's lines, such as the payslip's name), then `add_lines` for every payslip row with the direction above and `lineType: "fixed"` (see menlo-categories-and-lines).
 4. `change_lines` with `{ lineId, payslipId, payslipKind }` for each line.
 5. `commit_amounts` for every line except the tax line when it will follow a percentage. For an amount that changes from a month (pay after a raise, re-entered once known), commit from January then again from the month of the change (see menlo-yearly-change).
