@@ -36,17 +36,20 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
         await HomeAsync(app.Services, year);
 
         await page.GotoAsync($"/budgets?year={year}&open=all");
-        ILocator tithe = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Tithe" }).GetByTestId("budget-line-amount");
+        ILocator giving = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Giving" }).GetByTestId("budget-line-amount");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
 
-        await OpenTitheAdjust();
+        await OpenGivingAdjust();
         await panel.GetByTestId("adjust-action-percentage").ClickAsync();
+        IElementHandle save = (await panel.GetByTestId("adjust-save").ElementHandleAsync())!;
         await ItShouldShowThePreviewAsTheMemberTypesAndChooses();
+        (await save.EvaluateAsync<bool>("button => button.isConnected")).ShouldBeTrue("a refresh must not swap out the Save button, or a click on it can be lost");
 
+        await app.HtmxIdleAsync();
         await panel.GetByTestId("adjust-save").ClickAsync();
         await ItShouldPlanTenPercentOfWagesWithAPInEachWorkedOutMonth();
 
-        await OpenTitheAdjust();
+        await OpenGivingAdjust();
         await ItShouldOfferOnlyItsPercentageOneMonthAndWhoPays();
 
         await panel.GetByTestId("adjust-action-percentage").ClickAsync();
@@ -56,15 +59,15 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
         ItShouldHaveLoggedNoBrowserError();
 
-        async Task OpenTitheAdjust()
+        async Task OpenGivingAdjust()
         {
             if (await page.GetByTestId("budget-plan-form").CountAsync() == 0)
             {
                 await page.GetByTestId("budget-category-edit").First.ClickAsync();
             }
 
-            await page.GetByTestId("budget-plan-form").GetByTestId("plan-line").Filter(new() { HasText = "Tithe" }).GetByTestId("plan-line-adjust").ClickAsync();
-            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Tithe");
+            await page.GetByTestId("budget-plan-form").GetByTestId("plan-line").Filter(new() { HasText = "Giving" }).GetByTestId("plan-line-adjust").ClickAsync();
+            await Expect(panel.GetByTestId("budget-adjust-panel-title")).ToHaveTextAsync("Giving");
         }
 
         async Task ItShouldShowThePreviewAsTheMemberTypesAndChooses()
@@ -74,18 +77,19 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
             await Expect(panel.GetByTestId("adjust-percentage-preview"))
                 .ToHaveTextAsync("From March it plans R 2 000.00 (10% of Wages), and follows it each month.");
             await Expect(panel.GetByTestId("adjust-percentage-rate")).ToHaveValueAsync("10");
+            await Expect(panel.GetByTestId("adjust-percentage-base")).ToHaveValueAsync(new Regex("^line:"));
         }
 
         async Task ItShouldPlanTenPercentOfWagesWithAPInEachWorkedOutMonth()
         {
-            await Expect(page.GetByText("Tithe is now 10% of Wages.")).ToBeVisibleAsync();
-            await Expect(tithe.Nth(1)).ToHaveTextAsync(Planned("0.00")); // February is frozen
-            await Expect(tithe.Nth(1).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
-            await Expect(tithe.Nth(2)).ToContainTextAsync("2 000.00");
-            await Expect(tithe.Nth(2).GetByTestId("budget-line-layers")).ToHaveTextAsync("P");
-            await Expect(tithe.Nth(11).GetByTestId("budget-line-layers")).ToHaveTextAsync("P");
-            await Expect(tithe.Nth(2).GetByTestId("budget-line-layers")).ToHaveAttributeAsync("title", "Percentage: 10% of Wages");
-            await Expect(page.GetByTestId("budget-plan-form").GetByTestId("plan-line").Filter(new() { HasText = "Tithe" }).GetByTestId("plan-line-follows"))
+            await Expect(page.GetByText("Giving is now 10% of Wages.")).ToBeVisibleAsync();
+            await Expect(giving.Nth(1)).ToHaveTextAsync(Planned("0.00")); // February is frozen
+            await Expect(giving.Nth(1).GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
+            await Expect(giving.Nth(2)).ToContainTextAsync("2 000.00");
+            await Expect(giving.Nth(2).GetByTestId("budget-line-layers")).ToHaveTextAsync("P");
+            await Expect(giving.Nth(11).GetByTestId("budget-line-layers")).ToHaveTextAsync("P");
+            await Expect(giving.Nth(2).GetByTestId("budget-line-layers")).ToHaveAttributeAsync("title", "Percentage: 10% of Wages");
+            await Expect(page.GetByTestId("budget-plan-form").GetByTestId("plan-line").Filter(new() { HasText = "Giving" }).GetByTestId("plan-line-follows"))
                 .ToHaveTextAsync("10% of Wages");
         }
 
@@ -101,7 +105,7 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
         async Task ItShouldKeepTheAmountsAsTypedAndDropTheP()
         {
             await Expect(page.GetByText("no longer follows another line")).ToBeVisibleAsync();
-            await Expect(tithe.Nth(2)).ToContainTextAsync("2 000.00");
+            await Expect(giving.Nth(2)).ToContainTextAsync("2 000.00");
             await Expect(page.GetByTestId("budget-line-layers")).ToHaveCountAsync(0);
         }
 
@@ -124,7 +128,7 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
         await page.GotoAsync($"/budgets?year={year}&open=all");
         ILocator panel = page.GetByTestId("budget-adjust-panel");
         await page.GetByTestId("budget-category-edit").First.ClickAsync();
-        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line").Filter(new() { HasText = "Tithe" }).GetByTestId("plan-line-adjust").ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line").Filter(new() { HasText = "Giving" }).GetByTestId("plan-line-adjust").ClickAsync();
         await panel.GetByTestId("adjust-action-percentage").ClickAsync();
         await panel.GetByTestId("adjust-percentage-rate").FillAsync("10");
         await panel.GetByTestId("adjust-percentage-base").SelectOptionAsync(new SelectOptionValue { Label = "Home > Wages" });
@@ -136,7 +140,7 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
-    // A "Home" category with Wages (income) and Tithe (expense), Wages planned at R20 000 from March
+    // A "Home" category with Wages (income) and Giving (expense), Wages planned at R20 000 from March
     private static async Task HomeAsync(IServiceProvider services, int year)
     {
         CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
@@ -161,7 +165,7 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
                 cancellation)).Value.Id;
 
         Guid wages = await AddLineAsync("Wages", LineDirection.Income);
-        await AddLineAsync("Tithe", LineDirection.Expense);
+        await AddLineAsync("Giving", LineDirection.Expense);
         (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(wages, 20_000m)]), cancellation)).IsSuccess.ShouldBeTrue();
     }
 }

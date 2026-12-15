@@ -1,7 +1,9 @@
 @*
     A line as a percentage of another line, or of a payslip's gross pay. What the line follows now is listed first, with a
-    button that clears it. Typing a rate or choosing a base asks for this form again, with what the line would plan. It
-    answers 422 with this form again, and its errors.
+    button that clears it. Typing a rate or choosing a base asks for this form again and takes only its preview from the
+    answer, so the inputs and the Save button are never swapped out from under a click, and it waits behind a save
+    instead of aborting it. It answers 422 with this form
+    again, and its errors.
 *@
 <form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
       data-testid="budget-adjust-percentage-form">
@@ -31,7 +33,8 @@
                 <MnlInput Name="rate" Id="adjust-percentage-rate" Value="@Model.Rate" Invalid="@Model.Errors.Has("rate")"
                           inputmode="decimal" autocomplete="off"
                           hx-get="@Model.RefreshUrl" hx-trigger="input changed delay:400ms" hx-include="closest form"
-                          hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace" hx-preserve="true"
+                          hx-target="#adjust-percentage-preview" hx-select="#adjust-percentage-preview" hx-swap="outerHTML"
+                          hx-sync="closest form:queue last"
                           data-testid="adjust-percentage-rate" />
             </MnlFormField>
             <MnlFormField Label="Of" For="adjust-percentage-base" Error="@Model.Errors.For("base")"
@@ -39,13 +42,16 @@
                 <MnlSelect Name="base" Id="adjust-percentage-base" Value="@Model.Base" Options="Model.Options"
                            Placeholder="Choose a line" Invalid="@Model.Errors.Has("base")"
                            hx-get="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form"
-                           hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace"
+                           hx-target="#adjust-percentage-preview" hx-select="#adjust-percentage-preview" hx-swap="outerHTML"
+                           hx-sync="closest form:queue last"
                            data-testid="adjust-percentage-base" />
             </MnlFormField>
-            @if (Model.Preview is { } preview)
-            {
-                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" role="status" data-testid="adjust-percentage-preview">@preview</MnlText>
-            }
+            <div id="adjust-percentage-preview" role="status">
+                @if (Model.Preview is { } preview)
+                {
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-percentage-preview">@preview</MnlText>
+                }
+            </div>
             <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">
                 Its amount is then worked out, so the category's form shows it but doesn't take one. A single month can
                 still be set with "Only in one month".
