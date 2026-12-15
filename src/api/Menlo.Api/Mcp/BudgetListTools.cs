@@ -294,19 +294,19 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "change_lines", ReadOnly = false, Idempotent = true, Destructive = false)]
-    [Description(Convention + "Changes budget lines: rename them (name), move them to another lowest-level category (categoryId), change how they are judged (lineType: 'fixed', 'variable', 'provision' or 'event'), whether they may be suggested for cutting (canBeCut), or make them part of a payslip (payslipId, from list_payslips or an earlier answer) with the kind they have on it (payslipKind: 'earning', 'companyContribution', 'deductionBeforeTax', 'tax' or 'deductionAfterTax'). A payslip's tax line can follow its payslip's gross pay (its earnings lines): taxRate is a percentage from 0 to 100 with up to four decimals, and the line's amount is then the rate times the gross each month from the current month, recalculated with net pay whenever an earnings line changes; taxRate: null clears it, and the line takes its own committed amounts again. A line with a taxRate takes no commits, yearly changes, seasonal variations or conditional changes, and an override still wins in its month. A payslip line takes no payments, can't be tied to a rental unit, and can't leave its payslip, only move to another one; a payslip's own net pay line is never one of its lines. What an item leaves out stays as it is. A line keeps its id and its amounts. A line's direction (income or expense), payers and beneficiary are not changed here.")]
+    [Description(Convention + "Changes budget lines: rename them (name), move them to another lowest-level category (categoryId), change how they are judged (lineType: 'fixed', 'variable', 'provision' or 'event'), whether they may be suggested for cutting (canBeCut), or make them part of a payslip (payslipId, from list_payslips or an earlier answer) with the kind they have on it (payslipKind: 'earning', 'companyContribution', 'deductionBeforeTax', 'tax' or 'deductionAfterTax'). Any line can plan a percentage of a base instead of typed amounts: percentage is { rate, baseLineId } to follow another line, or { rate, basePayslipId } to follow a payslip's gross pay (what its earnings lines plan; list_payslips gives the ids), exactly one base, the rate from 0 to 100 with up to four decimals. The line then plans the rate times what its base plans each month from the current month, rounded to the cent, and follows it whenever the base changes, through a chain of lines in the same save; an override still wins in its month, and an event line as a base gives an amount only in the event's months. percentage: null clears it, and the line then plans what it planned as typed amounts, so its plan doesn't move. A line can't follow itself or a line that follows it, directly or through others or a payslip's gross (refused, naming the chain); an event line, and a payslip's net pay line, can't follow anything. A line with a percentage takes no commits, yearly changes, seasonal variations or conditional changes: change or clear its percentage first. A line that other lines follow can't be removed until they are changed. A payslip line takes no payments, can't be tied to a rental unit, and can't leave its payslip, only move to another one; a payslip's own net pay line is never one of its lines. What an item leaves out stays as it is. A line keeps its id and its amounts. A line's direction (income or expense), payers and beneficiary are not changed here.")]
     public static async Task<ListAnswer> ChangeLines(
         ToolList list,
         BudgetLineHandlers lines,
         [Description("The calendar year, e.g. 2027.")] int year,
-        [Description("The changes: { lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind?, taxRate? }. Give at least one of name, categoryId, lineType, canBeCut, payslipId with payslipKind, or taxRate (a number, or null to clear).")] IReadOnlyList<ChangeLineItem> items,
+        [Description("The changes: { lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind?, percentage? }. Give at least one of name, categoryId, lineType, canBeCut, payslipId with payslipKind, or percentage ({ rate, baseLineId } or { rate, basePayslipId }, or null to clear).")] IReadOnlyList<ChangeLineItem> items,
         [Description(VersionHelp)] string? version = null,
         CancellationToken cancellationToken = default) =>
         await list.RunAsync(year, version, items, async (item, position) =>
         {
-            if (item.Name is null && item.CategoryId is null && item.LineType is null && item.CanBeCut is null && item.PayslipId is null && item.PayslipKind is null && item.TaxRate is null)
+            if (item.Name is null && item.CategoryId is null && item.LineType is null && item.CanBeCut is null && item.PayslipId is null && item.PayslipKind is null && item.Percentage is null)
             {
-                return ItemAnswer.Refused(position, item.LineId, null, "Nothing to change: give a name, a categoryId, a lineType, canBeCut, a payslipId with its payslipKind, or a taxRate.");
+                return ItemAnswer.Refused(position, item.LineId, null, "Nothing to change: give a name, a categoryId, a lineType, canBeCut, a payslipId with its payslipKind, or a percentage.");
             }
 
             if (item.PayslipId is null != item.PayslipKind is null)
@@ -317,7 +317,7 @@ public sealed class BudgetListTools
             Result<LineDto, BudgetError> changed = await lines.EditLineAsync(
                 year,
                 item.LineId,
-                new EditLineRequest(item.CategoryId, item.Name, item.LineType, CanBeCut: item.CanBeCut, PayslipId: item.PayslipId, PayslipKind: item.PayslipKind, TaxRate: item.TaxRate),
+                new EditLineRequest(item.CategoryId, item.Name, item.LineType, CanBeCut: item.CanBeCut, PayslipId: item.PayslipId, PayslipKind: item.PayslipKind, Percentage: item.Percentage),
                 cancellationToken,
                 save: false);
             return changed.IsSuccess
@@ -326,7 +326,7 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "remove_lines", ReadOnly = false, Idempotent = false, Destructive = true)]
-    [Description(Convention + "Removes budget lines for good, with their amounts. A line with payments, or with an amount in a month that is already frozen, can't be removed: end it instead by committing \"0\" from the current month with commit_amounts.")]
+    [Description(Convention + "Removes budget lines for good, with their amounts. A line that other lines follow (their percentage has it as the base) can't be removed: change or clear their percentages first. A line with payments, or with an amount in a month that is already frozen, can't be removed: end it instead by committing \"0\" from the current month with commit_amounts.")]
     public static async Task<ListAnswer> RemoveLines(
         ToolList list,
         BudgetLineHandlers lines,
@@ -365,7 +365,7 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "commit_amounts", ReadOnly = false, Idempotent = false, Destructive = false)]
-    [Description(Convention + "Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month refuses every item, and so does an 'event' line (event lines have amounts in chosen months: set them with set_event_amounts) for that item alone, and a payslip tax line that has a taxRate (its amount is calculated; change the rate with change_lines). A line can be in the list once. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Each accepted item answers the line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
+    [Description(Convention + "Commits each line's monthly amount from a month onwards (fromMonth 1 to 12), for any lines of the year in one call. Amounts are decimal strings in rands with at most two decimal places, such as \"2200.00\"; \"0\" ends a line from that month. A month before the current month refuses every item, and so does an 'event' line (event lines have amounts in chosen months: set them with set_event_amounts) for that item alone, and a line with a percentage (its amount is calculated from its base; change or clear the percentage with change_lines). A line can be in the list once. When a line's amount differs between months, commit the first month's amounts and then commit the later month's amounts for just those lines (stacked commits): a line that is R2000 from January and R2200 from March is committed in January and again from March. Each accepted item answers the line's recalculated months. It never marks a category as set up: the member does that in Menlo.")]
     public static async Task<ListAnswer> CommitAmounts(
         ToolList list,
         BudgetPlanHandlers plan,
@@ -396,13 +396,13 @@ public sealed class BudgetListTools
                     $"{line.Name} is an 'event' line. Event lines have amounts in chosen months, and commit_amounts only sets the monthly amount of fixed, variable and provision lines. Remove it from items and set its amounts with set_event_amounts.");
             }
 
-            if (line.TaxRate is not null)
+            if (line.Percentage is { } percentage)
             {
                 return ItemAnswer.Refused(
                     position,
                     item.LineId,
                     line.Name,
-                    $"{line.Name} is a tax line with a tax rate, so its amount is calculated from its payslip's gross. Remove it from items; change its rate with change_lines (taxRate), or clear the rate (taxRate: null) to commit an amount.");
+                    $"{line.Name} is a percentage line: its amount is worked out from its base ({percentage.BaseName}). Remove it from items; change its percentage with change_lines, or clear it (percentage: null) to commit an amount.");
             }
 
             if (!seen.Add(item.LineId))
@@ -934,7 +934,7 @@ public sealed record RentalShareItem(
     [property: Description("The unit's share of the line, 0 to 100. 0 ends its share.")] decimal Percent,
     [property: Description("The month, 1 to 12, the share starts in.")] int FromMonth);
 
-/// <summary>One change of a <c>change_lines</c> list: <c>{ lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind?, taxRate? }</c>.</summary>
+/// <summary>One change of a <c>change_lines</c> list: <c>{ lineId, name?, categoryId?, lineType?, canBeCut?, payslipId?, payslipKind?, percentage? }</c>.</summary>
 public sealed record ChangeLineItem(
     [property: Description("The line to change, from get_budget.")] Guid LineId,
     [property: Description("The line's new name. Leave out to keep it.")] string? Name = null,
@@ -943,7 +943,7 @@ public sealed record ChangeLineItem(
     [property: Description("Whether the line may be suggested for cutting. Leave out to keep it.")] bool? CanBeCut = null,
     [property: Description("The payslip to make the line part of, from list_payslips. Give it with payslipKind. Leave out to keep it.")] Guid? PayslipId = null,
     [property: Description("What the line is on its payslip: 'earning', 'companyContribution', 'deductionBeforeTax', 'tax' or 'deductionAfterTax'. Give it with payslipId.")] PayslipKind? PayslipKind = null,
-    [property: Description("For a payslip's tax line: its rate as a percentage of the payslip's gross, 0 to 100 with up to four decimals, such as 18.5. null clears the rate. Leave out to keep it.")] TaxRateValue? TaxRate = null);
+    [property: Description("What the line plans as a percentage of its base: { rate, baseLineId } to follow a line, or { rate, basePayslipId } to follow a payslip's gross; the rate is 0 to 100 with up to four decimals, such as 18.5. null clears it. Leave out to keep it.")] PercentageValue? Percentage = null);
 
 /// <summary>One split of a <c>change_payers</c> list: <c>{ lineId, fromMonth, payers }</c>.</summary>
 public sealed record ChangePayersItem(

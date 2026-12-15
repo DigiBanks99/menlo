@@ -89,7 +89,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        return ToDto(added.Value);
+        return ToDto(added.Value, budget);
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 .Where(l => l.Id == id)
                 .SingleOrDefaultAsync(cancellationToken);
 
-        return line is null ? null : ToDto(line);
+        return line is null ? null : ToDto(line, await BaseNamesAsync(year, line, cancellationToken));
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         Line? found = lines.FirstOrDefault(l =>
             l.CategoryId == category && string.Equals(l.Name.Trim(), wanted, StringComparison.OrdinalIgnoreCase));
 
-        return found is null ? null : ToDto(found);
+        return found is null ? null : ToDto(found, await BaseNamesAsync(year, found, cancellationToken));
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 .SelectMany(b => b.Lines)
                 .ToListAsync(cancellationToken);
 
-        return lines.ToDictionary(line => line.Id.Value, line => ToDto(line).Beneficiary);
+        return lines.ToDictionary(line => line.Id.Value, line => ToDto(line, _ => string.Empty).Beneficiary);
     }
 
     /// <summary>
@@ -203,10 +203,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         bool hasPayments = request.PayslipId is not null
             && (await lineUsage.OfAsync(new LineId(lineId), cancellationToken)).HasPayments;
 
-        Result<PercentageChange?, BudgetError> taxRate = TaxRateShim.ChangeFor(budget.Lines.FirstOrDefault(l => l.Id == new LineId(lineId)), request);
-        if (taxRate.IsFailure)
+        Result<PercentageChange?, BudgetError> percentage = PercentageValue.ChangeFor(request.Percentage);
+        if (percentage.IsFailure)
         {
-            return taxRate.Error;
+            return percentage.Error;
         }
 
         Result<Line, BudgetError> edited = budget.EditLine(
@@ -220,7 +220,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.CanBeCut,
                 request.PayslipId is { } payslip ? new PayslipId(payslip) : null,
                 request.PayslipKind,
-                taxRate.Value),
+                percentage.Value),
             members,
             tags,
             hasPayments,
@@ -235,7 +235,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        return ToDto(edited.Value);
+        return ToDto(edited.Value, budget);
     }
 
     /// <summary>
@@ -345,7 +345,46 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             : new HashSet<RentalUnitId>();
     }
 
-    internal static LineDto ToDto(Line line) => new(
+    // What a line's percentage names as its base: a line's name, or "<payslip> gross"
+    internal static Func<PercentageBase, string> BaseNames(IEnumerable<Line> lines, IEnumerable<Payslip> payslips)
+    {
+        List<Line> lineList = [.. lines];
+        List<Payslip> payslipList = [.. payslips];
+
+        return @base => @base.LineId is { } lineId
+            ? lineList.Find(l => l.Id == lineId)?.Name ?? string.Empty
+            : $"{payslipList.Find(p => p.Id == @base.PayslipId)?.Name} gross";
+    }
+
+    // The names of a line's base, looked up when the budget isn't at hand
+    private async Task<Func<PercentageBase, string>> BaseNamesAsync(int year, Line line, CancellationToken cancellationToken)
+    {
+        if (line.Percentage is not { } percentage)
+        {
+            return _ => string.Empty;
+        }
+
+        if (context.LoadedBudget(year) is { } loaded)
+        {
+            return BaseNames(loaded.Lines, loaded.Payslips);
+        }
+
+        string? name = percentage.Base.LineId is { } baseLine
+            ? await context.Budgets.AsNoTracking().Where(b => b.Year == year).SelectMany(b => b.Lines)
+                .Where(l => l.Id == baseLine).Select(l => l.Name).FirstOrDefaultAsync(cancellationToken)
+            : await context.Budgets.AsNoTracking().Where(b => b.Year == year).SelectMany(b => b.Payslips)
+                .Where(p => p.Id == percentage.Base.PayslipId).Select(p => p.Name).FirstOrDefaultAsync(cancellationToken);
+
+        return @base => @base.LineId is null ? $"{name} gross" : name ?? string.Empty;
+    }
+
+    internal static LineDto ToDto(Line line, BudgetAggregate budget) => ToDto(line, BaseNames(budget.Lines, budget.Payslips));
+
+    internal static PercentageDto? ToDto(Percentage? percentage, Func<PercentageBase, string> baseName) => percentage is null
+        ? null
+        : new PercentageDto(percentage.Rate, percentage.Base.LineId?.Value, percentage.Base.PayslipId?.Value, baseName(percentage.Base));
+
+    internal static LineDto ToDto(Line line, Func<PercentageBase, string> baseName) => new(
         line.Id.Value,
         line.CategoryId.Value,
         line.Name,
@@ -370,5 +409,5 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))],
         [.. line.TriggeredPayerChanges.Select(change => BudgetPlanHandlers.ToDto(change, line))],
         [.. line.TriggeredRentalShares.OrderBy(share => share.Sequence).Select(share => BudgetPlanHandlers.ToDto(share, line))],
-        TaxRateShim.RateOf(line));
+        ToDto(line.Percentage, baseName));
 }

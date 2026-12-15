@@ -23,7 +23,7 @@ public sealed partial class Budget
     /// <param name="fromMonth">The month, from 1 to 12, the amount starts in.</param>
     /// <param name="amount">The amount, not below zero.</param>
     /// <returns>The staged change, or why it was refused: the budget has no such proposal or line, the month isn't a
-    /// month of the year, the amount is below zero, the line is an event line, or its amount is calculated from a tax rate.</returns>
+    /// month of the year, the amount is below zero, the line is an event line, or its amount is calculated from a percentage.</returns>
     public Result<ProposalChange, BudgetError> StageDatedChange(
         ProposalId proposalId,
         LineId lineId,

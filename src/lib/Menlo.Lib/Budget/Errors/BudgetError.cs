@@ -926,10 +926,11 @@ public sealed class TriggerEffectNotFoundError(Guid effectId)
 }
 
 /// <summary>
-/// Error indicating a percentage's rate is below 0, above 100 or has more than four decimals.
+/// Error indicating a percentage's rate is below 0, above 100 or has more than four decimals, or it doesn't name
+/// exactly one base.
 /// </summary>
 public sealed class InvalidPercentageError()
-    : BudgetError("Budget.InvalidPercentage", "A percentage is a rate from 0 to 100 with up to four decimals.");
+    : BudgetError("Budget.InvalidPercentage", "A percentage is a rate from 0 to 100 with up to four decimals, of exactly one base: a line (baseLineId) or a payslip's gross (basePayslipId).");
 
 /// <summary>
 /// Error indicating a line can't follow its base because the base follows the line, directly or through other lines

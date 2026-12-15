@@ -1650,7 +1650,47 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
     }
 
     [Test]
-    public async Task GivenAPayslipTaxLine_WhenSettingATaxRateAndCommittingAmounts()
+    public async Task GivenALineThatFollowsAnotherLine_WhenChangingItsAmountOrRemovingItsBase()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid category = (await session.AddCategoryAsync("Giving", parentId: null)).Id;
+        Guid income = (await session.AddLineAsync(category, "Salary", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        Guid tithe = (await session.AddLineAsync(category, "Tithe", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
+        (await session.CommitAsync(1, new[] { new { lineId = income, amount = "10000" } })).IsError.ShouldBeFalse();
+
+        ToolResult followed = await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = tithe, percentage = new { rate = 10, baseLineId = income } },
+        });
+        ToolResult committed = await session.CommitAsync(1, new[] { new { lineId = tithe, amount = "1" } });
+        ToolResult yearly = await session.CallListAsync("add_yearly_changes", new[] { new { lineId = tithe, fromMonth = 8, percent = 10m } });
+        ToolResult removed = await session.CallListAsync("remove_lines", new[] { income });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldFollowTheLine();
+        ItShouldRefuseToCommitToTheFollower();
+        ItShouldRefuseAYearlyChangeOnTheFollower();
+        ItShouldRefuseToRemoveTheBaseNamingTheFollower();
+
+        void ItShouldFollowTheLine() => (followed.Items.Single().GetProperty("status").GetString(), session.Months(plan, tithe).All(a => a == 1000m))
+            .ShouldBe(("ok", true));
+
+        void ItShouldRefuseToCommitToTheFollower() => committed.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("status").GetString().ShouldBe("refused"),
+            i => i.GetProperty("reason").GetString().ShouldContain("change_lines"));
+
+        void ItShouldRefuseAYearlyChangeOnTheFollower() => yearly.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("code").GetString().ShouldBe("Budget.LineIsCalculated"),
+            i => i.GetProperty("reason").GetString().ShouldContain("change_lines"));
+
+        void ItShouldRefuseToRemoveTheBaseNamingTheFollower() => removed.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("code").GetString().ShouldBe("Budget.LineHasFollowers"),
+            i => i.GetProperty("reason").GetString().ShouldBe("Tithe follows Salary. Change or clear its percentage first."));
+    }
+
+    [Test]
+    public async Task GivenAPayslipTaxLine_WhenSettingAPercentageOfTheGrossAndCommittingAmounts()
     {
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
         Guid owner = session.Member.Id.Value;
@@ -1669,42 +1709,44 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         ToolResult rated = await session.CallListAsync("change_lines", new object[]
         {
-            new { lineId = paye, taxRate = 25 },
-            new { lineId = salary, taxRate = 10 },
-            new { lineId = paye, taxRate = 101 },
-            new { lineId = paye, taxRate = "high" },
+            new { lineId = paye, percentage = new { rate = 25, basePayslipId = payslip } },
+            new { lineId = salary, percentage = new { rate = 10, basePayslipId = payslip } },
+            new { lineId = paye, percentage = new { rate = 101, basePayslipId = payslip } },
+            new { lineId = paye, percentage = "high" },
+            new { lineId = paye, percentage = new { rate = 10, baseLineId = salary, basePayslipId = payslip } },
         });
         ToolResult committed = await session.CommitAsync(1, new[] { new { lineId = paye, amount = "1" }, new { lineId = salary, amount = "12000" } });
         ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
         ToolResult listed = await session.CallAsync("list_payslips", new { year = session.Year });
-        ToolResult cleared = await session.CallListAsync("change_lines", new object?[] { new { lineId = paye, taxRate = (decimal?)null } });
+        ToolResult cleared = await session.CallListAsync("change_lines", new object?[] { new { lineId = paye, percentage = (object?)null } });
         ToolResult after = await session.CallAsync("get_budget", new { year = session.Year });
 
-        ItShouldSetTheRateAndRefuseTheRest();
-        ItShouldRefuseToCommitToTheRatedLineButCommitTheEarning();
+        ItShouldSetThePercentageAndRefuseTheRest();
+        ItShouldRefuseToCommitToThePercentageLineButCommitTheEarning();
         ItShouldPlanTaxAndNetPayFromTheGross();
-        ItShouldShowTheRateOnThePayslipLine();
-        ItShouldClearTheRate();
+        ItShouldShowThePercentageOnThePayslipLine();
+        ItShouldClearThePercentage();
 
-        void ItShouldSetTheRateAndRefuseTheRest() => rated.ShouldSatisfyAllConditions(
+        void ItShouldSetThePercentageAndRefuseTheRest() => rated.ShouldSatisfyAllConditions(
             r => r.IsError.ShouldBeFalse(r.Text),
-            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused"]),
-            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.TaxRateNotTaxLine"),
-            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.InvalidTaxRate"),
-            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.InvalidTaxRate"));
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "refused", "refused", "refused", "refused"]),
+            r => r.Items[1].GetProperty("code").GetString().ShouldBe("Budget.PercentageCycle"),
+            r => r.Items[2].GetProperty("code").GetString().ShouldBe("Budget.InvalidPercentage"),
+            r => r.Items[3].GetProperty("code").GetString().ShouldBe("Budget.InvalidPercentage"),
+            r => r.Items[4].GetProperty("code").GetString().ShouldBe("Budget.InvalidPercentage"));
 
-        void ItShouldRefuseToCommitToTheRatedLineButCommitTheEarning() => committed.ShouldSatisfyAllConditions(
+        void ItShouldRefuseToCommitToThePercentageLineButCommitTheEarning() => committed.ShouldSatisfyAllConditions(
             r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["refused", "ok"]),
-            r => r.Items[0].GetProperty("reason").GetString().ShouldContain("tax rate"));
+            r => r.Items[0].GetProperty("reason").GetString().ShouldContain("percentage line"));
 
         void ItShouldPlanTaxAndNetPayFromTheGross() => (session.Months(plan, paye), session.Months(plan, netPay)).ShouldSatisfyAllConditions(
             m => m.Item1.ShouldAllBe(a => a == 3000m),
             m => m.Item2.ShouldAllBe(a => a == 9000m));
 
-        void ItShouldShowTheRateOnThePayslipLine() => listed.Json.EnumerateArray().Single().GetProperty("lines").EnumerateArray()
-            .Single(l => l.GetProperty("name").GetString() == "PAYE").GetProperty("taxRate").GetDecimal().ShouldBe(25m);
+        void ItShouldShowThePercentageOnThePayslipLine() => listed.Json.EnumerateArray().Single().GetProperty("lines").EnumerateArray()
+            .Single(l => l.GetProperty("name").GetString() == "PAYE").GetProperty("percentage").GetProperty("rate").GetDecimal().ShouldBe(25m);
 
-        void ItShouldClearTheRate() => (cleared.Items.Single().GetProperty("status").GetString(), session.Months(after, paye).All(a => a == 3000m))
+        void ItShouldClearThePercentage() => (cleared.Items.Single().GetProperty("status").GetString(), session.Months(after, paye).All(a => a == 3000m))
             .ShouldBe(("ok", true));
     }
 
@@ -2506,7 +2548,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             BudgetAggregate budget = await context.Budgets.AsNoTracking().SingleAsync(b => b.Year == Year, Cancellation);
             Line line = budget.Lines.Single(l => l.Id == new LineId(lineId));
 
-            return (BudgetLineHandlers.ToDto(line), line.CreatedBy?.Value);
+            return (BudgetLineHandlers.ToDto(line, budget), line.CreatedBy?.Value);
         }
 
         public async ValueTask DisposeAsync()

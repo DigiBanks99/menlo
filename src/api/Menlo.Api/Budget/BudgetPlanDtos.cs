@@ -143,8 +143,8 @@ public sealed record PlanCategoryDto(
 /// twelve months, January first; otherwise <see langword="null"/>.</param>
 /// <param name="TriggeredPayers">The line's triggered who-pays changes, earliest trigger month first.</param>
 /// <param name="TriggeredRentalShares">The line's triggered rental shares, earliest trigger month first.</param>
-/// <param name="TaxRate">The percentage of its payslip's gross the line plans each month, for a payslip tax line with a
-/// rate; otherwise <see langword="null"/>.</param>
+/// <param name="Percentage">What the line plans as a percentage of its base each month, or <see langword="null"/> when it
+/// plans typed amounts.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -164,7 +164,7 @@ public sealed record PlanLineDto(
     IReadOnlyList<PlanPayersDto>? Payers = null,
     IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
     IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
-    decimal? TaxRate = null);
+    PercentageDto? Percentage = null);
 
 /// <summary>
 /// Who pays for a line in one month of a preview.

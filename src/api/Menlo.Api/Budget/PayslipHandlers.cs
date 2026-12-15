@@ -185,7 +185,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         [
             .. budget.Payslips.OrderBy(payslip => payslip.Name, StringComparer.OrdinalIgnoreCase).Select(payslip => new PayslipLinesDto(
                 ToDto(budget, payslip),
-                [.. budget.Lines.Where(line => line.PayslipId == payslip.Id).OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase).Select(BudgetLineHandlers.ToDto)]))
+                [.. budget.Lines.Where(line => line.PayslipId == payslip.Id).OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase).Select(l => BudgetLineHandlers.ToDto(l, budget))]))
         ];
     }
 
@@ -198,7 +198,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
             payslip.Id.Value,
             payslip.OwnerId.Value,
             payslip.Name,
-            BudgetLineHandlers.ToDto(netPay),
+            BudgetLineHandlers.ToDto(netPay, budget),
             [.. netPay.PlannedAmounts.OrderBy(p => p.Month).Select(p => new PlannedMonthDto(p.Month, p.Amount.Amount))],
             [.. taxable.Select((amount, index) => new PlannedMonthDto(index + 1, amount.Amount))]);
     }
