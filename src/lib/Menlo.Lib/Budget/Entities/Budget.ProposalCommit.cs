@@ -126,7 +126,7 @@ public sealed partial class Budget
             {
                 case var _ when lineType is null:
                     return new LineNotFoundError(lineId);
-                case ProposalChangeKind.DatedChange or ProposalChangeKind.ConditionalChange when _lines.Find(l => l.Id == lineId)?.TaxRate is not null:
+                case ProposalChangeKind.DatedChange or ProposalChangeKind.ConditionalChange when _lines.Find(l => l.Id == lineId)?.Percentage is not null:
                     return new LineIsCalculatedError(lineId);
                 case ProposalChangeKind.DatedChange when lineType == LineType.Event:
                     return new InvalidProposalChangeError(

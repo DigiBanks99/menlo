@@ -18,7 +18,7 @@ namespace Menlo.Application.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -472,6 +472,19 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("payslip_kind");
 
+                    b.Property<Guid?>("PercentageBaseLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("percentage_base_line_id");
+
+                    b.Property<Guid?>("PercentageBasePayslipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("percentage_base_payslip_id");
+
+                    b.Property<decimal?>("PercentageRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("percentage_rate");
+
                     b.Property<Guid?>("RentalUnitId")
                         .HasColumnType("uuid")
                         .HasColumnName("rental_unit_id");
@@ -481,11 +494,6 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true)
                         .HasColumnName("takes_payments");
-
-                    b.Property<decimal?>("TaxRate")
-                        .HasPrecision(9, 4)
-                        .HasColumnType("numeric(9,4)")
-                        .HasColumnName("tax_rate");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.Line.AuditInfo#AuditInfo", b1 =>
                         {
@@ -529,6 +537,12 @@ namespace Menlo.Application.Migrations
                     b.HasIndex("PayslipId")
                         .HasDatabaseName("ix_lines_payslip_id");
 
+                    b.HasIndex("PercentageBaseLineId")
+                        .HasDatabaseName("ix_lines_percentage_base_line_id");
+
+                    b.HasIndex("PercentageBasePayslipId")
+                        .HasDatabaseName("ix_lines_percentage_base_payslip_id");
+
                     b.HasIndex("RentalUnitId")
                         .HasDatabaseName("ix_lines_rental_unit_id");
 
@@ -536,7 +550,9 @@ namespace Menlo.Application.Migrations
                         {
                             t.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)");
 
-                            t.HasCheckConstraint("ck_lines_tax_rate_range", "tax_rate IS NULL OR (tax_rate >= 0 AND tax_rate <= 100)");
+                            t.HasCheckConstraint("ck_lines_percentage_base", "(percentage_rate IS NULL AND percentage_base_line_id IS NULL AND percentage_base_payslip_id IS NULL) OR (percentage_rate IS NOT NULL AND (percentage_base_line_id IS NULL) <> (percentage_base_payslip_id IS NULL))");
+
+                            t.HasCheckConstraint("ck_lines_percentage_range", "percentage_rate IS NULL OR (percentage_rate >= 0 AND percentage_rate <= 100)");
                         });
                 });
 
@@ -1198,6 +1214,18 @@ namespace Menlo.Application.Migrations
                         .HasForeignKey("PayslipId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_lines_payslips_payslip_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Line", null)
+                        .WithMany()
+                        .HasForeignKey("PercentageBaseLineId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_lines_lines_percentage_base_line_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Payslip", null)
+                        .WithMany()
+                        .HasForeignKey("PercentageBasePayslipId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_lines_payslips_percentage_base_payslip_id");
 
                     b.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
                         .WithMany()

@@ -1704,7 +1704,7 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         void ItShouldShowTheRateOnThePayslipLine() => listed.Json.EnumerateArray().Single().GetProperty("lines").EnumerateArray()
             .Single(l => l.GetProperty("name").GetString() == "PAYE").GetProperty("taxRate").GetDecimal().ShouldBe(25m);
 
-        void ItShouldClearTheRate() => (cleared.Items.Single().GetProperty("status").GetString(), session.Months(after, paye).All(a => a == 0m))
+        void ItShouldClearTheRate() => (cleared.Items.Single().GetProperty("status").GetString(), session.Months(after, paye).All(a => a == 3000m))
             .ShouldBe(("ok", true));
     }
 

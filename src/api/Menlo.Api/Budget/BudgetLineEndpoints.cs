@@ -155,7 +155,8 @@ public static class BudgetLineEndpoints
             LineNotFoundError => BudgetEndpoints.Problem(edited.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
                 or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or PayslipNotFoundError
-                or PayslipLineHasPaymentsError or PayslipLineHasRentalUnitError or TaxRateNotTaxLineError =>
+                or PayslipLineHasPaymentsError or PayslipLineHasRentalUnitError or TaxRateNotTaxLineError
+                or EventLineCannotFollowError or NetPayCannotFollowError or PercentageCycleError =>
                 BudgetEndpoints.Problem(edited.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(edited.Error, "The line can't be changed", StatusCodes.Status400BadRequest)
         };
@@ -177,6 +178,7 @@ public static class BudgetLineEndpoints
         {
             BudgetNotFoundError => BudgetEndpoints.Problem(removed.Error, "The year has no budget", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(removed.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            LineHasFollowersError => BudgetEndpoints.Problem(removed.Error, "Other lines follow the line", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(removed.Error, "The line can't be removed", StatusCodes.Status409Conflict)
         };
     }

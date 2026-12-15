@@ -553,7 +553,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
-    public async Task ATaxRateIsSavedWithItsLineAndCarriesToNextYear()
+    public async Task APercentageOfAPayslipsGrossIsSavedWithItsLineAndCarriesToNextYear()
     {
         int year = UnusedYear();
         UnusedYear();
@@ -569,7 +569,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         Line paye = AddPayslipLine("PAYE", PayslipKind.Tax);
         DateOnly january = new(year, 1, 1);
         budget.Commit(1, [new LineAmount(salary.Id, Money.Create(40_000m, "ZAR").Value)], january);
-        budget.SetTaxRate(paye.Id, 18.3333m, january);
+        budget.SetPercentage(paye.Id, Percentage.Create(18.3333m, PercentageBase.OfPayslip(payslip.Id)).Value, january);
         await SaveAsync(budget);
 
         await SaveAsync(budget.CopyToNextYear().Value);
@@ -580,12 +580,47 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         ItShouldCarryTheRate();
 
         void ItShouldKeepTheRateAndWhatItPlans() => stored.ShouldNotBeNull().Lines.Single(l => l.Id == paye.Id).ShouldSatisfyAllConditions(
-            l => l.TaxRate.ShouldBe(18.3333m),
+            l => l.Percentage.ShouldBe(Percentage.Create(18.3333m, PercentageBase.OfPayslip(payslip.Id)).Value),
             l => l.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 7_333.32m));
 
         void ItShouldCarryTheRate() => next.ShouldNotBeNull().Lines.Single(l => l.CopiedFromLineId == paye.Id).ShouldSatisfyAllConditions(
-            l => l.TaxRate.ShouldBe(18.3333m),
+            l => l.Percentage.ShouldBe(Percentage.Create(18.3333m, PercentageBase.OfPayslip(next!.Payslips.Single().Id)).Value),
             l => l.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 7_333.32m));
+    }
+
+    [Test]
+    public async Task APercentageOfAnotherLineIsSavedWithItsLineAndFollowsItsBaseInNextYear()
+    {
+        int year = UnusedYear();
+        UnusedYear();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Category category = budget.AddCategory("Giving", parentId: null).Value;
+        User wilma = await SaveUserAsync();
+        Line AddLine(string name) => budget.AddLine(
+            new NewLine(category.Id, name, LineDirection.Expense, LineType.Fixed, [new Payer(wilma.Id, 100)], Beneficiary.Household),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        Line rent = AddLine("Rent");
+        Line tithe = AddLine("Tithe");
+        DateOnly january = new(year, 1, 1);
+        budget.Commit(1, [new LineAmount(rent.Id, Money.Create(10_000m, "ZAR").Value)], january);
+        budget.SetPercentage(tithe.Id, Percentage.Create(10m, PercentageBase.OfLine(rent.Id)).Value, january);
+        await SaveAsync(budget);
+
+        await SaveAsync(budget.CopyToNextYear().Value);
+        BudgetAggregate? stored = await LoadAsync(year);
+        BudgetAggregate? next = await LoadAsync(year + 1);
+
+        ItShouldKeepThePercentageAndWhatItPlans();
+        ItShouldFollowNextYearsCopyOfItsBase();
+
+        void ItShouldKeepThePercentageAndWhatItPlans() => stored.ShouldNotBeNull().Lines.Single(l => l.Id == tithe.Id).ShouldSatisfyAllConditions(
+            l => l.Percentage.ShouldBe(Percentage.Create(10m, PercentageBase.OfLine(rent.Id)).Value),
+            l => l.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 1_000m));
+
+        void ItShouldFollowNextYearsCopyOfItsBase() => next.ShouldNotBeNull().Lines.Single(l => l.CopiedFromLineId == tithe.Id).ShouldSatisfyAllConditions(
+            l => l.Percentage.ShouldBe(Percentage.Create(10m, PercentageBase.OfLine(next.Lines.Single(r => r.CopiedFromLineId == rent.Id).Id)).Value),
+            l => l.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 1_000m));
     }
 
     [Test]

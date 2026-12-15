@@ -255,13 +255,15 @@ public sealed class MigrationTests : IAsyncDisposable
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
             "copied_from_line_id", "created_at", "created_by", "direction", "id", "line_type", "modified_at",
-            "modified_by", "name", "payslip_id", "payslip_kind", "rental_unit_id", "takes_payments", "tax_rate"
+            "modified_by", "name", "payslip_id", "payslip_kind", "percentage_base_line_id", "percentage_base_payslip_id",
+            "percentage_rate", "rental_unit_id", "takes_payments"
         ]);
 
         void ItShouldPointToItsBudgetCategoryBeneficiaryTagMemberAndRentalUnit() => lineForeignKeys.ShouldBe(
         [
             "fk_lines_beneficiary_tags_beneficiary_tag_id", "fk_lines_budgets_budget_id",
-            "fk_lines_categories_category_id", "fk_lines_lines_copied_from_line_id", "fk_lines_payslips_payslip_id",
+            "fk_lines_categories_category_id", "fk_lines_lines_copied_from_line_id", "fk_lines_lines_percentage_base_line_id",
+            "fk_lines_payslips_payslip_id", "fk_lines_payslips_percentage_base_payslip_id",
             "fk_lines_rental_units_rental_unit_id", "fk_lines_users_beneficiary_member_id"
         ]);
 
@@ -933,6 +935,52 @@ public sealed class MigrationTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task GivenATaxRate_WhenUpgradingToPercentages_ThenItFollowsItsOwnPayslipsGrossAtTheSameRateAndKeepsItsPlan()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = _host.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
+        Guid userId = Guid.NewGuid();
+        Guid budgetId = Guid.NewGuid();
+        Guid categoryId = Guid.NewGuid();
+        Guid netPayId = Guid.NewGuid();
+        Guid payslipId = Guid.NewGuid();
+        Guid taxId = Guid.NewGuid();
+
+        await migrator.MigrateAsync(AddFoldedTriggersMigration, ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO shared.users (id, display_name, email, external_id) VALUES ({userId}, 'Member', 'm@example.test', 'ext-1')", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Pay')", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind)
+            VALUES ({netPayId}, {budgetId}, {categoryId}, 'Net', 'Income', 'Variable', false, 'Household')", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.payslips (id, budget_id, name, net_pay_line_id, owner_id)
+            VALUES ({payslipId}, {budgetId}, 'Main', {netPayId}, {userId})", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind, payslip_id, payslip_kind, tax_rate)
+            VALUES ({taxId}, {budgetId}, {categoryId}, 'PAYE', 'Expense', 'Fixed', false, 'Household', {payslipId}, 'Tax', 32.8002)", ct);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.line_planned_amounts (line_id, month, amount, calculated_amount) VALUES ({taxId}, 1, 3280.02, 3280.02)", ct);
+        await ctx.Database.MigrateAsync(ct);
+        string stored = await ctx.Database
+            .SqlQuery<string>($@"SELECT percentage_rate::text || '|' || coalesce(percentage_base_line_id::text, '-') || '|' || coalesce(percentage_base_payslip_id::text, '-') AS ""Value""
+                FROM budget.lines WHERE id = {taxId}")
+            .SingleAsync(ct);
+        decimal planned = await ctx.Database
+            .SqlQuery<decimal>($@"SELECT amount AS ""Value"" FROM budget.line_planned_amounts WHERE line_id = {taxId} AND month = 1")
+            .SingleAsync(ct);
+        long taxRateColumns = await ctx.Database
+            .SqlQuery<long>($@"SELECT count(*) AS ""Value"" FROM information_schema.columns WHERE table_name = 'lines' AND column_name = 'tax_rate'")
+            .SingleAsync(ct);
+
+        ItShouldFollowItsOwnPayslipsGrossAtTheSameRate();
+        ItShouldNotRecalculateWhatWasPlanned();
+        ItShouldDropTheTaxRateColumn();
+
+        void ItShouldFollowItsOwnPayslipsGrossAtTheSameRate() => stored.ShouldBe($"32.8002|-|{payslipId}");
+        void ItShouldNotRecalculateWhatWasPlanned() => planned.ShouldBe(3280.02m);
+        void ItShouldDropTheTaxRateColumn() => taxRateColumns.ShouldBe(0);
+    }
+
+    [Test]
     public async Task GivenARememberedSuggestion_WhenUpgradingToDismissedSuggestions_ThenTheRowIsKeptUnderTheNewName()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
@@ -1029,6 +1077,7 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddLineOverridesMigration = "20261130185740_AddLineOverrides";
     private const string AddSuggestionNetsMigration = "20261208054625_AddSuggestionNets";
     private const string AddLineTaxRateMigration = "20261210093803_AddLineTaxRate";
+    private const string AddFoldedTriggersMigration = "20261211215953_AddFoldedTriggers";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind

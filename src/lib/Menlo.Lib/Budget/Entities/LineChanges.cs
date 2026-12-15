@@ -15,7 +15,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// <param name="PayslipId">The payslip to make the line part of. Given with <paramref name="PayslipKind"/>, and only
 /// then.</param>
 /// <param name="PayslipKind">What the line is on that payslip.</param>
-/// <param name="TaxRate">Sets or clears the line's tax rate (see <see cref="TaxRateChange"/>); left out, the rate stays.</param>
+/// <param name="Percentage">Sets or clears the line's percentage (see <see cref="PercentageChange"/>); left out, it stays.</param>
 public sealed record LineChanges(
     CategoryId? CategoryId = null,
     string? Name = null,
@@ -25,10 +25,10 @@ public sealed record LineChanges(
     bool? CanBeCut = null,
     PayslipId? PayslipId = null,
     PayslipKind? PayslipKind = null,
-    TaxRateChange? TaxRate = null);
+    PercentageChange? Percentage = null);
 
 /// <summary>
-/// A change to a payslip tax line's tax rate.
+/// A change to a line's percentage.
 /// </summary>
-/// <param name="Rate">The new percentage, or <see langword="null"/> to clear the rate.</param>
-public readonly record struct TaxRateChange(decimal? Rate);
+/// <param name="Value">The new percentage, or <see langword="null"/> to clear it.</param>
+public readonly record struct PercentageChange(Percentage? Value);
