@@ -52,7 +52,7 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (_lines.Find(l => l.Id == lineId)?.TaxRate is not null)
+        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -177,7 +177,7 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (_lines.Find(l => l.Id == lineId)?.TaxRate is not null)
+        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
         {
             return new LineIsCalculatedError(lineId);
         }

@@ -59,10 +59,10 @@ public static class PayslipCalculator
         Money.Create(lines.Where(l => l.Kind == PayslipKind.Earning).Sum(l => l.Amount.Amount), PlanCalculator.Currency).Value;
 
     /// <summary>
-    /// A tax line's amount for a month: its rate, a percentage, of the payslip's gross, rounded to the cent.
+    /// A percentage line's amount for a month: its rate, a percentage, of what its base plans, rounded to the cent.
     /// </summary>
-    /// <param name="taxRate">The percentage, from 0 to 100.</param>
-    /// <param name="gross">The payslip's gross for the month.</param>
-    public static Money TaxAt(decimal taxRate, Money gross) =>
-        Money.Create(decimal.Round(taxRate * gross.Amount / 100m, 2, MidpointRounding.AwayFromZero), PlanCalculator.Currency).Value;
+    /// <param name="rate">The percentage, from 0 to 100.</param>
+    /// <param name="amount">What the base plans for the month.</param>
+    public static Money PercentOf(decimal rate, Money amount) =>
+        Money.Create(decimal.Round(rate * amount.Amount / 100m, 2, MidpointRounding.AwayFromZero), PlanCalculator.Currency).Value;
 }

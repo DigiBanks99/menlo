@@ -259,10 +259,32 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public PayslipKind? PayslipKind { get; private set; }
 
     /// <summary>
-    /// Gets the tax rate of a payslip's tax line: the percentage of the payslip's gross it plans each month, from 0 to
-    /// 100 with up to four decimals. <see langword="null"/> when the line plans its own dated changes.
+    /// Gets the rate of the line's percentage: from 0 to 100 with up to four decimals. <see langword="null"/> when the
+    /// line plans typed amounts.
     /// </summary>
-    public decimal? TaxRate { get; private set; }
+    public decimal? PercentageRate { get; private set; }
+
+    /// <summary>
+    /// Gets the line the percentage follows, or <see langword="null"/> when it follows a payslip's gross or the line
+    /// has no percentage.
+    /// </summary>
+    public LineId? PercentageBaseLineId { get; private set; }
+
+    /// <summary>
+    /// Gets the payslip whose gross the percentage follows, or <see langword="null"/> when it follows a line or the
+    /// line has no percentage.
+    /// </summary>
+    public PayslipId? PercentageBasePayslipId { get; private set; }
+
+    /// <summary>
+    /// Gets the line's percentage: the rate times what its base plans each month, so the line plans no typed amounts of
+    /// its own. <see langword="null"/> when the line plans typed amounts.
+    /// </summary>
+    public Percentage? Percentage => PercentageRate is { } rate
+        ? Percentage.Restore(
+            rate,
+            PercentageBaseLineId is { } lineId ? PercentageBase.OfLine(lineId) : PercentageBase.OfPayslip(PercentageBasePayslipId!.Value))
+        : null;
 
     /// <summary>
     /// Gets the line of last year's budget this line was copied from, so a line can be followed across years, or
@@ -417,7 +439,6 @@ public sealed class Line : IEntity<LineId>, IAuditable
             payslipId: payslipId,
             payslipKind: PayslipKind,
             copiedFromLineId: Id);
-        copy.TaxRate = TaxRate;
         copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear, triggers.RealizedMonths).Select(payer => payer with { }));
 
         // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
@@ -434,18 +455,24 @@ public sealed class Line : IEntity<LineId>, IAuditable
             return copy;
         }
 
+        // A percentage line plans no typed amounts: it starts from what it plans in December, which is what it plans in
+        // next year if what it follows isn't copied, and carries no typed layers to change it
+        bool followed = Percentage is not null;
+
         // A trigger that has happened is part of the baseline now; one still expected carries with its changes
-        Money baseline = PlanCalculator.BaselineFor(
-            _changes,
-            _yearlyChanges,
-            [.. _conditionalChanges.Where(c => triggers.Realized.Contains(c.TriggerId))],
-            triggers.Months,
-            PlanCalculator.MonthsInYear);
+        Money baseline = followed
+            ? _plannedAmounts.Find(p => p.Month == PlanCalculator.MonthsInYear)?.CalculatedAmount ?? Money.Zero(PlanCalculator.Currency)
+            : PlanCalculator.BaselineFor(
+                _changes,
+                _yearlyChanges,
+                [.. _conditionalChanges.Where(c => triggers.Realized.Contains(c.TriggerId))],
+                triggers.Months,
+                PlanCalculator.MonthsInYear);
         copy._changes.Add(new DatedChange(1, baseline));
         copy.RecordFolded(
             this,
             triggers,
-            PlanCalculator.BaselineFor(_changes, _yearlyChanges, [], triggers.Months, PlanCalculator.MonthsInYear),
+            followed ? baseline : PlanCalculator.BaselineFor(_changes, _yearlyChanges, [], triggers.Months, PlanCalculator.MonthsInYear),
             baseline);
 
         // A rental unit keeps the share it ends the year with
@@ -458,10 +485,13 @@ public sealed class Line : IEntity<LineId>, IAuditable
             }
         }
 
-        copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
-        copy._conditionalChanges.AddRange(_conditionalChanges
-            .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
-            .Select(c => c.CopyToNextYear(triggers.Carried[c.TriggerId].Id)));
+        if (!followed)
+        {
+            copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
+            copy._conditionalChanges.AddRange(_conditionalChanges
+                .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
+                .Select(c => c.CopyToNextYear(triggers.Carried[c.TriggerId].Id)));
+        }
 
         // The who-pays changes and rental shares of triggers still expected carry too, following next year's copy of the
         // trigger and in the order they were added. Those of triggers that have happened are already in the base above.
@@ -477,7 +507,10 @@ public sealed class Line : IEntity<LineId>, IAuditable
         }
 
         // A seasonal variation isn't part of the baseline, however it shapes December: it comes round again in its months
-        copy._seasonalVariations.AddRange(_seasonalVariations.Select(v => v.CopyToNextYear()));
+        if (!followed)
+        {
+            copy._seasonalVariations.AddRange(_seasonalVariations.Select(v => v.CopyToNextYear()));
+        }
         Dictionary<TriggerId, int> nextMonths = triggers.Carried.Values.ToDictionary(t => t.Id, t => t.Month);
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
@@ -739,9 +772,49 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
-    /// Sets or clears the tax rate. Only the budget calls this, once it has checked its rules.
+    /// Sets or clears the percentage. Only the budget calls this, once it has checked its rules.
     /// </summary>
-    internal void SetTaxRate(decimal? taxRate) => TaxRate = taxRate;
+    internal void SetPercentage(Percentage? percentage)
+    {
+        PercentageRate = percentage?.Rate;
+        PercentageBaseLineId = percentage?.Base.LineId;
+        PercentageBasePayslipId = percentage?.Base.PayslipId;
+    }
+
+    /// <summary>
+    /// Turns what the line has planned beneath any override into typed amounts, so that clearing its percentage leaves
+    /// the plan where it is: from the first open month on, one dated change for each run of equal months, and no
+    /// yearly changes, conditional changes or seasonal variations left over to move them. Frozen months keep what they
+    /// planned. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="currentMonth">The current month.</param>
+    internal void TypeOpenMonths(int year, DateOnly currentMonth)
+    {
+        List<int> open = [.. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+            .Where(month => BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen)];
+        if (open.Count == 0)
+        {
+            return;
+        }
+
+        _changes.RemoveAll(change => change.Month >= open[0]);
+        _yearlyChanges.Clear();
+        _conditionalChanges.Clear();
+        _seasonalVariations.Clear();
+
+        Money? previous = null;
+        foreach (int month in open)
+        {
+            Money planned = _plannedAmounts.Find(p => p.Month == month)?.CalculatedAmount ?? Money.Zero(PlanCalculator.Currency);
+            if (previous is null || previous.Value.Amount != planned.Amount)
+            {
+                _changes.Add(new DatedChange(month, planned));
+            }
+
+            previous = planned;
+        }
+    }
 
     /// <summary>
     /// Renames the line. Only the budget calls this, once it has checked the name.

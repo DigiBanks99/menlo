@@ -46,7 +46,7 @@ public sealed class PayslipTaxRateEndpointTests(PostgresApiFixture fixture) : Te
         ItShouldFollowWithNetPay();
         ItShouldChangeTheRate();
         ItShouldLeaveTheRateWhenTheRequestLeavesItOut();
-        ItShouldClearTheRateAndReturnToTheLinesOwnAmounts();
+        ItShouldClearTheRateAndKeepWhatTheLinePlanned();
 
         void ItShouldSetTheRateAndPlanItOfTheGross() => set.ShouldSatisfyAllConditions(
             r => r.StatusCode.ShouldBe(HttpStatusCode.OK),
@@ -61,12 +61,12 @@ public sealed class PayslipTaxRateEndpointTests(PostgresApiFixture fixture) : Te
 
         void ItShouldLeaveTheRateWhenTheRequestLeavesItOut() => untouchedLine.ShouldNotBeNull().TaxRate.ShouldBe(12.3456m);
 
-        void ItShouldClearTheRateAndReturnToTheLinesOwnAmounts() => cleared.ShouldSatisfyAllConditions(
+        void ItShouldClearTheRateAndKeepWhatTheLinePlanned() => cleared.ShouldSatisfyAllConditions(
             r => r.StatusCode.ShouldBe(HttpStatusCode.OK),
             _ => clearedLine.ShouldNotBeNull().TaxRate.ShouldBeNull(),
             _ => afterClear.TaxRate.ShouldBeNull(),
-            _ => afterClear.Months.ShouldAllBe(m => m == 7_000m),
-            _ => afterClearPayslip.NetPayPlan.ShouldAllBe(m => m.Amount == 33_000m));
+            _ => afterClear.Months.ShouldAllBe(m => m == 4_938.24m),
+            _ => afterClearPayslip.NetPayPlan.ShouldAllBe(m => m.Amount == 35_061.76m));
     }
 
     [Test]

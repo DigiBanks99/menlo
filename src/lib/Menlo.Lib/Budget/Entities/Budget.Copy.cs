@@ -143,10 +143,34 @@ public sealed partial class Budget
         // In the order this budget holds them
         next._lines.AddRange(_lines.Where(line => lines.ContainsKey(line.Id)).Select(line => lines[line.Id]));
 
-        // A copied tax line with a rate plans it from next year's gross, which is entirely open
-        foreach (Line rated in next._lines.Where(l => l.TaxRate is not null && l.PayslipId is not null))
+        // A percentage line follows next year's copy of its base, at the same rate, and plans from next year's amounts, which
+        // are entirely open. One whose base wasn't copied keeps the amounts it planned in December
+        List<Line> percentages = [];
+        foreach (Line line in _lines.Where(l => l.Percentage is not null && lines.ContainsKey(l.Id)))
         {
-            next.Replan(rated, new DateOnly(next.Year, 1, 1));
+            Percentage original = line.Percentage!;
+            PercentageBase? mapped = original.Base switch
+            {
+                { LineId: { } baseLine } when lines.TryGetValue(baseLine, out Line? baseCopy) => PercentageBase.OfLine(baseCopy.Id),
+                { PayslipId: { } basePayslip } when payslips.TryGetValue(basePayslip, out PayslipId copied) => PercentageBase.OfPayslip(copied),
+                _ => null
+            };
+            if (mapped is null)
+            {
+                continue;
+            }
+
+            lines[line.Id].SetPercentage(Percentage.Create(original.Rate, mapped).Value);
+            percentages.Add(lines[line.Id]);
+        }
+
+        if (percentages.Count > 0)
+        {
+            DateOnly january = new(next.Year, 1, 1);
+            foreach (Line follower in new PercentageGraph(next._lines, next._payslips).FollowersInOrder(percentages, includeRoots: true))
+            {
+                next.ReplanOne(follower, january);
+            }
         }
 
         // Proposals carry with their changes, naming next year's lines, triggers and categories

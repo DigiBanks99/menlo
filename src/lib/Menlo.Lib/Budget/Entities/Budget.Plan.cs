@@ -64,7 +64,7 @@ public sealed partial class Budget
                 return new LineNotFoundError(amount.LineId);
             }
 
-            if (line.TaxRate is not null)
+            if (line.Percentage is not null)
             {
                 return new LineIsCalculatedError(line.Id);
             }
@@ -217,7 +217,7 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (line.TaxRate is not null)
+        if (line.Percentage is not null)
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -391,7 +391,7 @@ public sealed partial class Budget
             return new TriggerNotFoundError(triggerId);
         }
 
-        if (line.TaxRate is not null)
+        if (line.Percentage is not null)
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -500,7 +500,7 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (line.TaxRate is not null)
+        if (line.Percentage is not null)
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -553,48 +553,50 @@ public sealed partial class Budget
         return UnitResult.Success<BudgetError>();
     }
 
-    // Recalculates a line from the current month with every trigger at the month it is expected in now. A payslip's
-    // net pay, and a tax line with a rate, are worked out from the payslip's lines instead, and follow whenever one of
-    // them is recalculated: an earnings line recalculates the payslip's rated tax lines, and net pay follows them all
+    // Recalculates a line from the current month with every trigger at the month it is expected in now, then the lines
+    // that follow it and the lines that follow those, in the order each one is worked out after what it follows. A
+    // payslip's net pay, and a percentage line, are worked out from what they follow instead of from typed amounts: an
+    // earnings line recalculates the lines that follow its payslip's gross, and net pay follows every line of its payslip
     private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth)
     {
-        Payslip? ownNetPay = _payslips.Find(p => p.NetPayLineId == line.Id);
-        Payslip? payslip = line.PayslipId is { } payslipId ? _payslips.Find(p => p.Id == payslipId) : null;
-        IReadOnlyList<PlannedAmount> written;
-        if (ownNetPay is not null)
+        IReadOnlyList<PlannedAmount> written = ReplanOne(line, currentMonth);
+        foreach (Line follower in new PercentageGraph(_lines, _payslips).FollowersInOrder([line], includeRoots: false))
         {
-            written = ReplanNetPay(ownNetPay, line, currentMonth);
-        }
-        else if (line.TaxRate is { } rate && payslip is not null)
-        {
-            written = ReplanTax(payslip, line, rate, currentMonth);
-        }
-        else
-        {
-            written = line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
-        }
-
-        if (payslip is not null)
-        {
-            if (line.PayslipKind == PayslipKind.Earning)
-            {
-                foreach (Line tax in _lines.Where(l => l.PayslipId == payslip.Id && l.TaxRate is not null && l.Id != line.Id))
-                {
-                    ReplanTax(payslip, tax, tax.TaxRate!.Value, currentMonth);
-                }
-            }
-
-            ReplanNetPay(payslip, _lines.Find(l => l.Id == payslip.NetPayLineId)!, currentMonth);
+            ReplanOne(follower, currentMonth);
         }
 
         return written;
     }
 
+    private IReadOnlyList<PlannedAmount> ReplanOne(Line line, DateOnly currentMonth)
+    {
+        if (_payslips.Find(p => p.NetPayLineId == line.Id) is { } ownNetPay)
+        {
+            return ReplanNetPay(ownNetPay, line, currentMonth);
+        }
+
+        return line.Percentage is { } percentage
+            ? line.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month)))
+            : line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
+    }
+
     private IReadOnlyList<PlannedAmount> ReplanNetPay(Payslip payslip, Line netPay, DateOnly currentMonth) =>
         netPay.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.NetPay(PayslipLinesFor(payslip, month)));
 
-    private IReadOnlyList<PlannedAmount> ReplanTax(Payslip payslip, Line tax, decimal rate, DateOnly currentMonth) =>
-        tax.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.TaxAt(rate, PayslipCalculator.Gross(PayslipLinesFor(payslip, month))));
+    // What a percentage's base plans for a month: a line's amount, an override included, or a payslip's gross
+    private Money BaseAmountFor(Percentage percentage, int month)
+    {
+        if (percentage.Base.LineId is { } lineId)
+        {
+            return _lines.Find(l => l.Id == lineId)?.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount
+                ?? Money.Zero(PlanCalculator.Currency);
+        }
+
+        Payslip? payslip = _payslips.Find(p => p.Id == percentage.Base.PayslipId);
+        return payslip is null
+            ? Money.Zero(PlanCalculator.Currency)
+            : PayslipCalculator.Gross(PayslipLinesFor(payslip, month));
+    }
 
     // What each of a payslip's lines plans for a month; a month nothing is planned for plans R0
     private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month) =>

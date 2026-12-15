@@ -1,3 +1,7 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.ValueObjects;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -48,4 +52,93 @@ public sealed class TaxRateValueConverter : JsonConverter<TaxRateValue>
             writer.WriteNullValue();
         }
     }
+}
+
+/// <summary>
+/// Error indicating a tax rate is below 0, above 100, has more than four decimals or isn't a number.
+/// </summary>
+public sealed class InvalidTaxRateError()
+    : BudgetError("Budget.InvalidTaxRate", "A tax rate is a percentage from 0 to 100 with up to four decimals.");
+
+/// <summary>
+/// Error indicating a tax rate was given to a line that isn't a payslip's tax line.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class TaxRateNotTaxLineError(LineId lineId)
+    : BudgetError("Budget.TaxRateNotTaxLine", "Only a payslip's tax line can have a tax rate.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// The tax rate of a payslip's tax line, kept on top of the line's percentage: a tax rate is a percentage of the
+/// payslip's own gross, on a line that is the payslip's tax.
+/// </summary>
+public static class TaxRateShim
+{
+    /// <summary>
+    /// Reads a line's tax rate: its percentage when it follows its own payslip's gross and is that payslip's tax line.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The rate, or <see langword="null"/> when the line has none.</returns>
+    public static decimal? RateOf(Line line) =>
+        line is { PayslipKind: PayslipKind.Tax, Percentage: { } percentage } && percentage.Base.PayslipId == line.PayslipId
+            ? percentage.Rate
+            : null;
+
+    /// <summary>
+    /// Turns the `taxRate` of an edit into a change of the line's percentage.
+    /// </summary>
+    /// <param name="line">The line being edited, or <see langword="null"/> when the budget has none.</param>
+    /// <param name="request">The edit.</param>
+    /// <returns>The change, <see langword="null"/> when the percentage stays, or why the rate is refused.</returns>
+    public static Result<PercentageChange?, BudgetError> ChangeFor(Line? line, EditLineRequest request)
+    {
+        if (request.TaxRate is { } asked && (!asked.IsValid || (asked.Rate is { } rate && !Percentage.IsValidRate(rate))))
+        {
+            return new InvalidTaxRateError();
+        }
+
+        if (line is null)
+        {
+            return Result.Success<PercentageChange?, BudgetError>(null);
+        }
+
+        PayslipId? payslipId = request.PayslipId is { } given ? new PayslipId(given) : line.PayslipId;
+        PayslipKind? kind = request.PayslipKind ?? line.PayslipKind;
+        decimal? current = RateOf(line);
+
+        // Left out, a rate stays, on the payslip the line is then in, and only while the line is still a tax line
+        if (request.TaxRate is null)
+        {
+            if (current is null)
+            {
+                return Result.Success<PercentageChange?, BudgetError>(null);
+            }
+
+            if (kind != PayslipKind.Tax || payslipId is null)
+            {
+                return new TaxRateNotTaxLineError(line.Id);
+            }
+
+            return payslipId == line.PayslipId
+                ? Result.Success<PercentageChange?, BudgetError>(null)
+                : Follow(current.Value, payslipId.Value);
+        }
+
+        if (request.TaxRate.Rate is not { } set)
+        {
+            return Result.Success<PercentageChange?, BudgetError>(new PercentageChange(null));
+        }
+
+        return kind != PayslipKind.Tax || payslipId is null
+            ? new TaxRateNotTaxLineError(line.Id)
+            : Follow(set, payslipId.Value);
+    }
+
+    private static Result<PercentageChange?, BudgetError> Follow(decimal rate, PayslipId payslipId) =>
+        Percentage.Create(rate, PercentageBase.OfPayslip(payslipId)).Map(p => (PercentageChange?)new PercentageChange(p));
 }

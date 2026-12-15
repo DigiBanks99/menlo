@@ -203,7 +203,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         bool hasPayments = request.PayslipId is not null
             && (await lineUsage.OfAsync(new LineId(lineId), cancellationToken)).HasPayments;
 
-        Result<TaxRateChange?, BudgetError> taxRate = ParseTaxRate(request.TaxRate);
+        Result<PercentageChange?, BudgetError> taxRate = TaxRateShim.ChangeFor(budget.Lines.FirstOrDefault(l => l.Id == new LineId(lineId)), request);
         if (taxRate.IsFailure)
         {
             return taxRate.Error;
@@ -284,14 +284,6 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
 
         return removed;
     }
-
-    // A tax rate in a request: left out leaves it, null clears it, a number sets it
-    private static Result<TaxRateChange?, BudgetError> ParseTaxRate(TaxRateValue? taxRate) => taxRate switch
-    {
-        null => Result.Success<TaxRateChange?, BudgetError>(null),
-        { IsValid: false } => new InvalidTaxRateError(),
-        _ => Result.Success<TaxRateChange?, BudgetError>(new TaxRateChange(taxRate.Rate))
-    };
 
     internal static Result<Beneficiary, BudgetError> Choose(BeneficiaryDto? chosen) => chosen is null
         ? new InvalidBeneficiaryError()
@@ -378,5 +370,5 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))],
         [.. line.TriggeredPayerChanges.Select(change => BudgetPlanHandlers.ToDto(change, line))],
         [.. line.TriggeredRentalShares.OrderBy(share => share.Sequence).Select(share => BudgetPlanHandlers.ToDto(share, line))],
-        line.TaxRate);
+        TaxRateShim.RateOf(line));
 }

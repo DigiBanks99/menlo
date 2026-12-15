@@ -23,7 +23,14 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
         builder.ToTable("lines", "budget", table =>
         {
             table.HasCheckConstraint("ck_lines_payslip_and_kind_together", "(payslip_id IS NULL) = (payslip_kind IS NULL)");
-            table.HasCheckConstraint("ck_lines_tax_rate_range", "tax_rate IS NULL OR (tax_rate >= 0 AND tax_rate <= 100)");
+            table.HasCheckConstraint(
+                "ck_lines_percentage_range", "percentage_rate IS NULL OR (percentage_rate >= 0 AND percentage_rate <= 100)");
+
+            // A percentage follows a line or a payslip's gross, never both and never neither
+            table.HasCheckConstraint(
+                "ck_lines_percentage_base",
+                "(percentage_rate IS NULL AND percentage_base_line_id IS NULL AND percentage_base_payslip_id IS NULL) "
+                + "OR (percentage_rate IS NOT NULL AND (percentage_base_line_id IS NULL) <> (percentage_base_payslip_id IS NULL))");
         });
 
         builder.HasKey(line => line.Id);
@@ -106,10 +113,27 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             .HasMaxLength(EnumColumnLength)
             .IsRequired(false);
 
-        // A tax line's rate is a percentage of its payslip's gross, 0 to 100, with four decimals
-        builder.Property(line => line.TaxRate)
+        // A percentage line plans a rate, 0 to 100 with four decimals, of what its base plans: another line of the budget,
+        // or a payslip's gross. The budget keeps the rule that a base can't be removed while a line follows it
+        builder.Property(line => line.PercentageRate)
             .HasPrecision(PercentPrecision, PercentScale)
             .IsRequired(false);
+
+        builder.Property(line => line.PercentageBaseLineId)
+            .IsRequired(false);
+
+        builder.HasOne<Line>()
+            .WithMany()
+            .HasForeignKey(line => line.PercentageBaseLineId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.Property(line => line.PercentageBasePayslipId)
+            .IsRequired(false);
+
+        builder.HasOne<Payslip>()
+            .WithMany()
+            .HasForeignKey(line => line.PercentageBasePayslipId)
+            .OnDelete(DeleteBehavior.NoAction);
 
         // A line copied from last year's budget points at the line it came from, so it can be followed across years.
         // That line may go later; the copy stays, and only forgets where it came from

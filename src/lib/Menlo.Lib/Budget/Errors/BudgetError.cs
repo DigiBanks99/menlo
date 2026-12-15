@@ -926,30 +926,75 @@ public sealed class TriggerEffectNotFoundError(Guid effectId)
 }
 
 /// <summary>
-/// Error indicating a tax rate is below 0, above 100 or has more than four decimals.
+/// Error indicating a percentage's rate is below 0, above 100 or has more than four decimals.
 /// </summary>
-public sealed class InvalidTaxRateError()
-    : BudgetError("Budget.InvalidTaxRate", "A tax rate is a percentage from 0 to 100 with up to four decimals.");
+public sealed class InvalidPercentageError()
+    : BudgetError("Budget.InvalidPercentage", "A percentage is a rate from 0 to 100 with up to four decimals.");
 
 /// <summary>
-/// Error indicating a tax rate was given to a line that isn't a payslip's tax line.
+/// Error indicating a line can't follow its base because the base follows the line, directly or through other lines
+/// or a payslip's pay. The message names the chain.
 /// </summary>
-/// <param name="lineId">The line given.</param>
-public sealed class TaxRateNotTaxLineError(LineId lineId)
-    : BudgetError("Budget.TaxRateNotTaxLine", "Only a payslip's tax line can have a tax rate.")
+/// <param name="lineId">The line that was to follow.</param>
+/// <param name="message">What names the chain, such as "Net pay follows Tithe, so Tithe can't follow Net pay."</param>
+public sealed class PercentageCycleError(LineId lineId, string message)
+    : BudgetError("Budget.PercentageCycle", message)
 {
     /// <summary>
-    /// Gets the line given.
+    /// Gets the line that was to follow.
     /// </summary>
     public LineId LineId { get; } = lineId;
 }
 
 /// <summary>
-/// Error indicating a plan change was asked of a line whose amount is calculated from a tax rate. Clear the rate first.
+/// Error indicating an event line was asked to follow another line. An event line plans its own amounts in chosen
+/// months.
+/// </summary>
+/// <param name="lineId">The event line.</param>
+public sealed class EventLineCannotFollowError(LineId lineId)
+    : BudgetError("Budget.EventLineCannotFollow", "An event line plans its own amounts in chosen months, so it can't follow another line.")
+{
+    /// <summary>
+    /// Gets the event line.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a payslip's net pay was asked to follow another line. Its amount is worked out from the payslip's
+/// lines.
+/// </summary>
+/// <param name="lineId">The net pay line.</param>
+public sealed class NetPayCannotFollowError(LineId lineId)
+    : BudgetError("Budget.NetPayCannotFollow", "A payslip's net pay is worked out from the payslip's lines, so it can't follow another line.")
+{
+    /// <summary>
+    /// Gets the net pay line.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a line or payslip was removed while other lines follow it. The message names the followers.
+/// </summary>
+/// <param name="followerIds">The lines that follow.</param>
+/// <param name="message">What names the followers, such as "Tithe follows Net pay. Change or clear its percentage first."</param>
+public sealed class LineHasFollowersError(IReadOnlyList<LineId> followerIds, string message)
+    : BudgetError("Budget.LineHasFollowers", message)
+{
+    /// <summary>
+    /// Gets the lines that follow.
+    /// </summary>
+    public IReadOnlyList<LineId> FollowerIds { get; } = followerIds;
+}
+
+/// <summary>
+/// Error indicating a plan change was asked of a percentage line. Its amount is worked out from its base, so change or
+/// clear its percentage first.
 /// </summary>
 /// <param name="lineId">The line given.</param>
 public sealed class LineIsCalculatedError(LineId lineId)
-    : BudgetError("Budget.LineIsCalculated", "The line's amount is calculated from its tax rate, so it takes no commits, yearly changes, seasonal variations or conditional changes. Clear the rate first.")
+    : BudgetError("Budget.LineIsCalculated", "The line's amount is worked out from its base, so it takes no commits, yearly changes, seasonal variations or conditional changes. Clear its percentage first.")
 {
     /// <summary>
     /// Gets the line given.
