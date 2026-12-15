@@ -206,7 +206,7 @@ public sealed class BudgetListTools
         }, cancellationToken);
 
     [McpServerTool(Name = "add_payslips", ReadOnly = false, Idempotent = false, Destructive = false)]
-    [Description(Convention + "Adds payslips, each for a member who has signed in (ownerId, from list_members). A payslip is made with its net pay line, called '<name> net pay', an income line whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Its lines are added with add_lines and then joined to the payslip with change_lines (payslipId and payslipKind). categoryId is a lowest-level category for the net pay; leave it out to use the root category 'Payslips', which is made when the budget has none. A member can't have two payslips of the same name (ignoring case); that item is refused. The answer's id is the payslip's id.")]
+    [Description(Convention + "Adds payslips, each for a member who has signed in (ownerId, from list_members). A payslip is made with its net pay line, called '<name> net pay', an income line whose amounts Menlo works out from the payslip's lines, so don't commit amounts to it. Its lines are added with add_lines and then joined to the payslip with change_lines (payslipId and payslipKind). categoryId is a lowest-level category for the net pay; leave it out to put it with the other payslips' net pay (the category holding the most of them), or, for the budget's first payslip, in the root category 'Payslips', which is made when the budget has none. A member can't have two payslips of the same name (ignoring case); that item is refused. The answer's id is the payslip's id.")]
     public static async Task<ListAnswer> AddPayslips(
         ToolList list,
         PayslipHandlers payslips,
@@ -901,7 +901,7 @@ public sealed record RenameTagItem(
 public sealed record AddPayslipItem(
     [property: Description("The member the payslip belongs to: a userId from list_members.")] Guid OwnerId,
     [property: Description("The payslip's name, such as 'Main job'.")] string? Name,
-    [property: Description("The lowest-level category for its net pay line. Leave out to use the root category 'Payslips'.")] Guid? CategoryId = null);
+    [property: Description("The lowest-level category for its net pay line. Leave out to put it with the other payslips' net pay, or in the root category 'Payslips' for the budget's first payslip.")] Guid? CategoryId = null);
 
 /// <summary>One rename of a <c>rename_payslips</c> list: <c>{ payslipId, name }</c>.</summary>
 public sealed record RenamePayslipItem(

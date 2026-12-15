@@ -12,7 +12,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// </summary>
 public sealed partial class Budget
 {
-    /// <summary>The name of the top-level category that holds the net pay of payslips added without a category.</summary>
+    /// <summary>The name of the top-level category made for the net pay of the first payslip added without a category.</summary>
     public const string PayslipCategoryName = "Payslips";
 
     private const string NetPaySuffix = " net pay";
@@ -26,7 +26,8 @@ public sealed partial class Budget
 
     /// <summary>
     /// Adds a payslip for a member, and its net pay: an income line, fixed to the member as payer and beneficiary,
-    /// judged as a variable line. The net pay sits in the category given, or in a top-level category called
+    /// judged as a variable line. The net pay sits in the category given or, without one, with the net pay of the
+    /// budget's other payslips. The first payslip added without a category goes in a top-level category called
     /// "Payslips", which is made when the budget has none. Whether the owner has signed in is stored elsewhere than
     /// the budget, so the caller says which members have.
     /// </summary>
@@ -34,8 +35,9 @@ public sealed partial class Budget
     /// <param name="ownerId">The member the payslip belongs to.</param>
     /// <param name="members">The members, among those the payslip names, who have signed in.</param>
     /// <param name="categoryId">The lowest-level category the net pay sits in, or <see langword="null"/> for the
-    /// "Payslips" category. When that has subcategories, the net pay sits in its own "Payslips" subcategory, which is
-    /// made when there is none.</param>
+    /// category that holds the net pay of the most of the budget's payslips (on a tie, the one whose name comes first).
+    /// With no payslips yet, that is the "Payslips" category; when that has subcategories, the net pay sits in its own
+    /// "Payslips" subcategory, which is made when there is none.</param>
     /// <returns>The new payslip, or why it can't be added: its name is blank, too long or already one of its owner's payslips, its owner hasn't signed in,
     /// or the category given isn't in the budget or has subcategories.</returns>
     public Result<Payslip, BudgetError> AddPayslip(
@@ -108,10 +110,26 @@ public sealed partial class Budget
             && p.Id != except
             && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    // The top-level "Payslips" category, made when there is none. When it has subcategories it is no lowest-level
-    // category, so its own "Payslips" subcategory holds the net pay instead, made when there is none
+    // Where the other payslips' net pay sits, so a renamed or moved payslip category keeps the payslips together.
+    // With none, the top-level "Payslips" category, made when there is none. When it has subcategories it is no
+    // lowest-level category, so its own "Payslips" subcategory holds the net pay instead, made when there is none
     private Category DefaultPayslipCategory()
     {
+        HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
+        Category? shared = _lines
+            .Where(line => netPays.Contains(line.Id))
+            .GroupBy(line => line.CategoryId)
+            .Select(group => (Category: FindCategory(group.Key), Count: group.Count()))
+            .Where(found => found.Category is not null)
+            .OrderByDescending(found => found.Count)
+            .ThenBy(found => found.Category!.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(found => found.Category)
+            .FirstOrDefault();
+        if (shared is not null)
+        {
+            return shared;
+        }
+
         Category top = _categories.Find(c => c.IsTopLevel && string.Equals(c.Name, PayslipCategoryName, StringComparison.OrdinalIgnoreCase))
             ?? AddCategory(PayslipCategoryName, parentId: null).Value;
         if (!_categories.Exists(c => c.ParentId == top.Id))
