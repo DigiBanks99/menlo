@@ -60,8 +60,15 @@ A payslip line the employer pays on a member's behalf, such as an employer pensi
 **Taxable income**:
 A payslip's earnings plus company contributions, minus deductions before tax. It is a plain sum to help plan the tax line, not a tax calculation.
 
-**Tax rate**:
-The percentage of a payslip's gross pay that a tax line is worth each month, from 0 to 100. Gross is the payslip's earnings lines only. A tax line with a tax rate is calculated, so it takes no committed amounts, and net pay follows it.
+**Percentage line**:
+A budget line that plans a rate of what its base plans each month, from 0 to 100 with up to four decimals, rounded to the cent. It is worked out, so it takes no committed amounts, yearly changes, seasonal variations or conditional changes; a month can still be overridden. Clearing the percentage keeps what the line planned as typed amounts. A payslip's tax is a percentage line whose base is the payslip's gross. An event line and net pay can't be one.
+_Avoid_: Tax rate, calculated line
+
+**Base**:
+What a percentage line takes its rate of: another budget line, or a payslip's gross. A base can't be removed while a line follows it, and a line can't follow a base that follows it.
+
+**Gross**:
+A payslip's earnings lines added up for a month. A percentage line can take it as its base.
 
 **Net pay**:
 A payslip's earnings minus its deductions and tax: what the employer pays into the bank. It is a budget line whose plan is worked out from the payslip, and the salary payment is recorded on it.
