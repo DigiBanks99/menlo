@@ -34,6 +34,21 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
             ? [new BudgetAdjustAction("Rental share from a month", "rental-share", BudgetAdjustRentalShareFormModel.FormUrl(year, line.Id))]
             : [];
 
+        // A percentage line's amount is worked out from its base: only its percentage, a month's override and who pays
+        // change it. Typed amounts, yearly changes, seasonal variations and conditional changes go on the base
+        if (line.Percentage is not null && line.LineType != LineType.Event)
+        {
+            return new(
+                line.Name,
+                "Its amount is worked out from what it follows. Choose how to change it.",
+                [
+                    new BudgetAdjustAction("Its percentage", "percentage", BudgetAdjustPercentageFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id)),
+                    .. rental
+                ]);
+        }
+
         return line.LineType == LineType.Event
             // An event line has no baseline to change: it has amounts in chosen months
             ? new(
@@ -53,6 +68,7 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                     new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Once something happens", "conditional", BudgetAdjustConditionalFormModel.FormUrl(year, line.Id)),
+                    new BudgetAdjustAction("As a percentage of another line", "percentage", BudgetAdjustPercentageFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Who pays from a month", "payers", BudgetAdjustPayersFormModel.FormUrl(year, line.Id)),
                     .. rental
                 ]);

@@ -596,6 +596,52 @@ public sealed class BudgetPercentageTests
         f.Budget.DomainEvents.ShouldBeEmpty();
     }
 
+    [Test]
+    public void ALineMayFollowAnotherLineAndAPayslipsGrossButNotItselfOrALineThatFollowsIt()
+    {
+        Fixture f = NewFixture();
+        Follow(f, f.Rent, f.Tithe, 10m);
+
+        f.Budget.CanFollow(f.Tithe.Id, PercentageBase.OfPayslip(f.Payslip.Id)).ShouldBeTrue();
+        f.Budget.CanFollow(f.Tithe.Id, PercentageBase.OfLine(f.NetPay.Id)).ShouldBeTrue();
+        f.Budget.CanFollow(f.Tithe.Id, PercentageBase.OfLine(f.Tithe.Id)).ShouldBeFalse();
+        f.Budget.CanFollow(f.Tithe.Id, PercentageBase.OfLine(f.Rent.Id)).ShouldBeFalse();
+    }
+
+    [Test]
+    public void AnEventLineAndANetPayLineCanFollowNothing()
+    {
+        Fixture f = NewFixture();
+        Line service = AddPlainLine(f, "Service", LineType.Event);
+
+        f.Budget.CanFollow(service.Id, PercentageBase.OfLine(f.Rent.Id)).ShouldBeFalse();
+        f.Budget.CanFollow(f.NetPay.Id, PercentageBase.OfLine(f.Rent.Id)).ShouldBeFalse();
+    }
+
+    [Test]
+    public void APreviewWorksOutWhatTheLineWouldPlanAndChangesNothing()
+    {
+        Fixture f = NewFixture();
+        f.Budget.Commit(5, [new LineAmount(f.Rent.Id, Rand(12_345.67m))], May2027);
+
+        Result<Money, BudgetError> preview = f.Budget.PreviewPercentage(f.Tithe.Id, Pct(10m, f.Rent), 5);
+
+        preview.Value.Amount.ShouldBe(1_234.57m);
+        f.Tithe.Percentage.ShouldBeNull();
+        f.Tithe.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 0m);
+    }
+
+    [Test]
+    public void APreviewIsRefusedWhenTheLineCantFollowTheBase()
+    {
+        Fixture f = NewFixture();
+        Follow(f, f.Rent, f.Tithe, 10m);
+
+        Result<Money, BudgetError> preview = f.Budget.PreviewPercentage(f.Tithe.Id, Pct(10m, f.Rent), 5);
+
+        preview.Error.ShouldBeOfType<PercentageCycleError>();
+    }
+
     private static Result<Line, BudgetError> Follow(Fixture f, Line line, Line @base, decimal rate) =>
         f.Budget.SetPercentage(line.Id, Pct(rate, @base), May2027);
 

@@ -239,6 +239,12 @@ internal static class BudgetLinesEndpoints
             return Gone(context, removed.Error);
         }
 
+        // Lines follow this one: say who, and leave the panel open so the member can go and change them
+        if (removed.Error is LineHasFollowersError)
+        {
+            return new HxResponse().Toast(removed.Error.Message, MnlTone.Error).NoContent(context);
+        }
+
         return Render.Invalid<BudgetLineRemoveForm>(BudgetLineRemoveFormModel.For(year, line.Id, line.Name) with { Error = removed.Error.Message });
     }
 

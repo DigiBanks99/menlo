@@ -1,0 +1,64 @@
+@*
+    A line as a percentage of another line, or of a payslip's gross pay. What the line follows now is listed first, with a
+    button that clears it. Typing a rate or choosing a base asks for this form again, with what the line would plan. It
+    answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-percentage-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Current is { } current)
+            {
+                <ul class="budget-adjust-changes" aria-label="What this line follows" data-testid="adjust-percentage-current">
+                    <li class="budget-adjust-changes__item">
+                        <span>
+                            <span data-testid="adjust-percentage-current-text">@current</span>
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">every month that can still change</MnlText>
+                        </span>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                   aria-label="@Model.ClearLabel" title="@Model.ClearLabel"
+                                   hx-delete="@Model.Action" hx-target="this" hx-swap="none"
+                                   data-testid="adjust-percentage-clear" />
+                    </li>
+                </ul>
+            }
+            <MnlFormField Label="Percentage" For="adjust-percentage-rate" Error="@Model.Errors.For("rate")"
+                          Hint="From 0 to 100, such as 10 or 32.8002.">
+                <MnlInput Name="rate" Id="adjust-percentage-rate" Value="@Model.Rate" Invalid="@Model.Errors.Has("rate")"
+                          inputmode="decimal" autocomplete="off"
+                          hx-get="@Model.RefreshUrl" hx-trigger="input changed delay:400ms" hx-include="closest form"
+                          hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace" hx-preserve="true"
+                          data-testid="adjust-percentage-rate" />
+            </MnlFormField>
+            <MnlFormField Label="Of" For="adjust-percentage-base" Error="@Model.Errors.For("base")"
+                          Hint="A payslip's gross pay, or any other line.">
+                <MnlSelect Name="base" Id="adjust-percentage-base" Value="@Model.Base" Options="Model.Options"
+                           Placeholder="Choose a line" Invalid="@Model.Errors.Has("base")"
+                           hx-get="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form"
+                           hx-target="closest form" hx-swap="outerHTML" hx-sync="closest form:replace"
+                           data-testid="adjust-percentage-base" />
+            </MnlFormField>
+            @if (Model.Preview is { } preview)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" role="status" data-testid="adjust-percentage-preview">@preview</MnlText>
+            }
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">
+                Its amount is then worked out, so the category's form shows it but doesn't take one. A single month can
+                still be set with "Only in one month".
+            </MnlText>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustPercentageFormModel Model { get; set; } = null!;
+}

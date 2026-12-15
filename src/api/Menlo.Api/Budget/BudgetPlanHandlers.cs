@@ -1251,7 +1251,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                     .Select(c => ToDto(c, line, months: []))
             ],
             previewed is null
-                ? [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths))]
+                ? [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths, line.Percentage is not null && BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen))]
                 : [.. previewed.Months.Select(ToMonthDto)],
             line.LineType,
             [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))],
@@ -1317,7 +1317,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         month.CalculatedAmount?.Amount,
         month.IsProposed);
 
-    private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    // A percentage line's open months are worked out from its base; its frozen months keep what they planned
+    private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths, bool worked)
     {
         IReadOnlyCollection<EventAmount>? eventAmounts = line.LineType == LineType.Event ? line.EventAmounts : null;
         bool overridden = line.Overrides.Any(o => o.Month == month);
@@ -1326,7 +1327,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             month,
             [
                 .. PlanCalculator
-                    .LayersFor(line.Changes, line.YearlyChanges, line.ConditionalChanges, triggerMonths, line.Overrides, eventAmounts, month, line.SeasonalVariations)
+                    .LayersFor(line.Changes, line.YearlyChanges, line.ConditionalChanges, triggerMonths, line.Overrides, eventAmounts, month, line.SeasonalVariations, worked)
                     .Select(l => l.ToString())
             ],
             overridden ? planned?.CalculatedAmount.Amount : null);

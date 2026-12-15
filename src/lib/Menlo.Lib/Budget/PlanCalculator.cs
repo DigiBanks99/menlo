@@ -127,6 +127,8 @@ public static class PlanCalculator
     /// <param name="eventAmounts">An event line's amounts; <see langword="null"/> for a line that isn't an event line.</param>
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="seasonalVariations">The line's seasonal variations; none when left out.</param>
+    /// <param name="percentage">Whether the month's amount is worked out from the line's percentage, which replaces the
+    /// baseline and every layer on it.</param>
     public static IReadOnlyList<PlanLayer> LayersFor(
         IReadOnlyCollection<DatedChange> changes,
         IReadOnlyCollection<YearlyChange> yearlyChanges,
@@ -135,10 +137,15 @@ public static class PlanCalculator
         IReadOnlyCollection<Override> overrides,
         IReadOnlyCollection<EventAmount>? eventAmounts,
         int month,
-        IReadOnlyCollection<SeasonalVariation>? seasonalVariations = null)
+        IReadOnlyCollection<SeasonalVariation>? seasonalVariations = null,
+        bool percentage = false)
     {
         List<PlanLayer> layers = [];
-        if (eventAmounts is null)
+        if (percentage)
+        {
+            layers.Add(PlanLayer.Percentage);
+        }
+        else if (eventAmounts is null)
         {
             if (changes.Any(c => c.Month <= month))
             {
@@ -262,6 +269,9 @@ public enum PlanLayer
 
     /// <summary>An event line's amount for the month.</summary>
     Event,
+
+    /// <summary>A percentage line's amount: its rate of what its base plans.</summary>
+    Percentage,
 
     /// <summary>An override that replaces the calculated amount.</summary>
     Override

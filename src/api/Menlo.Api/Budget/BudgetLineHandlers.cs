@@ -239,6 +239,71 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
+    /// Reads what the budget page's percentage form shows for a line: what the line can follow, and what a draft
+    /// percentage would plan in the first month that can still change. Nothing is changed.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="lineId">The line.</param>
+    /// <param name="draft">The percentage typed so far, or <see langword="null"/> when there is none.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The form's choices and preview, or why it can't be read: the year has no budget or the budget has no
+    /// such line.</returns>
+    public async Task<Result<PercentageFormDto, BudgetError>> PercentageFormAsync(
+        int year,
+        Guid lineId,
+        PercentageValue? draft,
+        CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        LineId id = new(lineId);
+        Line? line = budget.Lines.FirstOrDefault(l => l.Id == id);
+        if (line is null)
+        {
+            return new LineNotFoundError(id);
+        }
+
+        string PathOf(Category category)
+        {
+            Category? parent = category.ParentId is { } parentId ? budget.Categories.FirstOrDefault(c => c.Id == parentId) : null;
+            return parent is null ? category.Name : $"{parent.Name} > {category.Name}";
+        }
+
+        List<PercentageChoiceDto> choices =
+        [
+            .. budget.Payslips
+                .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .Where(p => budget.CanFollow(id, PercentageBase.OfPayslip(p.Id)))
+                .Select(p => new PercentageChoiceDto(null, p.Id.Value, $"{p.Name} gross")),
+            .. budget.Lines
+                .Where(l => l.Id != id && budget.CanFollow(id, PercentageBase.OfLine(l.Id)))
+                .Select(l => (Line: l, Path: PathOf(budget.Categories.First(c => c.Id == l.CategoryId))))
+                .OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.Line.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new PercentageChoiceDto(x.Line.Id.Value, null, $"{x.Path} > {x.Line.Name}"))
+        ];
+
+        PercentagePreviewDto? preview = null;
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        int firstOpen = Enumerable.Range(1, PlanCalculator.MonthsInYear)
+            .FirstOrDefault(month => BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen);
+        if (draft is { Clears: false } && firstOpen > 0 && PercentageValue.ChangeFor(draft) is { IsSuccess: true, Value: { Value: { } percentage } })
+        {
+            Result<Money, BudgetError> amount = budget.PreviewPercentage(id, percentage, firstOpen);
+            if (amount.IsSuccess)
+            {
+                preview = new PercentagePreviewDto(firstOpen, amount.Value.Amount, BaseNames(budget.Lines, budget.Payslips)(percentage.Base));
+            }
+        }
+
+        return new PercentageFormDto(choices, preview);
+    }
+
+    /// <summary>
     /// Removes a line from a year's budget, unless it has payments or an amount planned in a frozen month.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>

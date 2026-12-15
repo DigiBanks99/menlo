@@ -164,3 +164,28 @@ public sealed record BeneficiaryTagRequest(string? Name);
 /// <param name="Id">The tag's ID.</param>
 /// <param name="Name">Its name.</param>
 public sealed record BeneficiaryTagDto(Guid Id, string Name);
+
+/// <summary>
+/// What the budget page's percentage form needs for a line: what it can follow, and what it would plan.
+/// </summary>
+/// <param name="Choices">What the line can follow: each payslip's gross first, then every other line by category. The
+/// line itself and any line that would make it follow itself through others are left out.</param>
+/// <param name="Preview">What the line would plan from the draft percentage, or <see langword="null"/> when there is no
+/// draft, it isn't a valid percentage for the line, or no month can still change.</param>
+public sealed record PercentageFormDto(IReadOnlyList<PercentageChoiceDto> Choices, PercentagePreviewDto? Preview);
+
+/// <summary>
+/// Something a line can follow.
+/// </summary>
+/// <param name="BaseLineId">The line, or <see langword="null"/> when this is a payslip's gross.</param>
+/// <param name="BasePayslipId">The payslip whose gross pay it is, or <see langword="null"/> when this is a line.</param>
+/// <param name="Label">What to call it: "&lt;payslip&gt; gross", or "&lt;category&gt; &gt; &lt;line&gt;".</param>
+public sealed record PercentageChoiceDto(Guid? BaseLineId, Guid? BasePayslipId, string Label);
+
+/// <summary>
+/// What a line would plan from a draft percentage.
+/// </summary>
+/// <param name="Month">The first month that can still change, from 1 to 12.</param>
+/// <param name="Amount">What the line would plan in it, in rand.</param>
+/// <param name="BaseName">The name of what it would follow.</param>
+public sealed record PercentagePreviewDto(int Month, decimal Amount, string BaseName);
