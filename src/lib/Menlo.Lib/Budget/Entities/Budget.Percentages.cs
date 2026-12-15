@@ -81,7 +81,7 @@ public sealed partial class Budget
             return problem;
         }
 
-        return PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month));
+        return PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month, StoredAmount));
     }
 
     // Puts a percentage on a line, or clears it, and recalculates what follows. The rules were checked
