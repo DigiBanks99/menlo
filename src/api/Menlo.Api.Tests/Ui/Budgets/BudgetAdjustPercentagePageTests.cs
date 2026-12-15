@@ -29,7 +29,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     {
         await using Household household = await HouseholdAsync();
 
-        IHtmlDocument normal = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Tithe))).DocumentAsync();
+        IHtmlDocument normal = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Giving))).DocumentAsync();
         IHtmlDocument eventLine = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Service))).DocumentAsync();
 
         ItShouldOfferTheActionToTheNormalLine();
@@ -39,7 +39,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
         {
             IElement action = normal.ByTestId("adjust-action-percentage");
             action.TextContent.Trim().ShouldBe("As a percentage of another line");
-            action.GetAttribute("hx-get").ShouldBe($"/budgets/{household.Year}/lines/{household.Tithe}/adjust/percentage");
+            action.GetAttribute("hx-get").ShouldBe($"/budgets/{household.Year}/lines/{household.Giving}/adjust/percentage");
         }
 
         void ItShouldNotOfferItToTheEventLine() =>
@@ -50,9 +50,9 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     public async Task APercentageLinesPanelOffersOnlyItsPercentageOneMonthWhoPaysAndRentalShare()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Tithe, 10m, baseLine: household.Rent);
+        await household.FollowAsync(household.Giving, 10m, baseLine: household.Rent);
 
-        IHtmlDocument panel = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Tithe))).DocumentAsync();
+        IHtmlDocument panel = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Giving))).DocumentAsync();
 
         string[] keys = [.. panel.QuerySelectorAll("[data-testid^='adjust-action-']").Select(e => e.GetAttribute("data-testid")!["adjust-action-".Length..])];
         keys.ShouldBe(["percentage", "one-month", "payers", "rental-share"]);
@@ -63,9 +63,9 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     public async Task TheFormListsEachPayslipsGrossFirstThenOtherLinesWithoutTheLineItselfOrALineThatFollowsIt()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Bonus, 5m, baseLine: household.Tithe);
+        await household.FollowAsync(household.Bonus, 5m, baseLine: household.Giving);
 
-        IHtmlDocument form = await (await household.Client.HtmxAsync(HttpMethod.Get, household.FormUrl(household.Tithe))).DocumentAsync();
+        IHtmlDocument form = await (await household.Client.HtmxAsync(HttpMethod.Get, household.FormUrl(household.Giving))).DocumentAsync();
         IHtmlSelectElement choice = (IHtmlSelectElement)form.ByTestId("adjust-percentage-base");
 
         ItShouldListThePayslipsGrossFirst();
@@ -80,7 +80,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
 
         void ItShouldLeaveOutTheLineAndItsFollowers()
         {
-            choice.Options.Select(o => o.TextContent).ShouldNotContain("Home > Tithe");
+            choice.Options.Select(o => o.TextContent).ShouldNotContain("Home > Giving");
             choice.Options.Select(o => o.TextContent).ShouldNotContain("Home > Bonus");
         }
     }
@@ -92,9 +92,9 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
 
         HttpResponseMessage response = await household.Client.HtmxAsync(
             HttpMethod.Get,
-            $"{household.FormUrl(household.Tithe)}?refresh=1&rate=10&base=line:{household.Rent}");
+            $"{household.FormUrl(household.Giving)}?refresh=1&rate=10&base=line:{household.Rent}");
         IHtmlDocument form = await response.DocumentAsync();
-        PlanLineDto tithe = await household.PlanLineAsync(household.Tithe);
+        PlanLineDto giving = await household.PlanLineAsync(household.Giving);
 
         ItShouldShowThePreviewAndKeepWhatWasTyped();
         ItShouldSaveNothing();
@@ -107,7 +107,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
             ((IHtmlSelectElement)form.ByTestId("adjust-percentage-base")).Value.ShouldBe($"line:{household.Rent}");
         }
 
-        void ItShouldSaveNothing() => tithe.Percentage.ShouldBeNull();
+        void ItShouldSaveNothing() => giving.Percentage.ShouldBeNull();
     }
 
     [Test]
@@ -117,7 +117,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
 
         IHtmlDocument form = await (await household.Client.HtmxAsync(
             HttpMethod.Get,
-            $"{household.FormUrl(household.Tithe)}?refresh=1&rate=25&base=payslip:{household.PayslipId}")).DocumentAsync();
+            $"{household.FormUrl(household.Giving)}?refresh=1&rate=25&base=payslip:{household.PayslipId}")).DocumentAsync();
 
         form.ByTestId("adjust-percentage-preview").TextContent.ShouldBe("From July it plans R 10 000.00 (25% of Main job gross), and follows it each month.");
     }
@@ -127,11 +127,11 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     {
         await using Household household = await HouseholdAsync();
 
-        HttpResponseMessage tooHigh = await household.PostAsync(household.Tithe, "100.5", $"line:{household.Rent}");
-        HttpResponseMessage fiveDecimals = await household.PostAsync(household.Tithe, "10.12345", $"line:{household.Rent}");
-        HttpResponseMessage notANumber = await household.PostAsync(household.Tithe, "lots", $"line:{household.Rent}");
-        HttpResponseMessage noBase = await household.PostAsync(household.Tithe, "10", string.Empty);
-        PlanLineDto tithe = await household.PlanLineAsync(household.Tithe);
+        HttpResponseMessage tooHigh = await household.PostAsync(household.Giving, "100.5", $"line:{household.Rent}");
+        HttpResponseMessage fiveDecimals = await household.PostAsync(household.Giving, "10.12345", $"line:{household.Rent}");
+        HttpResponseMessage notANumber = await household.PostAsync(household.Giving, "lots", $"line:{household.Rent}");
+        HttpResponseMessage noBase = await household.PostAsync(household.Giving, "10", string.Empty);
+        PlanLineDto giving = await household.PlanLineAsync(household.Giving);
 
         tooHigh.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
         (await tooHigh.DocumentAsync()).ByTestId("error-adjust-percentage-rate").TextContent.ShouldContain("percentage");
@@ -141,7 +141,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
         (await notANumber.DocumentAsync()).ByTestId("error-adjust-percentage-rate").TextContent.ShouldContain("Enter a percentage from 0 to 100");
         noBase.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
         (await noBase.DocumentAsync()).ByTestId("error-adjust-percentage-base").TextContent.ShouldContain("Choose");
-        tithe.Percentage.ShouldBeNull();
+        giving.Percentage.ShouldBeNull();
     }
 
     [Test]
@@ -149,8 +149,8 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     {
         await using Household household = await HouseholdAsync();
 
-        HttpResponseMessage saved = await household.PostAsync(household.Tithe, "10", $"line:{household.Rent}");
-        PlanLineDto tithe = await household.PlanLineAsync(household.Tithe);
+        HttpResponseMessage saved = await household.PostAsync(household.Giving, "10", $"line:{household.Rent}");
+        PlanLineDto giving = await household.PlanLineAsync(household.Giving);
         using JsonDocument triggers = JsonDocument.Parse(saved.Triggers());
 
         ItShouldAnswerToastCloseAndBudgetChanged();
@@ -159,17 +159,17 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
         void ItShouldAnswerToastCloseAndBudgetChanged()
         {
             saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-            triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Tithe is now 10% of Rent.");
+            triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Giving is now 10% of Rent.");
             triggers.RootElement.TryGetProperty("mnl:close-panel", out _).ShouldBeTrue();
             triggers.RootElement.TryGetProperty("budget-changed", out _).ShouldBeTrue();
         }
 
         void ItShouldPlanTenPercentOfTheBaseFromTheCurrentMonth()
         {
-            tithe.Percentage.ShouldNotBeNull().Rate.ShouldBe(10m);
-            tithe.Months[5].ShouldBe(0m); // June is frozen
-            tithe.Months[6].ShouldBe(500m);
-            tithe.Months[11].ShouldBe(500m);
+            giving.Percentage.ShouldNotBeNull().Rate.ShouldBe(10m);
+            giving.Months[5].ShouldBe(0m); // June is frozen
+            giving.Months[6].ShouldBe(500m);
+            giving.Months[11].ShouldBe(500m);
         }
     }
 
@@ -177,40 +177,40 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     public async Task APostForAnEventLineOrACycleAnswers422WithTheDomainsReason()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Rent, 10m, baseLine: household.Tithe);
+        await household.FollowAsync(household.Rent, 10m, baseLine: household.Giving);
 
-        HttpResponseMessage eventLine = await household.PostAsync(household.Service, "10", $"line:{household.Tithe}");
-        HttpResponseMessage cycle = await household.PostAsync(household.Tithe, "10", $"line:{household.Rent}");
+        HttpResponseMessage eventLine = await household.PostAsync(household.Service, "10", $"line:{household.Giving}");
+        HttpResponseMessage cycle = await household.PostAsync(household.Giving, "10", $"line:{household.Rent}");
 
         eventLine.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
         (await eventLine.DocumentAsync()).ByTestId("budget-adjust-form-error").TextContent.ShouldNotBeNullOrWhiteSpace();
         cycle.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
-        (await cycle.DocumentAsync()).ByTestId("budget-adjust-form-error").TextContent.ShouldContain("Tithe");
+        (await cycle.DocumentAsync()).ByTestId("budget-adjust-form-error").TextContent.ShouldContain("Giving");
     }
 
     [Test]
     public async Task APercentageLinesFormIsFilledInAndNamesWhatItFollows()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Tithe, 32.8002m, basePayslip: household.PayslipId);
+        await household.FollowAsync(household.Giving, 32.8002m, basePayslip: household.PayslipId);
 
-        IHtmlDocument form = await (await household.Client.HtmxAsync(HttpMethod.Get, household.FormUrl(household.Tithe))).DocumentAsync();
+        IHtmlDocument form = await (await household.Client.HtmxAsync(HttpMethod.Get, household.FormUrl(household.Giving))).DocumentAsync();
 
         form.ByTestId("adjust-percentage-current-text").TextContent.ShouldBe("32.8002% of Main job gross");
         ((IHtmlInputElement)form.ByTestId("adjust-percentage-rate")).Value.ShouldBe("32.8002");
         ((IHtmlSelectElement)form.ByTestId("adjust-percentage-base")).Value.ShouldBe($"payslip:{household.PayslipId}");
-        form.ByTestId("adjust-percentage-clear").GetAttribute("hx-delete").ShouldBe(household.FormUrl(household.Tithe));
+        form.ByTestId("adjust-percentage-clear").GetAttribute("hx-delete").ShouldBe(household.FormUrl(household.Giving));
     }
 
     [Test]
     public async Task ClearingAnswersToastAndBudgetChangedAndThePanelOffersTypedAmountsAgain()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Tithe, 10m, baseLine: household.Rent);
+        await household.FollowAsync(household.Giving, 10m, baseLine: household.Rent);
 
-        HttpResponseMessage cleared = await household.Client.HtmxAsync(HttpMethod.Delete, household.FormUrl(household.Tithe));
-        IHtmlDocument panel = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Tithe))).DocumentAsync();
-        PlanLineDto tithe = await household.PlanLineAsync(household.Tithe);
+        HttpResponseMessage cleared = await household.Client.HtmxAsync(HttpMethod.Delete, household.FormUrl(household.Giving));
+        IHtmlDocument panel = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Giving))).DocumentAsync();
+        PlanLineDto giving = await household.PlanLineAsync(household.Giving);
         using JsonDocument triggers = JsonDocument.Parse(cleared.Triggers());
 
         ItShouldAnswerToastAndBudgetChanged();
@@ -227,8 +227,8 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
 
         void ItShouldKeepWhatItPlannedAsTypedAmounts()
         {
-            tithe.Percentage.ShouldBeNull();
-            tithe.Months[6].ShouldBe(500m);
+            giving.Percentage.ShouldBeNull();
+            giving.Months[6].ShouldBe(500m);
         }
 
         void ItShouldOfferTypedAmountsAgain() =>
@@ -239,12 +239,12 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     public async Task TheCategorysFormShowsAPercentageLineReadOnlyWithWhatItFollows()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Tithe, 10m, baseLine: household.Rent);
+        await household.FollowAsync(household.Giving, 10m, baseLine: household.Rent);
 
         IHtmlDocument page = await (await household.Client.GetAsync($"/budgets?year={household.Year}&edit={household.Category}&open=all&from=8", Cancellation)).DocumentAsync();
         IElement form = page.ByTestId("budget-plan-form");
 
-        form.QuerySelectorAll("input[name=lineId]").Select(i => i.GetAttribute("value")).ShouldNotContain(household.Tithe.ToString());
+        form.QuerySelectorAll("input[name=lineId]").Select(i => i.GetAttribute("value")).ShouldNotContain(household.Giving.ToString());
         form.TextContent.ShouldContain("10% of Rent");
     }
 
@@ -252,7 +252,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     public async Task TheGridMarksEachWorkedOutMonthWithAPAndSaysWhatItFollows()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Tithe, 10m, baseLine: household.Rent);
+        await household.FollowAsync(household.Giving, 10m, baseLine: household.Rent);
 
         IHtmlDocument page = await (await household.Client.GetAsync($"/budgets?year={household.Year}&open=all", Cancellation)).DocumentAsync();
         IElement[] marks = [.. page.QuerySelectorAll("[data-testid='budget-line-layers']").Where(e => e.TextContent.Contains('P'))];
@@ -278,7 +278,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
     public async Task RemovingALineThatOthersFollowAnswersAnErrorToastNamingThem()
     {
         await using Household household = await HouseholdAsync();
-        await household.FollowAsync(household.Tithe, 10m, baseLine: household.Rent);
+        await household.FollowAsync(household.Giving, 10m, baseLine: household.Rent);
 
         HttpResponseMessage removed = await household.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{household.Year}/lines/{household.Rent}");
         PlanDto plan = (await household.Client.GetFromJsonAsync<PlanDto>($"/api/budgets/{household.Year}/plan", Cancellation))!;
@@ -286,7 +286,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
 
         removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         triggers.RootElement.GetProperty("mnl:toast").GetProperty("tone").GetString().ShouldBe("error");
-        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Tithe follows Rent. Change or clear its percentage first.");
+        triggers.RootElement.GetProperty("mnl:toast").GetProperty("message").GetString().ShouldBe("Giving follows Rent. Change or clear its percentage first.");
         plan.Categories.SelectMany(c => c.Lines).Select(l => l.Name).ShouldContain("Rent");
     }
 
@@ -319,7 +319,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
         return household;
     }
 
-    // A budget with a "Home" category of Tithe, Bonus, Rent and an event line, and a payslip of R40 000 gross, all planned from July
+    // A budget with a "Home" category of Giving, Bonus, Rent and an event line, and a payslip of R40 000 gross, all planned from July
     private sealed class Household(PostgresTestWebApplicationFactory factory, HttpClient client, int year, User member) : IAsyncDisposable
     {
         public HttpClient Client => client;
@@ -328,7 +328,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
 
         public Guid Category { get; private set; }
 
-        public Guid Tithe { get; private set; }
+        public Guid Giving { get; private set; }
 
         public Guid Bonus { get; private set; }
 
@@ -345,7 +345,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
         public async Task SetUpAsync()
         {
             Category = (await PostAsync<CategoryDto>($"/api/budgets/{year}/categories", new AddCategoryRequest("Home", null))).Id;
-            Tithe = await AddLineAsync("Tithe", LineDirection.Expense, LineType.Fixed);
+            Giving = await AddLineAsync("Giving", LineDirection.Expense, LineType.Fixed);
             Bonus = await AddLineAsync("Bonus", LineDirection.Expense, LineType.Fixed);
             Rent = await AddLineAsync("Rent", LineDirection.Expense, LineType.Fixed);
             Service = await AddLineAsync("Service", LineDirection.Expense, LineType.Event);
