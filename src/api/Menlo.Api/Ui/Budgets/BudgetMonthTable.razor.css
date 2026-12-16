@@ -211,6 +211,21 @@ a.month-table__toggle:hover {
     font-weight: var(--mnl-weight-regular);
 }
 
+/* While a proposal is previewed, a changed amount shows the plan's own amount struck through, in subtle text, above it;
+   a line new in the proposal is labelled */
+.month-table__was {
+    display: block;
+    color: var(--mnl-subtext);
+    font-weight: var(--mnl-weight-regular);
+    text-decoration: line-through;
+}
+
+.month-table__proposed {
+    color: var(--mnl-accent-strong);
+    font-size: var(--mnl-text-xs);
+    font-weight: var(--mnl-weight-semibold);
+}
+
 .month-table__note {
     display: block;
     color: var(--mnl-subtext);
@@ -357,6 +372,7 @@ a.month-table__toggle:hover {
     }
 
     .month-table__table[data-names="narrow"] .month-table__tag,
+    .month-table__table[data-names="narrow"] .month-table__proposed,
     .month-table__table[data-names="narrow"] .month-table__note {
         display: none;
     }

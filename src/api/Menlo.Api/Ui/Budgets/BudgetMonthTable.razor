@@ -108,6 +108,10 @@
                     {
                         <span class="month-table__tag" data-testid="budget-month-tag">@row.TypeLabel</span>
                     }
+                    @if (row.ProposedLabel is not null)
+                    {
+                        <span class="month-table__proposed" data-testid="budget-month-proposed">@row.ProposedLabel</span>
+                    }
                 </span>
                 @if (row.Note is not null)
                 {
@@ -115,7 +119,13 @@
                 }
             </th>
             <td class="month-table__type" data-testid="budget-month-type">@row.TypeLabel</td>
-            <td class="@Model.ColumnClass" data-testid="budget-month-planned">@row.Planned</td>
+            <td class="@Model.ColumnClass" data-testid="budget-month-planned">
+                @if (row.PlannedWas is { } plannedWas)
+                {
+                    <del class="month-table__was" data-testid="budget-month-planned-was"><span class="mnl-visually-hidden">Was </span>@plannedWas</del>
+                }
+                @row.Planned
+            </td>
             <td class="@Model.ActualClass" data-testid="budget-month-actual">
                 @if (row.Actual is { } actual)
                 {
@@ -135,7 +145,13 @@
             }
             else
             {
-                <td data-testid="budget-month-ytd"><span data-testid="budget-month-ytd-planned">@row.YearToDatePlanned</span> / <span data-testid="budget-month-ytd-actual">@row.YearToDateActual</span></td>
+                <td data-testid="budget-month-ytd">
+                    @if (row.YearToDatePlannedWas is { } ytdWas)
+                    {
+                        <del class="month-table__was" data-testid="budget-month-ytd-was"><span class="mnl-visually-hidden">Was </span>@ytdWas</del>
+                    }
+                    <span data-testid="budget-month-ytd-planned">@row.YearToDatePlanned</span> / <span data-testid="budget-month-ytd-actual">@row.YearToDateActual</span>
+                </td>
             }
             <td class="month-table__judgement" data-tone="@(row.Kind is "line" or "payslip" ? row.Tone : null)" data-testid="budget-month-judgement">
                 @if (row.Judgement is { } judgement)

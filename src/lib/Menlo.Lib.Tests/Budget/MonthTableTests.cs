@@ -225,7 +225,155 @@ public sealed class MonthTableTests
         table.Net.Band.ShouldBe(VarianceBand.NotKnown);
     }
 
-    private static MonthTableLine Line(MonthTable table, Line line) => table.Lines.Single(l => l.LineId == line.Id);
+    // ---- previewing proposals
+
+    [Test]
+    public void APreviewChangingALineFromMarchPlansItsNewAmountAndKeepsTheStoredOne()
+    {
+        Home home = SetUp();
+        PlanPreview preview = PreviewOf(RaisedFromMarch(home.Rates, 1200));
+
+        MonthTable table = Build(home, 3, January, Actuals.None, preview);
+
+        MonthTableLine rates = Line(table, home.Rates);
+        rates.Planned.ShouldBe(1200m);
+        rates.StoredPlanned.ShouldBe(1000m);
+        rates.YearToDatePlanned.ShouldBe(3200m);
+        rates.StoredYearToDatePlanned.ShouldBe(3000m);
+        rates.ProposalId.ShouldBeNull();
+        Line(table, home.Food).StoredPlanned.ShouldBeNull();
+        Line(table, home.Food).StoredYearToDatePlanned.ShouldBeNull();
+    }
+
+    [Test]
+    public void APreviewedLineFollowsThePreviewInItsVarianceCategoryAndNet()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([Spend(3, home.Rates, 1000)]);
+        PlanPreview preview = PreviewOf(RaisedFromMarch(home.Rates, 1200));
+
+        MonthTable plain = Build(home, 3, June, actuals);
+        MonthTable table = Build(home, 3, January, actuals, preview);
+
+        // The actual is what was paid; the plan it is judged against is the previewed one
+        MonthTableLine rates = Line(table, home.Rates);
+        rates.Actual.ShouldBe(1000m);
+        rates.Variance.ShouldBe(-200m);
+
+        MonthTableCategory pantry = table.Categories.Single(c => c.CategoryId == home.Category.Id);
+        pantry.Planned.ShouldBe(plain.Categories.Single(c => c.CategoryId == home.Category.Id).Planned + 200m);
+        pantry.StoredPlanned.ShouldBe(plain.Categories.Single(c => c.CategoryId == home.Category.Id).Planned);
+        pantry.StoredYearToDatePlanned.ShouldNotBeNull();
+
+        table.Net.Planned.ShouldBe(plain.Net.Planned - 200m);
+        table.Net.StoredPlanned.ShouldBe(plain.Net.Planned);
+        table.Net.YearToDatePlanned.ShouldBe(plain.Net.YearToDatePlanned - 200m);
+        table.Net.StoredYearToDatePlanned.ShouldBe(plain.Net.YearToDatePlanned);
+
+        // A category no proposal touches has nothing stored beside it
+        table.Categories.Single(c => c.CategoryId == home.Salary.CategoryId).StoredPlanned.ShouldBeNull();
+    }
+
+    [Test]
+    public void AStandInFollowsThePreviewedPlan()
+    {
+        Home home = SetUp();
+        PlanPreview preview = PreviewOf(RaisedFromMarch(home.Rates, 1200));
+
+        MonthTableLine rates = Line(Build(home, 3, January, Actuals.None, preview), home.Rates);
+
+        rates.IsStandIn.ShouldBeTrue();
+        rates.Actual.ShouldBe(1200m);
+        rates.StoredPlanned.ShouldBe(1000m);
+    }
+
+    [Test]
+    public void AFrozenMonthWithAPreviewEqualsTheMonthWithoutOne()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([Spend(3, home.Rates, 1100)]);
+        PlanPreview preview = PreviewOf(RaisedFromMarch(home.Rates, 1200, openFrom: 7));
+
+        MonthTable plain = Build(home, 3, June, actuals);
+        MonthTable previewed = Build(home, 3, June, actuals, preview);
+
+        previewed.Lines.ShouldBe(plain.Lines);
+        previewed.Categories.ShouldBe(plain.Categories);
+        previewed.Net.ShouldBe(plain.Net);
+    }
+
+    [Test]
+    public void YearToDatePlannedInALaterMonthIncludesThePreviewedMonths()
+    {
+        Home home = SetUp();
+        PlanPreview preview = PreviewOf(RaisedFromMarch(home.Rates, 1200));
+
+        MonthTableLine rates = Line(Build(home, 5, January, Actuals.None, preview), home.Rates);
+
+        rates.Planned.ShouldBe(1200m);
+        rates.YearToDatePlanned.ShouldBe(1000m + 1000m + 1200m + 1200m + 1200m);
+        rates.StoredYearToDatePlanned.ShouldBe(5000m);
+    }
+
+    [Test]
+    public void ANewLineAProposalStagesIsInItsCategoryWithNoActualAndWithoutThePreviewItIsAbsent()
+    {
+        Home home = SetUp();
+        ProposalId proposal = ProposalId.NewId();
+        LineId gymId = LineId.NewId();
+        PreviewedLine gym = new(gymId, proposal, home.Category.Id, "Gym", LineDirection.Expense, LineType.Fixed, MonthsFrom(3, 450m, 0m, 0m));
+
+        MonthTable table = Build(home, 3, January, Actuals.None, PreviewOf(gym));
+
+        MonthTableLine line = Line(table, gymId);
+        line.CategoryId.ShouldBe(home.Category.Id);
+        line.Planned.ShouldBe(450m);
+        line.Actual.ShouldBeNull();
+        line.Variance.ShouldBeNull();
+        line.Band.ShouldBe(VarianceBand.NotKnown);
+        line.Text.ShouldBeNull();
+        line.ProposalId.ShouldBe(proposal);
+        line.StoredPlanned.ShouldBeNull();
+
+        MonthTable plain = Build(home, 3, January, Actuals.None);
+        plain.Lines.ShouldNotContain(l => l.LineId == gymId);
+        table.Categories.Single(c => c.CategoryId == home.Category.Id).Planned
+            .ShouldBe(plain.Categories.Single(c => c.CategoryId == home.Category.Id).Planned + 450m);
+    }
+
+    [Test]
+    public void WithoutAPreviewNothingHasAStoredFigure()
+    {
+        Home home = SetUp();
+
+        MonthTable table = Build(home, 3, January, Actuals.None);
+
+        table.Lines.ShouldAllBe(l => l.StoredPlanned == null && l.StoredYearToDatePlanned == null && l.ProposalId == null);
+        table.Categories.ShouldAllBe(c => c.StoredPlanned == null && c.StoredYearToDatePlanned == null);
+        table.Net.StoredPlanned.ShouldBeNull();
+        table.Net.StoredYearToDatePlanned.ShouldBeNull();
+    }
+
+    private static PlanPreview PreviewOf(params PreviewedLine[] lines) => new([], lines);
+
+    // A line planning the amount from March on, or from another month when the preview only opens later
+    private static PreviewedLine RaisedFromMarch(Line line, decimal amount, int openFrom = 3) =>
+        new(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, MonthsFrom(openFrom, amount, 1000m, 1000m));
+
+    private static IReadOnlyList<PreviewedMonth> MonthsFrom(int from, decimal amount, decimal stored, decimal before) =>
+    [
+        .. Enumerable.Range(1, 12).Select(month => new PreviewedMonth(
+            month,
+            Rand(month >= from ? amount : before),
+            Rand(stored),
+            null,
+            [],
+            month >= from))
+    ];
+
+    private static MonthTableLine Line(MonthTable table, Line line) => Line(table, line.Id);
+
+    private static MonthTableLine Line(MonthTable table, LineId id) => table.Lines.Single(l => l.LineId == id);
 
     private static ActualSplit Spend(int month, Line line, decimal amount) =>
         new(PaymentKind.ExpensePayment, month, line.Id, null, amount);
@@ -233,8 +381,8 @@ public sealed class MonthTableTests
     private static ActualSplit Unsorted(int month, Category category, decimal amount) =>
         new(PaymentKind.ExpensePayment, month, null, category.Id, amount);
 
-    private static MonthTable Build(Home home, int month, DateOnly currentMonth, Actuals actuals) =>
-        MonthTable.Build(2027, month, currentMonth, home.Budget.Categories, home.Budget.Lines, actuals);
+    private static MonthTable Build(Home home, int month, DateOnly currentMonth, Actuals actuals, PlanPreview? preview = null) =>
+        MonthTable.Build(2027, month, currentMonth, home.Budget.Categories, home.Budget.Lines, actuals, preview);
 
     private static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
 

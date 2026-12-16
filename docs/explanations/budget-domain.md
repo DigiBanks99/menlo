@@ -362,6 +362,16 @@ A line is judged by its type as of the viewed month: the completed months up to 
 
 The budget page shows the table through `BudgetMonthTable` when its address has `?month=`: it calls `BudgetPlanHandlers.GetMonthAsync`, as the JSON endpoint does, and renders it in the grid's place with the same legend above it. Each line type is a group of rows, then come the categories (a subcategory indented) and the net. A row shows planned, actual, variance and year to date planned and actual, then its band in words with the short text beside it, so the colour is never the only signal. The actual sits on its band and a stand-in is styled as in the grid. A line with no actual, because an unsorted split turns its stand-in off, reads "Not known".
 
+#### Previewing proposals in the month table
+
+From [Spec: The month table previews proposals](https://github.com/DigiBanks99/menlo/issues/1091). `MonthTable.Build` takes an optional `PlanPreview`, and `BudgetPlanHandlers.GetMonthAsync(year, month, cancellationToken, proposalIds)` builds one with `Budget.Preview` from the proposals it is given, so a proposal the budget doesn't have is `Budget.ProposalNotFound`. With a preview, a line it changes plans its previewed amount for the month and from January to the month (`PreviewedLine.Months`), and the variance, a stand-in actual, judgement, category rows and net follow it. Actuals are never changed. Frozen months keep what is stored, so a frozen month with a preview is the month without one.
+
+- A line, category or the net a preview changes has `storedPlanned` and `storedYearToDatePlanned`, what the plan stores, to strike through; both are `null` where nothing changes them. A category's are in its direction.
+- A **new line** a proposal stages is in the table in its category, with its previewed plan, no actual and no judgement, and its `proposalId`. Without the preview it isn't in the table.
+- `GET /api/budgets/{year}/months/{month}` passes no proposals, so it answers the stored plan, with the new fields `null`.
+
+The budget page reads the month table with the proposals it previews in the grid (`BudgetPageState.Previewed`: the ones switched on in order, then the one being worked on if it isn't among them), so a blocked proposal's changes stay out. If the proposals can't be previewed, the table shows the stored plan. `BudgetMonthTable` shows a changed planned amount, year to date planned and net with the stored figure struck through above it, as the grid does, and labels a new line "New in the proposal".
+
 ### Year copy
 
 From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far as [Task: Copy a budget to next year](https://github.com/DigiBanks99/menlo/issues/718) [Task: Plan yearly changes again](https://github.com/DigiBanks99/menlo/issues/719) and [Task: Triggers at year copy](https://github.com/DigiBanks99/menlo/issues/720) and [Task: Event lines and all-year-R0 lines at year copy](https://github.com/DigiBanks99/menlo/issues/721) and [Task: Page: the year copy checklist](https://github.com/DigiBanks99/menlo/issues/722) built it.

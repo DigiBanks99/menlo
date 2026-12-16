@@ -647,6 +647,61 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberWorkingOnAProposalSeesItsChangeInTheMonthTableWithTheStoredPlanStruckThrough()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("New school"), TestContext.Current!.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator form = page.GetByTestId("budget-plan-form");
+        ILocator rates = page.GetByTestId("budget-month-line").Filter(new() { HasText = "Rates" });
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on New school");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await form.GetByLabel("Rates", new() { Exact = true }).FillAsync("2000");
+        await form.GetByTestId("plan-from-month").SelectOptionAsync("4");
+        await app.HtmxIdleAsync();
+        await form.GetByTestId("plan-save").ClickAsync();
+        await Expect(page.GetByText($"Staged Home from April {year} into New school.")).ToBeVisibleAsync();
+
+        await page.GetByTestId("budget-month-link").Nth(3).ClickAsync();
+        await ItShouldShowTheNewPlanWithTheStoredPlanStruckThrough();
+
+        await page.GetByTestId("budget-month-link").Nth(1).ClickAsync();
+        await ItShouldShowOnlyStoredFiguresInAFrozenMonth();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowTheNewPlanWithTheStoredPlanStruckThrough()
+        {
+            await Expect(page.GetByTestId("budget-month-table-title")).ToHaveTextAsync($"April {year}");
+            await Expect(rates.GetByTestId("budget-month-planned-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(rates.GetByTestId("budget-month-planned")).ToContainTextAsync("2\u00a0000.00");
+            await Expect(page.GetByTestId("budget-month-net").GetByTestId("budget-month-planned-was")).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldShowOnlyStoredFiguresInAFrozenMonth()
+        {
+            await Expect(page.GetByTestId("budget-month-table-title")).ToHaveTextAsync($"February {year}");
+            await Expect(page.GetByTestId("budget-month-planned-was")).ToHaveCountAsync(0);
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberTakesAChangeOutOfAProposalAndCommitsIt()
     {
         int year = TestYears.Next();
