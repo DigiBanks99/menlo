@@ -7,7 +7,7 @@ namespace Menlo.AI.Interfaces;
 /// </summary>
 /// <remarks>
 /// Accepted media types are <c>image/jpeg</c>, <c>image/png</c> and <c>image/webp</c>. A call can take minutes on the
-/// home server, so run it as background work. Every call goes through <see cref="IModelGate"/>, and the timeout starts once it is through. A call that runs past <c>Menlo:AI:VisionTimeout</c> is cancelled and
+/// production VM, so run it as background work. Every call goes through <see cref="IModelGate"/>, and the timeout starts once it is through. A call that runs past <c>Menlo:AI:VisionTimeout</c> is cancelled and
 /// throws <see cref="TimeoutException"/>.
 /// </remarks>
 public interface IVisionService

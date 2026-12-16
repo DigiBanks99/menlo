@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "The CD run for main is failing and I want to debug it locally with nektos act. Start from the workflow, figure out which job and step are breaking, reproduce the failure on my machine, and keep iterating until the issue is resolved locally or narrowed to an external Azure or home-server boundary.",
+      "prompt": "The CD run for main is failing and I want to debug it locally with nektos act. Start from the workflow, figure out which job and step are breaking, reproduce the failure on my machine, and keep iterating until the issue is resolved locally or narrowed to an external Azure or production-VM boundary.",
       "expected_output": "The response scopes the failing workflow and job, chooses a targeted act command for cd.yml, accounts for the Azure OIDC login and self-hosted runner it cannot reproduce, and iterates on local reproduction instead of stopping at workflow inspection.",
       "files": [
         ".github/workflows/cd.yml",

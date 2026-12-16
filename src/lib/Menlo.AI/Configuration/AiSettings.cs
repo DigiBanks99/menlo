@@ -46,7 +46,7 @@ public sealed class AiSettings
 
     /// <summary>
     /// How long one vision call may take before it is cancelled. A photo can take minutes on CPU, so the default matches
-    /// llama-server's 600 s <c>--timeout</c> on the home server.
+    /// llama-server's 600 s <c>--timeout</c> on the production VM.
     /// </summary>
     public TimeSpan VisionTimeout { get; init; } = TimeSpan.FromMinutes(10);
 

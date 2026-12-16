@@ -55,7 +55,7 @@ Settings bind from `Menlo:AI` (`AiSettings`) and are validated on start.
 | `Menlo:AI:VisionModel`    | `qwen3.5-4b` | Required. Separate from `ChatModel` so vision can move to another model; the model needs its projector |
 | `Menlo:AI:ApiKey`         | none         | The server's `--api-key`. When blank, the client sends `no-key`, which llama.cpp ignores unless it has a key |
 | `Menlo:AI:EnableThinking` | `false`      | When false, each request sends `chat_template_kwargs.enable_thinking = false`                           |
-| `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the home server                 |
+| `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the production VM                 |
 | `Menlo:AI:AnalysisTimeout` | 10 minutes  | Positive, at most one day. How long the analysis agent's whole run may take once it is through the gate |
 | `Menlo:AI:AnalysisMaxIterations` | 12    | From 1 to 100. How many times the analysis agent may go back to the model after tool calls in one run   |
 | `Menlo:AI:ProposalTimeout` | 10 minutes  | Positive, at most one day. How long the proposal agent's whole run may take once it is through the gate |
@@ -124,7 +124,7 @@ The Aspire AppHost runs the `llama` container from `ghcr.io/ggml-org/llama.cpp`,
 
 The AppHost passes `Menlo__AI__Endpoint` as the container's `http` endpoint plus `/v1` to the API, and to `api-bundled` when `Menlo:BundledUi` is on. It sets no API key.
 
-`llama/models.ini` has one preset, `[qwen3.5-4b]`: `unsloth/Qwen3.5-4B-MTP-GGUF:UD-Q4_K_XL`, Jinja chat templates, a 16384-token context, one parallel slot, the image projector (`mmproj-auto`) and MTP draft decoding. It mirrors the home server's preset.
+`llama/models.ini` has one preset, `[qwen3.5-4b]`: `unsloth/Qwen3.5-4B-MTP-GGUF:UD-Q4_K_XL`, Jinja chat templates, a 16384-token context, one parallel slot, the image projector (`mmproj-auto`) and MTP draft decoding. It mirrors the production VM's preset.
 
 ### Production
 

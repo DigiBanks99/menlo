@@ -25,7 +25,7 @@ The only deploy workflow. The API renders the UI, so one deploy ships both (see 
 
 - Starts when CI succeeds on `main` and deploys the exact image CI built for that commit (`menlo-api:sha-<full commit sha>`); it never builds images itself
 - Skips commits that produced no image (e.g. docs-only); a manual run redeploys production, or deploys a given `sha` for rollback
-- Deploys to the Linux home server through the `menlo-deploy` self-hosted runner (bash steps, see [ADR-004](../../docs/decisions/adr-004-linux-deployment-host.md))
+- Deploys to the production VM through the `menlo-deploy` self-hosted runner (bash steps, see [ADR-004](../../docs/decisions/adr-004-linux-deployment-host.md))
 - Manages the API and PostgreSQL containers; the API uses the host's existing llama.cpp server
 - Configures Cloudflare Tunnel integration
 
@@ -46,18 +46,18 @@ These workflows implement the **Hybrid Cloud-Local Architecture**:
 
 ```mermaid
 graph LR
-    A[GitHub Actions] --> C[Home Server]
+    A[GitHub Actions] --> C[Production VM]
     U[Browser] --> D[Cloudflare Tunnel]
     D --> C
     C --> E[PostgreSQL]
     C --> F[llama.cpp on the host]
 ```
 
-The home server runs the API container, which serves the UI and `/api` from one origin.
+The production VM, an Oracle Cloud free-tier Arm VM ([ADR-010](../../docs/decisions/adr-010-oracle-cloud-free-tier-vm.md)), runs the API container, which serves the UI and `/api` from one origin.
 
 ### Cost Optimization
 
-- **App**: Home server deployment (the API, which serves the UI) with minimal cloud costs
+- **App**: A free-tier VM (the API, which serves the UI) with no hosting cost
 - **Container Registry**: Free GitHub Container Registry
 - **CI/CD**: GitHub Actions free tier (generous limits)
 
@@ -89,7 +89,7 @@ Configure these secrets in GitHub repository settings:
 - `POSTGRES_USER`: PostgreSQL username  
 - `POSTGRES_PASSWORD`: PostgreSQL password
 
-> **Note**: The backend deployment uses a self-hosted GitHub Actions runner on the Linux home server, with direct line-of-sight to local services.  
+> **Note**: The backend deployment uses a self-hosted GitHub Actions runner on the production VM, with direct line-of-sight to the services on it.  
 > SSH-based deployment has been replaced with direct local execution for improved security and simplicity.
 
 ## 📊 Required Variables
@@ -118,7 +118,7 @@ Configure these variables in GitHub repository settings:
 ### Production Deployment
 
 1. **Image**: CI's `Container Image` job pushes `menlo-api:sha-<full commit sha>` (arm64, the API and the UI it serves) for commits on `main`
-2. **Deploy**: CD deploys that exact image to the home server once CI succeeds, then moves the `main` tag to it
+2. **Deploy**: CD deploys that exact image to the production VM once CI succeeds, then moves the `main` tag to it
 3. **Health Checks**: The deploy job fails if `/health` never returns 200 on the host; then `deployment/smoke-check.sh` checks `FRONTEND_URL` from outside, and the `main` tag only moves if it passes
 4. **Rollback**: Re-run CD for an earlier commit: `gh workflow run cd.yml --ref main -f sha=<full sha>`
 
