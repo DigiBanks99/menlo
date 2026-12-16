@@ -87,6 +87,24 @@ public sealed class UserProvisioningService(
         await userContext.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Applies an email and display name from Entra ID to the user, through <see cref="User.UpdateProfile"/>. Saves only
+    /// when something changed. Does nothing when the user no longer exists.
+    /// </summary>
+    /// <returns>Whether the user changed.</returns>
+    public async Task<bool> UpdateProfileAsync(UserProfileUpdate update, CancellationToken cancellationToken = default)
+    {
+        User? user = await userContext.Users.FirstOrDefaultAsync(u => u.Id == update.UserId, cancellationToken);
+        if (user is null || !user.UpdateProfile(update.Email, update.DisplayName))
+        {
+            return false;
+        }
+
+        await userContext.SaveChangesAsync(cancellationToken);
+        logger.UpdatedProfile(user.Id.Value);
+        return true;
+    }
+
     private async Task<User?> MoveAsync(
         ExternalUserId previous,
         ExternalUserId current,
@@ -137,4 +155,7 @@ internal static partial class UserProvisioningLog
 {
     [LoggerMessage(LogLevel.Information, "Moved user {UserId} from its sub to its Entra object ID.")]
     public static partial void MovedExternalId(this ILogger logger, Guid userId);
+
+    [LoggerMessage(LogLevel.Information, "Updated user {UserId}'s email or display name from Entra ID.")]
+    public static partial void UpdatedProfile(this ILogger logger, Guid userId);
 }

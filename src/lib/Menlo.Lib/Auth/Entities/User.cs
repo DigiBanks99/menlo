@@ -54,12 +54,12 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
     /// <summary>
     /// Gets the user's email address.
     /// </summary>
-    public string Email { get; }
+    public string Email { get; private set; }
 
     /// <summary>
     /// Gets the user's display name.
     /// </summary>
-    public string DisplayName { get; }
+    public string DisplayName { get; private set; }
 
     /// <summary>
     /// Gets when the user last logged in.
@@ -140,6 +140,37 @@ public sealed class User : IAggregateRoot<UserId>, IHasDomainEvents, IAuditable,
 
         ExternalId = externalId;
     }
+
+    /// <summary>
+    /// Takes the email and display name the identity provider holds now. Each value is trimmed; a blank or missing one
+    /// leaves the stored value as it is.
+    /// </summary>
+    /// <returns>Whether the email or display name changed.</returns>
+    public bool UpdateProfile(string? email, string? displayName)
+    {
+        bool changed = false;
+
+        if (!string.IsNullOrWhiteSpace(email) && email.Trim() != Email)
+        {
+            Email = email.Trim();
+            changed = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(displayName) && displayName.Trim() != DisplayName)
+        {
+            DisplayName = displayName.Trim();
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Whether <see cref="UpdateProfile"/> would change anything, without changing it.
+    /// </summary>
+    public bool DiffersFrom(string? email, string? displayName) =>
+        (!string.IsNullOrWhiteSpace(email) && email.Trim() != Email)
+        || (!string.IsNullOrWhiteSpace(displayName) && displayName.Trim() != DisplayName);
 
     /// <summary>
     /// Factory method to create a new User.

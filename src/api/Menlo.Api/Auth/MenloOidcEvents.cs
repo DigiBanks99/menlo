@@ -11,7 +11,8 @@ namespace Menlo.Api.Auth;
 
 /// <summary>
 /// Provisions the user when they sign in or their session is validated, and records the user's id as a claim in the
-/// session cookie so requests never have to look the user up.
+/// session cookie so requests never have to look the user up. When the sign-in's email or name differs from what an
+/// existing user holds, the update is queued for <see cref="UserProfileUpdateWorker"/> and sign-in doesn't wait for it.
 /// </summary>
 public sealed class MenloOidcEvents(IServiceProvider serviceProvider)
 {
@@ -32,8 +33,10 @@ public sealed class MenloOidcEvents(IServiceProvider serviceProvider)
 
         UserProvisioningService provisioningService = scope.ServiceProvider.GetRequiredService<UserProvisioningService>();
 
-        string email = context.Principal.FindFirst(ClaimTypes.Email)?.Value ?? "unknown@tenant.onmicrosoft.com";
-        string displayName = context.Principal.FindFirst(ClaimTypes.Name)?.Value ?? email;
+        string? emailClaim = context.Principal.FindFirst(ClaimTypes.Email)?.Value;
+        string? nameClaim = context.Principal.FindFirst(ClaimTypes.Name)?.Value;
+        string email = emailClaim ?? "unknown@tenant.onmicrosoft.com";
+        string displayName = nameClaim ?? email;
 
         Result<User, AuthError> result = await provisioningService
             .ProvisionAsync(
@@ -47,6 +50,7 @@ public sealed class MenloOidcEvents(IServiceProvider serviceProvider)
             throw new InvalidOperationException(result.Error.Message);
         }
 
+        scope.ServiceProvider.GetRequiredService<UserProfileUpdates>().Request(result.Value, emailClaim, nameClaim);
         await provisioningService.RecordLoginAsync(result.Value.Id, context.HttpContext.RequestAborted);
         UserSessionClaims.AddUserId(context.Principal, result.Value.Id);
     }

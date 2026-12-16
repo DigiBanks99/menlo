@@ -36,6 +36,7 @@ internal static class UserSessionClaims
 
     /// <summary>
     /// Finds or creates the user for the principal's claims, in its own scope so the request's DbContext isn't built early.
+    /// When the claims' email or name differs from what an existing user holds, the update is queued and not waited for.
     /// </summary>
     public static async Task<Result<User, AuthError>> ProvisionAsync(
         IServiceScopeFactory scopeFactory,
@@ -53,8 +54,16 @@ internal static class UserSessionClaims
 
         string displayName = principal.FindFirstValue(ClaimTypes.Name) ?? email;
 
-        return await scope.ServiceProvider
+        Result<User, AuthError> result = await scope.ServiceProvider
             .GetRequiredService<IUserProvisioningService>()
             .ProvisionAsync(externalId, email, displayName, cancellationToken, EntraIdentity.FindSubject(principal));
+        if (result.IsSuccess)
+        {
+            scope.ServiceProvider
+                .GetRequiredService<UserProfileUpdates>()
+                .Request(result.Value, email, principal.FindFirstValue(ClaimTypes.Name));
+        }
+
+        return result;
     }
 }

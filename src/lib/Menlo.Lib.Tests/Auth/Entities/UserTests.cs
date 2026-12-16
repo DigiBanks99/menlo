@@ -60,6 +60,53 @@ public sealed class UserTests
     }
 
     [Test]
+    public void GivenANewEmailAndName_WhenUpdatingTheProfile()
+    {
+        User user = User.Create(new ExternalUserId("oid"), "old@example.com", "Old Name", Now).Value;
+
+        bool changed = user.UpdateProfile("  new@example.com ", " New Name  ");
+
+        changed.ShouldBeTrue();
+        user.Email.ShouldBe("new@example.com");
+        user.DisplayName.ShouldBe("New Name");
+    }
+
+    [Test]
+    public void GivenTheSameEmailAndName_WhenUpdatingTheProfile()
+    {
+        User user = User.Create(new ExternalUserId("oid"), "same@example.com", "Same Name", Now).Value;
+
+        user.DiffersFrom(" same@example.com", "Same Name ").ShouldBeFalse();
+        user.UpdateProfile(" same@example.com", "Same Name ").ShouldBeFalse();
+        user.Email.ShouldBe("same@example.com");
+        user.DisplayName.ShouldBe("Same Name");
+    }
+
+    [Test]
+    [Arguments(null, null)]
+    [Arguments("", " ")]
+    public void GivenBlankValues_WhenUpdatingTheProfile(string? email, string? displayName)
+    {
+        User user = User.Create(new ExternalUserId("oid"), "kept@example.com", "Kept Name", Now).Value;
+
+        user.DiffersFrom(email, displayName).ShouldBeFalse();
+        user.UpdateProfile(email, displayName).ShouldBeFalse();
+        user.Email.ShouldBe("kept@example.com");
+        user.DisplayName.ShouldBe("Kept Name");
+    }
+
+    [Test]
+    public void GivenOnlyANewName_WhenUpdatingTheProfile()
+    {
+        User user = User.Create(new ExternalUserId("oid"), "kept@example.com", "Old Name", Now).Value;
+
+        user.DiffersFrom(null, "New Name").ShouldBeTrue();
+        user.UpdateProfile(null, "New Name").ShouldBeTrue();
+        user.Email.ShouldBe("kept@example.com");
+        user.DisplayName.ShouldBe("New Name");
+    }
+
+    [Test]
     public void GivenEmailWithWhitespace_WhenCreatingUser()
     {
         ExternalUserId externalId = new("external-123");

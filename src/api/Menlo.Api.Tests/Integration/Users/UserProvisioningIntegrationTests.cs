@@ -1,6 +1,7 @@
 using Menlo.Api.Auth;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Application.Common;
+using Menlo.Application.Users;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Auth.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
@@ -57,6 +58,79 @@ public sealed class UserProvisioningIntegrationTests(UserPersistenceFixture fixt
         userCount.ShouldBe(1);
         persistedUser.Email.ShouldBe(email);
         persistedUser.DisplayName.ShouldBe(displayName);
+    }
+
+    [Test]
+    public async Task GivenAnExistingUserWhoseNameChanged_WhenTokenValidated_SignInDoesNotChangeTheUserButQueuesTheUpdate()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        MenloOidcEvents sut = new(fixture.Services);
+        await sut.OnTokenValidated(CreateTokenValidatedContext(externalId, email, displayName));
+        User stored = await FindUserAsync(externalId);
+        DrainProfileUpdates();
+
+        await sut.OnTokenValidated(CreateTokenValidatedContext(externalId, $"new-{email}", $"New {displayName}"));
+
+        ItShouldNotHaveWaitedForTheUpdate(await FindUserAsync(externalId));
+        ItShouldHaveQueuedTheSignInsValues(DrainProfileUpdates().ShouldHaveSingleItem());
+
+        void ItShouldNotHaveWaitedForTheUpdate(User user)
+        {
+            user.Email.ShouldBe(email);
+            user.DisplayName.ShouldBe(displayName);
+        }
+
+        void ItShouldHaveQueuedTheSignInsValues(UserProfileUpdate update) =>
+            update.ShouldBe(new UserProfileUpdate(stored.Id, $"new-{email}", $"New {displayName}"));
+    }
+
+    [Test]
+    public async Task GivenAnExistingUserWhoseProfileIsUnchanged_WhenTokenValidated_NothingIsQueued()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        MenloOidcEvents sut = new(fixture.Services);
+        await sut.OnTokenValidated(CreateTokenValidatedContext(externalId, email, displayName));
+        DrainProfileUpdates();
+
+        await sut.OnTokenValidated(CreateTokenValidatedContext(externalId, email, displayName));
+
+        DrainProfileUpdates().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task GivenANewUser_WhenTokenValidated_NothingIsQueued()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        DrainProfileUpdates();
+
+        await new MenloOidcEvents(fixture.Services).OnTokenValidated(CreateTokenValidatedContext(externalId, email, displayName));
+
+        DrainProfileUpdates().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task GivenAnExistingUserWhoseEmailChanged_WhenASessionWithoutAUserIdIsValidated_TheUpdateIsQueued()
+    {
+        (string externalId, string email, string displayName) = CreateProvisioningInput();
+        await new MenloOidcEvents(fixture.Services).OnTokenValidated(CreateTokenValidatedContext(externalId, email, displayName));
+        User stored = await FindUserAsync(externalId);
+        DrainProfileUpdates();
+
+        await MenloOidcEvents.OnValidatePrincipal(CreateValidatePrincipalContext(externalId, $"new-{email}", displayName));
+
+        DrainProfileUpdates().ShouldHaveSingleItem().ShouldBe(new UserProfileUpdate(stored.Id, $"new-{email}", displayName));
+    }
+
+    private List<UserProfileUpdate> DrainProfileUpdates()
+    {
+        UserProfileUpdates updates = fixture.Services.GetRequiredService<UserProfileUpdates>();
+        List<UserProfileUpdate> drained = [];
+        while (updates.Reader.TryRead(out UserProfileUpdate? update))
+        {
+            drained.Add(update);
+        }
+
+        return drained;
     }
 
     [Test]

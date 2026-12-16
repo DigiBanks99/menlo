@@ -126,6 +126,7 @@ classDiagram
         +DateTimeOffset? LastLoginAt
         +Create(ExternalUserId, string, string) Result~User, AuthError~
         +RecordLogin(DateTimeOffset)
+        +UpdateProfile(string?, string?) bool
     }
     class IAggregateRoot~UserId~ {
         <<interface>>
@@ -144,13 +145,21 @@ classDiagram
 - `Id`: Menlo's own identifier.
 - `ExternalId`: the person's Entra ID object ID (`oid`).
 
-`RecordLogin` sets `LastLoginAt` and raises `UserLoggedInEvent`. Every sign-in calls it, through `UserProvisioningService.RecordLoginAsync`, for new and existing users alike.
+`RecordLogin` sets `LastLoginAt` and raises `UserLoggedInEvent`. Every sign-in calls it, through `UserProvisioningService.RecordLoginAsync`, for new and existing users alike. `UpdateProfile` takes a new email and display name from Entra ID (see [Keeping email and display name in step with Entra ID](#keeping-email-and-display-name-in-step-with-entra-id)).
 
 ### Provisioning on sign-in and session validation
 
 Provisioning happens when a session starts, never per request. When Entra ID returns a validated token, `MenloOidcEvents.OnTokenValidated` takes the external ID from the `oid` claim, and ignores a token whose `tid` isn't `AzureAd:TenantId`. `EntraIdentity.FindObjectId` reads both under either name: the short one (`oid`, `tid`, on a bearer token) or the mapped one (`http://schemas.microsoft.com/identity/claims/objectidentifier` and `.../tenantid`, after the default inbound claim mapping). It then calls `UserProvisioningService.ProvisionAsync`, passing the token's `sub` too. If a user has the `oid` as its external ID, the service returns it unchanged. Otherwise, if a user has the `sub` as its external ID (an older sign-in stored it), the service changes that user's external ID to the `oid` and logs the move at Information with the `UserId`, so a person is never duplicated. Only when neither matches does the service create a user from the token's email and name claims. Email is never used to match. `sub` is different in every app registration, and `appid` and `azp` name an application, so none of them identify a person. It then records the sign-in with `RecordLoginAsync` and adds the user's `UserId` to the session as the `menlo_user_id` claim, which is stored in the session cookie. That is the whole of onboarding: a household member is a person who has signed in, and there is no household or other setup step.
 
 A session from before that claim existed, or whose provisioning didn't finish, is fixed on its next validation: `MenloOidcEvents.OnValidatePrincipal` (the cookie's `OnValidatePrincipal` event) provisions the user, adds the claim and renews the cookie. A session that already has the claim costs nothing there.
+
+### Keeping email and display name in step with Entra ID
+
+Entra ID is the source of truth for a user's email and display name, and Menlo has no way to edit them. Sign-in never waits to update them. After `ProvisionAsync` returns a user, `OnTokenValidated` and `OnValidatePrincipal` pass the token's email and name claims to `UserProfileUpdates.Request`. If either one differs from what the user holds, it is queued on a bounded in-memory queue of 100, and sign-in carries on with the stored values. Values are compared trimmed, and a blank or missing claim doesn't count. A new user already matches, so nothing is queued for one.
+
+`UserProfileUpdateWorker`, a hosted service, takes each update in turn and calls `UserProvisioningService.UpdateProfileAsync` in its own scope. That calls `User.UpdateProfile`, which trims each value and leaves the stored value where a claim is blank, and saves only when something changed. It logs the change at Information with the `UserId`. An update for a user who no longer exists does nothing.
+
+An update is never retried. A failed update is logged at Warning and dropped, an update that arrives while the queue is full is dropped, and anything still queued when the API stops is lost. In each case the next sign-in queues the update again.
 
 If two first requests race, the unique `ExternalId` index rejects the second insert, and the service reads the existing row again and returns it. It returns `InvalidUserDataError` when the claims can't make a valid user, and lets a database failure throw.
 
