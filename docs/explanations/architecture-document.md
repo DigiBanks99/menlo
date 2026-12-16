@@ -162,7 +162,7 @@ See [ADR-007](../decisions/adr-007-server-rendered-ui.md) and [UI Architecture](
 
 **CONSTRAINT TC-001**: No external AI service dependencies (OpenAI, Azure AI, etc.)
 **CONSTRAINT TC-002**: All AI processing must run locally via llama.cpp
-**CONSTRAINT TC-003**: Data storage must remain local (no cloud databases)
+**CONSTRAINT TC-003**: Data is stored in PostgreSQL on Menlo's own host, not in a managed cloud database (see [ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md))
 **CONSTRAINT TC-004**: Authentication via Azure AD only (no social logins)
 
 ---
@@ -171,45 +171,32 @@ See [ADR-007](../decisions/adr-007-server-rendered-ui.md) and [UI Architecture](
 
 ### Data Storage Strategy
 
-**Primary Data Store**: **PostgreSQL** (migration from current Cosmos DB)
-
-**Data Organization**:
-
-```tree
-menlo_db
-├── planning_schema (Planning & Inventory context)
-├── budget_schema (Budget Management context)  
-├── financial_schema (Financial Management context)
-├── events_schema (Event Management context)
-├── household_schema (Household Management context)
-└── shared_schema (Cross-cutting concerns)
-```
+Menlo stores its data in **PostgreSQL** through **Entity Framework Core**. The one DbContext, `MenloDbContext`, and the migrations live in `src/lib/Menlo.Application` (the migrations in its `Migrations/` folder). Schemas, conventions and tests are in [Persistence](../reference/persistence.md).
 
 ### Data Privacy & Security Principles
 
-**PRINCIPLE DP-001**: **No PII leaves the home server**
+**PRINCIPLE DP-001**: **No third-party service holds the household's data**
 
-- All personal financial data remains local
-- Family information stored locally only
-- Bank transaction details never transmitted to external services
+- The data stays on a VM the household controls, an Oracle Cloud free-tier Arm VM, where the API and PostgreSQL run side by side ([ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md))
+- Menlo uses no managed database, storage or AI service; the AI runs on the same VM
+- Self-hosting is chosen to save costs
 
 **PRINCIPLE DP-002**: **Encryption at rest and in transit**
 
-- PostgreSQL configured with transparent data encryption
-- HTTPS/TLS for all API communications
-- Cloudflare tunnel provides additional encryption layer
+- Data at rest is protected by Oracle Cloud's default block volume encryption (AES-256, Oracle-managed keys); PostgreSQL itself doesn't encrypt its files
+- Browsers reach Menlo over HTTPS at Cloudflare, and Cloudflare Tunnel carries requests to the VM encrypted
+- On the VM, the tunnel calls the API and the API calls PostgreSQL over loopback (`127.0.0.1`), without TLS
 
 **PRINCIPLE DP-003**: **Data sovereignty and portability**
 
 - Family owns all data completely
-- Export capabilities for all data in standard formats
-- No vendor lock-in for core family data
+- No vendor lock-in for core family data: it is in a standard PostgreSQL database
 
 ### Data Architecture Constraints
 
-**CONSTRAINT DA-001**: Personal financial data never stored in cloud services
-**CONSTRAINT DA-002**: All database connections use connection pooling and prepared statements
-**CONSTRAINT DA-003**: Soft deletes for all user-generated content (auditing requirements)
+**CONSTRAINT DA-001**: Personal financial data is stored only in Menlo's own PostgreSQL database, never in a third-party service
+**CONSTRAINT DA-002**: Npgsql pools database connections, and queries go through EF Core with parameters
+**CONSTRAINT DA-003**: Only users are soft-deleted; other data, such as budgets, payments and proposals, is deleted for good. Audited entities record who created and last changed them
 **CONSTRAINT DA-004**: Database schema changes via Entity Framework migrations only
 
 ---
@@ -601,13 +588,6 @@ builder.Services.AddHealthChecks()
 - Performance regression detection
 - Family notification of service disruptions
 
-**Backup & Recovery**:
-
-- Daily automated PostgreSQL backups
-- AI model backup (periodic, after retraining)
-- Configuration backup (Azure AD settings, feature flags)
-- Recovery testing monthly
-
 **Performance Optimization**:
 
 - Weekly performance review of AI inference times
@@ -619,7 +599,6 @@ builder.Services.AddHealthChecks()
 
 **CONSTRAINT OP-001**: Health checks must not impact application performance
 **CONSTRAINT OP-002**: All monitoring data stored locally (no cloud analytics)
-**CONSTRAINT OP-003**: Backup restoration must be testable and documented
 **CONSTRAINT OP-004**: Performance degradation triggers automated alerts
 **CONSTRAINT OP-005**: System must be operable by family members (not just developers)
 
@@ -629,7 +608,6 @@ builder.Services.AddHealthChecks()
 
 ### Phase 1: Foundation modelling
 
-- [ ] PostgreSQL migration from Cosmos DB
 - [ ] Enhanced authentication with policy-based authorization
 - [ ] llama.cpp integration with basic AI services
 - [ ] Core domain model implementation with Result patterns
