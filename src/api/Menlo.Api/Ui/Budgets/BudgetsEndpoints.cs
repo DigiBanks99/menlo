@@ -104,20 +104,6 @@ internal static class BudgetsEndpoints
             ? null
             : (await agentHandlers.StatusAsync(query.Year, cancellationToken)).GetValueOrDefault();
 
-        // The month's table is read through the same handler as the JSON endpoint, and only while the month is open
-        // and previews the proposals the grid does; if they can't be previewed any more it shows the stored plan
-        MonthTableDto? month = null;
-        if (budget is not null && query.Month is { } openMonth)
-        {
-            Result<MonthTableDto, BudgetError> read = await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken, state.Previewed);
-            if (read.IsFailure && state.Previewed.Count > 0)
-            {
-                read = await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken);
-            }
-
-            month = read.GetValueOrDefault();
-        }
-
         // The views are read through the same handlers as the JSON endpoints: the household's fills the picker, and the
         // one the query chose gives the nets and lines the page shows
         // and they preview the proposals the grid does, once for every view; if they can't be previewed any more, the
@@ -161,6 +147,29 @@ internal static class BudgetsEndpoints
         if (view is null && query.View is not null)
         {
             query = query with { View = null };
+        }
+
+        // The month's table is read through the same handler as the JSON endpoint, and only while the month is open.
+        // It is the table of the view the query chose, or of the whole plan, and previews the proposals the grid does;
+        // if they can't be previewed any more it shows the stored plan
+        MonthTableDto? month = null;
+        if (budget is not null && query.Month is { } openMonth)
+        {
+            Func<IReadOnlyList<Guid>, Task<Result<MonthTableDto, BudgetError>>> read = ids => query.View switch
+            {
+                null => planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken, ids),
+                BudgetViewPickerModel.Household => viewHandlers.GetHouseholdMonthAsync(query.Year, openMonth, cancellationToken, ids),
+                _ when query.RentalUnitView is { } unit => rentalViewHandlers.GetMonthAsync(query.Year, unit, openMonth, cancellationToken, ids),
+                _ => viewHandlers.GetMemberMonthAsync(query.Year, Guid.Parse(query.View), openMonth, cancellationToken, ids)
+            };
+
+            Result<MonthTableDto, BudgetError> table = await read(query.View is null ? state.Previewed : previewed);
+            if (table.IsFailure && (query.View is null ? state.Previewed : previewed).Count > 0)
+            {
+                table = await read([]);
+            }
+
+            month = table.GetValueOrDefault();
         }
 
         // The tax-year report is read through the same handler as the JSON endpoint, only while the switch is on

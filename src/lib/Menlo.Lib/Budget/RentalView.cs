@@ -10,10 +10,12 @@ namespace Menlo.Lib.Budget;
 /// <param name="Name">The line's name.</param>
 /// <param name="CategoryId">The lowest-level category the line is in.</param>
 /// <param name="Direction">Whether the line is utility recovery income or an expense the unit shares.</param>
+/// <param name="LineType">The line's type, which decides how it is judged.</param>
 /// <param name="Planned">What the unit's part of the line plans in each month, January first. Utility recovery counts
 /// all of its line; an expense counts the unit's rental share of it.</param>
 /// <param name="Actual">The unit's part of the line's actual in each month: what is recorded, or the plan standing in;
 /// <see langword="null"/> where an unsorted split turns the stand-in off.</param>
+/// <param name="StandIn">Whether each month's actual is the plan standing in, January first.</param>
 /// <param name="StoredPlanned">In a preview, what the unit's part of the line plans in the stored plan, when the preview
 /// changes it; otherwise <see langword="null"/>.</param>
 public sealed record RentalViewLine(
@@ -21,9 +23,17 @@ public sealed record RentalViewLine(
     string Name,
     CategoryId CategoryId,
     LineDirection Direction,
+    LineType LineType,
     IReadOnlyList<decimal> Planned,
     IReadOnlyList<decimal?> Actual,
-    IReadOnlyList<decimal>? StoredPlanned = null);
+    IReadOnlyList<bool> StandIn,
+    IReadOnlyList<decimal>? StoredPlanned = null)
+{
+    /// <summary>
+    /// Gets the line as a line of a view, which is what a month's table is laid out from.
+    /// </summary>
+    public ViewLine ToViewLine() => new(LineId, Name, CategoryId, Direction, LineType, Planned, Actual, StandIn, StoredPlanned);
+}
 
 /// <summary>
 /// A rental unit's rental profit in one month.
@@ -117,9 +127,12 @@ public sealed record RentalView(
                 line.Name,
                 line.CategoryId,
                 line.Direction,
+                line.LineType,
                 now,
                 [.. Enumerable.Range(1, MonthCount).Select(m =>
                     actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1])?.Amount * share[m - 1] / Whole)],
+                [.. Enumerable.Range(1, MonthCount).Select(m =>
+                    actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1]) is { IsStandIn: true })],
                 now.SequenceEqual(was) ? null : was));
         }
 

@@ -1153,60 +1153,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             actuals,
             preview);
 
-        return new MonthTableDto(
-            table.Year,
-            table.Month,
-            table.State,
-            [
-                .. table.Lines
-                    .GroupBy(line => line.LineType)
-                    .Select(group => new MonthLineTypeDto(
-                        group.Key,
-                        [
-                            .. group.Select(line => new MonthLineDto(
-                                line.LineId.Value,
-                                line.Name,
-                                line.CategoryId.Value,
-                                line.Direction,
-                                line.Planned,
-                                line.Actual,
-                                line.IsStandIn,
-                                line.Variance,
-                                line.YearToDatePlanned,
-                                line.YearToDateActual,
-                                line.Band,
-                                line.Text,
-                                line.StoredPlanned,
-                                line.StoredYearToDatePlanned,
-                                line.ProposalId?.Value))
-                        ]))
-            ],
-            [
-                .. table.Categories.Select(category => new MonthCategoryDto(
-                    category.CategoryId.Value,
-                    category.Name,
-                    category.ParentId?.Value,
-                    category.Direction,
-                    category.Planned,
-                    category.Actual,
-                    category.Variance,
-                    category.YearToDatePlanned,
-                    category.YearToDateActual,
-                    category.Unsorted,
-                    category.Band,
-                    category.Text,
-                    category.StoredPlanned,
-                    category.StoredYearToDatePlanned))
-            ],
-            new MonthNetDto(
-                table.Net.Planned,
-                table.Net.Actual,
-                table.Net.Variance,
-                table.Net.YearToDatePlanned,
-                table.Net.YearToDateActual,
-                table.Net.Band,
-                table.Net.StoredPlanned,
-                table.Net.StoredYearToDatePlanned));
+        return MonthTableDto.From(table);
     }
 
     private static PreviewProposalDto ToDto(PreviewedProposal proposal) => new(

@@ -11,9 +11,11 @@ namespace Menlo.Lib.Budget;
 /// <param name="Name">The line's name.</param>
 /// <param name="CategoryId">The lowest-level category the line is in.</param>
 /// <param name="Direction">Whether the line is income or an expense.</param>
+/// <param name="LineType">The line's type, which decides how it is judged.</param>
 /// <param name="Planned">What the view's share of the line plans in each month, January first.</param>
 /// <param name="Actual">The view's share of the line's actual in each month: what its members made or received, or the
 /// plan standing in; <see langword="null"/> where an unsorted split turns the stand-in off.</param>
+/// <param name="StandIn">Whether each month's actual is the plan standing in, January first.</param>
 /// <param name="StoredPlanned">In a preview, what the view's share of the line plans in each month in the stored plan,
 /// when the preview changes it; otherwise <see langword="null"/>.</param>
 /// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
@@ -22,8 +24,10 @@ public sealed record ViewLine(
     string Name,
     CategoryId CategoryId,
     LineDirection Direction,
+    LineType LineType,
     IReadOnlyList<decimal> Planned,
     IReadOnlyList<decimal?> Actual,
+    IReadOnlyList<bool> StandIn,
     IReadOnlyList<decimal>? StoredPlanned = null,
     ProposalId? ProposalId = null);
 
@@ -99,6 +103,16 @@ public sealed record BudgetView(
     private const int Months = PlanCalculator.MonthsInYear;
 
     /// <summary>
+    /// Gets the lines a month's table is laid out from: the net pay of the payslips in the view, then the other lines. A
+    /// payslip's other lines are shown under its net pay, not counted.
+    /// </summary>
+    public IReadOnlyList<ViewLine> TableLines =>
+    [
+        .. Payslips.SelectMany(payslip => payslip.Lines.Where(line => line.IsNetPay).Select(line => line.Line)),
+        .. Lines
+    ];
+
+    /// <summary>
     /// Works out a member's personal view: their payslips, their share of the other lines by who pays from each month,
     /// and actuals by who made or received each payment. A stand-in is shared by the payer split.
     /// </summary>
@@ -157,10 +171,14 @@ public sealed record BudgetView(
                 line?.Name ?? previewed!.Name,
                 line?.CategoryId ?? previewed!.CategoryId,
                 line?.Direction ?? previewed!.Direction,
+                line?.LineType ?? previewed!.LineType,
                 now,
                 previewed is { IsNew: true }
                     ? new decimal?[Months]
                     : [.. Enumerable.Range(1, Months).Select(m => ActualOf(id, line!.CategoryId, m, planned[m - 1], share[m - 1], actuals.Household, own))],
+                previewed is { IsNew: true }
+                    ? new bool[Months]
+                    : [.. Enumerable.Range(1, Months).Select(m => IsStandIn(id, line!.CategoryId, m, planned[m - 1], actuals.Household))],
                 Differing(now, was),
                 previewed?.ProposalId));
         }
@@ -183,8 +201,10 @@ public sealed record BudgetView(
                 group.First().Name,
                 group.First().CategoryId,
                 group.First().Direction,
+                group.First().LineType,
                 SumMonths(group.Select(line => line.Planned)),
                 SumActuals(group.Select(line => line.Actual)),
+                [.. Enumerable.Range(0, Months).Select(i => group.All(line => line.StandIn[i]))],
                 Differing(SumMonths(group.Select(line => line.Planned)), SumMonths(group.Select(line => line.StoredPlanned ?? line.Planned))),
                 group.Select(line => line.ProposalId).FirstOrDefault(proposal => proposal is not null)))
             .OrderBy(line => line.Direction)
@@ -219,8 +239,11 @@ public sealed record BudgetView(
             decimal?[] actual = isNetPay
                 ? [.. Enumerable.Range(1, Months).Select(m => ActualOf(line.Id, line.CategoryId, m, planned[m - 1], 1m, household, own))]
                 : [.. planned.Select(amount => (decimal?)amount)];
+            bool[] standIn = isNetPay
+                ? [.. Enumerable.Range(1, Months).Select(m => IsStandIn(line.Id, line.CategoryId, m, planned[m - 1], household))]
+                : [.. Enumerable.Repeat(true, Months)];
             lines.Add(new ViewPayslipLine(
-                new ViewLine(line.Id, line.Name, line.CategoryId, line.Direction, planned, actual, stored),
+                new ViewLine(line.Id, line.Name, line.CategoryId, line.Direction, line.LineType, planned, actual, standIn, stored),
                 line.PayslipKind,
                 isNetPay));
         }
@@ -311,6 +334,10 @@ public sealed record BudgetView(
 
         return actual.Value.IsStandIn ? planned * share : own.ForLine(line, month) ?? 0m;
     }
+
+    // Whether the plan stands in for the line's actual in a month: nothing is recorded and no unsorted split turns it off
+    private static bool IsStandIn(LineId line, CategoryId category, int month, decimal planned, Actuals household) =>
+        household.ActualFor(line, category, month, planned) is { IsStandIn: true };
 
     private static decimal[] SumMonths(IEnumerable<IReadOnlyList<decimal>> months)
     {

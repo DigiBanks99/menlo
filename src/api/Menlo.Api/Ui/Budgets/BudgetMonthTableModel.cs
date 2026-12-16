@@ -49,7 +49,9 @@ public sealed record BudgetMonthTableModel(
     /// table splits them into the grid's Income and Expenses sections, and adds up each row, section and the net from
     /// the month's lines.</param>
     /// <param name="query">The page's state, which decides which sections are folded to their totals.</param>
-    public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl, IReadOnlyList<BudgetCategoryRow>? tree = null, BudgetQuery? query = null)
+    /// <param name="viewName">The name of the view the table is of, such as "Wilco", which the title carries; none on the
+    /// whole plan.</param>
+    public static BudgetMonthTableModel For(MonthTableDto table, string closeUrl, IReadOnlyList<BudgetCategoryRow>? tree = null, BudgetQuery? query = null, string? viewName = null)
     {
         Dictionary<Guid, MonthCategoryDto> categories = table.Categories.ToDictionary(category => category.Id);
         Dictionary<Guid, MonthLineDto> lines = table.LineTypes.SelectMany(group => group.Lines).ToDictionary(line => line.Id);
@@ -116,7 +118,9 @@ public sealed record BudgetMonthTableModel(
             : FromDto(table.Net, lines.Values.ToArray());
 
         return new BudgetMonthTableModel(
-            new DateOnly(table.Year, table.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture),
+            viewName is null
+                ? new DateOnly(table.Year, table.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture)
+                : $"{new DateOnly(table.Year, table.Month, 1).ToString("MMMM", CultureInfo.InvariantCulture)}, {viewName}",
             table.State switch
             {
                 BudgetMonthState.Frozen => "Frozen",

@@ -790,6 +790,86 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberOpensAMonthInAPayersViewWhileAProposalIsOnAndSeesThePayersPreviewedFigures()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        User member = await HomeWithLinesAsync(app.Services, year);
+        User other = await UserApiTestData.ProvisionUserAsync(
+            app.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"other-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Other Payer");
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetProposalHandlers proposals = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Rates").Id;
+            ProposalDto proposal = (await proposals.CreateAsync(year, new CreateProposalRequest("Other pays rates"), cancellation)).Value;
+            (await proposals.StageAsync(
+                year,
+                proposal.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.PayersChange, rates, 4, 0m, Payers: [new PayerDto(other.Id.Value, 100)]),
+                cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator table = page.GetByTestId("budget-month-table");
+        ILocator ratesRow = page.GetByTestId("budget-month-line").Filter(new() { Has = page.GetByTestId("budget-month-name").GetByText("Rates", new() { Exact = true }) });
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-on-button").ClickAsync();
+        await Expect(page.GetByTestId("budget-preview-banner")).ToContainTextAsync("Previewing Other pays rates");
+
+        await ChooseViewAsync(member, "Budget Browser Member");
+        await OpenAprilAsync();
+        await ItShouldTakeTheShareAwayFromTheFirstPayerWithTheStoredShareStruckThrough();
+
+        await page.GotoAsync($"/budgets?year={year}&view={other.Id.Value}&month=4&open=all");
+        await ItShouldGiveTheShareToTheSecondPayerWithTheStoredShareStruckThrough();
+
+        await page.GetByTestId("budget-month-link").Nth(3).ClickAsync();
+        await Expect(table).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("budget-grid")).ToBeVisibleAsync();
+
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        // Members of other browser tests share the database and the display name, so a member is chosen by id
+        async Task ChooseViewAsync(User who, string name)
+        {
+            await page.GetByTestId("budget-view-button").ClickAsync();
+            await page.Locator($"[data-testid=budget-view-choice][href*='view={who.Id.Value}']").ClickAsync();
+            await Expect(page.GetByTestId("budget-view-current")).ToHaveTextAsync(name);
+        }
+
+        async Task OpenAprilAsync()
+        {
+            await page.GetByTestId("budget-month-link").Nth(3).ClickAsync();
+            await Expect(table).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldTakeTheShareAwayFromTheFirstPayerWithTheStoredShareStruckThrough()
+        {
+            await Expect(table).ToBeVisibleAsync();
+            await Expect(ratesRow.GetByTestId("budget-month-planned-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(ratesRow.GetByTestId("budget-month-planned")).ToContainTextAsync("0.00");
+        }
+
+        async Task ItShouldGiveTheShareToTheSecondPayerWithTheStoredShareStruckThrough()
+        {
+            await Expect(table).ToBeVisibleAsync();
+            await Expect(ratesRow.GetByTestId("budget-month-planned-was")).ToContainTextAsync("0.00");
+            await Expect(ratesRow.GetByTestId("budget-month-planned")).ToContainTextAsync("1\u00a0800.00");
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberTakesAChangeOutOfAProposalAndCommitsIt()
     {
         int year = TestYears.Next();
