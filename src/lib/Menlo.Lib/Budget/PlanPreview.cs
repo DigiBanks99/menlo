@@ -66,7 +66,8 @@ public sealed record PreviewedLine(
 
     /// <summary>
     /// Gets who pays for each of the twelve months, January first, when an applied proposal changes who pays for the
-    /// line; otherwise it is empty and the stored payers pay.
+    /// line, or when the line is new, in which case it is who it was staged with; otherwise it is empty and the stored
+    /// payers pay.
     /// </summary>
     public IReadOnlyList<ProposedPayers> Payers { get; init; } = [];
 }

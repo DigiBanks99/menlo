@@ -83,3 +83,13 @@
 .view-menu__net[data-sign="negative"] {
     color: var(--mnl-error);
 }
+
+/* A net a preview changes shows the stored net struck through beside it */
+.view-menu__was {
+    color: var(--mnl-subtext);
+}
+
+.view-menu__now {
+    text-decoration: none;
+    font-weight: var(--mnl-weight-semibold);
+}

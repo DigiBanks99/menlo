@@ -600,6 +600,127 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         Plain(page.ByTestId("budget-month-net").ByTestId("budget-month-planned").TextContent).ShouldEndWith("R 3 250.00");
     }
 
+    // ---- The views ----
+
+    [Test]
+    public async Task AMemberViewWhileAProposalIsSwitchedOnStrikesThroughTheStoredShareAndNet()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SwitchOnAsync(setup.Raise);
+
+        IHtmlDocument page = await setup.PageAsync($"&view={setup.Member}");
+        IElement[] cells = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        IElement[] nets = [.. page.QuerySelectorAll("[data-testid='budget-month'] [data-testid='budget-net']")];
+
+        cells[5].FindByTestId("budget-line-was").ShouldBeNull();
+        Plain(cells[6].ByTestId("budget-line-was").TextContent).ShouldBe("Was R 1 000.00");
+        Plain(cells[6].ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 1 200.00");
+        LineRow(page, "Water").FindByTestId("budget-line-was").ShouldBeNull();
+        nets[5].GetAttribute("data-changed").ShouldBe("false");
+        Plain(nets[6].ByTestId("budget-net-was").TextContent).ShouldBe("Was R 3 700.00");
+        Plain(nets[6].ByTestId("budget-net-now").TextContent).ShouldBe("Proposed R 3 500.00");
+        Plain(page.ByTestId("budget-month-year").ByTestId("budget-net-was").TextContent).ShouldBe("Was R 22 200.00");
+        (await setup.RatesAsync())[6].ShouldBe(1000m);
+    }
+
+    [Test]
+    public async Task TheViewPickerShowsEachChoicesPreviewedNetWithTheStoredNetStruckThrough()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SwitchOnAsync(setup.Raise);
+
+        IHtmlDocument page = await setup.PageAsync($"&view={setup.Member}");
+        IElement[] choices = [.. page.ByTestId("budget-view-picker").QuerySelectorAll("[data-testid='budget-view-choice']")];
+
+        IElement whole = choices.Single(c => c.ByTestId("budget-view-name").TextContent == "Whole plan");
+        IElement household = choices.Single(c => c.ByTestId("budget-view-name").TextContent == "Household");
+        IElement member = choices.Single(c => c.GetAttribute("href")!.Contains($"view={setup.Member}", StringComparison.OrdinalIgnoreCase));
+        foreach (IElement choice in new[] { whole, household, member })
+        {
+            Plain(choice.ByTestId("budget-view-net-was").TextContent).ShouldBe("Was R 22 200.00");
+            Plain(choice.ByTestId("budget-view-net-now").TextContent).ShouldBe("Proposed R 21 000.00");
+        }
+    }
+
+    [Test]
+    public async Task TheHouseholdViewPreviewsTheSameProposals()
+    {
+        await using Setup setup = await SetupAsync();
+        (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/proposals/{setup.Raise}/work")).EnsureSuccessStatusCode();
+
+        IHtmlDocument page = await setup.PageAsync("&view=household");
+        IElement[] cells = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        Plain(cells[6].ByTestId("budget-line-was").TextContent).ShouldBe("Was R 1 000.00");
+        Plain(page.QuerySelectorAll("[data-testid='budget-month'] [data-testid='budget-net']")[6].ByTestId("budget-net-was").TextContent).ShouldBe("Was R 3 700.00");
+    }
+
+    [Test]
+    public async Task OnlyTheFirstOfTwoClashingProposalsChangesAMemberView()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SwitchOnAsync(setup.Raise);
+        await setup.SwitchOnAsync(setup.Lower);
+
+        IHtmlDocument page = await setup.PageAsync($"&view={setup.Member}");
+        IElement[] cells = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+
+        Plain(cells[10].ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 1 200.00");
+        Plain(cells[10].TextContent).ShouldNotContain("800.00");
+    }
+
+    [Test]
+    public async Task NothingIsStruckThroughInAViewWithNoProposalSwitchedOnOrWorkedOn()
+    {
+        await using Setup setup = await SetupAsync();
+
+        foreach (string view in new[] { "household", setup.Member.ToString() })
+        {
+            IHtmlDocument page = await setup.PageAsync($"&view={view}");
+
+            page.FindByTestId("budget-line-was").ShouldBeNull();
+            page.FindByTestId("budget-net-was").ShouldBeNull();
+            page.FindByTestId("budget-view-net-was").ShouldBeNull();
+        }
+    }
+
+    [Test]
+    public async Task AWhoPaysChangeMovesTheShareBetweenThePayersViewsAndLeavesTheHouseholdAlone()
+    {
+        await using Setup setup = await SetupAsync();
+        User other = await UserApiTestData.ProvisionUserAsync(
+            setup.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"other-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Other Member");
+        ProposalDto move = await setup.AddProposalAsync("Other pays rates");
+        (await setup.Client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/proposals/{move.Id}/changes",
+            new StageProposalChangeRequest(ProposalChangeKind.PayersChange, setup.Rates, 8, 0m, Payers: [new PayerDto(other.Id.Value, 100)]),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web),
+            Cancellation)).EnsureSuccessStatusCode();
+        await setup.SwitchOnAsync(move.Id);
+
+        IHtmlDocument payer = await setup.PageAsync($"&view={setup.Member}");
+        IHtmlDocument taker = await setup.PageAsync($"&view={other.Id.Value}");
+        IHtmlDocument household = await setup.PageAsync("&view=household");
+
+        IElement[] was = [.. LineRow(payer, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(was[7].ByTestId("budget-line-was").TextContent).ShouldBe("Was R 1 000.00");
+        Plain(was[7].ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 0.00");
+        was[6].FindByTestId("budget-line-was").ShouldBeNull();
+        Plain(payer.QuerySelectorAll("[data-testid='budget-month'] [data-testid='budget-net']")[7].ByTestId("budget-net-now").TextContent).ShouldBe("Proposed R 4 700.00");
+
+        IElement[] now = [.. LineRow(taker, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(now[7].ByTestId("budget-line-was").TextContent).ShouldBe("Was R 0.00");
+        Plain(now[7].ByTestId("budget-line-now").TextContent).ShouldBe("Proposed R 1 000.00");
+        Plain(taker.QuerySelectorAll("[data-testid='budget-month'] [data-testid='budget-net']")[7].ByTestId("budget-net-now").TextContent).ShouldBe("Proposed \u2212R 1 000.00");
+
+        household.FindByTestId("budget-line-was").ShouldBeNull();
+        household.FindByTestId("budget-net-was").ShouldBeNull();
+        (await setup.RatesAsync()).ShouldAllBe(amount => amount == 0m || amount == 1000m);
+    }
+
     // ---- Helpers ----
 
     private static IElement MonthLine(IHtmlDocument page, string name) =>
@@ -719,6 +840,10 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         public Guid Category => category;
 
         public Guid Service => service;
+
+        public Guid Rates => rates;
+
+        public IServiceProvider Services => factory.Services;
 
         public Guid Member { get; init; }
 

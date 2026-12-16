@@ -1,9 +1,11 @@
+using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -178,6 +180,54 @@ public sealed class BudgetViewEndpointTests(PostgresApiFixture fixture) : TestFi
         HttpResponseMessage response = await client.GetAsync("/api/budgets/2027/views/household", Cancellation);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task PreviewingAnUnknownProposalIsRefusedTheJsonEndpointsAnswerAsBeforeAndTheHouseholdIsTheSumOfThePreviewedMembers()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        int year = await CreateBudgetAsync(client);
+        User anna = await NewMemberAsync(factory);
+        User ben = await NewMemberAsync(factory);
+        CategoryDto home = await AddCategoryAsync(client, year, "Home");
+        LineDto rates = await AddLineAsync(client, year, new AddLineRequest(
+            home.Id,
+            "Rates",
+            LineDirection.Expense,
+            LineType.Fixed,
+            [new PayerDto(anna.Id.Value, 50), new PayerDto(ben.Id.Value, 50)],
+            new BeneficiaryDto(Household: true)));
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/commits", new CommitRequest(1, [new LineAmountDto(rates.Id, 4_000)]), Cancellation)).EnsureSuccessStatusCode();
+        HttpResponseMessage created = await client.PostAsJsonAsync($"/api/budgets/{year}/proposals", new CreateProposalRequest("Raise rates"), Cancellation);
+        ProposalDto proposal = (await created.Content.ReadFromJsonAsync<ProposalDto>(Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/proposals/{proposal.Id}/changes",
+            new StageProposalChangeRequest(ProposalChangeKind.DatedChange, rates.Id, 6, 5_000m),
+            Json,
+            Cancellation)).EnsureSuccessStatusCode();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        BudgetViewHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetViewHandlers>();
+
+        Result<BudgetViewDto, BudgetError> unknownHousehold = await handlers.GetHouseholdAsync(year, Cancellation, [Guid.NewGuid()]);
+        Result<BudgetViewDto, BudgetError> unknownMember = await handlers.GetMemberAsync(year, anna.Id.Value, Cancellation, [Guid.NewGuid()]);
+        BudgetViewDto json = await GetAsync(client, $"/api/budgets/{year}/views/household");
+        BudgetViewDto previewedHousehold = (await handlers.GetHouseholdAsync(year, Cancellation, [proposal.Id])).Value;
+        BudgetViewDto previewedAnna = (await handlers.GetMemberAsync(year, anna.Id.Value, Cancellation, [proposal.Id])).Value;
+        BudgetViewDto previewedBen = (await handlers.GetMemberAsync(year, ben.Id.Value, Cancellation, [proposal.Id])).Value;
+
+        unknownHousehold.Error.ShouldBeOfType<Menlo.Lib.Budget.Errors.ProposalNotFoundError>();
+        unknownMember.Error.ShouldBeOfType<Menlo.Lib.Budget.Errors.ProposalNotFoundError>();
+        json.Lines.ShouldAllBe(l => l.StoredPlanned == null && l.ProposalId == null);
+        json.Totals.StoredNetPlanned.ShouldBeNull();
+        json.Members.ShouldNotBeNull().ShouldAllBe(m => m.StoredNetPlanned == null);
+        previewedAnna.Lines.Single().Planned[5].ShouldBe(2_500m);
+        previewedAnna.Lines.Single().StoredPlanned.ShouldNotBeNull()[5].ShouldBe(2_000m);
+        previewedHousehold.Lines.Single().Planned[5].ShouldBe(previewedAnna.Lines.Single().Planned[5] + previewedBen.Lines.Single().Planned[5]);
+        previewedHousehold.Totals.NetPlanned[5].ShouldBe(previewedAnna.Totals.NetPlanned[5] + previewedBen.Totals.NetPlanned[5]);
+        previewedHousehold.Totals.StoredNetPlanned.ShouldNotBeNull()[5].ShouldBe(-4_000m);
+        previewedHousehold.Members.ShouldNotBeNull().Single(m => m.MemberId == anna.Id.Value).StoredNetPlanned.ShouldNotBeNull();
     }
 
     private static async Task<BudgetViewDto> GetAsync(HttpClient client, string url)

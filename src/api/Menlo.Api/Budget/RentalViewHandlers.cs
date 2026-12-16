@@ -22,8 +22,15 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="rentalUnitId">The rental unit's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The view, or why it can't be read: the year has no budget, or there is no such rental unit.</returns>
-    public async Task<Result<RentalViewDto, BudgetError>> GetAsync(int year, Guid rentalUnitId, CancellationToken cancellationToken)
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan. A line a proposal changes plans the previewed amount, with the stored one beside it.</param>
+    /// <returns>The view, or why it can't be read: the year has no budget, there is no such rental unit, or the budget
+    /// has no such proposal.</returns>
+    public async Task<Result<RentalViewDto, BudgetError>> GetAsync(
+        int year,
+        Guid rentalUnitId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -38,8 +45,21 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
             return new RentalUnitNotFoundError(id);
         }
 
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        PlanPreview? preview = null;
+        if (proposalIds is { Count: > 0 })
+        {
+            Result<PlanPreview, BudgetError> previewed = budget.Preview(proposalIds.Select(proposal => new ProposalId(proposal)), currentMonth);
+            if (previewed.IsFailure)
+            {
+                return previewed.Error;
+            }
+
+            preview = previewed.Value;
+        }
+
         Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
-        RentalView view = RentalView.Of(year, id, budget.Lines, actuals, BudgetCalendar.CurrentMonth(time.GetUtcNow()), budget.TriggerMonths);
+        RentalView view = RentalView.Of(year, id, budget.Lines, actuals, currentMonth, budget.TriggerMonths, preview);
 
         return new RentalViewDto(
             year,
@@ -51,7 +71,8 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
                 line.CategoryId.Value,
                 line.Direction.ToString(),
                 line.Planned,
-                line.Actual))],
+                line.Actual,
+                line.StoredPlanned))],
             [.. view.Months.Select(month => new RentalViewMonthDto(
                 month.Month,
                 month.State.ToString(),
@@ -62,6 +83,9 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
                 month.ProfitPlanned,
                 month.ProfitActual,
                 month.Variance,
-                month.Band.ToString()))]);
+                month.Band.ToString(),
+                month.StoredIncomePlanned,
+                month.StoredExpensesPlanned,
+                month.StoredProfitPlanned))]);
     }
 }

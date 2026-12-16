@@ -120,7 +120,21 @@ internal static class BudgetsEndpoints
 
         // The views are read through the same handlers as the JSON endpoints: the household's fills the picker, and the
         // one the query chose gives the nets and lines the page shows
-        BudgetViewDto? household = budget is null ? null : (await viewHandlers.GetHouseholdAsync(query.Year, cancellationToken)).GetValueOrDefault();
+        // and they preview the proposals the grid does, once for every view; if they can't be previewed any more, the
+        // views show the stored plan
+        IReadOnlyList<Guid> previewed = state.Previewed;
+        BudgetViewDto? household = null;
+        if (budget is not null)
+        {
+            Result<BudgetViewDto, BudgetError> read = await viewHandlers.GetHouseholdAsync(query.Year, cancellationToken, previewed);
+            if (read.IsFailure && previewed.Count > 0)
+            {
+                previewed = [];
+                read = await viewHandlers.GetHouseholdAsync(query.Year, cancellationToken);
+            }
+
+            household = read.GetValueOrDefault();
+        }
 
         // Each rental unit's view is read the same way, to list it in the picker with its rental profit
         List<RentalViewDto> rentalViews = [];
@@ -128,7 +142,7 @@ internal static class BudgetsEndpoints
         {
             foreach (RentalUnitDto unit in await rentalUnitHandlers.ListAsync(cancellationToken))
             {
-                if ((await rentalViewHandlers.GetAsync(query.Year, unit.Id, cancellationToken)).TryGetValue(out RentalViewDto? rental))
+                if ((await rentalViewHandlers.GetAsync(query.Year, unit.Id, cancellationToken, previewed)).TryGetValue(out RentalViewDto? rental))
                 {
                     rentalViews.Add(rental);
                 }
@@ -141,7 +155,7 @@ internal static class BudgetsEndpoints
                 ? household
                 : query.RentalUnitView is { } rentalUnit
                     ? rentalViews.FirstOrDefault(rental => rental.RentalUnitId == rentalUnit) is { } selected ? RentalViewAsView.Of(selected) : null
-                    : (await viewHandlers.GetMemberAsync(query.Year, Guid.Parse(query.View), cancellationToken)).GetValueOrDefault();
+                    : (await viewHandlers.GetMemberAsync(query.Year, Guid.Parse(query.View), cancellationToken, previewed)).GetValueOrDefault();
 
         // A view that can't be read, such as a rental unit that has gone, shows the whole plan, with its choice selected
         if (view is null && query.View is not null)

@@ -18,7 +18,14 @@
                     <span class="view-menu__name" data-testid="budget-view-name">@choice.Name</span>
                     @if (choice.Net is { } net)
                     {
-                        <span class="view-menu__net" data-sign="@choice.Sign" data-testid="budget-view-net">Net @net</span>
+                        @if (choice.WasNet is { } was)
+                        {
+                            <span class="view-menu__net" data-sign="@choice.Sign" data-testid="budget-view-net">Net <del class="view-menu__was" data-testid="budget-view-net-was"><span class="mnl-visually-hidden">Was </span>@was</del> <ins class="view-menu__now" data-testid="budget-view-net-now"><span class="mnl-visually-hidden">Proposed </span>@net</ins></span>
+                        }
+                        else
+                        {
+                            <span class="view-menu__net" data-sign="@choice.Sign" data-testid="budget-view-net">Net @net</span>
+                        }
                     }
                 </a>
             </li>

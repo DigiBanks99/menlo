@@ -352,6 +352,18 @@ public sealed partial class Budget
                 planned is not null));
         }
 
+        // The payers it was staged with pay from January; a who-pays change staged for it replaces them from its month
+        List<ProposedPayers> payers = [];
+        for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+        {
+            ProposalChange? change = changes
+                .Where(c => c.ChangesPayers && Math.Max(c.Month!.Value, firstOpenMonth) <= month)
+                .OrderByDescending(c => Math.Max(c.Month!.Value, firstOpenMonth))
+                .ThenByDescending(c => c.Position)
+                .FirstOrDefault();
+            payers.Add(new ProposedPayers(month, [.. (change ?? newLine).Payers.Select(payer => payer with { })], change is not null));
+        }
+
         return new PreviewedLine(
             id,
             proposal.Id,
@@ -359,7 +371,10 @@ public sealed partial class Budget
             newLine.LineName!,
             newLine.Direction!.Value,
             lineType,
-            months);
+            months)
+        {
+            Payers = payers
+        };
     }
 
     // The stored layers a proposal changes, with its changes on top and nothing stored touched: a dated change at the

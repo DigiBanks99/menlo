@@ -10,13 +10,18 @@ namespace Menlo.Api.Budget;
 /// <param name="Planned">What the view's share of the line plans in each month, January first, in rand.</param>
 /// <param name="Actual">The view's share of the line's actual in each month: what the members made or received, or the
 /// plan standing in shared by who pays; <see langword="null"/> where an unsorted split turns the stand-in off.</param>
+/// <param name="StoredPlanned">While proposals are previewed, what the view's share of the line plans in the stored plan,
+/// when the preview changes it; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
 public sealed record ViewLineDto(
     Guid LineId,
     string Name,
     Guid CategoryId,
     string Direction,
     IReadOnlyList<decimal> Planned,
-    IReadOnlyList<decimal?> Actual);
+    IReadOnlyList<decimal?> Actual,
+    IReadOnlyList<decimal>? StoredPlanned = null,
+    Guid? ProposalId = null);
 
 /// <summary>
 /// A payslip line in a view.
@@ -35,13 +40,16 @@ public sealed record ViewPayslipLineDto(ViewLineDto Line, string? Kind, bool IsN
 /// <param name="Lines">Its lines, net pay among them.</param>
 /// <param name="TaxableIncome">Its taxable income in each month, January first, in rand.</param>
 /// <param name="NetPay">What its net pay plans in each month, January first, in rand.</param>
+/// <param name="StoredNetPay">While proposals are previewed, what its net pay plans in the stored plan, when the preview
+/// changes it; otherwise <see langword="null"/>.</param>
 public sealed record ViewPayslipDto(
     Guid Id,
     Guid OwnerId,
     string Name,
     IReadOnlyList<ViewPayslipLineDto> Lines,
     IReadOnlyList<decimal> TaxableIncome,
-    IReadOnlyList<decimal> NetPay);
+    IReadOnlyList<decimal> NetPay,
+    IReadOnlyList<decimal>? StoredNetPay = null);
 
 /// <summary>
 /// A view's totals in each month, January first, in rand. Income is net pay and other income, never a payslip's gross.
@@ -52,13 +60,22 @@ public sealed record ViewPayslipDto(
 /// <param name="ExpensesActual">The expenses' actual, unsorted payments counted.</param>
 /// <param name="NetPlanned">Income less expenses planned.</param>
 /// <param name="NetActual">Income less expenses' actual.</param>
+/// <param name="StoredIncomePlanned">While proposals are previewed, the income the stored plan has, when the preview
+/// changes it; otherwise <see langword="null"/>.</param>
+/// <param name="StoredExpensesPlanned">While proposals are previewed, the expenses the stored plan has, when the preview
+/// changes them; otherwise <see langword="null"/>.</param>
+/// <param name="StoredNetPlanned">While proposals are previewed, the net the stored plan has, when the preview changes
+/// it; otherwise <see langword="null"/>.</param>
 public sealed record ViewTotalsDto(
     IReadOnlyList<decimal> IncomePlanned,
     IReadOnlyList<decimal> IncomeActual,
     IReadOnlyList<decimal> ExpensesPlanned,
     IReadOnlyList<decimal> ExpensesActual,
     IReadOnlyList<decimal> NetPlanned,
-    IReadOnlyList<decimal> NetActual);
+    IReadOnlyList<decimal> NetActual,
+    IReadOnlyList<decimal>? StoredIncomePlanned = null,
+    IReadOnlyList<decimal>? StoredExpensesPlanned = null,
+    IReadOnlyList<decimal>? StoredNetPlanned = null);
 
 /// <summary>
 /// A member's net in the household view, for the view picker.
@@ -67,7 +84,14 @@ public sealed record ViewTotalsDto(
 /// <param name="Name">The member's display name; "Member" for one the budget names who hasn't signed in.</param>
 /// <param name="NetPlanned">The member's net planned in each month, January first, in rand.</param>
 /// <param name="NetActual">The member's net actual in each month, January first, in rand.</param>
-public sealed record MemberNetDto(Guid MemberId, string Name, IReadOnlyList<decimal> NetPlanned, IReadOnlyList<decimal> NetActual);
+/// <param name="StoredNetPlanned">While proposals are previewed, the net the stored plan has, when the preview changes
+/// it; otherwise <see langword="null"/>.</param>
+public sealed record MemberNetDto(
+    Guid MemberId,
+    string Name,
+    IReadOnlyList<decimal> NetPlanned,
+    IReadOnlyList<decimal> NetActual,
+    IReadOnlyList<decimal>? StoredNetPlanned = null);
 
 /// <summary>
 /// A personal or household view of a budget year.
@@ -96,13 +120,16 @@ public sealed record BudgetViewDto(
 /// <param name="Planned">What the unit's part of the line plans.</param>
 /// <param name="Actual">The unit's part of the line's actual, or the plan standing in; <see langword="null"/> where an
 /// unsorted split turns the stand-in off.</param>
+/// <param name="StoredPlanned">While proposals are previewed, what the unit's part of the line plans in the stored plan,
+/// when the preview changes it; otherwise <see langword="null"/>.</param>
 public sealed record RentalViewLineDto(
     Guid LineId,
     string Name,
     Guid CategoryId,
     string Direction,
     IReadOnlyList<decimal> Planned,
-    IReadOnlyList<decimal?> Actual);
+    IReadOnlyList<decimal?> Actual,
+    IReadOnlyList<decimal>? StoredPlanned = null);
 
 /// <summary>
 /// A rental unit's rental profit in one month, in rand.
@@ -118,6 +145,12 @@ public sealed record RentalViewLineDto(
 /// <param name="Variance">The actual profit less the planned profit.</param>
 /// <param name="Band">The judgement: "NotKnown" until the month is over, then "OnPlan", "Better", "Worse" or
 /// "WellWorse".</param>
+/// <param name="StoredIncomePlanned">While proposals are previewed, the utility recovery the stored plan has, when the
+/// preview changes it; otherwise <see langword="null"/>.</param>
+/// <param name="StoredExpensesPlanned">While proposals are previewed, the rental shares the stored plan has, when the
+/// preview changes them; otherwise <see langword="null"/>.</param>
+/// <param name="StoredProfitPlanned">While proposals are previewed, the profit the stored plan has, when the preview
+/// changes it; otherwise <see langword="null"/>.</param>
 public sealed record RentalViewMonthDto(
     int Month,
     string State,
@@ -128,7 +161,10 @@ public sealed record RentalViewMonthDto(
     decimal ProfitPlanned,
     decimal ProfitActual,
     decimal Variance,
-    string Band);
+    string Band,
+    decimal? StoredIncomePlanned = null,
+    decimal? StoredExpensesPlanned = null,
+    decimal? StoredProfitPlanned = null);
 
 /// <summary>
 /// A rental unit's view of a budget year.

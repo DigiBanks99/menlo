@@ -14,13 +14,18 @@ namespace Menlo.Lib.Budget;
 /// <param name="Planned">What the view's share of the line plans in each month, January first.</param>
 /// <param name="Actual">The view's share of the line's actual in each month: what its members made or received, or the
 /// plan standing in; <see langword="null"/> where an unsorted split turns the stand-in off.</param>
+/// <param name="StoredPlanned">In a preview, what the view's share of the line plans in each month in the stored plan,
+/// when the preview changes it; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
 public sealed record ViewLine(
     LineId LineId,
     string Name,
     CategoryId CategoryId,
     LineDirection Direction,
     IReadOnlyList<decimal> Planned,
-    IReadOnlyList<decimal?> Actual);
+    IReadOnlyList<decimal?> Actual,
+    IReadOnlyList<decimal>? StoredPlanned = null,
+    ProposalId? ProposalId = null);
 
 /// <summary>
 /// A payslip line in a view.
@@ -40,13 +45,16 @@ public sealed record ViewPayslipLine(ViewLine Line, PayslipKind? Kind, bool IsNe
 /// <param name="Lines">Its lines, net pay among them.</param>
 /// <param name="TaxableIncome">Its taxable income in each month, January first.</param>
 /// <param name="NetPay">What its net pay plans in each month, January first.</param>
+/// <param name="StoredNetPay">In a preview, what its net pay plans in the stored plan, when the preview changes it;
+/// otherwise <see langword="null"/>.</param>
 public sealed record ViewPayslip(
     PayslipId PayslipId,
     UserId OwnerId,
     string Name,
     IReadOnlyList<ViewPayslipLine> Lines,
     IReadOnlyList<decimal> TaxableIncome,
-    IReadOnlyList<decimal> NetPay);
+    IReadOnlyList<decimal> NetPay,
+    IReadOnlyList<decimal>? StoredNetPay = null);
 
 /// <summary>
 /// A view's totals in each month: income is net pay and other income, never a payslip's gross, and expenses count what
@@ -58,13 +66,22 @@ public sealed record ViewPayslip(
 /// <param name="ExpensesActual">The expenses' actual in each month, unsorted payments counted.</param>
 /// <param name="NetPlanned">Income less expenses planned in each month.</param>
 /// <param name="NetActual">Income less expenses' actual in each month.</param>
+/// <param name="StoredIncomePlanned">In a preview, the income the stored plan has, when the preview changes it;
+/// otherwise <see langword="null"/>.</param>
+/// <param name="StoredExpensesPlanned">In a preview, the expenses the stored plan has, when the preview changes them;
+/// otherwise <see langword="null"/>.</param>
+/// <param name="StoredNetPlanned">In a preview, the net the stored plan has, when the preview changes it; otherwise
+/// <see langword="null"/>.</param>
 public sealed record ViewTotals(
     IReadOnlyList<decimal> IncomePlanned,
     IReadOnlyList<decimal> IncomeActual,
     IReadOnlyList<decimal> ExpensesPlanned,
     IReadOnlyList<decimal> ExpensesActual,
     IReadOnlyList<decimal> NetPlanned,
-    IReadOnlyList<decimal> NetActual);
+    IReadOnlyList<decimal> NetActual,
+    IReadOnlyList<decimal>? StoredIncomePlanned = null,
+    IReadOnlyList<decimal>? StoredExpensesPlanned = null,
+    IReadOnlyList<decimal>? StoredNetPlanned = null);
 
 /// <summary>
 /// A member's personal view of a budget year, or the household's, which is the sum of the members'.
@@ -88,8 +105,10 @@ public sealed record BudgetView(
     /// <param name="budget">The budget, with its lines and payslips.</param>
     /// <param name="member">The member.</param>
     /// <param name="actuals">What the year's payments add up to.</param>
-    /// <param name="preview">A preview whose planned amounts stand in for the stored ones, or <see langword="null"/> for
-    /// the stored plan.</param>
+    /// <param name="preview">A preview whose planned amounts, who-pays splits and new lines stand in for the stored
+    /// ones, or <see langword="null"/> for the stored plan. What a preview changes keeps the stored figure beside it.
+    /// Actuals never change with a preview, except that a stand-in follows the previewed plan and split; a new line has
+    /// no actual.</param>
     public static BudgetView Personal(
         Budget.Entities.Budget budget,
         UserId member,
@@ -100,27 +119,50 @@ public sealed record BudgetView(
         List<ViewPayslip> payslips = [];
         foreach (Payslip payslip in budget.Payslips.Where(p => p.OwnerId == member).OrderBy(p => p.Name))
         {
-            payslips.Add(PayslipView(budget, payslip, actuals.Household, own));
+            payslips.Add(PayslipView(budget, payslip, actuals.Household, own, preview));
         }
 
         HashSet<LineId> netPayLines = [.. budget.Payslips.Select(p => p.NetPayLineId)];
+        List<(Line? Line, PreviewedLine? Previewed)> candidates =
+        [
+            .. budget.Lines
+                .Where(l => l.PayslipId is null && !netPayLines.Contains(l.Id))
+                .Select(l => ((Line?)l, preview?.Lines.FirstOrDefault(p => p.Id == l.Id && !p.IsNew))),
+            .. (preview?.Lines.Where(l => l.IsNew) ?? []).Select(l => ((Line?)null, (PreviewedLine?)l))
+        ];
+
         List<ViewLine> lines = [];
-        foreach (Line line in budget.Lines.Where(l => l.PayslipId is null && !netPayLines.Contains(l.Id)).OrderBy(l => l.Direction).ThenBy(l => l.Name))
+        foreach ((Line? line, PreviewedLine? previewed) in candidates
+            .OrderBy(c => c.Line?.Direction ?? c.Previewed!.Direction)
+            .ThenBy(c => c.Line?.Name ?? c.Previewed!.Name))
         {
-            decimal[] planned = PlannedMonths(line, preview);
-            decimal[] share = [.. Enumerable.Range(1, Months).Select(m => ShareOf(line, member, m, budget.TriggerMonths, preview))];
-            if (share.All(s => s == 0m) && !Enumerable.Range(1, Months).Any(m => own.ForLine(line.Id, m) is not null))
+            LineId id = line?.Id ?? previewed!.Id;
+            decimal[] stored = line is null ? new decimal[Months] : PlannedMonths(line);
+            decimal[] planned = previewed is null ? stored : [.. previewed.Months.Select(m => m.Amount.Amount)];
+            decimal[] storedShare = line is null
+                ? new decimal[Months]
+                : [.. Enumerable.Range(1, Months).Select(m => ShareOf(line.PayersFor(m, budget.TriggerMonths), member))];
+            decimal[] share = previewed is { Payers.Count: > 0 }
+                ? [.. Enumerable.Range(1, Months).Select(m => ShareOf(previewed.Payers[m - 1].Payers, member))]
+                : storedShare;
+            if (share.All(s => s == 0m) && storedShare.All(s => s == 0m) && !Enumerable.Range(1, Months).Any(m => own.ForLine(id, m) is not null))
             {
                 continue;
             }
 
+            decimal[] now = [.. planned.Select((amount, i) => amount * share[i])];
+            decimal[] was = [.. stored.Select((amount, i) => amount * storedShare[i])];
             lines.Add(new ViewLine(
-                line.Id,
-                line.Name,
-                line.CategoryId,
-                line.Direction,
-                [.. planned.Select((amount, i) => amount * share[i])],
-                [.. Enumerable.Range(1, Months).Select(m => ActualOf(line, m, planned[m - 1], share[m - 1], actuals.Household, own))]));
+                id,
+                line?.Name ?? previewed!.Name,
+                line?.CategoryId ?? previewed!.CategoryId,
+                line?.Direction ?? previewed!.Direction,
+                now,
+                previewed is { IsNew: true }
+                    ? new decimal?[Months]
+                    : [.. Enumerable.Range(1, Months).Select(m => ActualOf(id, line!.CategoryId, m, planned[m - 1], share[m - 1], actuals.Household, own))],
+                Differing(now, was),
+                previewed?.ProposalId));
         }
 
         return new BudgetView(member, payslips, lines, TotalsOf(payslips, lines, own));
@@ -142,7 +184,9 @@ public sealed record BudgetView(
                 group.First().CategoryId,
                 group.First().Direction,
                 SumMonths(group.Select(line => line.Planned)),
-                SumActuals(group.Select(line => line.Actual))))
+                SumActuals(group.Select(line => line.Actual)),
+                Differing(SumMonths(group.Select(line => line.Planned)), SumMonths(group.Select(line => line.StoredPlanned ?? line.Planned))),
+                group.Select(line => line.ProposalId).FirstOrDefault(proposal => proposal is not null)))
             .OrderBy(line => line.Direction)
             .ThenBy(line => line.Name)];
 
@@ -156,23 +200,27 @@ public sealed record BudgetView(
                 SumMonths(views.Select(view => view.Totals.ExpensesPlanned)),
                 SumMonths(views.Select(view => view.Totals.ExpensesActual)),
                 SumMonths(views.Select(view => view.Totals.NetPlanned)),
-                SumMonths(views.Select(view => view.Totals.NetActual))));
+                SumMonths(views.Select(view => view.Totals.NetActual)),
+                Differing(SumMonths(views.Select(view => view.Totals.IncomePlanned)), SumMonths(views.Select(view => view.Totals.StoredIncomePlanned ?? view.Totals.IncomePlanned))),
+                Differing(SumMonths(views.Select(view => view.Totals.ExpensesPlanned)), SumMonths(views.Select(view => view.Totals.StoredExpensesPlanned ?? view.Totals.ExpensesPlanned))),
+                Differing(SumMonths(views.Select(view => view.Totals.NetPlanned)), SumMonths(views.Select(view => view.Totals.StoredNetPlanned ?? view.Totals.NetPlanned)))));
     }
 
-    private static ViewPayslip PayslipView(Budget.Entities.Budget budget, Payslip payslip, Actuals household, Actuals own)
+    private static ViewPayslip PayslipView(Budget.Entities.Budget budget, Payslip payslip, Actuals household, Actuals own, PlanPreview? preview)
     {
         List<ViewPayslipLine> lines = [];
         foreach (Line line in budget.Lines.Where(l => l.PayslipId == payslip.Id || l.Id == payslip.NetPayLineId).OrderBy(l => l.Id == payslip.NetPayLineId).ThenBy(l => l.PayslipKind).ThenBy(l => l.Name))
         {
             bool isNetPay = line.Id == payslip.NetPayLineId;
-            decimal[] planned = PlannedMonths(line);
+            decimal[] planned = PlannedMonths(line, preview);
+            IReadOnlyList<decimal>? stored = Differing(planned, PlannedMonths(line));
 
             // Only net pay takes payments: every other payslip line's plan stands in as its actual
             decimal?[] actual = isNetPay
-                ? [.. Enumerable.Range(1, Months).Select(m => ActualOf(line, m, planned[m - 1], 1m, household, own))]
+                ? [.. Enumerable.Range(1, Months).Select(m => ActualOf(line.Id, line.CategoryId, m, planned[m - 1], 1m, household, own))]
                 : [.. planned.Select(amount => (decimal?)amount)];
             lines.Add(new ViewPayslipLine(
-                new ViewLine(line.Id, line.Name, line.CategoryId, line.Direction, planned, actual),
+                new ViewLine(line.Id, line.Name, line.CategoryId, line.Direction, planned, actual, stored),
                 line.PayslipKind,
                 isNetPay));
         }
@@ -190,7 +238,8 @@ public sealed record BudgetView(
             payslip.Name,
             lines,
             taxable,
-            lines.Single(l => l.IsNetPay).Line.Planned);
+            lines.Single(l => l.IsNetPay).Line.Planned,
+            lines.Single(l => l.IsNetPay).Line.StoredPlanned);
     }
 
     private static ViewTotals TotalsOf(List<ViewPayslip> payslips, List<ViewLine> lines, Actuals own)
@@ -210,13 +259,20 @@ public sealed record BudgetView(
             .Select((amount, i) => (amount ?? 0m) + own.UnsortedTotal(i + 1))
             .ToArray();
 
+        decimal[] storedIncome = SumMonths(income.Select(l => l.StoredPlanned ?? l.Planned));
+        decimal[] storedExpenses = SumMonths(expenses.Select(l => l.StoredPlanned ?? l.Planned));
+        decimal[] netPlanned = [.. incomePlanned.Select((amount, i) => amount - expensesPlanned[i])];
+
         return new ViewTotals(
             incomePlanned,
             incomeActual,
             expensesPlanned,
             expensesActual,
-            [.. incomePlanned.Select((amount, i) => amount - expensesPlanned[i])],
-            [.. incomeActual.Select((amount, i) => amount - expensesActual[i])]);
+            netPlanned,
+            [.. incomeActual.Select((amount, i) => amount - expensesActual[i])],
+            Differing(incomePlanned, storedIncome),
+            Differing(expensesPlanned, storedExpenses),
+            Differing(netPlanned, [.. storedIncome.Select((amount, i) => amount - storedExpenses[i])]));
     }
 
     private static decimal[] PlannedMonths(Line line, PlanPreview? preview = null)
@@ -238,26 +294,22 @@ public sealed record BudgetView(
         return planned;
     }
 
-    // A member's share of a line in a month, from 0 to 1
-    private static decimal ShareOf(Line line, UserId member, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths, PlanPreview? preview = null)
-    {
-        PreviewedLine? previewed = preview?.Lines.FirstOrDefault(l => l.Id == line.Id && !l.IsNew);
-        IReadOnlyList<Payer> payers = previewed is { Payers.Count: > 0 }
-            ? previewed.Payers[month - 1].Payers
-            : line.PayersFor(month, triggerMonths);
+    // A member's share of a line, from 0 to 1, when these members pay it
+    private static decimal ShareOf(IReadOnlyList<Payer> payers, UserId member) =>
+        payers.Where(payer => payer.UserId == member).Sum(payer => payer.Percent) / 100m;
 
-        return payers.Where(payer => payer.UserId == member).Sum(payer => payer.Percent) / 100m;
-    }
+    // The figures a preview replaces, or null when it changes none of them
+    private static IReadOnlyList<decimal>? Differing(decimal[] now, decimal[] stored) => now.SequenceEqual(stored) ? null : stored;
 
-    private static decimal? ActualOf(Line line, int month, decimal planned, decimal share, Actuals household, Actuals own)
+    private static decimal? ActualOf(LineId line, CategoryId category, int month, decimal planned, decimal share, Actuals household, Actuals own)
     {
-        LineActual? actual = household.ActualFor(line.Id, line.CategoryId, month, planned);
+        LineActual? actual = household.ActualFor(line, category, month, planned);
         if (actual is null)
         {
             return null;
         }
 
-        return actual.Value.IsStandIn ? planned * share : own.ForLine(line.Id, month) ?? 0m;
+        return actual.Value.IsStandIn ? planned * share : own.ForLine(line, month) ?? 0m;
     }
 
     private static decimal[] SumMonths(IEnumerable<IReadOnlyList<decimal>> months)
