@@ -129,16 +129,16 @@ internal static class BudgetWork
         PlanDto? stored = await plans.GetAsync(year, cancellationToken);
         if (ids.Count == 0 || stored is null)
         {
-            return new BudgetPageState(stored, stored, work, []);
+            return new BudgetPageState(stored, stored, work, [], []);
         }
 
         Result<PlanDto, BudgetError> preview = await plans.GetAsync(year, ids, cancellationToken);
         if (preview.IsFailure)
         {
-            return new BudgetPageState(stored, stored, BudgetWorkState.Plan, []);
+            return new BudgetPageState(stored, stored, BudgetWorkState.Plan, [], []);
         }
 
-        return new BudgetPageState(preview.Value, work.Proposal is null ? stored : preview.Value, work, on);
+        return new BudgetPageState(preview.Value, work.Proposal is null ? stored : preview.Value, work, on, ids);
     }
 
     /// <summary>
@@ -190,4 +190,11 @@ internal sealed record BudgetWorkState(ProposalDto? Proposal, bool Lost)
 /// plan, so saving a form doesn't commit a preview.</param>
 /// <param name="Work">What the member is working on.</param>
 /// <param name="On">The proposals switched on, first switched on first.</param>
-internal sealed record BudgetPageState(PlanDto? Plan, PlanDto? FormPlan, BudgetWorkState Work, IReadOnlyList<Guid> On);
+/// <param name="Previewed">The proposals the plan was previewed with: the ones switched on in order, then the one being
+/// worked on if it isn't among them. The month table previews the same list. Empty when nothing is previewed.</param>
+internal sealed record BudgetPageState(
+    PlanDto? Plan,
+    PlanDto? FormPlan,
+    BudgetWorkState Work,
+    IReadOnlyList<Guid> On,
+    IReadOnlyList<Guid> Previewed);

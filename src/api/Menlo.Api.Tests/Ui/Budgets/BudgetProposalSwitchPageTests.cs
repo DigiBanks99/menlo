@@ -485,7 +485,126 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         (await setup.RatesAsync()).Skip(6).ShouldAllBe(amount => amount == 1000m);
     }
 
+    // ---- The month table ----
+
+    [Test]
+    public async Task TheMonthTableStrikesThroughTheStoredPlanAndNetWhereASwitchedOnProposalChangesThem()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SwitchOnAsync(setup.Raise);
+
+        IHtmlDocument page = await setup.PageAsync("&month=8");
+        IElement rates = MonthLine(page, "Rates");
+        IElement net = page.ByTestId("budget-month-net");
+
+        Plain(rates.ByTestId("budget-month-planned").TextContent).ShouldEndWith("R 1 200.00");
+        Plain(rates.ByTestId("budget-month-planned-was").TextContent).ShouldBe("Was R 1 000.00");
+        Plain(rates.ByTestId("budget-month-ytd-was").TextContent).ShouldBe("Was R 2 000.00");
+        Plain(rates.ByTestId("budget-month-ytd-planned").TextContent).ShouldBe("R 2 400.00");
+        Plain(rates.ByTestId("budget-month-variance").TextContent).ShouldBe(string.Empty);
+        MonthLine(page, "Water").FindByTestId("budget-month-planned-was").ShouldBeNull();
+        Plain(net.ByTestId("budget-month-planned").TextContent).ShouldEndWith("R 3 500.00");
+        Plain(net.ByTestId("budget-month-ytd-was").TextContent).ShouldBe("Was R 7 400.00");
+        page.QuerySelectorAll("[data-testid='budget-month-category']")
+            .ShouldContain(category => category.FindByTestId("budget-month-planned-was") != null);
+        (await setup.RatesAsync())[6].ShouldBe(1000m);
+    }
+
+    [Test]
+    public async Task TheMonthTableOfTheProposalBeingWorkedOnShowsItsChange()
+    {
+        await using Setup setup = await SetupAsync();
+        (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/proposals/{setup.Raise}/work")).EnsureSuccessStatusCode();
+
+        IHtmlDocument page = await setup.PageAsync("&month=8");
+
+        Plain(MonthLine(page, "Rates").ByTestId("budget-month-planned-was").TextContent).ShouldBe("Was R 1 000.00");
+        Plain(page.ByTestId("budget-month-net").ByTestId("budget-month-planned-was").TextContent).ShouldBe("Was R 3 700.00");
+    }
+
+    [Test]
+    public async Task TheMonthTableShowsTheStoredPlanOnlyWhenNothingIsSwitchedOnOrWorkedOn()
+    {
+        await using Setup setup = await SetupAsync();
+
+        IHtmlDocument page = await setup.PageAsync("&month=8");
+
+        page.ByTestId("budget-month-table").ShouldNotBeNull();
+        page.FindByTestId("budget-month-planned-was").ShouldBeNull();
+        page.FindByTestId("budget-month-ytd-was").ShouldBeNull();
+        page.FindByTestId("budget-month-proposed").ShouldBeNull();
+        Plain(MonthLine(page, "Rates").ByTestId("budget-month-planned").TextContent).ShouldBe("R 1 000.00");
+    }
+
+    [Test]
+    public async Task AFrozenMonthInTheMonthTableShowsOnlyStoredFigures()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SwitchOnAsync(setup.Raise);
+
+        IHtmlDocument page = await setup.PageAsync("&month=6");
+
+        page.FindByTestId("budget-month-planned-was").ShouldBeNull();
+        page.FindByTestId("budget-month-ytd-was").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task OnlyTheFirstOfTwoClashingProposalsChangesTheMonthTable()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SwitchOnAsync(setup.Raise);
+        await setup.SwitchOnAsync(setup.Lower);
+
+        IHtmlDocument page = await setup.PageAsync("&month=11");
+        IElement rates = MonthLine(page, "Rates");
+
+        Plain(rates.ByTestId("budget-month-planned").TextContent).ShouldEndWith("R 1 200.00");
+        Plain(rates.ByTestId("budget-month-planned").TextContent).ShouldNotContain("800.00");
+    }
+
+    [Test]
+    public async Task ANewLineAProposalStagesIsInTheMonthTableLabelledAndWithoutAnActual()
+    {
+        await using Setup setup = await SetupAsync();
+        HttpResponseMessage created = await setup.Client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/proposals",
+            new CreateProposalRequest("Add gym"),
+            Cancellation);
+        ProposalDto proposal = (await created.Content.ReadFromJsonAsync<ProposalDto>(new JsonSerializerOptions(JsonSerializerDefaults.Web), Cancellation))!;
+        HttpResponseMessage staged = await setup.Client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/proposals/{proposal.Id}/changes",
+            new StageProposalChangeRequest(
+                ProposalChangeKind.NewLine,
+                null,
+                0,
+                0m,
+                Line: new AddLineRequest(setup.Category, "Gym", LineDirection.Expense, LineType.Fixed, [new PayerDto(setup.Member, 100)], new BeneficiaryDto(Household: true))),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web),
+            Cancellation);
+        staged.EnsureSuccessStatusCode();
+        Guid gymId = (await staged.Content.ReadFromJsonAsync<ProposalChangeDto>(new JsonSerializerOptions(JsonSerializerDefaults.Web), Cancellation))!.LineId!.Value;
+        (await setup.Client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/proposals/{proposal.Id}/changes",
+            new StageProposalChangeRequest(ProposalChangeKind.DatedChange, gymId, 8, 450m),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web),
+            Cancellation)).EnsureSuccessStatusCode();
+        await setup.SwitchOnAsync(proposal.Id);
+
+        IHtmlDocument page = await setup.PageAsync("&month=8");
+        IElement gym = MonthLine(page, "Gym");
+
+        Plain(gym.ByTestId("budget-month-planned").TextContent).ShouldBe("R 450.00");
+        gym.ByTestId("budget-month-proposed").TextContent.Trim().ShouldBe("New in the proposal");
+        gym.FindByTestId("budget-month-actual-amount").ShouldBeNull();
+        gym.FindByTestId("budget-month-planned-was").ShouldBeNull();
+        Plain(page.ByTestId("budget-month-net").ByTestId("budget-month-planned").TextContent).ShouldEndWith("R 3 250.00");
+    }
+
     // ---- Helpers ----
+
+    private static IElement MonthLine(IHtmlDocument page, string name) =>
+        page.QuerySelectorAll("[data-testid='budget-month-line']")
+            .Single(row => row.ByTestId("budget-month-name").TextContent.Trim() == name);
 
     private static IElement Row(IHtmlDocument page, string name) =>
         page.QuerySelectorAll("[data-testid='budget-proposal']")
@@ -567,7 +686,7 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
                 Cancellation)).EnsureSuccessStatusCode();
         }
 
-        Setup setup = new(factory, client, year, categoryId, rates, water, service);
+        Setup setup = new(factory, client, year, categoryId, rates, water, service) { Member = member.Id.Value };
         if (withLines)
         {
             setup.Raise = (await setup.AddProposalAsync("Raise rates", ProposalChangeKind.DatedChange, rates, 7, 1200m)).Id;
@@ -600,6 +719,8 @@ public sealed class BudgetProposalSwitchPageTests(PostgresApiFixture fixture) : 
         public Guid Category => category;
 
         public Guid Service => service;
+
+        public Guid Member { get; init; }
 
         public Guid Raise { get; set; }
 

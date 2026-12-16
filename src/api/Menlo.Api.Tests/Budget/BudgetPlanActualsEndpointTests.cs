@@ -308,6 +308,31 @@ public sealed class BudgetPlanActualsEndpointTests(PostgresApiFixture fixture) :
     }
 
     [Test]
+    public async Task APreviewOfAProposalTheBudgetDoesNotHaveIsRefusedAndTheJsonEndpointAnswersAsBefore()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        await SetUpHomeAsync(factory, client, year);
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        BudgetPlanHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+
+        CSharpFunctionalExtensions.Result<MonthTableDto, Menlo.Lib.Budget.Errors.BudgetError> unknown =
+            await handlers.GetMonthAsync(year, 3, Cancellation, [Guid.NewGuid()]);
+        CSharpFunctionalExtensions.Result<MonthTableDto, Menlo.Lib.Budget.Errors.BudgetError> none =
+            await handlers.GetMonthAsync(year, 3, Cancellation, []);
+        MonthTableDto json = await GetMonthAsync(client, year, 3);
+
+        unknown.IsFailure.ShouldBeTrue();
+        unknown.Error.ShouldBeOfType<Menlo.Lib.Budget.Errors.ProposalNotFoundError>();
+        none.IsSuccess.ShouldBeTrue();
+        JsonSerializer.Serialize(none.Value, Json).ShouldBe(JsonSerializer.Serialize(json, Json));
+        json.LineTypes.SelectMany(t => t.Lines).ShouldAllBe(l => l.StoredPlanned == null && l.StoredYearToDatePlanned == null && l.ProposalId == null);
+        json.Categories.ShouldAllBe(c => c.StoredPlanned == null && c.StoredYearToDatePlanned == null);
+        json.Net.StoredPlanned.ShouldBeNull();
+    }
+
+    [Test]
     public async Task AMonthThatIsNotAMonthOrAYearWithNoBudgetIsRefused()
     {
         int year = TestYears.Next();

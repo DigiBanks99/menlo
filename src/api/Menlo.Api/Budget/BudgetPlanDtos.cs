@@ -481,6 +481,11 @@ public sealed record MonthLineTypeDto(LineType LineType, IReadOnlyList<MonthLine
 /// <c>WellWorse</c>. A line under an unsorted split on its category isn't judged.</param>
 /// <param name="Text">What is off, such as <c>R270 over to date</c>, or <see langword="null"/> when there is nothing
 /// to say.</param>
+/// <param name="StoredPlanned">In a preview, what the plan stores for the month when a proposal changes it; otherwise
+/// <see langword="null"/>.</param>
+/// <param name="StoredYearToDatePlanned">In a preview, what the plan stores from January to this month when a proposal
+/// changes it; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
 public sealed record MonthLineDto(
     Guid Id,
     string Name,
@@ -493,7 +498,10 @@ public sealed record MonthLineDto(
     decimal YearToDatePlanned,
     decimal YearToDateActual,
     VarianceBand Band,
-    string? Text);
+    string? Text,
+    decimal? StoredPlanned = null,
+    decimal? StoredYearToDatePlanned = null,
+    Guid? ProposalId = null);
 
 /// <summary>
 /// A category in a month's table. Its figures are in its <paramref name="Direction"/>: an expense category shows what
@@ -511,6 +519,10 @@ public sealed record MonthLineDto(
 /// <param name="Unsorted">What is unsorted on it in this month, or <see langword="null"/> when nothing is.</param>
 /// <param name="Band">Its total against its total plan. It has no judgement text of its own.</param>
 /// <param name="Text">How much is unsorted, such as <c>R500 unsorted</c>, or <see langword="null"/>.</param>
+/// <param name="StoredPlanned">In a preview, what the plan stores for the month when a proposal changes it; otherwise
+/// <see langword="null"/>.</param>
+/// <param name="StoredYearToDatePlanned">In a preview, what the plan stores from January to this month when a proposal
+/// changes it; otherwise <see langword="null"/>.</param>
 public sealed record MonthCategoryDto(
     Guid Id,
     string Name,
@@ -523,7 +535,9 @@ public sealed record MonthCategoryDto(
     decimal YearToDateActual,
     decimal? Unsorted,
     VarianceBand Band,
-    string? Text);
+    string? Text,
+    decimal? StoredPlanned = null,
+    decimal? StoredYearToDatePlanned = null);
 
 /// <summary>
 /// A month's net: income less expenses, in rand.
@@ -534,10 +548,16 @@ public sealed record MonthCategoryDto(
 /// <param name="YearToDatePlanned">What is planned from January to this month.</param>
 /// <param name="YearToDateActual">The actuals from January to this month.</param>
 /// <param name="Band">The net's band, higher than planned being better. <c>NotKnown</c> until the month is over.</param>
+/// <param name="StoredPlanned">In a preview, what the plan stores for the month when a proposal changes it; otherwise
+/// <see langword="null"/>.</param>
+/// <param name="StoredYearToDatePlanned">In a preview, what the plan stores from January to this month when a proposal
+/// changes it; otherwise <see langword="null"/>.</param>
 public sealed record MonthNetDto(
     decimal Planned,
     decimal Actual,
     decimal Variance,
     decimal YearToDatePlanned,
     decimal YearToDateActual,
-    VarianceBand Band);
+    VarianceBand Band,
+    decimal? StoredPlanned = null,
+    decimal? StoredYearToDatePlanned = null);

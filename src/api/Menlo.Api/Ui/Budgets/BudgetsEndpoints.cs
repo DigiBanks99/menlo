@@ -75,7 +75,7 @@ internal static class BudgetsEndpoints
         BudgetDto? budget = await handlers.GetAsync(query.Year, cancellationToken);
         // While proposals are switched on, or one is worked on, the grid previews them
         BudgetPageState state = budget is null
-            ? new BudgetPageState(null, null, BudgetWorkState.Plan, [])
+            ? new BudgetPageState(null, null, BudgetWorkState.Plan, [], [])
             : await BudgetWork.PageAsync(context, query.Year, planHandlers, proposalHandlers, cancellationToken);
         PlanDto? plan = state.Plan;
         ProposalDto? working = state.Work.Proposal;
@@ -105,9 +105,18 @@ internal static class BudgetsEndpoints
             : (await agentHandlers.StatusAsync(query.Year, cancellationToken)).GetValueOrDefault();
 
         // The month's table is read through the same handler as the JSON endpoint, and only while the month is open
-        MonthTableDto? month = budget is not null && query.Month is { } openMonth
-            ? (await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken)).GetValueOrDefault()
-            : null;
+        // and previews the proposals the grid does; if they can't be previewed any more it shows the stored plan
+        MonthTableDto? month = null;
+        if (budget is not null && query.Month is { } openMonth)
+        {
+            Result<MonthTableDto, BudgetError> read = await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken, state.Previewed);
+            if (read.IsFailure && state.Previewed.Count > 0)
+            {
+                read = await planHandlers.GetMonthAsync(query.Year, openMonth, cancellationToken);
+            }
+
+            month = read.GetValueOrDefault();
+        }
 
         // The views are read through the same handlers as the JSON endpoints: the household's fills the picker, and the
         // one the query chose gives the nets and lines the page shows

@@ -20,6 +20,11 @@ namespace Menlo.Lib.Budget;
 /// <param name="YearToDateActual">The line's actuals from January to this month, stand-ins counted.</param>
 /// <param name="Band">The line's judgement band.</param>
 /// <param name="Text">What is off, or <see langword="null"/> when there is nothing to say.</param>
+/// <param name="StoredPlanned">In a preview, what the plan stores for the month when an applied proposal changes it;
+/// otherwise <see langword="null"/>.</param>
+/// <param name="StoredYearToDatePlanned">In a preview, what the plan stores from January to this month when an applied
+/// proposal changes it; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
 public sealed record MonthTableLine(
     LineId LineId,
     string Name,
@@ -33,7 +38,10 @@ public sealed record MonthTableLine(
     decimal YearToDatePlanned,
     decimal YearToDateActual,
     VarianceBand Band,
-    string? Text);
+    string? Text,
+    decimal? StoredPlanned = null,
+    decimal? StoredYearToDatePlanned = null,
+    ProposalId? ProposalId = null);
 
 /// <summary>
 /// A category in a month's table, with its lines' totals and the unsorted payments on it. A top-level category adds up
@@ -54,6 +62,10 @@ public sealed record MonthTableLine(
 /// <param name="Band">The category's band: its total against its total plan. A category has no judgement text of its
 /// own.</param>
 /// <param name="Text">How much is unsorted on the category in this month, or <see langword="null"/> when none is.</param>
+/// <param name="StoredPlanned">In a preview, what the plan stores for the category when an applied proposal changes
+/// it, in the category's direction; otherwise <see langword="null"/>.</param>
+/// <param name="StoredYearToDatePlanned">In a preview, what the plan stores for the category from January to this
+/// month when an applied proposal changes it; otherwise <see langword="null"/>.</param>
 public sealed record MonthTableCategory(
     CategoryId CategoryId,
     string Name,
@@ -66,7 +78,9 @@ public sealed record MonthTableCategory(
     decimal YearToDateActual,
     decimal? Unsorted,
     VarianceBand Band,
-    string? Text);
+    string? Text,
+    decimal? StoredPlanned = null,
+    decimal? StoredYearToDatePlanned = null);
 
 /// <summary>
 /// The net of a month: income less expenses.
@@ -77,13 +91,19 @@ public sealed record MonthTableCategory(
 /// <param name="YearToDatePlanned">What is planned from January to this month.</param>
 /// <param name="YearToDateActual">The actuals from January to this month.</param>
 /// <param name="Band">The net's band, with higher than planned better. It is grey until the month is over.</param>
+/// <param name="StoredPlanned">In a preview, what the plan stores for the month when an applied proposal changes it;
+/// otherwise <see langword="null"/>.</param>
+/// <param name="StoredYearToDatePlanned">In a preview, what the plan stores from January to this month when an applied
+/// proposal changes it; otherwise <see langword="null"/>.</param>
 public sealed record MonthTableNet(
     decimal Planned,
     decimal Actual,
     decimal Variance,
     decimal YearToDatePlanned,
     decimal YearToDateActual,
-    VarianceBand Band);
+    VarianceBand Band,
+    decimal? StoredPlanned = null,
+    decimal? StoredYearToDatePlanned = null);
 
 /// <summary>
 /// A month of a budget year laid out as a table: every line with its judgement, every category, and the net.
@@ -112,13 +132,17 @@ public sealed record MonthTable(
     /// <param name="categories">The budget's categories.</param>
     /// <param name="lines">The budget's lines, with their planned amounts.</param>
     /// <param name="actuals">What the year's payments add up to.</param>
+    /// <param name="preview">The plan with proposals switched on, or <see langword="null"/> for the stored plan. A
+    /// line it changes plans its previewed amounts, the stored ones are kept beside them, and a new line a proposal
+    /// stages is in the table with no actual. A frozen month keeps what is stored.</param>
     public static MonthTable Build(
         int year,
         int month,
         DateOnly currentMonth,
         IReadOnlyCollection<Category> categories,
         IReadOnlyCollection<Line> lines,
-        Actuals actuals)
+        Actuals actuals,
+        PlanPreview? preview = null)
     {
         BudgetMonthState state = BudgetCalendar.StateOf(year, month, currentMonth);
         int completedMonths = state switch
@@ -128,7 +152,12 @@ public sealed record MonthTable(
             _ => 0
         };
 
-        List<Row> rows = [.. lines.Select(line => Row.Of(line, actuals, year, month, state, completedMonths))];
+        Dictionary<LineId, PreviewedLine> previewed = preview?.Lines.Where(l => !l.IsNew).ToDictionary(l => l.Id) ?? [];
+        List<Row> rows =
+        [
+            .. lines.Select(line => Row.Of(line, previewed.GetValueOrDefault(line.Id), actuals, month, state, completedMonths)),
+            .. preview?.Lines.Where(l => l.IsNew).Select(line => Row.OfNew(line, month)) ?? []
+        ];
         List<MonthTableLine> lineRows = [.. rows.OrderBy(r => r.Line.LineType).ThenBy(r => r.Line.Name, StringComparer.OrdinalIgnoreCase).Select(r => r.ToTableLine())];
 
         List<MonthTableCategory> categoryRows = [];
@@ -168,6 +197,8 @@ public sealed record MonthTable(
 
         VarianceBand band = BandOf(state, anythingRecorded, direction, planned, actual);
         string? text = unsorted is { } amount && amount != 0 ? $"{FixedAndEventJudge.FormatRand(Math.Abs(amount))} unsorted" : null;
+        decimal storedPlanned = totals.StoredPlanned * flip;
+        decimal storedYearToDatePlanned = totals.StoredYearToDatePlanned * flip;
 
         return new MonthTableCategory(
             category.Id,
@@ -181,7 +212,9 @@ public sealed record MonthTable(
             totals.YearToDateActual * flip,
             unsorted,
             band,
-            text);
+            text,
+            storedPlanned != planned ? storedPlanned : null,
+            storedYearToDatePlanned != totals.YearToDatePlanned * flip ? storedYearToDatePlanned : null);
     }
 
     private static MonthTableNet NetRow(
@@ -207,7 +240,9 @@ public sealed record MonthTable(
             totals.Actual - totals.Planned,
             totals.YearToDatePlanned,
             totals.YearToDateActual,
-            band);
+            band,
+            totals.StoredPlanned != totals.Planned ? totals.StoredPlanned : null,
+            totals.StoredYearToDatePlanned != totals.YearToDatePlanned ? totals.StoredYearToDatePlanned : null);
     }
 
     private static VarianceBand BandOf(
@@ -239,22 +274,32 @@ public sealed record MonthTable(
         return sum;
     }
 
+    // The facts of a line a row needs, from a line of the plan or from a new line a proposal stages
+    private sealed record LineFacts(LineId Id, string Name, CategoryId CategoryId, LineDirection Direction, LineType LineType);
+
     // One line's figures for the month, worked out once and shared by its row and by the totals above it
     private sealed record Row(
-        Line Line,
+        LineFacts Line,
         decimal Planned,
+        decimal StoredPlanned,
         LineActual? Actual,
         decimal YearToDatePlanned,
+        decimal StoredYearToDatePlanned,
         decimal YearToDateActual,
-        LineJudgement Judgement)
+        LineJudgement Judgement,
+        ProposalId? ProposalId = null)
     {
-        public static Row Of(Line line, Actuals actuals, int year, int month, BudgetMonthState state, int completedMonths)
+        public static Row Of(Line stored, PreviewedLine? previewed, Actuals actuals, int month, BudgetMonthState state, int completedMonths)
         {
-            decimal[] planned = new decimal[PlanCalculator.MonthsInYear];
-            foreach (PlannedAmount amount in line.PlannedAmounts)
+            LineFacts line = new(stored.Id, stored.Name, stored.CategoryId, stored.Direction, stored.LineType);
+            decimal[] storedPlanned = new decimal[PlanCalculator.MonthsInYear];
+            foreach (PlannedAmount amount in stored.PlannedAmounts)
             {
-                planned[amount.Month - 1] = amount.Amount.Amount;
+                storedPlanned[amount.Month - 1] = amount.Amount.Amount;
             }
+
+            // A previewed line plans its previewed amounts; the stored ones are kept to show beside them
+            decimal[] planned = previewed is null ? storedPlanned : AmountsOf(previewed, storedPlanned);
 
             // Months after this one are left out, so a provision is judged on what it has used by this month
             decimal?[] recorded =
@@ -280,10 +325,40 @@ public sealed record MonthTable(
             return new Row(
                 line,
                 planned[month - 1],
+                storedPlanned[month - 1],
                 actual,
                 planned.Take(month).Sum(),
+                storedPlanned.Take(month).Sum(),
                 yearToDateActual,
                 judgement);
+        }
+
+        // A new line a proposal stages has nothing stored, no actual and nothing to judge
+        public static Row OfNew(PreviewedLine line, int month)
+        {
+            decimal[] planned = AmountsOf(line, new decimal[PlanCalculator.MonthsInYear]);
+
+            return new Row(
+                new LineFacts(line.Id, line.Name, line.CategoryId, line.Direction, line.LineType),
+                planned[month - 1],
+                0m,
+                null,
+                planned.Take(month).Sum(),
+                0m,
+                0m,
+                LineJudgement.NotKnown,
+                line.ProposalId);
+        }
+
+        private static decimal[] AmountsOf(PreviewedLine line, decimal[] fallback)
+        {
+            decimal[] amounts = [.. fallback];
+            foreach (PreviewedMonth previewedMonth in line.Months)
+            {
+                amounts[previewedMonth.Month - 1] = previewedMonth.Amount.Amount;
+            }
+
+            return amounts;
         }
 
         public MonthTableLine ToTableLine() => new(
@@ -299,10 +374,13 @@ public sealed record MonthTable(
             YearToDatePlanned,
             YearToDateActual,
             Judgement.Band,
-            Judgement.Text);
+            Judgement.Text,
+            ProposalId is null && StoredPlanned != Planned ? StoredPlanned : null,
+            ProposalId is null && StoredYearToDatePlanned != YearToDatePlanned ? StoredYearToDatePlanned : null,
+            ProposalId);
 
         private static LineJudgement JudgeLine(
-            Line line,
+            LineFacts line,
             decimal[] planned,
             decimal?[] recorded,
             int completedMonths,
@@ -339,7 +417,9 @@ public sealed record MonthTable(
         decimal Planned,
         decimal Actual,
         decimal YearToDatePlanned,
-        decimal YearToDateActual)
+        decimal YearToDateActual,
+        decimal StoredPlanned,
+        decimal StoredYearToDatePlanned)
     {
         public static Totals Of(List<Row> rows, IReadOnlyList<CategoryId> scope, Actuals actuals, int month)
         {
@@ -351,7 +431,9 @@ public sealed record MonthTable(
                 rows.Sum(r => Sign(r) * r.Planned),
                 rows.Sum(r => Sign(r) * (r.Actual?.Amount ?? 0m)) - unsorted,
                 rows.Sum(r => Sign(r) * r.YearToDatePlanned),
-                rows.Sum(r => Sign(r) * r.YearToDateActual) - unsortedToDate);
+                rows.Sum(r => Sign(r) * r.YearToDateActual) - unsortedToDate,
+                rows.Sum(r => Sign(r) * r.StoredPlanned),
+                rows.Sum(r => Sign(r) * r.StoredYearToDatePlanned));
         }
     }
 }

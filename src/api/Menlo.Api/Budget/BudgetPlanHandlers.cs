@@ -1109,8 +1109,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     /// <param name="year">The calendar year.</param>
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The month's table, or why it can't be read: the year has no budget, or the month isn't a month.</returns>
-    public async Task<Result<MonthTableDto, BudgetError>> GetMonthAsync(int year, int month, CancellationToken cancellationToken)
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan. A line a proposal changes plans the previewed amount, with the stored one beside it.</param>
+    /// <returns>The month's table, or why it can't be read: the year has no budget, the month isn't a month, or the
+    /// budget has no such proposal.</returns>
+    public async Task<Result<MonthTableDto, BudgetError>> GetMonthAsync(
+        int year,
+        int month,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
     {
         if (month is < 1 or > PlanCalculator.MonthsInYear)
         {
@@ -1123,14 +1130,28 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        PlanPreview? preview = null;
+        if (proposalIds is { Count: > 0 })
+        {
+            Result<PlanPreview, BudgetError> previewed = budget.Preview(proposalIds.Select(id => new ProposalId(id)), currentMonth);
+            if (previewed.IsFailure)
+            {
+                return previewed.Error;
+            }
+
+            preview = previewed.Value;
+        }
+
         Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
         MonthTable table = MonthTable.Build(
             year,
             month,
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            currentMonth,
             budget.Categories,
             budget.Lines,
-            actuals);
+            actuals,
+            preview);
 
         return new MonthTableDto(
             table.Year,
@@ -1154,7 +1175,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                                 line.YearToDatePlanned,
                                 line.YearToDateActual,
                                 line.Band,
-                                line.Text))
+                                line.Text,
+                                line.StoredPlanned,
+                                line.StoredYearToDatePlanned,
+                                line.ProposalId?.Value))
                         ]))
             ],
             [
@@ -1170,7 +1194,9 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                     category.YearToDateActual,
                     category.Unsorted,
                     category.Band,
-                    category.Text))
+                    category.Text,
+                    category.StoredPlanned,
+                    category.StoredYearToDatePlanned))
             ],
             new MonthNetDto(
                 table.Net.Planned,
@@ -1178,7 +1204,9 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                 table.Net.Variance,
                 table.Net.YearToDatePlanned,
                 table.Net.YearToDateActual,
-                table.Net.Band));
+                table.Net.Band,
+                table.Net.StoredPlanned,
+                table.Net.StoredYearToDatePlanned));
     }
 
     private static PreviewProposalDto ToDto(PreviewedProposal proposal) => new(

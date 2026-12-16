@@ -135,9 +135,18 @@ public sealed record BudgetMonthTableModel(
     }
 
     // The month's figures of a set of lines added up: what only a net pay counts in, and what a payslip's other lines never do
-    private sealed record Sum(decimal Planned, decimal? Actual, decimal YearToDatePlanned, decimal YearToDateActual, bool Recorded, bool HasLines, bool NotStandIn)
+    private sealed record Sum(
+        decimal Planned,
+        decimal? Actual,
+        decimal YearToDatePlanned,
+        decimal YearToDateActual,
+        bool Recorded,
+        bool HasLines,
+        bool NotStandIn,
+        decimal StoredPlanned,
+        decimal StoredYearToDatePlanned)
     {
-        public static Sum None { get; } = new(0m, null, 0m, 0m, false, false, false);
+        public static Sum None { get; } = new(0m, null, 0m, 0m, false, false, false, 0m, 0m);
 
         public bool StandIn => HasLines && !NotStandIn;
 
@@ -148,7 +157,9 @@ public sealed record BudgetMonthTableModel(
             left.YearToDateActual + right.YearToDateActual,
             left.Recorded || right.Recorded,
             left.HasLines || right.HasLines,
-            left.NotStandIn || right.NotStandIn);
+            left.NotStandIn || right.NotStandIn,
+            left.StoredPlanned + right.StoredPlanned,
+            left.StoredYearToDatePlanned + right.StoredYearToDatePlanned);
 
         public static Sum Of(MonthLineDto line) => new(
             line.Planned,
@@ -157,7 +168,9 @@ public sealed record BudgetMonthTableModel(
             line.YearToDateActual,
             line.Actual is not null && !line.IsStandIn,
             true,
-            !line.IsStandIn);
+            !line.IsStandIn,
+            line.ProposalId is null ? line.StoredPlanned ?? line.Planned : 0m,
+            line.ProposalId is null ? line.StoredYearToDatePlanned ?? line.YearToDatePlanned : 0m);
     }
 
     // What a row adds up to by itself: its lines, the net pay of its payslips and, in expenses, what is unsorted on it
@@ -180,7 +193,7 @@ public sealed record BudgetMonthTableModel(
         if (key == BudgetGridSection.ExpenseKey && categories.TryGetValue(row.Id, out MonthCategoryDto? category) && category.Unsorted is { } unsorted)
         {
             decimal toDate = row.UnsortedAmounts is { } months ? months.Take(table.Month).Sum(amount => amount ?? 0m) : unsorted;
-            sum += new Sum(0m, unsorted, 0m, toDate, true, false, true);
+            sum += new Sum(0m, unsorted, 0m, toDate, true, false, true, 0m, 0m);
         }
 
         return sum;
@@ -290,8 +303,13 @@ public sealed record BudgetMonthTableModel(
             sum.StandIn ? null : Signed(actual - sum.Planned),
             MoneyFormat.Rand(sum.YearToDatePlanned),
             MoneyFormat.Rand(sum.YearToDateActual),
-            BudgetActualCell.Of(0, band, isStandIn: false));
+            BudgetActualCell.Of(0, band, isStandIn: false),
+            PlannedWas: WasOf(sum.StoredPlanned, sum.Planned),
+            YearToDatePlannedWas: WasOf(sum.StoredYearToDatePlanned, sum.YearToDatePlanned));
     }
+
+    // The stored figure, shown struck through, only where a preview changes it
+    private static string? WasOf(decimal? stored, decimal planned) => stored is { } was && was != planned ? MoneyFormat.Rand(was) : null;
 
     // The net: income less expenses, in the month and to date
     private static BudgetMonthTableRow NetOf(Sum income, Sum expenses, BudgetMonthState state)
@@ -312,7 +330,11 @@ public sealed record BudgetMonthTableModel(
             standIn ? null : Signed(actual - planned),
             MoneyFormat.Rand(income.YearToDatePlanned - expenses.YearToDatePlanned),
             MoneyFormat.Rand(income.YearToDateActual - expenses.YearToDateActual),
-            BudgetActualCell.Of(0, band, isStandIn: false));
+            BudgetActualCell.Of(0, band, isStandIn: false),
+            PlannedWas: WasOf(income.StoredPlanned - expenses.StoredPlanned, planned),
+            YearToDatePlannedWas: WasOf(
+                income.StoredYearToDatePlanned - expenses.StoredYearToDatePlanned,
+                income.YearToDatePlanned - expenses.YearToDatePlanned));
     }
 
     // Without a category tree there is nothing to add up: the month's own net, as the read has it
@@ -328,7 +350,9 @@ public sealed record BudgetMonthTableModel(
             netStandIn ? null : Signed(net.Variance),
             MoneyFormat.Rand(net.YearToDatePlanned),
             MoneyFormat.Rand(net.YearToDateActual),
-            BudgetActualCell.Of(0, net.Band, isStandIn: false));
+            BudgetActualCell.Of(0, net.Band, isStandIn: false),
+            PlannedWas: WasOf(net.StoredPlanned, net.Planned),
+            YearToDatePlannedWas: WasOf(net.StoredYearToDatePlanned, net.YearToDatePlanned));
     }
 
     // A payslip's row is its net pay, judged like a line; the rows under it are its parts, for information
@@ -350,7 +374,9 @@ public sealed record BudgetMonthTableModel(
             ToggleUrl: payslip.ToggleUrl,
             Under: under,
             Judgement: net.IsStandIn ? null : net.Text is { } text ? RandsIn(text) : band.BandLabel,
-            HasText: !net.IsStandIn && net.Text is not null);
+            HasText: !net.IsStandIn && net.Text is not null,
+            PlannedWas: WasOf(net.StoredPlanned, net.Planned),
+            YearToDatePlannedWas: WasOf(net.StoredYearToDatePlanned, net.YearToDatePlanned));
     }
 
     private static BudgetMonthTableRow Info(string kind, string name, string planned, string under, string? detail = null, bool isTotal = false) => new(
@@ -383,7 +409,10 @@ public sealed record BudgetMonthTableModel(
             TypeLabel: row.TypeLabel,
             Note: row.Note,
             Judgement: line.IsStandIn ? null : line.Text is { } text ? RandsIn(text) : band.BandLabel,
-            HasText: !line.IsStandIn && line.Text is not null);
+            HasText: !line.IsStandIn && line.Text is not null,
+            PlannedWas: WasOf(line.StoredPlanned, line.Planned),
+            YearToDatePlannedWas: WasOf(line.StoredYearToDatePlanned, line.YearToDatePlanned),
+            ProposedLabel: line.ProposalId is null ? null : "New in the proposal");
     }
 
     // The judgement's amounts come as "R1 270"; they show as the table's other amounts do, "R 1 270.00"
@@ -436,6 +465,11 @@ public sealed record BudgetMonthTableModel(
 /// <param name="HasText">Whether <paramref name="Judgement"/> is what is off, not just the band in words.</param>
 /// <param name="DetailKind">For a payslip's line, its kind, such as "earning"; "taxable" or "net" for its totals.</param>
 /// <param name="IsTotal">For a payslip's line, whether it is a total: taxable income or net pay.</param>
+/// <param name="PlannedWas">In a preview, the plan's own planned amount, shown struck through, when a proposal changes it;
+/// otherwise null.</param>
+/// <param name="YearToDatePlannedWas">In a preview, the plan's own year-to-date planned amount when a proposal changes
+/// it; otherwise null.</param>
+/// <param name="ProposedLabel">"New in the proposal" for a line that exists only in a proposal; otherwise null.</param>
 public sealed record BudgetMonthTableRow(
     string Kind,
     string Name,
@@ -454,7 +488,10 @@ public sealed record BudgetMonthTableRow(
     string? Judgement = null,
     bool HasText = false,
     string? DetailKind = null,
-    bool IsTotal = false)
+    bool IsTotal = false,
+    string? PlannedWas = null,
+    string? YearToDatePlannedWas = null,
+    string? ProposedLabel = null)
 {
     /// <summary>Whether the row has figures of its own to judge: a heading and a payslip's information rows have none.</summary>
     public bool HasFigures => Kind is not ("section" or "payslip-heading" or "payslip-line");
