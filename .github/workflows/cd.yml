@@ -121,7 +121,7 @@ jobs:
   # ============================================================================
   # Download Certificate from Key Vault
   # ============================================================================
-  # Downloads the certificate for use by the home server deployment
+  # Downloads the certificate for use by the production deployment
 
   download-certificate:
     name: Download Certificate
@@ -188,11 +188,11 @@ jobs:
           if-no-files-found: error
 
   # ============================================================================
-  # Deploy to Home Server
+  # Deploy to the production VM
   # ============================================================================
 
-  deploy-to-home-server:
-    name: Deploy to Home Server
+  deploy-to-production:
+    name: Deploy to Production
     runs-on: [self-hosted, menlo-deploy]
     # Self-hosted jobs otherwise run for up to 5 days and hold the deploy concurrency group
     timeout-minutes: 20
@@ -406,8 +406,8 @@ jobs:
     name: Post-Deployment Checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [resolve-image, deploy-to-home-server]
-    if: ${{ !cancelled() && needs.deploy-to-home-server.result == 'success' }}
+    needs: [resolve-image, deploy-to-production]
+    if: ${{ !cancelled() && needs.deploy-to-production.result == 'success' }}
 
     # Moves the main tag to the image that is now in production
     permissions:

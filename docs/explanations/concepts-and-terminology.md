@@ -120,7 +120,7 @@ As an alternative we have the **Blueberry Muffin Pattern**:
 
 **Implementation**:
 
-- **Local Models**: llama.cpp serving Qwen3.5-4B on the home server
+- **Local Models**: llama.cpp serving Qwen3.5-4B on the production VM
 - **Cloud AI only when needed**: Household data goes to an external AI service only when local processing can't do the job
 - **Household Data Sovereignty**: Financial and personal data stays under the household's control
 - **Cost Control**: No per-token or usage-based AI costs
@@ -140,7 +140,7 @@ As an alternative we have the **Blueberry Muffin Pattern**:
 
 - **Server-Rendered UI**: The API renders the UI as HTML and serves it from the same origin, so one deploy ships both
 - **Secure Tunnel**: Cloudflare Tunnel eliminates static IP requirement
-- **Local Backend**: Home server provides full data control and AI processing
+- **Self-hosted Backend**: A VM the household controls provides full data control and AI processing
 - **Cost Optimization**: ~80% cost reduction vs. full cloud hosting
 
 ### "Cost-Conscious Experimentation"
@@ -197,7 +197,6 @@ As an alternative we have the **Blueberry Muffin Pattern**:
 
 **Factors**:
 
-- **Load Shedding**: Power reliability considerations for home server hosting
 - **Internet Costs**: Data usage optimization for mobile family members
 - **Latency**: Johannesburg-based Cloudflare presence for optimal performance
 - **ISP Options**: Fiber, LTE, and fixed wireless considerations
@@ -363,8 +362,8 @@ This guide serves multiple audiences and use cases:
 | **Blueberry Muffin AI**            | AI embedded throughout workflows, not as separate features     |
 | **CFO-COO Dynamic**                | Strategic (CFO) vs operational (COO) roles                     |
 | **Natural Workflow Preservation**  | Enhancing existing workflows rather than replacing them        |
-| **Privacy-First Local AI**         | AI on the home server where it can; external only when needed  |
-| **Hybrid Cloud-Local**             | Frontend in cloud, backend/data on home server                 |
+| **Privacy-First Local AI**         | AI on the production VM where it can; external only if needed   |
+| **Hybrid Cloud-Local**             | Cloudflare at the edge, backend/data on a self-hosted VM        |
 | **Cost-Conscious Experimentation** | Low-cost validation before scaling investment                  |
 | **Contextual Intelligence**        | AI that understands cross-domain relationships                 |
 | **Correction-Based Learning**      | AI improvement through user feedback loops                     |

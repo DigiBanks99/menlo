@@ -147,15 +147,14 @@ See [ADR-007](../decisions/adr-007-server-rendered-ui.md) and [UI Architecture](
 **ARCHITECTURAL DECISION**: **Hybrid Cloud-Local Architecture** (per [ADR-001](../decisions/adr-001-hosting-strategy.md), with the UI served by the API per [ADR-005](../decisions/adr-005-bundled-spa-hosting.md) and [ADR-007](../decisions/adr-007-server-rendered-ui.md))
 
 ```md
-[Browser] → [Cloudflare Tunnel] → [Home Server]
+[Browser] → [Cloudflare Tunnel] → [Production VM]
                (Secure Proxy)     (API + server-rendered UI + AI)
 ```
 
 **Benefits**:
 
-- **Cost Control**: ~R165-365/month total hosting cost
-- **Privacy First**: All data and AI processing remains local
-- **Global Performance**: CDN-distributed frontend
+- **Cost Control**: an Oracle Cloud free-tier Arm VM, with no hosting cost ([ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md))
+- **Self-hosted**: All data and AI processing stays on the VM, with no third-party service
 - **Security**: No exposed IP addresses or ports
 
 ### Technology Constraints
@@ -287,12 +286,12 @@ The application is explicitly designed for family-scale usage:
 
 ### Resource Constraints
 
-**Home Server Specifications** (minimum):
+**Production VM Specifications** (minimum):
 
 - **CPU**: 4 cores, 2.5GHz (for llama.cpp model inference)
 - **Memory**: 16GB RAM (8GB for llama.cpp, 4GB for application, 4GB OS)
 - **Storage**: 100GB SSD (models, database, application)
-- **Network**: Stable broadband (for Cloudflare tunnel)
+- **Network**: Outbound internet access (for the Cloudflare tunnel)
 
 ### Performance Architecture Constraints
 
@@ -311,7 +310,7 @@ The application is explicitly designed for family-scale usage:
 
 ```mermaid
 flowchart TD
-    A[User] --> B[Azure AD Login] --> C[JWT Token] --> D[Home Server Validation] --> E[Authorized Access]
+    A[User] --> B[Azure AD Login] --> C[JWT Token] --> D[API Validation] --> E[Authorized Access]
 ```
 
 **Authentication Flow**:
@@ -319,7 +318,7 @@ flowchart TD
 1. User opens the application, which the API serves through Cloudflare Tunnel
 2. Azure AD authentication redirect for unauthenticated users
 3. JWT token issued by Azure AD upon successful authentication
-4. Home server validates JWT token signature and claims
+4. The API validates JWT token signature and claims
 5. Policy-based authorization applied to API endpoints
 
 ### Authorization Model
@@ -378,7 +377,7 @@ main (production-ready)
 3. **Testing**: Unit tests, integration tests, and family acceptance testing
 4. **Pull Request**: Code review and automated testing
 5. **Merge to Main**: Triggers deployment pipeline
-6. **Production Deployment**: Automated deployment to home server
+6. **Production Deployment**: Automated deployment to the production VM
 
 ### CI/CD Pipeline Architecture
 
@@ -389,7 +388,7 @@ main (production-ready)
 ```md
 [Code Push] → [Build & Test] → [Container Build] → [Deploy to Production]
      ↓              ↓               ↓                    ↓
-  Trigger        Unit Tests     Docker Image         Home Server
+  Trigger        Unit Tests     Docker Image         Production VM
   Workflow      Integration     Push to Registry     Container Update
                 E2E Tests       Security Scan       Health Checks
 ```

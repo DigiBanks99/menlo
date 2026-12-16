@@ -57,7 +57,7 @@ The agent is part of every feature, not a separate one (see [The "Blueberry Muff
 - **Local AI preferred.** AI runs on the household's own server where it can. An external service is used only when local processing can't do the job.
 - **Phone and computer.** Every feature works on both, and Menlo can be installed on a phone.
 - **Real-time updates.** When one person changes something, everyone else sees it without refreshing.
-- **Cost-conscious hosting.** Menlo runs cheaply on a home server (see [ADR-004](../decisions/adr-004-linux-deployment-host.md)).
+- **Cost-conscious hosting.** Menlo runs on an Oracle Cloud free-tier VM, at no hosting cost (see [ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md)).
 - **Manual entry is acceptable.** Entering data by hand is fine for the MVP.
 - **South African context.** Rands, and South African tax, payroll and banking terms.
 

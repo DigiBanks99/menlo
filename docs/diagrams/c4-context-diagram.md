@@ -47,8 +47,8 @@ graph TB
 
 ### Hybrid Architecture
 
-- **Frontend**: Rendered by the API on the home server ([ADR-007](../decisions/adr-007-server-rendered-ui.md))
-- **Backend**: Home server via Cloudflare Tunnel  
+- **Frontend**: Rendered by the API on the production VM ([ADR-007](../decisions/adr-007-server-rendered-ui.md))
+- **Backend**: An Oracle Cloud free-tier Arm VM via Cloudflare Tunnel  
 - **Database**: PostgreSQL
 - **AI**: Local llama.cpp with Qwen3.5-4B
 - **Cost**: ~R165-365/month
