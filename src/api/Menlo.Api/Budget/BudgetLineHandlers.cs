@@ -39,29 +39,22 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        // A payslip line is for, and paid by, the payslip's owner unless told otherwise
-        PayslipId? payslipId = request.PayslipId is { } given ? new PayslipId(given) : null;
-        Payslip? payslip = payslipId is { } id ? budget.Payslips.FirstOrDefault(p => p.Id == id) : null;
-        if (payslipId is { } missing && payslip is null)
+        // A beneficiary and payers left out are for the budget to fill in: a payslip line takes its payslip's owner
+        Beneficiary? beneficiary = null;
+        if (request.Beneficiary is not null)
         {
-            return new PayslipNotFoundError(missing);
-        }
+            Result<Beneficiary, BudgetError> chosen = Choose(request.Beneficiary);
+            if (chosen.IsFailure)
+            {
+                return chosen.Error;
+            }
 
-        Result<Beneficiary, BudgetError> beneficiary = request.Beneficiary is null && payslip is not null
-            ? Beneficiary.ForMember(payslip.OwnerId)
-            : Choose(request.Beneficiary);
-        if (beneficiary.IsFailure)
-        {
-            return beneficiary.Error;
+            beneficiary = chosen.Value;
         }
 
         List<Payer> payers = ToPayers(request.Payers);
-        if (payers.Count == 0 && payslip is not null)
-        {
-            payers.Add(new Payer(payslip.OwnerId, 100));
-        }
-        IReadOnlySet<UserId> members = await SignedInAsync(payers, beneficiary.Value, cancellationToken);
-        IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary.Value, cancellationToken);
+        IReadOnlySet<UserId> members = await SignedInAsync(payers, beneficiary, cancellationToken);
+        IReadOnlySet<BeneficiaryTagId> tags = await ExistingAsync(beneficiary, cancellationToken);
 
         Result<Line, BudgetError> added = budget.AddLine(
             new NewLine(
@@ -70,11 +63,11 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.Direction,
                 request.LineType,
                 payers,
-                beneficiary.Value,
+                beneficiary,
                 request.CanBeCut,
                 request.RentalUnitId is { } unit ? new RentalUnitId(unit) : null,
                 true,
-                payslipId,
+                request.PayslipId is { } payslipId ? new PayslipId(payslipId) : null,
                 request.PayslipKind),
             members,
             tags,
