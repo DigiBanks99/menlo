@@ -432,10 +432,9 @@ public sealed record BudgetPageModel(
         ];
 
         IReadOnlyList<BudgetCategoryRow> planRows = BudgetPayslipGridRow.Attach(rows, view is null ? payslips : [], query, currentMonth);
-        IReadOnlyList<BudgetCategoryRow> shown = BudgetWhoFilter.Apply(
-            view is null ? planRows : BudgetPayslipGridRow.Attach(BudgetViewGrid.Apply(rows, view, currentMonth), payslips, query, currentMonth),
-            query.Who,
-            beneficiaries);
+        IReadOnlyList<BudgetCategoryRow> gridRows = view is null ? planRows : BudgetPayslipGridRow.Attach(BudgetViewGrid.Apply(rows, view, currentMonth), payslips, query, currentMonth);
+        IReadOnlyList<BudgetCategoryRow> shown = BudgetWhoFilter.Apply(gridRows, query.Who, beneficiaries);
+        BudgetViewPickerModel? picker = household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, planYearTile.Net, planYearTile.WasNet);
         IReadOnlyList<BudgetGridSection> sections = BudgetGridSections.Build(shown, query);
         IReadOnlyList<BudgetMonthTile> netRow = NetRowOf(query, [.. months, yearTile], sections);
 
@@ -460,8 +459,8 @@ public sealed record BudgetPageModel(
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
-            month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), planRows, query),
-            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, planYearTile.Net, planYearTile.WasNet),
+            month is null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), gridRows, query, view is null ? null : picker?.Current.Name),
+            picker,
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,
             sections,

@@ -173,6 +173,53 @@ public sealed record MonthTable(
         return new MonthTable(year, month, state, lineRows, categoryRows, NetRow(categories, rows, actuals, month, state));
     }
 
+    /// <summary>
+    /// Lays out a month of a view: the view's share of each line, with the actual its members paid or received, as the
+    /// view's year grid counts it. Variance, year to date, judgement, the category rows and the net are worked out as
+    /// <see cref="Build"/> works them out for whole lines. A view's table shows no unsorted payments.
+    /// </summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="categories">The budget's categories.</param>
+    /// <param name="lines">The view's lines with their twelve months of plan and actual, previewed or not. A line the
+    /// view's preview changes keeps its stored plan beside it, and a new line a proposal stages has no actual.</param>
+    /// <param name="covered">What the year's payments add up to for the household: an unsorted split on a line's
+    /// category turns its stand-in off for the judgement, as it does in the whole plan. <see langword="null"/> when no
+    /// payment is unsorted.</param>
+    public static MonthTable ForView(
+        int year,
+        int month,
+        DateOnly currentMonth,
+        IReadOnlyCollection<Category> categories,
+        IReadOnlyCollection<ViewLine> lines,
+        Actuals? covered = null)
+    {
+        covered ??= Actuals.None;
+        BudgetMonthState state = BudgetCalendar.StateOf(year, month, currentMonth);
+        int completedMonths = state switch
+        {
+            BudgetMonthState.Frozen => month,
+            BudgetMonthState.Current => month - 1,
+            _ => 0
+        };
+
+        List<Row> rows = [.. lines.Select(line => Row.OfView(line, covered, month, state, completedMonths))];
+        List<MonthTableLine> lineRows = [.. rows.OrderBy(r => r.Line.LineType).ThenBy(r => r.Line.Name, StringComparer.OrdinalIgnoreCase).Select(r => r.ToTableLine())];
+
+        List<MonthTableCategory> categoryRows = [];
+        foreach (Category top in categories.Where(c => c.IsTopLevel).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            categoryRows.Add(CategoryRow(top, [top.Id, .. Children(categories, top)], categories, rows, Actuals.None, month, state));
+            categoryRows.AddRange(Children(categories, top)
+                .Select(id => categories.Single(c => c.Id == id))
+                .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(child => CategoryRow(child, [child.Id], categories, rows, Actuals.None, month, state)));
+        }
+
+        return new MonthTable(year, month, state, lineRows, categoryRows, NetRow(categories, rows, Actuals.None, month, state));
+    }
+
     private static IEnumerable<CategoryId> Children(IReadOnlyCollection<Category> categories, Category top) =>
         categories.Where(c => c.ParentId == top.Id).Select(c => c.Id);
 
@@ -193,7 +240,7 @@ public sealed record MonthTable(
         decimal flip = direction == LineDirection.Income ? 1m : -1m;
         decimal planned = totals.Planned * flip;
         decimal actual = totals.Actual * flip;
-        bool anythingRecorded = unsorted is not null || inScope.Any(r => actuals.ForLine(r.Line.Id, month) is not null);
+        bool anythingRecorded = unsorted is not null || inScope.Any(r => r.Recorded);
 
         VarianceBand band = BandOf(state, anythingRecorded, direction, planned, actual);
         string? text = unsorted is { } amount && amount != 0 ? $"{FixedAndEventJudge.FormatRand(Math.Abs(amount))} unsorted" : null;
@@ -226,7 +273,7 @@ public sealed record MonthTable(
     {
         List<CategoryId> everyCategory = [.. categories.Select(c => c.Id)];
         Totals totals = Totals.Of(rows, everyCategory, actuals, month);
-        bool anythingRecorded = rows.Any(r => actuals.ForLine(r.Line.Id, month) is not null)
+        bool anythingRecorded = rows.Any(r => r.Recorded)
             || SumUnsorted(everyCategory, actuals, month, month) is not null;
 
         // The net is judged on a month that is over, and stays grey while it is open
@@ -287,6 +334,7 @@ public sealed record MonthTable(
         decimal StoredYearToDatePlanned,
         decimal YearToDateActual,
         LineJudgement Judgement,
+        bool Recorded,
         ProposalId? ProposalId = null)
     {
         public static Row Of(Line stored, PreviewedLine? previewed, Actuals actuals, int month, BudgetMonthState state, int completedMonths)
@@ -314,13 +362,7 @@ public sealed record MonthTable(
             // A line is covered by an unsorted split when its category has one by this month
             bool isUnsorted = Enumerable.Range(1, month).Any(m => actuals.UnsortedFor(line.CategoryId, m) is not null);
 
-            LineJudgement judgement = state == BudgetMonthState.Ahead
-                ? LineJudgement.NotKnown
-                : JudgeLine(line, planned, recorded, completedMonths, isUnsorted);
-            if (state == BudgetMonthState.Current && !isUnsorted && line.LineType != LineType.Provision)
-            {
-                judgement = WithThisMonth(judgement, line.Direction, planned[month - 1], recorded[month - 1]);
-            }
+            LineJudgement judgement = Judged(line, planned, recorded, month, state, completedMonths, isUnsorted);
 
             return new Row(
                 line,
@@ -330,7 +372,60 @@ public sealed record MonthTable(
                 planned.Take(month).Sum(),
                 storedPlanned.Take(month).Sum(),
                 yearToDateActual,
-                judgement);
+                judgement,
+                actuals.ForLine(line.Id, month) is not null);
+        }
+
+        // A line of a view: its share is the plan, and the actuals are what the view's members paid or received
+        public static Row OfView(ViewLine line, Actuals covered, int month, BudgetMonthState state, int completedMonths)
+        {
+            LineFacts facts = new(line.LineId, line.Name, line.CategoryId, line.Direction, line.LineType);
+            decimal[] planned = [.. line.Planned];
+            decimal[] stored = [.. line.StoredPlanned ?? line.Planned];
+            bool isNew = line.ProposalId is not null;
+            LineActual? actual = line.Actual[month - 1] is { } amount ? new LineActual(amount, line.StandIn[month - 1]) : null;
+            decimal yearToDateActual = Enumerable.Range(1, month).Sum(m => line.Actual[m - 1] ?? 0m);
+
+            // A stand-in is not recorded: only what its members paid or received is
+            decimal?[] recorded =
+            [
+                .. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+                    .Select(m => m <= month && !line.StandIn[m - 1] ? line.Actual[m - 1] : null)
+            ];
+            bool isUnsorted = Enumerable.Range(1, month).Any(m => covered.UnsortedFor(line.CategoryId, m) is not null);
+
+            return new Row(
+                facts,
+                planned[month - 1],
+                isNew ? 0m : stored[month - 1],
+                actual,
+                planned.Take(month).Sum(),
+                isNew ? 0m : stored.Take(month).Sum(),
+                yearToDateActual,
+                isNew ? LineJudgement.NotKnown : Judged(facts, planned, recorded, month, state, completedMonths, isUnsorted),
+                recorded[month - 1] is not null,
+                line.ProposalId);
+        }
+
+        // How a line stands: judged on the months that are over, and on what is certain in the current month
+        private static LineJudgement Judged(
+            LineFacts line,
+            decimal[] planned,
+            decimal?[] recorded,
+            int month,
+            BudgetMonthState state,
+            int completedMonths,
+            bool isUnsorted)
+        {
+            LineJudgement judgement = state == BudgetMonthState.Ahead
+                ? LineJudgement.NotKnown
+                : JudgeLine(line, planned, recorded, completedMonths, isUnsorted);
+            if (state == BudgetMonthState.Current && !isUnsorted && line.LineType != LineType.Provision)
+            {
+                judgement = WithThisMonth(judgement, line.Direction, planned[month - 1], recorded[month - 1]);
+            }
+
+            return judgement;
         }
 
         // A new line a proposal stages has nothing stored, no actual and nothing to judge
@@ -347,6 +442,7 @@ public sealed record MonthTable(
                 0m,
                 0m,
                 LineJudgement.NotKnown,
+                false,
                 line.ProposalId);
         }
 

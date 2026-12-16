@@ -88,4 +88,59 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
                 month.StoredExpensesPlanned,
                 month.StoredProfitPlanned))]);
     }
+
+    /// <summary>
+    /// Reads a month of a rental unit's view as a table: its utility recovery lines and its shares of the costs it
+    /// shares, with its profit as the net.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="rentalUnitId">The rental unit's ID.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan.</param>
+    /// <returns>The table, or why it can't be read: the month isn't a month, the year has no budget, there is no such
+    /// rental unit, or the budget has no such proposal.</returns>
+    public async Task<Result<MonthTableDto, BudgetError>> GetMonthAsync(
+        int year,
+        Guid rentalUnitId,
+        int month,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        RentalUnitId id = new(rentalUnitId);
+        if (!await context.RentalUnits.AsNoTracking().AnyAsync(u => u.Id == id, cancellationToken))
+        {
+            return new RentalUnitNotFoundError(id);
+        }
+
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        PlanPreview? preview = null;
+        if (proposalIds is { Count: > 0 })
+        {
+            Result<PlanPreview, BudgetError> previewed = budget.Preview(proposalIds.Select(proposal => new ProposalId(proposal)), currentMonth);
+            if (previewed.IsFailure)
+            {
+                return previewed.Error;
+            }
+
+            preview = previewed.Value;
+        }
+
+        Actuals actuals = await context.ReadActualsAsync(budget.Id, cancellationToken);
+        RentalView view = RentalView.Of(year, id, budget.Lines, actuals, currentMonth, budget.TriggerMonths, preview);
+
+        return MonthTableDto.From(MonthTable.ForView(year, month, currentMonth, budget.Categories, [.. view.Lines.Select(line => line.ToViewLine())], actuals));
+    }
 }

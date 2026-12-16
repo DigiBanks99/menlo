@@ -98,6 +98,103 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
         return ToDto(year, BudgetView.Personal(budget, member, actuals, previewed.Value), null);
     }
 
+    /// <summary>
+    /// Reads a month of the household view as a table: the sum of every member's share of each line, with the actual
+    /// they paid or received.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan.</param>
+    /// <returns>The table, or why it can't be read: the month isn't a month, the year has no budget, or the budget has no
+    /// such proposal.</returns>
+    public async Task<Result<MonthTableDto, BudgetError>> GetHouseholdMonthAsync(
+        int year,
+        int month,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Result<PlanPreview?, BudgetError> previewed = Preview(budget, proposalIds);
+        if (previewed.IsFailure)
+        {
+            return previewed.Error;
+        }
+
+        MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
+        List<UserId> members = await MembersOfAsync(budget, actuals, cancellationToken);
+        BudgetView household = BudgetView.Household([.. members.Select(member => BudgetView.Personal(budget, member, actuals, previewed.Value))]);
+
+        return MonthOf(budget, year, month, household, actuals);
+    }
+
+    /// <summary>
+    /// Reads a month of one member's view as a table: their share of each line they pay part of, with the actual they
+    /// paid or received.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="userId">The member's ID.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan.</param>
+    /// <returns>The table, or why it can't be read: the month isn't a month, the year has no budget, the member hasn't
+    /// signed in, or the budget has no such proposal.</returns>
+    public async Task<Result<MonthTableDto, BudgetError>> GetMemberMonthAsync(
+        int year,
+        Guid userId,
+        int month,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UserId member = new(userId);
+        if (!await users.Users.AsNoTracking().AnyAsync(user => user.Id == member, cancellationToken))
+        {
+            return new MemberNotFoundError(member);
+        }
+
+        Result<PlanPreview?, BudgetError> previewed = Preview(budget, proposalIds);
+        if (previewed.IsFailure)
+        {
+            return previewed.Error;
+        }
+
+        MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
+
+        return MonthOf(budget, year, month, BudgetView.Personal(budget, member, actuals, previewed.Value), actuals);
+    }
+
+    private MonthTableDto MonthOf(BudgetAggregate budget, int year, int month, BudgetView view, MemberActuals actuals) =>
+        MonthTableDto.From(MonthTable.ForView(
+            year,
+            month,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            budget.Categories,
+            view.TableLines,
+            actuals.Household));
+
     // The preview of the proposals, once, or none for the stored plan
     private Result<PlanPreview?, BudgetError> Preview(BudgetAggregate budget, IReadOnlyList<Guid>? proposalIds)
     {
