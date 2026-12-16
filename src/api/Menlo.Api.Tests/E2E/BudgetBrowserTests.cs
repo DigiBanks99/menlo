@@ -162,6 +162,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await page.GetByTestId("budget-rail-key").ClickAsync();
         await Expect(panel).ToBeVisibleAsync();
+        // The swap replaced the element under the pointer, so rest it on the panel first: leaving is then a move out of
+        // the panel, as it is for a person
+        await panel.HoverAsync();
         await page.Mouse.MoveAsync(5, 5);
         await Expect(panel).ToHaveCountAsync(0);
 
@@ -707,7 +710,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         int year = TestYears.Next();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
         IPage page = app.Page;
-        await HomeWithLinesAsync(app.Services, year);
+        User member = await HomeWithLinesAsync(app.Services, year);
         User other = await UserApiTestData.ProvisionUserAsync(
             app.Services,
             externalId: $"external-{Guid.NewGuid():N}",
@@ -734,22 +737,27 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await page.GetByTestId("budget-proposal-on-button").ClickAsync();
         await Expect(page.GetByTestId("budget-preview-banner")).ToContainTextAsync("Previewing Other pays rates");
 
-        await ChooseViewAsync("Budget Browser Member");
+        await ChooseViewAsync(member, "Budget Browser Member");
         await ItShouldMoveTheShareAwayFromTheFirstPayer();
 
-        await ChooseViewAsync("Other Payer");
+        await ChooseViewAsync(other, "Other Payer");
         await ItShouldMoveTheShareToTheSecondPayer();
 
-        await ChooseViewAsync("Household");
+        await ChooseViewAsync(null, "Household");
         await ItShouldLeaveTheHouseholdAlone();
 
         ItShouldNotHaveBrokenTheContentSecurityPolicy();
         ItShouldHaveLoggedNoBrowserError();
 
-        async Task ChooseViewAsync(string name)
+        // Members of other browser tests share the database and the display name, so a member is chosen by id
+        async Task ChooseViewAsync(User? who, string name)
         {
             await page.GetByTestId("budget-view-button").ClickAsync();
-            await page.GetByTestId("budget-view-choice").Filter(new() { HasText = name }).First.ClickAsync();
+            ILocator choices = page.GetByTestId("budget-view-choice");
+            ILocator choice = who is null
+                ? choices.Filter(new() { HasText = name }).First
+                : page.Locator($"[data-testid=budget-view-choice][href*='view={who.Id.Value}']");
+            await choice.ClickAsync();
             await Expect(page.GetByTestId("budget-view-current")).ToHaveTextAsync(name);
         }
 
@@ -1489,7 +1497,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     // A budget with a Home category holding two lines, committed from March: Rates at R1 800 and Water at R650
-    private static async Task HomeWithLinesAsync(IServiceProvider services, int year)
+    private static async Task<User> HomeWithLinesAsync(IServiceProvider services, int year)
     {
         CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
         User member = await UserApiTestData.ProvisionUserAsync(
@@ -1519,6 +1527,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         Guid rates = await AddLineAsync("Rates");
         (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(rates, 1800m), new LineAmountDto(water, 650m)]), cancellation))
             .IsSuccess.ShouldBeTrue();
+        return member;
     }
 
     [Test]
