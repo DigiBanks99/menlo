@@ -173,6 +173,28 @@ public sealed class BudgetPayslipTests
     }
 
     [Test]
+    public void ALineAddedToAPayslipWithoutABeneficiaryIsForTheOwner()
+    {
+        BudgetAggregate budget = NewBudget();
+        Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        NewLine line = PayslipLine(budget, payslip, PayslipKind.Earning) with { Beneficiary = null };
+
+        Result<Line, BudgetError> result = budget.AddLine(line, Members(), NoTags);
+        Result<Line, BudgetError> noPayslip = budget.AddLine(
+            line with { PayslipId = null, PayslipKind = null, Payers = [new Payer(Wilma, 100)] }, Members(Wilma), NoTags);
+
+        ItShouldBeForTheOwner();
+        ItShouldBePaidByTheOwner();
+        ItShouldNeedABeneficiaryWithoutAPayslip();
+
+        void ItShouldBeForTheOwner() => result.Value.Beneficiary.ShouldBe(Beneficiary.ForMember(Wilma));
+
+        void ItShouldBePaidByTheOwner() => result.Value.Payers.ShouldBe([new Payer(Wilma, 100)]);
+
+        void ItShouldNeedABeneficiaryWithoutAPayslip() => noPayslip.Error.ShouldBeOfType<InvalidBeneficiaryError>();
+    }
+
+    [Test]
     [Arguments(PayslipKind.Earning)]
     [Arguments(PayslipKind.CompanyContribution)]
     [Arguments(PayslipKind.DeductionBeforeTax)]

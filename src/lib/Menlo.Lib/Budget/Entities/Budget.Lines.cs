@@ -49,7 +49,7 @@ public sealed partial class Budget
 
         // A payslip line takes no payments: its plan stands in as its actual
         Line added = Line.Create(
-            Id, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, ok.Payers, line.Beneficiary, line.CanBeCut, line.RentalUnitId,
+            Id, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, ok.Payers, ok.Beneficiary, line.CanBeCut, line.RentalUnitId,
             takesPayments: line.TakesPayments && ok.Payslip is null, line.PayslipId, line.PayslipKind);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, ok.Category.Id, added.Name));
@@ -87,10 +87,22 @@ public sealed partial class Budget
 
         Payslip? payslip = checkedPayslip.Value;
 
-        // A payslip line takes no payment splits, so who pays doesn't matter: its owner does, unless told otherwise
+        // A payslip line is for, and paid by, the payslip's owner unless told otherwise. The payslip's owner signed in
+        // when the payslip was added, so a default needs no look-up
         IReadOnlyList<Payer> payers = payslip is not null && line.Payers.Count == 0
             ? [new Payer(payslip.OwnerId, 100)]
             : line.Payers;
+        Beneficiary? beneficiary = line.Beneficiary ?? (payslip is null ? null : Beneficiary.ForMember(payslip.OwnerId));
+        if (beneficiary is null)
+        {
+            return new InvalidBeneficiaryError();
+        }
+
+        if (payslip is not null)
+        {
+            members = new HashSet<UserId>(members) { payslip.OwnerId };
+        }
+
         if (PayersProblem(payers) is { } problem)
         {
             return new InvalidPayersError(problem);
@@ -107,7 +119,7 @@ public sealed partial class Budget
             return new CategoryNotLowestLevelError(category.Id);
         }
 
-        if (ExistenceProblem(payers, line.Beneficiary, members, beneficiaryTags) is { } missing)
+        if (ExistenceProblem(payers, beneficiary, members, beneficiaryTags) is { } missing)
         {
             return missing;
         }
@@ -125,7 +137,7 @@ public sealed partial class Budget
             }
         }
 
-        return new CheckedNewLine(name, direction, lineType, payers, category, payslip);
+        return new CheckedNewLine(name, direction, lineType, payers, beneficiary, category, payslip);
     }
 
     private sealed record CheckedNewLine(
@@ -133,6 +145,7 @@ public sealed partial class Budget
         LineDirection Direction,
         LineType LineType,
         IReadOnlyList<Payer> Payers,
+        Beneficiary Beneficiary,
         Category Category,
         Payslip? Payslip);
 

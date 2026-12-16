@@ -293,7 +293,7 @@ public sealed partial class Budget
         CheckedNewLine ok = checkedLine.Value;
 
         return Stage(proposal, ProposalChange.NewLine(
-            proposalId, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, line.CanBeCut, ok.Payers, line.Beneficiary));
+            proposalId, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, line.CanBeCut, ok.Payers, ok.Beneficiary));
     }
 
     /// <summary>
