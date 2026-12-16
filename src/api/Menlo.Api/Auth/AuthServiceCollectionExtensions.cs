@@ -27,6 +27,7 @@ public static class AuthServiceCollectionExtensions
 
         builder.Services.AddSingleton<IValidateOptions<MenloAuthOptions>, MenloAuthOptionsValidator>();
         builder.Services.AddHttpContextAccessor();
+        builder.Services.AddHostedService<UserProfileUpdateWorker>();
 
         IConfigurationSection section = builder.Configuration.GetSection(MenloAuthOptions.SectionName);
         if (section.Get<MenloAuthOptions>() is null)

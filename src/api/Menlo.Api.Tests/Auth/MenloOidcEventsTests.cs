@@ -361,6 +361,7 @@ public sealed class MenloOidcEventsTests
 internal sealed class TestServiceProvider : IServiceProvider
 {
     private readonly IUserContext _userContext;
+    private readonly UserProfileUpdates _profileUpdates = new();
 
     public TestServiceProvider(IUserContext userContext)
     {
@@ -378,6 +379,11 @@ internal sealed class TestServiceProvider : IServiceProvider
         if (serviceType == typeof(EntraTenant))
         {
             return new EntraTenant(TestAuthHandler.TenantId);
+        }
+
+        if (serviceType == typeof(UserProfileUpdates))
+        {
+            return _profileUpdates;
         }
 
         // Handle the IServiceScopeFactory required by CreateAsyncScope extension
