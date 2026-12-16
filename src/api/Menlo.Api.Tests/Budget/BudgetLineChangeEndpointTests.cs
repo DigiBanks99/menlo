@@ -320,6 +320,39 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
     }
 
     [Test]
+    public async Task AMemberPutsAPayslipLineInAnotherPayslip()
+    {
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (int year, CategoryDto water) = await CreateBudgetWithCategoryAsync(client);
+        User wilma = await NewMemberAsync(factory);
+        LineDto line = await AddLineAsync(client, year, water.Id, wilma);
+        PayslipDto main = await AddPayslipAsync(client, year, wilma);
+        PayslipDto side = await AddPayslipAsync(client, year, wilma, "Side job");
+        (await PatchAsync(client, year, line.Id, new EditLineRequest(PayslipId: main.Id, PayslipKind: PayslipKind.Earning)))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        HttpResponseMessage moved = await PatchAsync(
+            client, year, line.Id, new EditLineRequest(PayslipId: side.Id, PayslipKind: PayslipKind.Earning));
+        using JsonDocument problem = await ReadProblemAsync(moved);
+        HttpResponseMessage kept = await PatchAsync(
+            client, year, line.Id, new EditLineRequest(PayslipId: main.Id, PayslipKind: PayslipKind.Tax));
+        Line stored = (await StoredLinesAsync(factory, year)).Single(l => l.Id == new LineId(line.Id));
+
+        ItShouldRefuseTheMoveAndSayHowToFixIt();
+        ItShouldAcceptTheSamePayslip();
+
+        void ItShouldRefuseTheMoveAndSayHowToFixIt() => moved.ShouldSatisfyAllConditions(
+            r => r.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity),
+            _ => problem.RootElement.GetProperty("code").GetString().ShouldBe("Budget.PayslipLineCannotMove"));
+
+        void ItShouldAcceptTheSamePayslip() => stored.ShouldSatisfyAllConditions(
+            _ => kept.StatusCode.ShouldBe(HttpStatusCode.OK),
+            l => l.PayslipId.ShouldBe(new PayslipId(main.Id)),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Tax));
+    }
+
+    [Test]
     public async Task AMemberPutsALineForARentalUnitInAPayslip()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
@@ -571,10 +604,10 @@ public sealed class BudgetLineChangeEndpointTests(PostgresApiFixture fixture) : 
         return (await response.Content.ReadFromJsonAsync<LineDto>(Json, Cancellation)).ShouldNotBeNull();
     }
 
-    private static async Task<PayslipDto> AddPayslipAsync(HttpClient client, int year, User owner)
+    private static async Task<PayslipDto> AddPayslipAsync(HttpClient client, int year, User owner, string name = "Main job")
     {
         HttpResponseMessage response = await client.PostAsJsonAsync(
-            $"/api/budgets/{year}/payslips", new CreatePayslipRequest(owner.Id.Value, "Main job"), Cancellation);
+            $"/api/budgets/{year}/payslips", new CreatePayslipRequest(owner.Id.Value, name), Cancellation);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<PayslipDto>(Json, Cancellation)).ShouldNotBeNull();
     }

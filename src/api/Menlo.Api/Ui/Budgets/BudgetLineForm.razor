@@ -101,7 +101,7 @@
             @if (Model.Payslips.Count > 0)
             {
                 <MnlFormField Label="Payslip" For="line-payslip" Error="@Model.Errors.For("payslipId")"
-                              Hint="@(Model.InPayslip ? "A payslip line can move to another payslip, not leave it." : "Put it in a member's payslip to count it towards their taxable income and net pay.")">
+                              Hint="@(Model.InPayslip ? "A payslip line stays in its payslip. To use another, remove the line and add it again." : "Put it in a member's payslip to count it towards their taxable income and net pay.")">
                     <MnlSelect Name="payslipId" Id="line-payslip" Value="@Model.Input.PayslipId" Options="Model.Payslips"
                                Placeholder="@(Model.InPayslip ? null : "Not in a payslip")"
                                Invalid="@Model.Errors.Has("payslipId")" data-testid="line-payslip" />

@@ -361,6 +361,7 @@ public sealed record BudgetLineInput(
         InvalidLineDirectionError => FormErrors.None.Add("direction", error.Message),
         InvalidLineTypeError => FormErrors.None.Add("lineType", error.Message),
         PayslipNotFoundError => FormErrors.None.Add("payslipId", error.Message),
+        PayslipLineCannotMoveError => FormErrors.None.Add("payslipId", error.Message),
         InvalidPayslipKindError or InvalidPayslipLineError => FormErrors.None.Add("payslipKind", error.Message),
         InvalidPayersError or PayerNotAMemberError => FormErrors.None.Add(PayersKey, error.Message),
         UtilityRecoveryNotIncomeError or RentalUnitNotFoundError => FormErrors.None.Add("rentalUnitId", error.Message),
@@ -414,7 +415,7 @@ public sealed record BudgetLineValues(
 /// <param name="Beneficiaries">Who it can be for: the household, each member, each tag and a new tag.</param>
 /// <param name="Errors">What is wrong with it.</param>
 /// <param name="Payslips">The payslips it can be put in, empty when the budget has none.</param>
-/// <param name="InPayslip">Whether it is in a payslip now, which it can't leave: it can move to another one.</param>
+/// <param name="InPayslip">Whether it is in a payslip now, which it can't leave or swap for another.</param>
 /// <param name="RentalUnits">The rental units an income line can be utility recovery for.</param>
 public sealed record BudgetLineFormModel(
     string Action,
@@ -486,7 +487,7 @@ public sealed record BudgetLineFormModel(
                 new MnlOption(BudgetLineInput.NewTagChoice, "Someone else: a new tag")
             ],
             errors,
-            choices.Payslips ?? [],
+            inPayslip ? [.. (choices.Payslips ?? []).Where(payslip => payslip.Value == input.PayslipId)] : choices.Payslips ?? [],
             inPayslip,
             choices.RentalUnits ?? []);
 

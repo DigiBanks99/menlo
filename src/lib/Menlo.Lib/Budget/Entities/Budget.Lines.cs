@@ -191,8 +191,14 @@ public sealed partial class Budget
             return payslip.Error;
         }
 
+        // A payslip line stays in its payslip: a line outside one can join one, but none moves to another
+        if (payslip.Value is not null && line.PayslipId is { } current && current != payslip.Value.Id)
+        {
+            return new PayslipLineCannotMoveError(lineId);
+        }
+
         // A percentage is checked as the line will be once these changes are made: an event line follows nothing, and a
-        // move into a payslip or a new kind on it can close a chain of lines that follow each other
+        // payslip joined or a new kind on it can close a chain of lines that follow each other
         if (changes.Percentage is not null || changes.PayslipId is not null || changes.LineType is not null)
         {
             Percentage? percentage = changes.Percentage is { } edit ? edit.Value : line.Percentage;
