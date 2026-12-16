@@ -128,7 +128,8 @@ public sealed record LineRentalShareDto(Guid RentalUnitId, int FromMonth, decima
 /// <param name="Beneficiary">Who the line is now for.</param>
 /// <param name="CanBeCut">Whether the agent may suggest cutting the line.</param>
 /// <param name="PayslipId">The ID of the payslip to make the line part of. Then <paramref name="PayslipKind"/> is needed
-/// too, and the line takes no payments. A line can move to another payslip but can't leave its payslip.</param>
+/// too, and the line takes no payments. A line can join a payslip but can't leave it or move to another one: remove it
+/// and add it again.</param>
 /// <param name="PayslipKind">What the line is on its payslip: <c>earning</c>, <c>companyContribution</c>,
 /// <c>deductionBeforeTax</c>, <c>tax</c> or <c>deductionAfterTax</c>.</param>
 /// <param name="Percentage">The percentage the line plans of its base each month: <c>{ rate, baseLineId }</c> to follow a

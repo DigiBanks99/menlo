@@ -246,16 +246,21 @@ public sealed class BudgetPayslipPageTests(PostgresApiFixture fixture) : TestFix
     }
 
     [Test]
-    public async Task APayslipLineCanMoveToAnotherPayslipButNotLeave()
+    public async Task APayslipLineStaysInItsPayslip()
     {
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn);
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Household setUp = await SetUpAsync(factory, client);
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{setUp.Year}/payslips", new CreatePayslipRequest(setUp.Anna.Id.Value, "Side job", setUp.Category), Cancellation))
+            .EnsureSuccessStatusCode();
 
         IHtmlDocument panel = await (await client.HtmxAsync(HttpMethod.Get, $"/budgets/{setUp.Year}/lines/{setUp.Salary}/edit")).DocumentAsync();
 
         IElement payslip = panel.ByTestId("line-payslip");
         payslip.QuerySelectorAll("option").Select(o => o.GetAttribute("value")).ShouldBe([setUp.Payslip.ToString()]);
+        panel.DocumentElement.TextContent.ShouldNotContain("can move to another payslip");
+        panel.DocumentElement.TextContent.ShouldContain("remove the line and add it again");
         panel.ByTestId("line-payslip-kind").QuerySelectorAll("option").Single(o => o.HasAttribute("selected")).GetAttribute("value").ShouldBe("Earning");
     }
 

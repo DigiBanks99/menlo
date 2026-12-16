@@ -1611,6 +1611,8 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
         Guid loose = (await session.AddLineAsync(pay, "Loose", Payers(owner, 100), new { household = true }, lineType: "variable")).Id;
         ToolResult added = await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" } });
         Guid payslip = added.Items.Single().GetProperty("id").GetGuid();
+        Guid otherPayslip = (await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Side job" } }))
+            .Items.Single().GetProperty("id").GetGuid();
 
         ToolResult joined = await session.CallListAsync("change_lines", new object[]
         {
@@ -1619,9 +1621,10 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             new { lineId = loose, payslipId = payslip },
             new { lineId = loose, payslipKind = "tax" },
             new { lineId = loose, payslipId = Guid.NewGuid(), payslipKind = "earning" },
+            new { lineId = salary, payslipId = otherPayslip, payslipKind = "earning" },
         });
         ToolResult listed = await session.CallAsync("list_payslips", new { year = session.Year });
-        Guid netPay = listed.Json.EnumerateArray().Single().GetProperty("netPay").GetProperty("lineId").GetGuid();
+        Guid netPay = listed.Json.EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == payslip).GetProperty("netPay").GetProperty("lineId").GetGuid();
         ToolResult committed = await session.CommitAsync(1, new[] { new { lineId = salary, amount = "10000" }, new { lineId = paye, amount = "2500" } });
         ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
         ToolResult removed = await session.CallListAsync("remove_payslips", new[] { payslip });
@@ -1633,12 +1636,14 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 
         void ItShouldJoinTheLinesWithTheirKindsAndRefuseTheRest() => joined.ShouldSatisfyAllConditions(
             r => r.IsError.ShouldBeFalse(r.Text),
-            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "ok", "refused", "refused", "refused"]),
+            r => r.Items.Select(i => i.GetProperty("status").GetString()).ShouldBe(["ok", "ok", "refused", "refused", "refused", "refused"]),
             r => r.Items[2].GetProperty("reason").GetString().ShouldContain("together"),
             r => r.Items[3].GetProperty("reason").GetString().ShouldContain("together"),
-            r => r.Items[4].GetProperty("code").GetString().ShouldBe("Budget.PayslipNotFound"));
+            r => r.Items[4].GetProperty("code").GetString().ShouldBe("Budget.PayslipNotFound"),
+            r => r.Items[5].GetProperty("code").GetString().ShouldBe("Budget.PayslipLineCannotMove"),
+            r => r.Items[5].GetProperty("reason").GetString().ShouldContain("add it again"));
 
-        void ItShouldListTheLinesWithTheirKinds() => listed.Json.EnumerateArray().Single().GetProperty("lines").EnumerateArray()
+        void ItShouldListTheLinesWithTheirKinds() => listed.Json.EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == payslip).GetProperty("lines").EnumerateArray()
             .Select(l => (l.GetProperty("name").GetString(), l.GetProperty("kind").GetString()))
             .ShouldBe([("PAYE", "Tax"), ("Salary", "Earning")]);
 

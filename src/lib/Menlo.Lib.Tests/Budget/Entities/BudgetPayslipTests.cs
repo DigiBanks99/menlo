@@ -335,7 +335,7 @@ public sealed class BudgetPayslipTests
     }
 
     [Test]
-    public void ALineIsPutInAPayslipOnEditAndTakesNoPaymentsThen()
+    public void ALineJoinsAPayslipOnEditAndStaysInItAndTakesNoPaymentsThen()
     {
         BudgetAggregate budget = NewBudget();
         Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
@@ -355,21 +355,18 @@ public sealed class BudgetPayslipTests
 
         ItShouldHaveTakenPaymentsBefore();
         ItShouldJoinThePayslip();
-        ItShouldMoveToAnotherPayslip();
+        ItShouldRefuseToMoveToAnotherPayslip();
         ItShouldKeepThePayslipWhenOtherThingsChange();
 
         void ItShouldHaveTakenPaymentsBefore() => takesPaymentsBefore.ShouldBeTrue();
 
         void ItShouldJoinThePayslip() => joined.IsSuccess.ShouldBeTrue();
 
-        void ItShouldMoveToAnotherPayslip() => moved.Value.ShouldSatisfyAllConditions(
-            l => l.PayslipId.ShouldBe(other.Id),
-            l => l.PayslipKind.ShouldBe(PayslipKind.Tax),
-            l => l.TakesPayments.ShouldBeFalse());
+        void ItShouldRefuseToMoveToAnotherPayslip() => moved.Error.ShouldBeOfType<PayslipLineCannotMoveError>();
 
         void ItShouldKeepThePayslipWhenOtherThingsChange() => renamedOnly.Value.ShouldSatisfyAllConditions(
-            l => l.PayslipId.ShouldBe(other.Id),
-            l => l.PayslipKind.ShouldBe(PayslipKind.Tax),
+            l => l.PayslipId.ShouldBe(payslip.Id),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Earning),
             l => l.TakesPayments.ShouldBeFalse(),
             l => l.Name.ShouldBe("Salary"));
     }

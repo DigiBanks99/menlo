@@ -283,6 +283,51 @@ public sealed class BudgetLineEditTests
             _ => budget.DomainEvents.ShouldBeEmpty());
     }
 
+    [Test]
+    public void APayslipLineIsPutInAnotherPayslip()
+    {
+        (BudgetAggregate budget, Line line, _) = BudgetWithLine();
+        Payslip main = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        Payslip side = budget.AddPayslip("Side job", Wilma, Members(Wilma)).Value;
+        budget.EditLine(line.Id, new LineChanges(PayslipId: main.Id, PayslipKind: PayslipKind.Earning), Members(Wilma), NoTags);
+        budget.ClearDomainEvents();
+
+        Result<Line, BudgetError> result = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: side.Id, PayslipKind: PayslipKind.Tax), Members(Wilma), NoTags);
+
+        ItShouldBeRefused();
+        ItShouldLeaveTheLineAsItWas();
+
+        void ItShouldBeRefused() => result.Error.ShouldBeOfType<PayslipLineCannotMoveError>().ShouldSatisfyAllConditions(
+            e => e.Code.ShouldBe("Budget.PayslipLineCannotMove"),
+            e => e.Message.ShouldContain("Remove the line and add it again"),
+            e => e.LineId.ShouldBe(line.Id));
+
+        void ItShouldLeaveTheLineAsItWas() => line.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBe(main.Id),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Earning),
+            _ => budget.DomainEvents.ShouldBeEmpty());
+    }
+
+    [Test]
+    public void APayslipLineIsEditedInItsOwnPayslipOrWithoutOne()
+    {
+        (BudgetAggregate budget, Line line, _) = BudgetWithLine();
+        Payslip main = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
+        budget.EditLine(line.Id, new LineChanges(PayslipId: main.Id, PayslipKind: PayslipKind.Earning), Members(Wilma), NoTags);
+
+        Result<Line, BudgetError> samePayslip = budget.EditLine(
+            line.Id, new LineChanges(PayslipId: main.Id, PayslipKind: PayslipKind.Tax), Members(Wilma), NoTags);
+        Result<Line, BudgetError> noPayslip = budget.EditLine(line.Id, new LineChanges(Name: "Salary"), Members(Wilma), NoTags);
+
+        samePayslip.IsSuccess.ShouldBeTrue();
+        noPayslip.IsSuccess.ShouldBeTrue();
+        line.ShouldSatisfyAllConditions(
+            l => l.PayslipId.ShouldBe(main.Id),
+            l => l.PayslipKind.ShouldBe(PayslipKind.Tax),
+            l => l.Name.ShouldBe("Salary"));
+    }
+
     private static IReadOnlySet<BeneficiaryTagId> NoTags { get; } = new HashSet<BeneficiaryTagId>();
 
     private static IReadOnlySet<UserId> Members(params UserId[] members) => members.ToHashSet();

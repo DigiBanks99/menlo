@@ -655,6 +655,22 @@ public sealed class PayslipLineHasRentalUnitError(LineId lineId)
 }
 
 /// <summary>
+/// Error indicating a payslip line was to be put in another payslip. A payslip line stays in its payslip: to put it in
+/// another, remove it and add it again.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class PayslipLineCannotMoveError(LineId lineId)
+    : BudgetError(
+        "Budget.PayslipLineCannotMove",
+        "A payslip line can't move to another payslip. Remove the line and add it again in the right payslip.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
 /// Error indicating a payslip can't be removed because it still has lines other than its net pay.
 /// </summary>
 /// <param name="payslipId">The payslip given.</param>
