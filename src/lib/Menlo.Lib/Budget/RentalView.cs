@@ -14,13 +14,16 @@ namespace Menlo.Lib.Budget;
 /// all of its line; an expense counts the unit's rental share of it.</param>
 /// <param name="Actual">The unit's part of the line's actual in each month: what is recorded, or the plan standing in;
 /// <see langword="null"/> where an unsorted split turns the stand-in off.</param>
+/// <param name="StoredPlanned">In a preview, what the unit's part of the line plans in the stored plan, when the preview
+/// changes it; otherwise <see langword="null"/>.</param>
 public sealed record RentalViewLine(
     LineId LineId,
     string Name,
     CategoryId CategoryId,
     LineDirection Direction,
     IReadOnlyList<decimal> Planned,
-    IReadOnlyList<decimal?> Actual);
+    IReadOnlyList<decimal?> Actual,
+    IReadOnlyList<decimal>? StoredPlanned = null);
 
 /// <summary>
 /// A rental unit's rental profit in one month.
@@ -35,6 +38,12 @@ public sealed record RentalViewLine(
 /// <param name="ProfitActual">The utility recovery less the rental shares, actual.</param>
 /// <param name="Variance">The actual profit less the planned profit.</param>
 /// <param name="Band">The profit's band, with higher than planned better. It is grey until the month is over.</param>
+/// <param name="StoredIncomePlanned">In a preview, the utility recovery the stored plan has, when the preview changes it;
+/// otherwise <see langword="null"/>.</param>
+/// <param name="StoredExpensesPlanned">In a preview, the rental shares the stored plan has, when the preview changes them;
+/// otherwise <see langword="null"/>.</param>
+/// <param name="StoredProfitPlanned">In a preview, the profit the stored plan has, when the preview changes it;
+/// otherwise <see langword="null"/>.</param>
 public sealed record RentalViewMonth(
     int Month,
     BudgetMonthState State,
@@ -45,7 +54,10 @@ public sealed record RentalViewMonth(
     decimal ProfitPlanned,
     decimal ProfitActual,
     decimal Variance,
-    VarianceBand Band);
+    VarianceBand Band,
+    decimal? StoredIncomePlanned = null,
+    decimal? StoredExpensesPlanned = null,
+    decimal? StoredProfitPlanned = null);
 
 /// <summary>
 /// A rental unit's view of a budget year: per month, its utility recovery income less its rental shares of expenses,
@@ -73,13 +85,17 @@ public sealed record RentalView(
     /// <param name="triggerMonths">The month each of the budget's triggers is expected in, from
     /// <see cref="Budget.Entities.Budget.TriggerMonths"/>, so the shares that start with a trigger count from its month.
     /// <see langword="null"/> when the budget has no triggers.</param>
+    /// <param name="preview">A preview whose planned amounts stand in for the stored ones, or <see langword="null"/> for
+    /// the stored plan. Rental shares can't be staged in a proposal, so they stay as stored. What a preview changes keeps
+    /// the stored figure beside it.</param>
     public static RentalView Of(
         int year,
         RentalUnitId rentalUnitId,
         IReadOnlyCollection<Line> lines,
         Actuals actuals,
         DateOnly currentMonth,
-        IReadOnlyDictionary<TriggerId, int>? triggerMonths = null)
+        IReadOnlyDictionary<TriggerId, int>? triggerMonths = null,
+        PlanPreview? preview = null)
     {
         triggerMonths ??= new Dictionary<TriggerId, int>();
         List<RentalViewLine> viewLines = [];
@@ -93,15 +109,18 @@ public sealed record RentalView(
                 continue;
             }
 
-            decimal[] planned = PlannedMonths(line);
+            decimal[] planned = PlannedMonths(line, preview);
+            decimal[] now = [.. planned.Select((amount, i) => amount * share[i] / Whole)];
+            decimal[] was = [.. PlannedMonths(line).Select((amount, i) => amount * share[i] / Whole)];
             viewLines.Add(new RentalViewLine(
                 line.Id,
                 line.Name,
                 line.CategoryId,
                 line.Direction,
-                [.. planned.Select((amount, i) => amount * share[i] / Whole)],
+                now,
                 [.. Enumerable.Range(1, MonthCount).Select(m =>
-                    actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1])?.Amount * share[m - 1] / Whole)]));
+                    actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1])?.Amount * share[m - 1] / Whole)],
+                now.SequenceEqual(was) ? null : was));
         }
 
         List<RentalViewMonth> months = [];
@@ -113,6 +132,8 @@ public sealed record RentalView(
             decimal expensesPlanned = viewLines.Where(l => l.Direction == LineDirection.Expense).Sum(l => l.Planned[i]);
             decimal expensesActual = viewLines.Where(l => l.Direction == LineDirection.Expense).Sum(l => l.Actual[i] ?? 0m);
             decimal profitPlanned = incomePlanned - expensesPlanned;
+            decimal storedIncome = viewLines.Where(l => l.Direction == LineDirection.Income).Sum(l => (l.StoredPlanned ?? l.Planned)[i]);
+            decimal storedExpenses = viewLines.Where(l => l.Direction == LineDirection.Expense).Sum(l => (l.StoredPlanned ?? l.Planned)[i]);
             decimal profitActual = incomeActual - expensesActual;
 
             // Like a net, the profit is judged once its month is over, and only if something is recorded in it
@@ -132,18 +153,29 @@ public sealed record RentalView(
                 profitPlanned,
                 profitActual,
                 profitActual - profitPlanned,
-                band));
+                band,
+                storedIncome == incomePlanned ? null : storedIncome,
+                storedExpenses == expensesPlanned ? null : storedExpenses,
+                storedIncome - storedExpenses == profitPlanned ? null : storedIncome - storedExpenses));
         }
 
         return new RentalView(rentalUnitId, viewLines, months);
     }
 
-    private static decimal[] PlannedMonths(Line line)
+    private static decimal[] PlannedMonths(Line line, PlanPreview? preview = null)
     {
         decimal[] planned = new decimal[MonthCount];
         foreach (PlannedAmount amount in line.PlannedAmounts)
         {
             planned[amount.Month - 1] = amount.Amount.Amount;
+        }
+
+        if (preview?.Lines.FirstOrDefault(l => l.Id == line.Id && !l.IsNew) is { } previewed)
+        {
+            foreach (PreviewedMonth month in previewed.Months)
+            {
+                planned[month.Month - 1] = month.Amount.Amount;
+            }
         }
 
         return planned;

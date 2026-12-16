@@ -401,10 +401,12 @@ public sealed record BudgetPageModel(
         BudgetMonthTile yearTile = BudgetMonthTile.ForYear(query.Year, plan, notCounted);
         if (view is not null)
         {
-            months = [.. months.Select((tile, index) => BudgetViewGrid.WithNet(tile, view.Totals.NetPlanned[index]))];
-            yearTile = BudgetViewGrid.WithNet(yearTile, view.Totals.NetPlanned.Sum());
+            IReadOnlyList<decimal>? storedNet = view.Totals.StoredNetPlanned;
+            months = [.. months.Select((tile, index) => BudgetViewGrid.WithNet(tile, view.Totals.NetPlanned[index], storedNet?[index]))];
+            yearTile = BudgetViewGrid.WithNet(yearTile, view.Totals.NetPlanned.Sum(), storedNet?.Sum());
         }
 
+        BudgetMonthTile planYearTile = BudgetMonthTile.ForYear(query.Year, plan, notCounted);
         IReadOnlyList<BudgetCategoryRow> rows = BudgetCategoryRow.From(query, categories, plan, currentMonth, formPlan);
         BudgetWhoModel whoModel = BudgetWhoModel.For(query, who ?? BudgetWhoChoices.None);
 
@@ -459,7 +461,7 @@ public sealed record BudgetPageModel(
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
             month is null || view is not null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), planRows, query),
-            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, BudgetMonthTile.ForYear(query.Year, plan, notCounted).Net),
+            household is null ? null : BudgetViewPickerModel.For(query, household, rentalViews, planYearTile.Net, planYearTile.WasNet),
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,
             sections,

@@ -4,6 +4,7 @@ using Menlo.Api.Tests.Integration.Users;
 using Menlo.Application.Budget;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
@@ -138,6 +139,40 @@ public sealed class RentalViewEndpointTests(PostgresApiFixture fixture) : TestFi
         HttpResponseMessage response = await client.GetAsync($"/api/budgets/2027/views/rental-units/{Guid.NewGuid()}", Cancellation);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task APreviewedProposalChangesTheUnitsShareAndProfitWithTheStoredOnesBesideAndAnUnknownProposalIsRefused()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (RentalUnitDto unit, LineDto water, _) = await SetUpAsync(factory, client, year);
+        HttpResponseMessage created = await client.PostAsJsonAsync($"/api/budgets/{year}/proposals", new CreateProposalRequest("Dearer water"), Cancellation);
+        ProposalDto proposal = (await created.Content.ReadFromJsonAsync<ProposalDto>(Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/proposals/{proposal.Id}/changes",
+            new StageProposalChangeRequest(ProposalChangeKind.DatedChange, water.Id, 8, 4_000m),
+            Json,
+            Cancellation)).EnsureSuccessStatusCode();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RentalViewHandlers handlers = scope.ServiceProvider.GetRequiredService<RentalViewHandlers>();
+
+        CSharpFunctionalExtensions.Result<RentalViewDto, BudgetError> unknown = await handlers.GetAsync(year, unit.Id, Cancellation, [Guid.NewGuid()]);
+        RentalViewDto previewed = (await handlers.GetAsync(year, unit.Id, Cancellation, [proposal.Id])).Value;
+        RentalViewDto json = await GetAsync(client, year, unit.Id);
+
+        unknown.Error.ShouldBeOfType<Menlo.Lib.Budget.Errors.ProposalNotFoundError>();
+        previewed.Months[7].ShouldSatisfyAllConditions(
+            m => m.ExpensesPlanned.ShouldBe(1_200m),
+            m => m.StoredExpensesPlanned.ShouldBe(900m),
+            m => m.ProfitPlanned.ShouldBe(300m),
+            m => m.StoredProfitPlanned.ShouldBe(600m));
+        previewed.Months[5].StoredProfitPlanned.ShouldBeNull();
+        previewed.Lines.Single(l => l.LineId == water.Id).StoredPlanned.ShouldNotBeNull()[7].ShouldBe(900m);
+        json.Months[7].ProfitPlanned.ShouldBe(600m);
+        json.Months.ShouldAllBe(m => m.StoredProfitPlanned == null && m.StoredExpensesPlanned == null && m.StoredIncomePlanned == null);
+        json.Lines.ShouldAllBe(l => l.StoredPlanned == null);
     }
 
     private static async Task ItShouldBeRefused(HttpResponseMessage response, string code)

@@ -15,15 +15,20 @@ namespace Menlo.Api.Budget;
 /// What can be read of a budget's views: each member's personal view and the household's, which is their sum. The JSON
 /// endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext users)
+public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext users, TimeProvider time)
 {
     /// <summary>
     /// Reads the household view of a year: the sum of every member's personal view.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The view, or why it can't be read: the year has no budget.</returns>
-    public async Task<Result<BudgetViewDto, BudgetError>> GetHouseholdAsync(int year, CancellationToken cancellationToken)
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan. They are previewed once, so the household is exactly the sum of the previewed members.</param>
+    /// <returns>The view, or why it can't be read: the year has no budget, or the budget has no such proposal.</returns>
+    public async Task<Result<BudgetViewDto, BudgetError>> GetHouseholdAsync(
+        int year,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -31,9 +36,16 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
+        Result<PlanPreview?, BudgetError> previewed = Preview(budget, proposalIds);
+        if (previewed.IsFailure)
+        {
+            return previewed.Error;
+        }
+
+        PlanPreview? preview = previewed.Value;
         MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
         List<UserId> members = await MembersOfAsync(budget, actuals, cancellationToken);
-        List<BudgetView> views = [.. members.Select(member => BudgetView.Personal(budget, member, actuals))];
+        List<BudgetView> views = [.. members.Select(member => BudgetView.Personal(budget, member, actuals, preview))];
         Dictionary<UserId, string> names = await users.Users.AsNoTracking().ToDictionaryAsync(user => user.Id, user => user.DisplayName, cancellationToken);
 
         return ToDto(
@@ -43,7 +55,8 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
                 view.MemberId!.Value.Value,
                 names.GetValueOrDefault(view.MemberId.Value) ?? "Member",
                 view.Totals.NetPlanned,
-                view.Totals.NetActual))]);
+                view.Totals.NetActual,
+                view.Totals.StoredNetPlanned))]);
     }
 
     /// <summary>
@@ -52,8 +65,15 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="userId">The member's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The view, or why it can't be read: the year has no budget, or the member hasn't signed in.</returns>
-    public async Task<Result<BudgetViewDto, BudgetError>> GetMemberAsync(int year, Guid userId, CancellationToken cancellationToken)
+    /// <param name="proposalIds">The proposals to preview, first switched on first. None, or <see langword="null"/>,
+    /// gives the stored plan.</param>
+    /// <returns>The view, or why it can't be read: the year has no budget, the member hasn't signed in, or the budget
+    /// has no such proposal.</returns>
+    public async Task<Result<BudgetViewDto, BudgetError>> GetMemberAsync(
+        int year,
+        Guid userId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<Guid>? proposalIds = null)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -67,9 +87,32 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
             return new MemberNotFoundError(member);
         }
 
+        Result<PlanPreview?, BudgetError> previewed = Preview(budget, proposalIds);
+        if (previewed.IsFailure)
+        {
+            return previewed.Error;
+        }
+
         MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
 
-        return ToDto(year, BudgetView.Personal(budget, member, actuals), null);
+        return ToDto(year, BudgetView.Personal(budget, member, actuals, previewed.Value), null);
+    }
+
+    // The preview of the proposals, once, or none for the stored plan
+    private Result<PlanPreview?, BudgetError> Preview(BudgetAggregate budget, IReadOnlyList<Guid>? proposalIds)
+    {
+        if (proposalIds is not { Count: > 0 })
+        {
+            return Result.Success<PlanPreview?, BudgetError>(null);
+        }
+
+        Result<PlanPreview, BudgetError> previewed = budget.Preview(
+            proposalIds.Select(proposal => new ProposalId(proposal)),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+
+        return previewed.IsFailure
+            ? previewed.Error
+            : Result.Success<PlanPreview?, BudgetError>(previewed.Value);
     }
 
     /// <summary>
@@ -112,7 +155,8 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
             payslip.Name,
             [.. payslip.Lines.Select(line => new ViewPayslipLineDto(ToDto(line.Line), line.Kind?.ToString(), line.IsNetPay))],
             payslip.TaxableIncome,
-            payslip.NetPay))],
+            payslip.NetPay,
+            payslip.StoredNetPay))],
         [.. view.Lines.Select(ToDto)],
         new ViewTotalsDto(
             view.Totals.IncomePlanned,
@@ -120,7 +164,10 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
             view.Totals.ExpensesPlanned,
             view.Totals.ExpensesActual,
             view.Totals.NetPlanned,
-            view.Totals.NetActual),
+            view.Totals.NetActual,
+            view.Totals.StoredIncomePlanned,
+            view.Totals.StoredExpensesPlanned,
+            view.Totals.StoredNetPlanned),
         members);
 
     private static ViewLineDto ToDto(ViewLine line) => new(
@@ -129,5 +176,7 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
         line.CategoryId.Value,
         line.Direction.ToString(),
         line.Planned,
-        line.Actual);
+        line.Actual,
+        line.StoredPlanned,
+        line.ProposalId?.Value);
 }
