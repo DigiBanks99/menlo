@@ -42,20 +42,20 @@
       },
       "TUnit.Core": {
         "type": "Direct",
-        "requested": "[1.90.6, )",
-        "resolved": "1.90.6",
-        "contentHash": "lnixF890JXRW2GGyeK9aHq3tqgoLkHDH6f4n7q0+njzdfv2ka1FXVOeU3zaqBvwZiOhZf+BtxtXhw4kZFyFVgw=="
+        "requested": "[1.95.1, )",
+        "resolved": "1.95.1",
+        "contentHash": "FuR0oolUX+z1Wqu+dpaUvmtBI4SK1s8QSnoV8taehqSp2sH9eeQzkIYJ7GwFgDWCY373gYB7QnBzhyMGcd3Z4Q=="
       },
       "TUnit.Engine": {
         "type": "Direct",
-        "requested": "[1.90.6, )",
-        "resolved": "1.90.6",
-        "contentHash": "7kQWSCpKOWjDcYcysZ/WL7gTUHY4JZWrAkKVCdrVBlKBQBxfC+30ioJnpezgnkxFY7Okwjnu7ClLYELF5zJggA==",
+        "requested": "[1.95.1, )",
+        "resolved": "1.95.1",
+        "contentHash": "AojcLwcA0OjdxtTsJafHb8aEU/KzUCEgc4JHTQ7pFIJBXwNhqOe5A+cyu7C8Rj3HJEYzQuoAEZkE1AFJpB5Egg==",
         "dependencies": {
           "Microsoft.Testing.Extensions.TrxReport.Abstractions": "2.5.3",
           "Microsoft.Testing.Platform": "2.5.3",
           "Microsoft.Testing.Platform.MSBuild": "2.5.3",
-          "TUnit.Core": "1.90.6"
+          "TUnit.Core": "1.95.1"
         }
       },
       "DiffEngine": {
