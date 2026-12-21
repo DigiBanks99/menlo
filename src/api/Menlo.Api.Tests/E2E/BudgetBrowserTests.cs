@@ -676,6 +676,9 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await app.HtmxIdleAsync();
         await form.GetByTestId("plan-save").ClickAsync();
         await Expect(page.GetByText($"Staged Home from April {year} into New school.")).ToBeVisibleAsync();
+        // The toast arrives with an HX-Location that reloads the frame in a second request, which the month links'
+        // hx-sync doesn't cover: a month opened while it is in flight targets the frame it replaces, and is lost
+        await app.HtmxIdleAsync();
 
         await page.GetByTestId("budget-month-link").Nth(3).ClickAsync();
         await ItShouldShowTheNewPlanWithTheStoredPlanStruckThrough();
