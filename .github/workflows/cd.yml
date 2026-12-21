@@ -227,6 +227,11 @@ jobs:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: menlo
           CONTAINER_RUNTIME: ${{ vars.CONTAINER_RUNTIME }}
+          # Backup schedule and retention (see deployment/README.md)
+          BACKUP_SCHEDULE: ${{ vars.BACKUP_SCHEDULE || '@daily' }}
+          BACKUP_KEEP_DAYS: ${{ vars.BACKUP_KEEP_DAYS || '7' }}
+          BACKUP_KEEP_WEEKS: ${{ vars.BACKUP_KEEP_WEEKS || '4' }}
+          BACKUP_KEEP_MONTHS: ${{ vars.BACKUP_KEEP_MONTHS || '3' }}
           # The VM's llama-server runs with --api-key; without it every AI call fails with 401
           MENLO_AI_API_KEY: ${{ secrets.MENLO_AI_API_KEY }}
         run: |
@@ -333,9 +338,35 @@ jobs:
                 timeout: 10s
                 retries: 5
 
+            # Daily pg_dump into a named volume. Named volumes survive the
+            # down/up below, so never add -v to that down
+            db-backup:
+              image: prodrigestivill/postgres-backup-local:17
+              container_name: menlo-db-backup
+              restart: unless-stopped
+              environment:
+                - POSTGRES_HOST=postgres
+                - POSTGRES_DB=${POSTGRES_DB}
+                - POSTGRES_USER=${POSTGRES_USER}
+                - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+                - SCHEDULE=${BACKUP_SCHEDULE}
+                - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS}
+                - BACKUP_KEEP_WEEKS=${BACKUP_KEEP_WEEKS}
+                - BACKUP_KEEP_MONTHS=${BACKUP_KEEP_MONTHS}
+                - HEALTHCHECK_PORT=8080
+              volumes:
+                - postgres_backups:/backups
+              networks:
+                - menlo-network
+              depends_on:
+                postgres:
+                  condition: service_healthy
+
           volumes:
             postgres_data:
               name: menlo_postgres_data
+            postgres_backups:
+              name: menlo_postgres_backups
 
           networks:
             menlo-network:
