@@ -374,9 +374,19 @@ Check it:
 
 ### Disk Usage
 
+After every deploy that passes its health check, CD removes images no container uses that were created more than 14 days ago, so recent images stay for a rollback. It never prunes volumes. Every container's logs are limited to 3 files of 10 MB. The deploy log then prints `df -h /`, `<runtime> system df` and `<runtime> system df -v` (images, containers and volumes by size).
+
+Act when the VM's root disk is over 80% used. The deploy log shows a `::warning::` above that, and the deploy still succeeds. Set the `DISK_WARN_PERCENT` repository variable to change the limit.
+
+To check by hand:
+
 ```bash
+df -h /
+<runtime> system df -v
 <runtime> exec menlo-db-backup du -sh /backups
 ```
+
+To free space, first remove a leftover `menlo_ollama_data` volume (see "Removing the Old Ollama Data"), then run `<runtime> image prune --all --force` to remove every unused image.
 
 ## 🛠️ Troubleshooting
 
