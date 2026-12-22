@@ -23,6 +23,12 @@
             "Bash(git checkout *)",
             "Bash(git switch *)"
         ],
+        "deny": [
+            "Bash(gh pr merge *)",
+            "PowerShell(gh pr merge *)",
+            "Read(.auth.json)",
+            "Edit(/docs/requirements/**)"
+        ],
         "ask": [
             "Bash(gh issue delete *)",
             "Bash(gh issue transfer *)",
@@ -34,14 +40,30 @@
             "Bash(gh secret *)",
             "Bash(gh variable *)",
             "Bash(gh ruleset *)",
-            "Bash(gh pr merge *)",
             "Bash(gh run cancel *)",
             "Bash(gh run delete *)",
             "Bash(gh cache delete *)",
             "Bash(gh api * -X DELETE*)",
             "Bash(gh api * --method DELETE*)",
             "Bash(gh api * -X PUT*)",
-            "Bash(gh api * --method PUT*)"
+            "Bash(gh api * --method PUT*)",
+            "PowerShell(gh issue delete *)",
+            "PowerShell(gh issue transfer *)",
+            "PowerShell(gh repo delete *)",
+            "PowerShell(gh repo archive *)",
+            "PowerShell(gh repo rename *)",
+            "PowerShell(gh repo edit *)",
+            "PowerShell(gh release delete *)",
+            "PowerShell(gh secret *)",
+            "PowerShell(gh variable *)",
+            "PowerShell(gh ruleset *)",
+            "PowerShell(gh run cancel *)",
+            "PowerShell(gh run delete *)",
+            "PowerShell(gh cache delete *)",
+            "PowerShell(gh api * -X DELETE*)",
+            "PowerShell(gh api * --method DELETE*)",
+            "PowerShell(gh api * -X PUT*)",
+            "PowerShell(gh api * --method PUT*)"
         ]
     },
     "hooks": {

@@ -8,7 +8,7 @@ Which hook does what for each agent, and for git. Claude Code and Copilot read d
 | Block commits on `main` and `git checkout`/`git switch` forms that discard work | [`git-guard.cs`](git-guard.cs) | n/a | `PreToolUse` in [`.claude/settings.json`](../../.claude/settings.json) (Bash and PowerShell; a shell pre-filter skips payloads without `git`) | `PreToolUse` in [`git-guard.json`](git-guard.json) |
 | Start Docker, trust the dev certificate and set .NET/Aspire variables in cloud sessions | [`session-start.sh`](session-start.sh) | n/a | `SessionStart` in [`.claude/settings.json`](../../.claude/settings.json) | n/a |
 
-`.claude/settings.json` also holds the permission allowlist for `dotnet`, `aspire`, `gh`, read-only git and branch navigation. Its `ask` list keeps a prompt on destructive `gh` commands: issue delete and transfer, repo and release deletes, secrets, variables, rulesets, PR merges, and `gh api` DELETE/PUT.
+`.claude/settings.json` also holds the permission allowlist for `dotnet`, `aspire`, `gh`, read-only git and branch navigation. Its `ask` list keeps a prompt on destructive `gh` commands: issue delete and transfer, repo and release deletes, secrets, variables, rulesets, and `gh api` DELETE/PUT, in both Bash and PowerShell. Its `deny` list blocks `gh pr merge` (the owner merges), reading `.auth.json`, and writing under `docs/requirements/`. Deny rules apply to every session and skill, and [`CLAUDE.md`](../../CLAUDE.md) states each one in a plain sentence.
 
 ## Format on commit
 
