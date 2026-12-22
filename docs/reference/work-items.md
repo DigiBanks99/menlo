@@ -154,7 +154,8 @@ Agents plan and pick up work with the global `to-requirement`, `to-specs` and `w
 - **While shaping** (planning, triage, wayfinding, refinement), agents may edit Requirement and Spec bodies to record what the owner decided. Each edit gets a comment that says what changed and why. Work is being shaped while the Requirement is open and neither it nor any of its Specs is **In progress** or **Done** on the project.
 - **Once building starts**, from the moment the Requirement or any of its Specs is **In progress**, agents edit a Spec or Task section only when a PR changes the plan, such as a decision taken or the approach changed. Each edit gets a comment that says what changed, why, and links the PR. They don't edit the Requirement body: the what and why are settled with the owner, so agents suggest changes in a comment.
 - They never edit a closed issue, and never add or change an owner-approval line.
-- They close issues only through `Closes #<n>` in a PR.
+- They close Requirements, Specs, Tasks, bugs and tech debt only through `Closes #<n>` in a PR.
+- They close an issue with a `wayfinder:` label directly, once its outcome is recorded. Its output is a decision or other issues, so it needs no PR.
 
 The label usually adds a new issue to the project. `item-add` is safe to run either way, because it returns the existing item. To add issue `n` and mark it Ready:
 

@@ -17,6 +17,7 @@ One plain sentence per rule. Auto mode reads this file, so keep a rule's sentenc
 - Name branches `<type>/<issue>-<slug>`.
 - Use conventional commits, with a body that references the GitHub issue.
 - Never edit a closed issue.
+- Close an issue only through `Closes #<n>` in a pull request, unless it has a `wayfinder:` label.
 
 ### Secrets and tools
 
