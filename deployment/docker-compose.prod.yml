@@ -8,6 +8,11 @@ services:
     image: ghcr.io/digibanks99/menlo/menlo-api:latest
     container_name: menlo-api
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Host networking so the API reaches llama-server on the host loopback without
     # opening it to containers; listen on loopback only (cloudflared is the only client)
     network_mode: host
@@ -45,6 +50,11 @@ services:
     image: postgres:17
     container_name: menlo-postgres
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-menlo}
       - POSTGRES_USER=${POSTGRES_USER:-menlo}
@@ -69,6 +79,11 @@ services:
     image: prodrigestivill/postgres-backup-local:17
     container_name: menlo-db-backup
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_DB=${POSTGRES_DB:-menlo}
@@ -94,6 +109,11 @@ services:
     container_name: menlo-db-offsite
     profiles: ["offsite"]
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     entrypoint: ["/bin/sh", "/offsite-backup.sh"]
     environment:
       - RESTIC_REPOSITORY=s3:${R2_ENDPOINT}/${R2_BUCKET}

@@ -279,6 +279,8 @@ jobs:
             exit 1
           fi
           echo "🐳 Using container runtime: $RUNTIME"
+          # Later steps (image prune, disk report) use the same runtime
+          echo "RUNTIME=$RUNTIME" >> "$GITHUB_ENV"
 
           # Application paths
           APP_PATH="$HOME/menlo"
@@ -300,6 +302,11 @@ jobs:
               image: restic/restic:0.18.1
               container_name: menlo-db-offsite
               restart: unless-stopped
+              logging:
+                driver: json-file
+                options:
+                  max-size: "10m"
+                  max-file: "3"
               entrypoint: ["/bin/sh", "/offsite-backup.sh"]
               environment:
                 - RESTIC_REPOSITORY=s3:${R2_ENDPOINT}/${R2_BUCKET}
@@ -331,6 +338,11 @@ jobs:
               image: ${IMAGE}
               container_name: menlo-api
               restart: unless-stopped
+              logging:
+                driver: json-file
+                options:
+                  max-size: "10m"
+                  max-file: "3"
               # Host networking so the API reaches llama-server on the VM's loopback
               # without opening it to containers. Listen on loopback only: cloudflared
               # on the host is the only client
@@ -368,6 +380,11 @@ jobs:
               image: postgres:17
               container_name: menlo-postgres
               restart: unless-stopped
+              logging:
+                driver: json-file
+                options:
+                  max-size: "10m"
+                  max-file: "3"
               environment:
                 - POSTGRES_DB=${POSTGRES_DB}
                 - POSTGRES_USER=${POSTGRES_USER}
@@ -391,6 +408,11 @@ jobs:
               image: prodrigestivill/postgres-backup-local:17
               container_name: menlo-db-backup
               restart: unless-stopped
+              logging:
+                driver: json-file
+                options:
+                  max-size: "10m"
+                  max-file: "3"
               environment:
                 - POSTGRES_HOST=postgres
                 - POSTGRES_DB=${POSTGRES_DB}
@@ -465,6 +487,31 @@ jobs:
 
           echo "::error::API health check failed after 5 attempts"
           exit 1
+
+      # Runs only after the health check passes, so a failed deploy keeps its previous image.
+      # Never prune volumes here: the database, its backups and the restic cache live in them
+      - name: Prune old images and report disk usage
+        shell: bash
+        timeout-minutes: 5
+        env:
+          DISK_WARN_PERCENT: ${{ vars.DISK_WARN_PERCENT || '80' }}
+        run: |
+          set -uo pipefail
+
+          echo "🧹 Removing unused images older than 14 days..."
+          "$RUNTIME" image prune --all --force --filter until=336h \
+            || echo "::warning::Image prune failed; old images stay until the next deploy"
+
+          echo "💾 Disk usage"
+          df -h /
+          "$RUNTIME" system df
+          # Volumes by size, including a leftover menlo_ollama_data
+          "$RUNTIME" system df -v || true
+
+          used=$(df --output=pcent / | tail -n 1 | tr -dc '0-9')
+          if [[ -n "$used" && "$used" -gt "$DISK_WARN_PERCENT" ]]; then
+            echo "::warning::The VM's root disk is ${used}% used (limit ${DISK_WARN_PERCENT}%). See 'Disk Usage' in deployment/README.md"
+          fi
 
       - name: Update Cloudflare Tunnel
         if: vars.CLOUDFLARE_TUNNEL_ENABLED == 'true'
