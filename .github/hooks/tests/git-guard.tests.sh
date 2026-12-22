@@ -64,8 +64,9 @@ expect 2 PowerShell "pwsh -Command 'git commit -m x'"
 expect 2 Bash 'git checkout - && git commit -m x' feature
 expect 2 Bash 'git switch - && git commit -m x' feature
 expect 2 Bash 'git switch feature && git switch - && git commit -m x'
-expect 2 PowerShell "git -C $(printf '%s' "$work" | tr '/' '\\') commit -m x"
+# Windows paths, with backslashes or in Git Bash form, only mean something on Windows.
 if command -v cygpath >/dev/null 2>&1; then
+    expect 2 PowerShell "git -C $(printf '%s' "$work" | tr '/' '\\') commit -m x"
     expect 2 Bash "git -C $(cygpath -u "$work") commit -m x"
 fi
 
