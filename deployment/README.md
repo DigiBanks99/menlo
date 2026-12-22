@@ -455,7 +455,7 @@ To run the production image locally, see `Menlo__BundledUi` in `AGENTS.md`.
 For issues specific to this deployment:
 
 1. **Check logs** using the commands above
-2. **Review GitHub Actions** logs for the `Deploy to Home Server` job
+2. **Review GitHub Actions** logs for the `Deploy to Production` job
 3. **Test connectivity** using health check URLs
 
 For general Menlo application issues, see the main [documentation](../docs/README.md).

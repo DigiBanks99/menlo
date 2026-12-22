@@ -147,22 +147,21 @@ See [ADR-007](../decisions/adr-007-server-rendered-ui.md) and [UI Architecture](
 **ARCHITECTURAL DECISION**: **Hybrid Cloud-Local Architecture** (per [ADR-001](../decisions/adr-001-hosting-strategy.md), with the UI served by the API per [ADR-005](../decisions/adr-005-bundled-spa-hosting.md) and [ADR-007](../decisions/adr-007-server-rendered-ui.md))
 
 ```md
-[Browser] → [Cloudflare Tunnel] → [Home Server]
+[Browser] → [Cloudflare Tunnel] → [Production VM]
                (Secure Proxy)     (API + server-rendered UI + AI)
 ```
 
 **Benefits**:
 
-- **Cost Control**: ~R165-365/month total hosting cost
-- **Privacy First**: All data and AI processing remains local
-- **Global Performance**: CDN-distributed frontend
+- **Cost Control**: an Oracle Cloud free-tier Arm VM, with no hosting cost ([ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md))
+- **Self-hosted**: All data and AI processing stays on the VM, with no third-party service
 - **Security**: No exposed IP addresses or ports
 
 ### Technology Constraints
 
 **CONSTRAINT TC-001**: No external AI service dependencies (OpenAI, Azure AI, etc.)
 **CONSTRAINT TC-002**: All AI processing must run locally via llama.cpp
-**CONSTRAINT TC-003**: Data storage must remain local (no cloud databases)
+**CONSTRAINT TC-003**: Data is stored in PostgreSQL on Menlo's own host, not in a managed cloud database (see [ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md))
 **CONSTRAINT TC-004**: Authentication via Azure AD only (no social logins)
 
 ---
@@ -171,45 +170,32 @@ See [ADR-007](../decisions/adr-007-server-rendered-ui.md) and [UI Architecture](
 
 ### Data Storage Strategy
 
-**Primary Data Store**: **PostgreSQL** (migration from current Cosmos DB)
-
-**Data Organization**:
-
-```tree
-menlo_db
-├── planning_schema (Planning & Inventory context)
-├── budget_schema (Budget Management context)  
-├── financial_schema (Financial Management context)
-├── events_schema (Event Management context)
-├── household_schema (Household Management context)
-└── shared_schema (Cross-cutting concerns)
-```
+Menlo stores its data in **PostgreSQL** through **Entity Framework Core**. The one DbContext, `MenloDbContext`, and the migrations live in `src/lib/Menlo.Application` (the migrations in its `Migrations/` folder). Schemas, conventions and tests are in [Persistence](../reference/persistence.md).
 
 ### Data Privacy & Security Principles
 
-**PRINCIPLE DP-001**: **No PII leaves the home server**
+**PRINCIPLE DP-001**: **No third-party service holds the household's data**
 
-- All personal financial data remains local
-- Family information stored locally only
-- Bank transaction details never transmitted to external services
+- The data stays on a VM the household controls, an Oracle Cloud free-tier Arm VM, where the API and PostgreSQL run side by side ([ADR-010](../decisions/adr-010-oracle-cloud-free-tier-vm.md))
+- Menlo uses no managed database, storage or AI service; the AI runs on the same VM
+- Self-hosting is chosen to save costs
 
 **PRINCIPLE DP-002**: **Encryption at rest and in transit**
 
-- PostgreSQL configured with transparent data encryption
-- HTTPS/TLS for all API communications
-- Cloudflare tunnel provides additional encryption layer
+- Data at rest is protected by Oracle Cloud's default block volume encryption (AES-256, Oracle-managed keys); PostgreSQL itself doesn't encrypt its files
+- Browsers reach Menlo over HTTPS at Cloudflare, and Cloudflare Tunnel carries requests to the VM encrypted
+- On the VM, the tunnel calls the API and the API calls PostgreSQL over loopback (`127.0.0.1`), without TLS
 
 **PRINCIPLE DP-003**: **Data sovereignty and portability**
 
 - Family owns all data completely
-- Export capabilities for all data in standard formats
-- No vendor lock-in for core family data
+- No vendor lock-in for core family data: it is in a standard PostgreSQL database
 
 ### Data Architecture Constraints
 
-**CONSTRAINT DA-001**: Personal financial data never stored in cloud services
-**CONSTRAINT DA-002**: All database connections use connection pooling and prepared statements
-**CONSTRAINT DA-003**: Soft deletes for all user-generated content (auditing requirements)
+**CONSTRAINT DA-001**: Personal financial data is stored only in Menlo's own PostgreSQL database, never in a third-party service
+**CONSTRAINT DA-002**: Npgsql pools database connections, and queries go through EF Core with parameters
+**CONSTRAINT DA-003**: Only users are soft-deleted; other data, such as budgets, payments and proposals, is deleted for good. Audited entities record who created and last changed them
 **CONSTRAINT DA-004**: Database schema changes via Entity Framework migrations only
 
 ---
@@ -300,12 +286,12 @@ The application is explicitly designed for family-scale usage:
 
 ### Resource Constraints
 
-**Home Server Specifications** (minimum):
+**Production VM Specifications** (minimum):
 
 - **CPU**: 4 cores, 2.5GHz (for llama.cpp model inference)
 - **Memory**: 16GB RAM (8GB for llama.cpp, 4GB for application, 4GB OS)
 - **Storage**: 100GB SSD (models, database, application)
-- **Network**: Stable broadband (for Cloudflare tunnel)
+- **Network**: Outbound internet access (for the Cloudflare tunnel)
 
 ### Performance Architecture Constraints
 
@@ -324,7 +310,7 @@ The application is explicitly designed for family-scale usage:
 
 ```mermaid
 flowchart TD
-    A[User] --> B[Azure AD Login] --> C[JWT Token] --> D[Home Server Validation] --> E[Authorized Access]
+    A[User] --> B[Azure AD Login] --> C[JWT Token] --> D[API Validation] --> E[Authorized Access]
 ```
 
 **Authentication Flow**:
@@ -332,7 +318,7 @@ flowchart TD
 1. User opens the application, which the API serves through Cloudflare Tunnel
 2. Azure AD authentication redirect for unauthenticated users
 3. JWT token issued by Azure AD upon successful authentication
-4. Home server validates JWT token signature and claims
+4. The API validates JWT token signature and claims
 5. Policy-based authorization applied to API endpoints
 
 ### Authorization Model
@@ -391,7 +377,7 @@ main (production-ready)
 3. **Testing**: Unit tests, integration tests, and family acceptance testing
 4. **Pull Request**: Code review and automated testing
 5. **Merge to Main**: Triggers deployment pipeline
-6. **Production Deployment**: Automated deployment to home server
+6. **Production Deployment**: Automated deployment to the production VM
 
 ### CI/CD Pipeline Architecture
 
@@ -402,7 +388,7 @@ main (production-ready)
 ```md
 [Code Push] → [Build & Test] → [Container Build] → [Deploy to Production]
      ↓              ↓               ↓                    ↓
-  Trigger        Unit Tests     Docker Image         Home Server
+  Trigger        Unit Tests     Docker Image         Production VM
   Workflow      Integration     Push to Registry     Container Update
                 E2E Tests       Security Scan       Health Checks
 ```
@@ -601,13 +587,6 @@ builder.Services.AddHealthChecks()
 - Performance regression detection
 - Family notification of service disruptions
 
-**Backup & Recovery**:
-
-- Daily automated PostgreSQL backups
-- AI model backup (periodic, after retraining)
-- Configuration backup (Azure AD settings, feature flags)
-- Recovery testing monthly
-
 **Performance Optimization**:
 
 - Weekly performance review of AI inference times
@@ -619,7 +598,6 @@ builder.Services.AddHealthChecks()
 
 **CONSTRAINT OP-001**: Health checks must not impact application performance
 **CONSTRAINT OP-002**: All monitoring data stored locally (no cloud analytics)
-**CONSTRAINT OP-003**: Backup restoration must be testable and documented
 **CONSTRAINT OP-004**: Performance degradation triggers automated alerts
 **CONSTRAINT OP-005**: System must be operable by family members (not just developers)
 
@@ -629,7 +607,6 @@ builder.Services.AddHealthChecks()
 
 ### Phase 1: Foundation modelling
 
-- [ ] PostgreSQL migration from Cosmos DB
 - [ ] Enhanced authentication with policy-based authorization
 - [ ] llama.cpp integration with basic AI services
 - [ ] Core domain model implementation with Result patterns

@@ -6,6 +6,8 @@
 
 Supersedes the Windows 10 Home + Podman/WSL2 host assumption in [ADR-001](adr-001-hosting-strategy.md) and [ADR-003](adr-003-cd-authentication-strategy.md).
 
+**Home server superseded** - 2026-12-16 by [ADR-010](adr-010-oracle-cloud-free-tier-vm.md): the Linux host is an Oracle Cloud free-tier Arm VM, not a home server. The rest of this decision applies to it unchanged.
+
 ## Context
 
 ADR-001 placed the backend, PostgreSQL and Ollama on a "home server", and the deployment tooling assumed that server was a Windows 10 Home machine running Podman inside WSL2:

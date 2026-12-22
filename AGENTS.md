@@ -25,14 +25,14 @@ Menlo is an AI-enhanced household management application, built for one South Af
 - Don't write about planned, upcoming or future features, roadmaps, phases or "not yet" behaviour. That belongs in Requirement and Spec issues.
 - Don't list what is out of scope or not supported. If it isn't built, leave it out.
 - Don't track current state against future state: no status markers, "currently", "for now", TODOs or "will be" wording.
-- When a change ships, update the docs to the new reality and remove the old text. History lives in git and ADRs.
+- When a change to the domain ships, update the domain docs to match and remove the old text. History lives in git and ADRs.
 
 ## Tech Stack
 
 - .NET 11 with C# `LangVersion=preview` (set in `Directory.Build.props`), Entity Framework Core, PostgreSQL
 - A server-rendered UI: static Razor components and htmx, plain CSS, Catppuccin Latte and Mocha. No Node toolchain (see ADR-007)
 - Aspire for the local dev loop
-- Deployed via GitHub Actions to a Linux home server behind Cloudflare tunnels (see ADR-004)
+- Deployed via GitHub Actions to an Oracle Cloud free-tier Arm VM behind Cloudflare tunnels (see ADR-004 and ADR-010)
 
 ## Running
 
@@ -90,7 +90,7 @@ gh issue list --state open --label ready-for-agent -L 200 --json number,labels,p
 - Local GitHub Actions reproduction has a baseline helper at `scripts/act-ci.ps1`, using `ghcr.io/catthehacker/ubuntu:act-latest` for `pull_request` runs.
 - Branch protection lives in `.github/rulesets/protected-branches.json` and requires the `Quality Gate` job by name; renaming that job or removing its `if: always()` blocks every merge.
 - CI builds and pushes the arm64 image (`menlo-api:sha-<sha>`); CD deploys only by SHA, and only after CI succeeds on `main`. Jobs downstream of a skippable job need explicit `needs.<job>.result` checks.
-- The home-server deploy job runs on the self-hosted Linux runner labelled `menlo-deploy`, only for `main` on `DigiBanks99/menlo`. Add that label to any replacement runner and keep its steps `shell: bash` (no pwsh on the host, see ADR-004).
+- The production deploy job runs on the self-hosted Linux runner labelled `menlo-deploy`, only for `main` on `DigiBanks99/menlo`. Add that label to any replacement runner and keep its steps `shell: bash` (no pwsh on the host, see ADR-004).
 - CD writes the real prod compose inline in `.github/workflows/cd.yml`; `deployment/docker-compose.prod.yml` is only a reference, so deploy config changes must go in both. A missing `ForwardedHeaders__KnownNetworks` there makes sign-in fail with AADSTS500112 (http reply address).
 - Prod runs no model server: the API container uses host networking (listens on `127.0.0.1:8080`, Postgres at `127.0.0.1:5432`) and calls the VM's shared `llama-server` at `127.0.0.1:9931/v1`; forwarded headers are trusted from `127.0.0.0/8`.
 - Prod is one host: the API image renders and serves the UI at `vars.FRONTEND_URL`. CD's post-deploy gate is `deployment/smoke-check.sh <url>`; run it locally to check prod.

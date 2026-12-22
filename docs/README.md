@@ -76,6 +76,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 - **[UI Architecture](explanations/ui-architecture.md)** - Pages, fragments, components and utilities, and where state and behaviour live
 - **[ADR-006: llama.cpp and Agent Framework](decisions/adr-006-llamacpp-and-agent-framework.md)** - One local model runtime and the framework Menlo.AI uses
 - **[ADR-008: Planned Amounts Stored on Commit](decisions/adr-008-planned-amounts-stored-on-commit.md)** - Why each month's planned amount is stored when committed, and why frozen months are never rewritten
+- **[ADR-010: Oracle Cloud Free-Tier VM](decisions/adr-010-oracle-cloud-free-tier-vm.md)** - Why production runs on an Oracle Cloud free-tier Arm VM, not a home server
 
 ### 🏗️ Architecture & Design
 
@@ -118,8 +119,8 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 | **Blueberry Muffin AI**            | AI embedded throughout workflows, not separate features | [Concepts Guide](explanations/concepts-and-terminology.md#the-blueberry-muffin-approach-to-ai-integration) |
 | **CFO-COO Dynamic**                | Strategic vs operational family roles                   | [Concepts Guide](explanations/concepts-and-terminology.md#the-cfo-coo-household-dynamic)                      |
 | **Natural Workflow Preservation**  | Enhance existing habits, don't replace them             | [Concepts Guide](explanations/concepts-and-terminology.md#natural-workflow-preservation)                   |
-| **Privacy-First Local AI**         | All AI processing on home server                        | [Concepts Guide](explanations/concepts-and-terminology.md#privacy-first-local-ai)                          |
-| **Hybrid Cloud-Local**             | Cloudflare Tunnel + home server (the API serves the UI) | [ADR-005](decisions/adr-005-bundled-spa-hosting.md)                                                        |
+| **Privacy-First Local AI**         | All AI processing on the production VM                  | [Concepts Guide](explanations/concepts-and-terminology.md#privacy-first-local-ai)                          |
+| **Hybrid Cloud-Local**             | Cloudflare Tunnel + a free-tier VM (API serves the UI)  | [ADR-005](decisions/adr-005-bundled-spa-hosting.md)                                                        |
 | **Cost-Conscious Experimentation** | Low-cost validation approach                            | [Concepts Guide](explanations/concepts-and-terminology.md#cost-conscious-experimentation)                  |
 
 ## 🛤️ Reading Paths
@@ -163,7 +164,6 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 
 - **Local AI**: Privacy-first with llama.cpp serving Qwen3.5-4B
 - **Cost Control**: ~80% savings vs full cloud hosting
-- **South African Context**: Load shedding resilience and local infrastructure considerations
 
 ## 📈 Architecture Evolution
 
@@ -178,7 +178,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 
 - **Microsoft Agent Framework**: AI orchestration framework
 - **llama.cpp**: Local AI model hosting
-- **Cloudflare Tunnel**: Secure home server connectivity
+- **Cloudflare Tunnel**: Secure connectivity to the production VM
 - **htmx**: Swaps server-rendered HTML into the page ([ADR-007](decisions/adr-007-server-rendered-ui.md))
 
 ---

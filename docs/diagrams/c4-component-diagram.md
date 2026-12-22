@@ -6,11 +6,11 @@ This diagram shows the internal architecture of the Menlo Home Management Applic
 graph TB
     %% Cloudflare Edge
     subgraph CloudflareEdge["🌐 Cloudflare Edge"]
-        CFTunnel[🔒 Cloudflare Tunnel<br/>Cloudflared<br/>Secure tunnel to home server<br/>without static IP]
+        CFTunnel[🔒 Cloudflare Tunnel<br/>Cloudflared<br/>Secure tunnel to the production VM<br/>without open ports]
     end
     
-    %% Home Server
-    subgraph HomeServer["🏠 Home Server"]
+    %% Production VM
+    subgraph ProductionVM["🖥️ Production VM"]
         %% API Host
         APIHost[🌐 API Host<br/>ASP.NET Core Minimal APIs<br/>Hosts feature endpoints with<br/>authentication middleware]
         SPA[📱 Web UI<br/>HTML rendered by the API Host<br/>Razor components and htmx<br/>same origin]
@@ -108,7 +108,7 @@ graph TB
     
     %% Main Flow
     FamilyDevices -->|Loads PWA and calls API<br/>HTTPS| CFTunnel
-    CFTunnel -->|Forwards to home server<br/>Encrypted tunnel| APIHost
+    CFTunnel -->|Forwards to the VM<br/>Encrypted tunnel| APIHost
     APIHost -->|Renders pages<br/>and fragments| SPA
     
     %% API Host to Features
@@ -236,7 +236,7 @@ graph TB
 ### Hybrid Cloud-Local Architecture
 
 - **Frontend**: Rendered by the API and served from the same origin ([ADR-007](../decisions/adr-007-server-rendered-ui.md))
-- **Backend**: Home server via Cloudflare Tunnel (no static IP needed)
+- **Backend**: An Oracle Cloud free-tier Arm VM via Cloudflare Tunnel (no open ports needed)
 - **Database**: PostgreSQL with EF Core
 - **AI**: Local llama.cpp with Qwen3.5-4B
 
@@ -310,4 +310,4 @@ The `Menlo.Application` project provides the unified data access layer:
 - **Authentication**: ASP.NET Identity with JWT tokens
 - **Real-time**: SignalR for live notifications
 - **Privacy**: All AI processing local, no cloud AI costs
-- **Resilience**: Home server with Cloudflare Tunnel reliability
+- **Resilience**: A data-centre VM with Cloudflare Tunnel reliability

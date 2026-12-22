@@ -1,6 +1,6 @@
 # Deployment CD Guide
 
-This guide explains the Continuous Deployment (CD) pipeline for the Menlo Home Server, focusing on the secure authentication flow between GitHub Actions, Azure Key Vault, and the Home Server.
+This guide explains Menlo's Continuous Deployment (CD) pipeline, focusing on the secure authentication flow between GitHub Actions, Azure Key Vault, and the production VM.
 
 ## Overview
 
@@ -8,7 +8,7 @@ The deployment pipeline uses a hybrid authentication approach:
 
 1. **GitHub Actions** uses **OIDC (OpenID Connect)** to authenticate to Azure without long-lived secrets.
 2. **GitHub Actions** retrieves a **self-signed certificate** from Azure Key Vault.
-3. The **Home Server** receives this certificate to authenticate as a Service Principal for Azure operations.
+3. The **production VM** receives this certificate to authenticate as a Service Principal for Azure operations.
 
 ### Authentication Flow
 
@@ -21,7 +21,7 @@ sequenceDiagram
     participant GH as GitHub Actions (Ubuntu)
     participant Azure as Azure (Entra ID)
     participant KV as Azure Key Vault
-    participant HS as Home Server (Self-Hosted)
+    participant HS as Production VM (Self-Hosted)
 
     Note over GH, Azure: 1. OIDC Authentication
     GH->>Azure: Login with Federated Credentials
@@ -76,7 +76,7 @@ After deploying the infrastructure for the first time, you must associate the ge
    - Click **Upload certificate** and select the `.cer` file you downloaded.
    - **Description**: `Key Vault CD Cert` (or similar).
 
-   > **Note**: This allows the holder of the private key (the Home Server) to authenticate as this App Registration.
+   > **Note**: This allows the holder of the private key (the production VM) to authenticate as this App Registration.
 
 ## Pipeline Details
 
@@ -92,7 +92,7 @@ The `cd.yml` workflow:
 - Downloads the certificate from Key Vault as a PFX file.
 - Passes the PFX file as a build artifact to the deployment job.
 
-### 3. Home Server Deployment
+### 3. Production Deployment
 
 The deployment job runs on the self-hosted runner:
 
@@ -108,6 +108,6 @@ To verify the setup:
 2. Check the **Download Certificate** job logs:
    - Ensure "Azure Login (OIDC)" succeeds.
    - Ensure "Download Certificate from Key Vault" succeeds.
-3. Check the **Deploy to Home Server** job logs:
+3. Check the **Deploy to Production** job logs:
    - Ensure the certificate artifact is downloaded.
    - Ensure the deployment script runs without authentication errors.

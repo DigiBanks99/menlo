@@ -27,8 +27,8 @@ public sealed record HomePageModel(
             new HomeFeature(
                 "Privacy first",
                 MnlTone.Neutral,
-                "Keep data local",
-                "Run Menlo on your own home server so sensitive household context stays close to the family.")
+                "Keep data yours",
+                "Menlo runs on a server the household controls, so no third-party service holds your household's data.")
         ],
         [
             new HomeStat("Total budget", "R 12 000", "+4.8% vs last month", MnlTrendDirection.Up, MnlTone.Success),
