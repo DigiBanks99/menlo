@@ -14,7 +14,7 @@ Which hook does what for each agent, and for git. Claude Code and Copilot read d
 
 Enable it once per clone with `git config core.hooksPath .githooks`. If you already have a `core.hooksPath`, call `.githooks/pre-commit` from your own hook instead.
 
-The hook formats the staged `.cs`/`.csproj` files with `dotnet format`, then re-stages them. If a file is only partly staged, the hook stops: re-staging it would pull in the unstaged hunks. Skip the hook once with `git commit --no-verify`.
+The hook formats the staged `.cs`/`.csproj` files with `dotnet format`, then re-stages them. If a file is only partly staged, the hook stops: re-staging it would pull in the unstaged hunks. Skip the hook once with `git commit --no-verify`. CI checks the formatting of the whole solution, so unformatted code still fails there.
 
 ## Git guard
 
@@ -29,7 +29,7 @@ A block exits 2 with the reason on stderr; both agents show that to the model. A
 
 The code avoids reflection-based serialization, so it stays AOT-safe. To use a native binary, `dotnet publish .github/hooks/git-guard.cs` (this needs the platform C++ linker) and point both configs at the output.
 
-Test it with `bash .github/hooks/tests/git-guard.tests.sh`.
+Test it with `bash .github/hooks/tests/git-guard.tests.sh`. CI runs the same tests on Linux when the hooks change; the cases with Windows paths run only on Windows.
 
 ## Cloud session start
 

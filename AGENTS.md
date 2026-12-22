@@ -57,7 +57,7 @@ Agents can't do the Microsoft sign-in, so they reuse a session the owner saved:
 ## Linting and formatting
 
 - `dotnet format`
-- A git `pre-commit` hook formats staged .NET files. Enable it once per clone with `git config core.hooksPath .githooks`.
+- A git `pre-commit` hook formats staged .NET files. Enable it once per clone with `git config core.hooksPath .githooks`. CI fails when `dotnet format --verify-no-changes` finds unformatted code.
 
 ## API Coverage
 
@@ -97,7 +97,7 @@ gh issue list --state open --label ready-for-agent -L 200 --json number,labels,p
 - To test the production image locally, run the AppHost with `Menlo__BundledUi=true` (runs the root Dockerfile's image as `api-bundled` on http://localhost:8080), then `bash deployment/smoke-check.sh http://localhost:8080`.
 - Update Aspire only with `aspire update`: it bumps the `Aspire.*` packages in `Directory.Packages.props` together. Dependabot ignores `Aspire.*` so they move in step. For build locks, follow the global `aspire-orchestration` skill and stop the AppHost first.
 - Dependabot `cooldown: default-days: 3` keeps fresh releases out. Auto-merge uses `--auto`, so it still waits for the required `Quality Gate`.
-- `.github/hooks/git-guard.cs` blocks commits on `main` and `git checkout` forms that discard work. After changing it, run `bash .github/hooks/tests/git-guard.tests.sh`.
+- `.github/hooks/git-guard.cs` blocks commits on `main` and `git checkout` forms that discard work. After changing it, run `bash .github/hooks/tests/git-guard.tests.sh`; CI runs it too, on Linux.
 - `dotnet test` runs TUnit on Microsoft.Testing.Platform (`global.json` `test.runner`), not VSTest. Coverage is `--coverage --coverage-output-format cobertura`, TRX is `--report-trx`, filters are `--treenode-filter`, and a run that finds zero tests exits 8.
 - CI's docs link check (`markdown-link-check`) scans the whole of every modified `.md` file, so a pre-existing broken link fails a docs PR. Run `npx markdown-link-check -c .config/markdown-link-check.json <file>` on changed files first.
 - The UI's Content Security Policy is `script-src 'self'; style-src 'self'` in every environment (only `/scalar` and `/openapi` are relaxed, in Development). An inline `style`, `<script>` or `hx-on` is blocked and shows as a console error.
