@@ -87,6 +87,31 @@ services:
       postgres:
         condition: service_healthy
 
+  # Off-VM copy of the dumps in a Cloudflare R2 bucket (encrypted by restic).
+  # Started only with the profile: docker compose --profile offsite up -d
+  db-offsite:
+    image: restic/restic:0.18.1
+    container_name: menlo-db-offsite
+    profiles: ["offsite"]
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/offsite-backup.sh"]
+    environment:
+      - RESTIC_REPOSITORY=s3:${R2_ENDPOINT}/${R2_BUCKET}
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD}
+      - AWS_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=auto
+    volumes:
+      - postgres_backups:/backups:ro
+      - ./offsite-backup.sh:/offsite-backup.sh:ro,z
+    networks:
+      - menlo-network
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/offsite-ok"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+
 volumes:
   # Persistent data volumes
   postgres_data:

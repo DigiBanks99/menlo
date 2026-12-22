@@ -211,6 +211,12 @@ jobs:
           name: certificate
           path: ${{ runner.temp }}/cert
 
+      - name: Checkout off-VM backup script
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: deployment/offsite-backup.sh
+          sparse-checkout-cone-mode: false
+
       - name: Deploy application
         shell: bash
         timeout-minutes: 15
@@ -232,6 +238,13 @@ jobs:
           BACKUP_KEEP_DAYS: ${{ vars.BACKUP_KEEP_DAYS || '7' }}
           BACKUP_KEEP_WEEKS: ${{ vars.BACKUP_KEEP_WEEKS || '4' }}
           BACKUP_KEEP_MONTHS: ${{ vars.BACKUP_KEEP_MONTHS || '3' }}
+          # Off-VM copy of the dumps in a Cloudflare R2 bucket. Without all five the
+          # db-offsite service is left out of the compose file
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           # The VM's llama-server runs with --api-key; without it every AI call fails with 401
           MENLO_AI_API_KEY: ${{ secrets.MENLO_AI_API_KEY }}
         run: |
@@ -275,6 +288,40 @@ jobs:
           # Encode certificate as Base64 for passing to container
           echo "📜 Encoding certificate..."
           CERT_BASE64=$(base64 -w0 "$CERTIFICATE_PATH")
+
+          # Off-VM backups: the db-offsite service is added only when all five R2 values are set
+          OFFSITE_SERVICE=""
+          if [[ -n "${R2_ACCESS_KEY_ID:-}" && -n "${R2_SECRET_ACCESS_KEY:-}" && -n "${RESTIC_PASSWORD:-}" \
+                && -n "${R2_BUCKET:-}" && -n "${R2_ENDPOINT:-}" ]]; then
+            install -m 0755 "$GITHUB_WORKSPACE/deployment/offsite-backup.sh" "$APP_PATH/offsite-backup.sh"
+            # compose reads $ as a variable, so double it in the secrets
+            OFFSITE_SERVICE=$(cat <<OFFSITE_EOF
+            db-offsite:
+              image: restic/restic:0.18.1
+              container_name: menlo-db-offsite
+              restart: unless-stopped
+              entrypoint: ["/bin/sh", "/offsite-backup.sh"]
+              environment:
+                - RESTIC_REPOSITORY=s3:${R2_ENDPOINT}/${R2_BUCKET}
+                - RESTIC_PASSWORD=${RESTIC_PASSWORD//\$/\$\$}
+                - AWS_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID//\$/\$\$}
+                - AWS_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY//\$/\$\$}
+                - AWS_DEFAULT_REGION=auto
+              volumes:
+                - postgres_backups:/backups:ro
+                - ./offsite-backup.sh:/offsite-backup.sh:ro,z
+              networks:
+                - menlo-network
+              healthcheck:
+                test: ["CMD-SHELL", "test -f /tmp/offsite-ok"]
+                interval: 5m
+                timeout: 10s
+                retries: 1
+          OFFSITE_EOF
+          )
+          else
+            echo "::warning::R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, RESTIC_PASSWORD, R2_BUCKET or R2_ENDPOINT is not set; deploying without off-VM backups (db-offsite)"
+          fi
 
           # Create docker-compose.prod.yml (contains secrets, so keep it owner-only)
           umask 077
@@ -361,6 +408,7 @@ jobs:
               depends_on:
                 postgres:
                   condition: service_healthy
+          ${OFFSITE_SERVICE}
 
           volumes:
             postgres_data:

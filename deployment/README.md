@@ -17,6 +17,7 @@ This setup is designed for:
 | File | Purpose |
 |------|---------|
 | `docker-compose.prod.yml` | Reference production stack (API, PostgreSQL, backups) |
+| `offsite-backup.sh` | Loop run by the `db-offsite` service to copy the dumps to R2 |
 | `README.md` | This guide |
 
 The CD workflow (`.github/workflows/cd.yml`) writes its own `docker-compose.prod.yml` to `~/menlo` on the host on every deploy, with the image tag, Entra settings and certificate filled in.
@@ -317,6 +318,59 @@ gunzip -c menlo-latest.sql.gz | <runtime> exec -i menlo-postgres sh -c 'psql -U 
 ```
 
 Check the restore by starting the API and signing in. To keep the current database, rename it with `ALTER DATABASE menlo RENAME TO menlo_old` instead of dropping it.
+
+### Off-VM Backups
+
+The `db-offsite` service copies the dumps off the VM into a private Cloudflare R2 bucket, using [`restic`](https://restic.net/). `restic` encrypts before it uploads, so the bucket only holds ciphertext, and it uploads only what changed. About an hour after a deploy, and then every 24 hours, it uploads `/backups`, then applies retention: the last 7 daily, 4 weekly and 6 monthly snapshots. On Sundays it also prunes the repository and reads back 5% of the stored data to check it. A failed upload is logged and retried at the next run, and the container shows `unhealthy` until one succeeds.
+
+> **Keep the `RESTIC_PASSWORD` in a password manager as well as in GitHub.** Without it nothing in the bucket can be read, and it cannot be recovered.
+
+If any of the five values below is missing, the deploy skips `db-offsite` and prints a warning.
+
+| Name | Kind | Value |
+|---|---|---|
+| `R2_ACCESS_KEY_ID` | secret | Access key of an R2 API token limited to the one bucket, with object read and write |
+| `R2_SECRET_ACCESS_KEY` | secret | Secret key of the same token |
+| `RESTIC_PASSWORD` | secret | A long random password that encrypts the repository |
+| `R2_BUCKET` | variable | Bucket name |
+| `R2_ENDPOINT` | variable | `https://<account id>.r2.cloudflarestorage.com`, or `https://<account id>.eu.r2.cloudflarestorage.com` for a bucket in the EU jurisdiction |
+
+Set up once, in the Cloudflare dashboard with your own login:
+
+1. Create a private bucket, in the EU jurisdiction unless a South African location is offered. The location cannot be changed afterwards.
+2. Create an R2 API token limited to that bucket, with object read and write.
+3. Optional: add bucket lock rules with a 30-day retention on the `data/` and `snapshots/` prefixes, so a leaked token cannot delete recent backups. Do not lock `locks/`, which `restic` writes and deletes on every run. A forget or prune that touches a locked object is logged as a warning and retried at the next run.
+
+Check it:
+
+```bash
+<runtime> ps --filter name=menlo-db-offsite
+<runtime> logs --tail 20 menlo-db-offsite
+<runtime> exec menlo-db-offsite restic snapshots
+<runtime> exec menlo-db-offsite restic check
+```
+
+### Restore on a New VM
+
+1. Install [`restic`](https://restic.readthedocs.io/en/stable/020_installation.html) on the new machine.
+2. Set the same values the service uses:
+
+   ```bash
+   export RESTIC_REPOSITORY="s3:<R2_ENDPOINT>/<R2_BUCKET>"
+   export RESTIC_PASSWORD="<the password from your password manager>"
+   export AWS_ACCESS_KEY_ID="<R2_ACCESS_KEY_ID>"
+   export AWS_SECRET_ACCESS_KEY="<R2_SECRET_ACCESS_KEY>"
+   ```
+
+3. Fetch the latest snapshot. The dumps are under `backups/`:
+
+   ```bash
+   restic snapshots
+   restic restore latest --target ./restore
+   ls ./restore/backups/daily/
+   ```
+
+4. Load a dump into an empty database, as in "Restore from a Backup" above, with `./restore/backups/daily/menlo-latest.sql.gz` as the file.
 
 ### Disk Usage
 
