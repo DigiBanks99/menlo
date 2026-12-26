@@ -45,7 +45,7 @@ Anonymous. RFC 9728 metadata:
 
 ## Tools
 
-Menlo offers 45 tools. The ones that change a budget share one convention, described first; the reads and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetTools`, `MenloTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
+Menlo offers 52 tools. The ones that change a budget share one convention, described first; the proposal tools, the reads and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetProposalTools`, `BudgetTools`, `MenloTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
 
 Call the `list_*` tools and `get_budget` first to get IDs. `direction` is `income` or `expense`, and `lineType` is `fixed`, `variable`, `provision` or `event`. A `fixed` line has the same amount every month, a `variable` line is spending that moves from month to month, a `provision` line is a yearly amount set aside, and an `event` line has amounts in only the months chosen for it. A line's direction, payers and beneficiary are not changed after it is added; `change_payers` changes who pays from a month.
 
@@ -156,6 +156,27 @@ Give exactly one of `percent` (a number such as `25` for +25%, not below -100) o
 | `remove_triggered_rental_shares` | effect id | Ids from a line's `triggeredRentalShares`. |
 
 Remove a trigger's effects with the three `remove_*` tools above, in earlier calls, before `remove_triggers`. Months before the current month keep who paid and each unit's share when an effect is added or removed.
+
+### Proposals
+
+A proposal is a set of changes the household is considering, described in [Staging changes into a proposal](../explanations/budget-domain.md#staging-changes-into-a-proposal). A member commits or dismisses one in the app: no tool does, and the descriptions of `list_proposals`, `add_proposals` and `add_proposal_changes` tell Claude so, and not to make the same changes in the budget instead unless the member asks. Every item names its proposal. The tools don't read or change which proposal a member is working on or has switched on, and none of them changes what the budget plans.
+
+The two reads:
+
+| Tool | Input | Result |
+| --- | --- | --- |
+| `list_proposals` | `{ year }` | `{ version, proposals: [{ id, name, changes, suggestion? }] }`, by name. A change is in the shape of the JSON endpoint's, with its `id` and `kind`. `suggestion` is on a proposal the agent wrote: `{ trigger, lineId, band, reason, workedOn }`. |
+| `preview_proposals` | `{ year, proposalIds }` | The budget with the proposals applied in that order; nothing is saved. `proposals`: `[{ id, name, applied, conflict? }]`, where one that clashes with a proposal before it is not applied and its `conflict` names the other proposal, the line or trigger and the months. `lines`: every line the applied proposals change, `{ lineId, name, direction, months, storedMonths?, proposalId? }`, where a line a proposal adds has its `proposalId` and no `storedMonths`. `previewed` and `stored`: the totals of the household, every member and every rental unit with the proposals and as the budget is, each in the shape of `get_totals`. An unknown proposal is a failed call. |
+
+The tools that write follow the list convention, and take the `version` of `list_proposals` or `get_budget`:
+
+| Tool | Item | Notes |
+| --- | --- | --- |
+| `add_proposals` | `{ name }` | An empty proposal. Two can have the same name, so a second call makes another. |
+| `rename_proposals` | `{ proposalId, name }` | |
+| `add_proposal_changes` | `{ proposalId, kind, ... }` | Every kind of change, with the fields the `kind` needs, as `POST …/proposals/{id}/changes` takes them, except that `amount` is a decimal string. The answer's `id` is the change's. For a `newLine` it is also the line's id, and for a `newTrigger` the trigger's, which later changes in the same proposal use, in a later call. |
+| `change_proposal_changes` | `{ proposalId, changeId, ... }` | Only the values to change, in the fields the change was added with; what is left out stays. A `newLine`'s are in `line`: `{ name?, lineType?, payers?, beneficiary? }`. A `removal` has none. An edit that would make the change the same as another in the proposal, such as one for the same line and month, is refused. |
+| `remove_proposal_changes` | `{ proposalId, changeId }` | Taking out a new line or trigger also takes out the changes that name it, listed in the answer's `alsoRemoved`. |
 
 ### Reads
 

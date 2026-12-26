@@ -28,14 +28,16 @@ public sealed partial class Budget
         ProposalId proposalId,
         LineId lineId,
         int fromMonth,
+        Money amount) =>
+        StageChecked(proposalId, changes => CheckDatedChange(proposalId, changes, lineId, fromMonth, amount));
+
+    private Result<ProposalChange, BudgetError> CheckDatedChange(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        int fromMonth,
         Money amount)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
         {
             return new InvalidMonthError(fromMonth);
@@ -46,13 +48,13 @@ public sealed partial class Budget
             return new InvalidProposalChangeError("An amount can't be below zero.");
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        if (IsCalculated(proposal.Changes, lineId))
+        if (IsCalculated(changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -62,16 +64,7 @@ public sealed partial class Budget
             return new InvalidProposalChangeError("An event line plans its own amounts in chosen months, so it has no baseline to change.");
         }
 
-        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
-            c.Kind == ProposalChangeKind.DatedChange && c.LineId == lineId && c.Month == fromMonth);
-        if (existing is not null)
-        {
-            existing.ReplaceAmount(amount);
-            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
-            return existing;
-        }
-
-        return Stage(proposal, ProposalChange.DatedChange(proposalId, lineId, fromMonth, amount));
+        return ProposalChange.DatedChange(proposalId, lineId, fromMonth, amount);
     }
 
     /// <summary>
@@ -90,14 +83,17 @@ public sealed partial class Budget
         LineId lineId,
         int month,
         Money amount,
+        DateOnly currentMonth) =>
+        StageChecked(proposalId, changes => CheckEventAmount(proposalId, changes, lineId, month, amount, currentMonth));
+
+    private Result<ProposalChange, BudgetError> CheckEventAmount(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        int month,
+        Money amount,
         DateOnly currentMonth)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (month is < 1 or > PlanCalculator.MonthsInYear)
         {
             return new InvalidMonthError(month);
@@ -113,7 +109,7 @@ public sealed partial class Budget
             return new InvalidEventAmountError();
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
@@ -124,18 +120,7 @@ public sealed partial class Budget
             return new NotAnEventLineError(lineId);
         }
 
-        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
-            c.Kind == ProposalChangeKind.EventAmount && c.LineId == lineId && c.Month == month);
-        if (existing is not null)
-        {
-            existing.ReplaceAmount(amount);
-            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
-            return existing;
-        }
-
-        ReplaceRemoval(proposal, ProposalChangeKind.EventAmount, lineId, month);
-
-        return Stage(proposal, ProposalChange.EventAmount(proposalId, lineId, month, amount));
+        return ProposalChange.EventAmount(proposalId, lineId, month, amount);
     }
 
     /// <summary>
@@ -155,14 +140,17 @@ public sealed partial class Budget
         LineId lineId,
         int month,
         Money amount,
+        DateOnly currentMonth) =>
+        StageChecked(proposalId, changes => CheckOverride(proposalId, changes, lineId, month, amount, currentMonth));
+
+    private Result<ProposalChange, BudgetError> CheckOverride(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        int month,
+        Money amount,
         DateOnly currentMonth)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (month is < 1 or > PlanCalculator.MonthsInYear)
         {
             return new InvalidMonthError(month);
@@ -178,24 +166,13 @@ public sealed partial class Budget
             return new InvalidOverrideError();
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
-            c.Kind == ProposalChangeKind.Override && c.LineId == lineId && c.Month == month);
-        if (existing is not null)
-        {
-            existing.ReplaceAmount(amount);
-            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
-            return existing;
-        }
-
-        ReplaceRemoval(proposal, ProposalChangeKind.Override, lineId, month);
-
-        return Stage(proposal, ProposalChange.Override(proposalId, lineId, month, amount));
+        return ProposalChange.Override(proposalId, lineId, month, amount);
     }
 
     /// <summary>
@@ -217,14 +194,17 @@ public sealed partial class Budget
         LineId lineId,
         TriggerId triggerId,
         decimal? percent,
+        Money? amount) =>
+        StageChecked(proposalId, changes => CheckConditionalChange(proposalId, changes, lineId, triggerId, percent, amount));
+
+    private Result<ProposalChange, BudgetError> CheckConditionalChange(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        TriggerId triggerId,
+        decimal? percent,
         Money? amount)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if ((percent is null) == (amount is null))
         {
             return new InvalidConditionalChangeError("A conditional change is a percentage or an amount, not both and not neither.");
@@ -235,23 +215,23 @@ public sealed partial class Budget
             return new InvalidConditionalChangeError("A conditional change can't take a line below zero, so a percentage can't be below -100.");
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        if (IsCalculated(proposal.Changes, lineId))
+        if (IsCalculated(changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
 
-        if (!HasTrigger(proposal, triggerId))
+        if (!HasTrigger(changes, triggerId))
         {
             return new TriggerNotFoundError(triggerId);
         }
 
-        return Stage(proposal, ProposalChange.ConditionalChange(proposalId, lineId, triggerId, percent, amount));
+        return ProposalChange.ConditionalChange(proposalId, lineId, triggerId, percent, amount);
     }
 
     /// <summary>
@@ -272,14 +252,17 @@ public sealed partial class Budget
         LineId lineId,
         int fromMonth,
         IReadOnlyList<Payer> payers,
+        IReadOnlySet<UserId> members) =>
+        StageChecked(proposalId, changes => CheckPayersChange(proposalId, changes, lineId, fromMonth, payers, members));
+
+    private Result<ProposalChange, BudgetError> CheckPayersChange(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        int fromMonth,
+        IReadOnlyList<Payer> payers,
         IReadOnlySet<UserId> members)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
         {
             return new InvalidMonthError(fromMonth);
@@ -290,7 +273,7 @@ public sealed partial class Budget
             return new InvalidPayersError(problem);
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
@@ -301,16 +284,7 @@ public sealed partial class Budget
             return new PayerNotAMemberError(stranger.UserId);
         }
 
-        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
-            c.Kind == ProposalChangeKind.PayersChange && c.LineId == lineId && c.Month == fromMonth);
-        if (existing is not null)
-        {
-            existing.ReplacePayers(payers);
-            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
-            return existing;
-        }
-
-        return Stage(proposal, ProposalChange.PayersChange(proposalId, lineId, fromMonth, payers));
+        return ProposalChange.PayersChange(proposalId, lineId, fromMonth, payers);
     }
 
     /// <summary>
@@ -332,31 +306,35 @@ public sealed partial class Budget
         int fromMonth,
         decimal? percent,
         Money? amount,
+        DateOnly currentMonth) =>
+        StageChecked(proposalId, changes => CheckYearlyChange(proposalId, changes, lineId, fromMonth, percent, amount, currentMonth));
+
+    private Result<ProposalChange, BudgetError> CheckYearlyChange(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        int fromMonth,
+        decimal? percent,
+        Money? amount,
         DateOnly currentMonth)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (YearlyChangeProblem(fromMonth, percent, amount, currentMonth) is { } problem)
         {
             return problem;
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        if (IsCalculated(proposal.Changes, lineId))
+        if (IsCalculated(changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
 
-        return Stage(proposal, ProposalChange.YearlyChange(proposalId, lineId, fromMonth, percent, amount));
+        return ProposalChange.YearlyChange(proposalId, lineId, fromMonth, percent, amount);
     }
 
     /// <summary>
@@ -377,26 +355,30 @@ public sealed partial class Budget
         IReadOnlyCollection<int> months,
         decimal? percent,
         Money? amount,
+        DateOnly currentMonth) =>
+        StageChecked(proposalId, changes => CheckSeasonalVariation(proposalId, changes, lineId, months, percent, amount, currentMonth));
+
+    private Result<ProposalChange, BudgetError> CheckSeasonalVariation(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        IReadOnlyCollection<int> months,
+        decimal? percent,
+        Money? amount,
         DateOnly currentMonth)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (SeasonalVariationProblem(months, percent, amount, currentMonth) is { } problem)
         {
             return problem;
         }
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        if (IsCalculated(proposal.Changes, lineId))
+        if (IsCalculated(changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -406,7 +388,7 @@ public sealed partial class Budget
             return new InvalidSeasonalVariationError("An event line plans its own amounts in chosen months, so it has no baseline to vary.");
         }
 
-        return Stage(proposal, ProposalChange.SeasonalVariation(proposalId, lineId, months, percent, amount));
+        return ProposalChange.SeasonalVariation(proposalId, lineId, months, percent, amount);
     }
 
     /// <summary>
@@ -431,14 +413,19 @@ public sealed partial class Budget
         int fromMonth,
         decimal percent,
         DateOnly currentMonth,
+        IReadOnlySet<RentalUnitId> rentalUnits) =>
+        StageChecked(proposalId, changes => CheckRentalShare(proposalId, changes, lineId, rentalUnitId, fromMonth, percent, currentMonth, rentalUnits));
+
+    private Result<ProposalChange, BudgetError> CheckRentalShare(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        RentalUnitId rentalUnitId,
+        int fromMonth,
+        decimal percent,
+        DateOnly currentMonth,
         IReadOnlySet<RentalUnitId> rentalUnits)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
         {
             return new InvalidMonthError(fromMonth);
@@ -450,7 +437,7 @@ public sealed partial class Budget
         }
 
         LineDirection? direction = _lines.Find(l => l.Id == lineId)?.Direction
-            ?? proposal.Changes.FirstOrDefault(c => c.NewLineId == lineId)?.Direction;
+            ?? changes.FirstOrDefault(c => c.NewLineId == lineId)?.Direction;
         if (direction is null)
         {
             return new LineNotFoundError(lineId);
@@ -467,26 +454,14 @@ public sealed partial class Budget
         }
 
         ProposalChange change = ProposalChange.RentalShareChange(proposalId, lineId, rentalUnitId, fromMonth, percent);
-        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
-            c.Kind == ProposalChangeKind.RentalShareChange
-            && c.LineId == lineId
-            && c.RentalUnitId == rentalUnitId
-            && c.Month == fromMonth);
         int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
-        IEnumerable<ProposalChange> shares = proposal.Changes.Where(c => c.LineId == lineId && c != existing).Append(change);
-        if (!ProposedSharesFit(lineId, shares, firstOpenMonth, Math.Max(fromMonth, firstOpenMonth), TriggerMonthsWith(proposal.Changes, firstOpenMonth)))
+        IEnumerable<ProposalChange> shares = changes.Where(c => c.LineId == lineId && !c.IsSameAs(change)).Append(change);
+        if (!ProposedSharesFit(lineId, shares, firstOpenMonth, Math.Max(fromMonth, firstOpenMonth), TriggerMonthsWith(changes, firstOpenMonth)))
         {
             return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
         }
 
-        if (existing is not null)
-        {
-            existing.ReplacePercent(percent);
-            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
-            return existing;
-        }
-
-        return Stage(proposal, change);
+        return change;
     }
 
     /// <summary>
@@ -500,35 +475,27 @@ public sealed partial class Budget
     /// <see langword="null"/> to clear the line's percentage.</param>
     /// <returns>The staged change, or why it was refused: the budget has no such proposal, or the reasons
     /// <see cref="SetPercentage"/> gives.</returns>
-    public Result<ProposalChange, BudgetError> StagePercentage(ProposalId proposalId, LineId lineId, Percentage? percentage)
-    {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
+    public Result<ProposalChange, BudgetError> StagePercentage(ProposalId proposalId, LineId lineId, Percentage? percentage) =>
+        StageChecked(proposalId, changes => CheckStagedPercentage(proposalId, changes, lineId, percentage));
 
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+    private Result<ProposalChange, BudgetError> CheckStagedPercentage(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        Percentage? percentage)
+    {
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        if (percentage is not null && StagedPercentageProblem(proposal.Changes, lineId, percentage) is { } problem)
+        if (percentage is not null && StagedPercentageProblem(changes, lineId, percentage) is { } problem)
         {
             return problem;
         }
 
-        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
-            c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId);
-        if (existing is not null)
-        {
-            existing.ReplacePercentage(percentage);
-            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
-            return existing;
-        }
-
-        return Stage(proposal, ProposalChange.PercentageChange(proposalId, lineId, percentage));
+        return ProposalChange.PercentageChange(proposalId, lineId, percentage);
     }
 
     /// <summary>
@@ -546,14 +513,15 @@ public sealed partial class Budget
         ProposalId proposalId,
         NewLine line,
         IReadOnlySet<UserId> members,
+        IReadOnlySet<BeneficiaryTagId> beneficiaryTags) =>
+        StageChecked(proposalId, _ => CheckProposedLine(proposalId, line, members, beneficiaryTags));
+
+    private Result<ProposalChange, BudgetError> CheckProposedLine(
+        ProposalId proposalId,
+        NewLine line,
+        IReadOnlySet<UserId> members,
         IReadOnlySet<BeneficiaryTagId> beneficiaryTags)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (line.PayslipId is not null || line.PayslipKind is not null)
         {
             return new InvalidProposalChangeError("A payslip line can't be proposed: add it to the plan.");
@@ -572,8 +540,8 @@ public sealed partial class Budget
 
         CheckedNewLine ok = checkedLine.Value;
 
-        return Stage(proposal, ProposalChange.NewLine(
-            proposalId, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, line.CanBeCut, ok.Payers, ok.Beneficiary));
+        return ProposalChange.NewLine(
+            proposalId, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, line.CanBeCut, ok.Payers, ok.Beneficiary);
     }
 
     /// <summary>
@@ -617,8 +585,8 @@ public sealed partial class Budget
         return UnitResult.Success<BudgetError>();
     }
 
-    // The type of the line a change names: a line of the budget, or a new line staged in the same proposal
-    private Result<LineType, BudgetError> TargetLineType(Proposal proposal, LineId lineId)
+    // The type of the line a change names: a line of the budget, or a new line among the changes staged with it
+    private Result<LineType, BudgetError> TargetLineType(IReadOnlyList<ProposalChange> changes, LineId lineId)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
         if (line is not null)
@@ -626,11 +594,48 @@ public sealed partial class Budget
             return line.LineType;
         }
 
-        ProposalChange? staged = proposal.Changes.FirstOrDefault(c => c.NewLineId == lineId);
+        ProposalChange? staged = changes.FirstOrDefault(c => c.NewLineId == lineId);
 
         return staged is { LineType: { } stagedType }
             ? stagedType
             : new LineNotFoundError(lineId);
+    }
+
+    // Stages the change a check makes from the changes already in the proposal, or gives its values to the one that is the
+    // same change, which keeps its ID and place
+    private Result<ProposalChange, BudgetError> StageChecked(
+        ProposalId proposalId,
+        Func<IReadOnlyList<ProposalChange>, Result<ProposalChange, BudgetError>> check)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        Result<ProposalChange, BudgetError> change = check(proposal.Changes);
+        if (change.IsFailure)
+        {
+            return change.Error;
+        }
+
+        if (proposal.Changes.FirstOrDefault(c => c.IsSameAs(change.Value)) is { } existing)
+        {
+            return Replace(proposal, existing, change.Value);
+        }
+
+        ReplaceRemoval(proposal, change.Value);
+
+        return Stage(proposal, change.Value);
+    }
+
+    private ProposalChange Replace(Proposal proposal, ProposalChange change, ProposalChange values)
+    {
+        change.TakeValuesOf(values);
+        proposal.MarkWorkedOn();
+        AddDomainEvent(new ProposalChangeStagedEvent(Id, proposal.Id, change.Id));
+
+        return change;
     }
 
     private ProposalChange Stage(Proposal proposal, ProposalChange change)

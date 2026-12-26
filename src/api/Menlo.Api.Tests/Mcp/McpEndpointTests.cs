@@ -106,8 +106,36 @@ public sealed class McpEndpointTests : TestFixture, IDisposable
 
         ItShouldHaveSucceeded(response);
         tools.EnumerateArray().Select(tool => tool.GetProperty("name").GetString()).ShouldBe(
-            ["who_am_i", "create_budget", "delete_budget", "list_categories", "list_members", "list_beneficiary_tags", "list_rental_units", "add_rental_units", "rename_rental_units", "set_rental_shares", "list_payslips", "add_payslips", "rename_payslips", "remove_payslips", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "change_payers", "commit_amounts", "add_seasonal_variations", "list_triggers", "add_triggers", "change_triggers", "realize_triggers", "remove_triggers", "add_conditional_changes", "remove_conditional_changes", "add_triggered_payers", "remove_triggered_payers", "add_triggered_rental_shares", "remove_triggered_rental_shares", "set_event_amounts", "remove_event_amounts", "add_yearly_changes", "remove_yearly_changes", "remove_seasonal_variations", "set_overrides", "remove_overrides", "get_budget", "get_totals"],
+            ["who_am_i", "create_budget", "delete_budget", "list_categories", "list_members", "list_beneficiary_tags", "list_rental_units", "add_rental_units", "rename_rental_units", "set_rental_shares", "list_payslips", "add_payslips", "rename_payslips", "remove_payslips", "add_categories", "change_categories", "remove_categories", "add_beneficiary_tags", "rename_beneficiary_tags", "add_lines", "change_lines", "remove_lines", "change_payers", "commit_amounts", "add_seasonal_variations", "list_triggers", "add_triggers", "change_triggers", "realize_triggers", "remove_triggers", "add_conditional_changes", "remove_conditional_changes", "add_triggered_payers", "remove_triggered_payers", "add_triggered_rental_shares", "remove_triggered_rental_shares", "set_event_amounts", "remove_event_amounts", "add_yearly_changes", "remove_yearly_changes", "remove_seasonal_variations", "set_overrides", "remove_overrides", "get_budget", "get_totals", "list_proposals", "preview_proposals", "add_proposals", "rename_proposals", "add_proposal_changes", "change_proposal_changes", "remove_proposal_changes"],
             ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task GivenAValidToken_WhenLookingForAToolThatCommitsOrDismissesAProposal()
+    {
+        HttpResponseMessage response = await Post(
+            _issuer.Issue(),
+            """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""");
+        JsonElement tools = (await ReadRpc(response)).GetProperty("result").GetProperty("tools");
+        Dictionary<string, string> proposalTools = tools.EnumerateArray()
+            .Where(t => t.GetProperty("name").GetString()!.Contains("proposal", StringComparison.Ordinal))
+            .ToDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("description").GetString()!);
+
+        ItShouldHaveNone();
+        ItShouldSayAMemberDoesThatInTheApp();
+
+        void ItShouldHaveNone() => proposalTools.Keys.ShouldBe(
+            ["list_proposals", "preview_proposals", "add_proposals", "rename_proposals", "add_proposal_changes", "change_proposal_changes", "remove_proposal_changes"],
+            ignoreOrder: true);
+
+        void ItShouldSayAMemberDoesThatInTheApp()
+        {
+            foreach (string tool in new[] { "list_proposals", "add_proposals", "add_proposal_changes" })
+            {
+                proposalTools[tool].ShouldContain("A member commits or dismisses a proposal in the Menlo app; there is no tool for it.");
+                proposalTools[tool].ShouldContain("Don't make the same changes in the budget itself instead, unless the member asks for that.");
+            }
+        }
     }
 
     [Test]

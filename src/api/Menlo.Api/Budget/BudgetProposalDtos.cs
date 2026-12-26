@@ -119,6 +119,46 @@ public sealed record StageProposalChangeRequest(
     RemovedChangeDto? Removes = null);
 
 /// <summary>
+/// The body of <c>PATCH /api/budgets/{year}/proposals/{id}/changes/{changeId}</c>: other values for a staged change, in
+/// the fields its kind is staged with. What is left out stays. A removal has no values to edit.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12, the change is in or starts in, or a trigger is expected in.</param>
+/// <param name="Amount">The amount in rand. Where a change rises by a percentage or an amount, it takes the place of the
+/// percentage.</param>
+/// <param name="Percent">The percentage a change rises by, which takes the place of an amount, or a rental share's.</param>
+/// <param name="TriggerId">The trigger the change follows.</param>
+/// <param name="Line">The new values of a new line, for a <c>newLine</c>, which has no others.</param>
+/// <param name="Payers">Who pays, for a <c>payersChange</c> or <c>triggeredPayers</c>.</param>
+/// <param name="Months">The months of a <c>seasonalVariation</c>.</param>
+/// <param name="RentalUnitId">The rental unit of a <c>rentalShareChange</c> or <c>triggeredRentalShare</c>.</param>
+/// <param name="Percentage">What a <c>percentageChange</c> sets, or <c>null</c> to clear the line's percentage.</param>
+/// <param name="Name">The name of a <c>newTrigger</c> or <c>triggerChange</c>.</param>
+public sealed record EditProposalChangeRequest(
+    int? Month = null,
+    decimal? Amount = null,
+    decimal? Percent = null,
+    Guid? TriggerId = null,
+    EditProposedLineRequest? Line = null,
+    IReadOnlyList<PayerDto>? Payers = null,
+    IReadOnlyList<int>? Months = null,
+    Guid? RentalUnitId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null,
+    string? Name = null);
+
+/// <summary>
+/// Other values for a new line staged into a proposal. What is left out stays.
+/// </summary>
+/// <param name="Name">Its name.</param>
+/// <param name="LineType">How it is judged.</param>
+/// <param name="Payers">Who pays for it, with whole percentage shares that add up to 100.</param>
+/// <param name="Beneficiary">Who it is for.</param>
+public sealed record EditProposedLineRequest(
+    string? Name = null,
+    LineType? LineType = null,
+    IReadOnlyList<PayerDto>? Payers = null,
+    BeneficiaryDto? Beneficiary = null);
+
+/// <summary>
 /// A change staged into a proposal. The plan is not changed by it.
 /// </summary>
 /// <param name="Id">The change's ID, which takes it out again.</param>

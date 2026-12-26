@@ -59,9 +59,11 @@ public static class McpExtensions
                 .WithHttpTransport(options => options.Stateless = true)
                 .WithTools<MenloTools>()
                 .WithTools<BudgetTools>()
-                .WithTools<BudgetListTools>();
+                .WithTools<BudgetListTools>()
+                .WithTools<BudgetProposalTools>();
             builder.Services.AddScoped<BudgetImport>();
             builder.Services.AddScoped<ToolList>();
+            builder.Services.AddScoped<BudgetTotals>();
 
             return builder;
         }

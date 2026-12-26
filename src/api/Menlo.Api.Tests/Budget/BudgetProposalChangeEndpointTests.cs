@@ -208,6 +208,110 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     }
 
     [Test]
+    public async Task AnEditedChangeKeepsItsPlaceAndWhatIsLeftOutAndThePlanStays()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        User other = await OtherMemberAsync(factory);
+        ProposalChangeDto dated = await StagedAsync(client, year, s.Proposal.Id, Dated(s.Water.Id, 6, 900m));
+        ProposalChangeDto rise = await StagedAsync(client, year, s.Proposal.Id, Conditional(s.Water.Id, s.School.Id, percent: 10m));
+        ProposalChangeDto payers = await StagedAsync(client, year, s.Proposal.Id, WhoPays(s.Water.Id, 7, [new PayerDto(s.Member.Id.Value, 100)]));
+        ProposalChangeDto line = await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "Lessons"));
+        ProposalChangeDto follow = await StagedAsync(client, year, s.Proposal.Id, Follow(line.LineId, 10m, s.Water.Id));
+        ProposalChangeDto trigger = await StagedAsync(client, year, s.Proposal.Id, NewTrigger("New job", 9));
+        ProposalChangeDto share = await StagedAsync(client, year, s.Proposal.Id, RentalShare(s.Water.Id, (await AddRentalUnitAsync(client)).Id, 6, 40m));
+        PlanDto planBefore = await GetPlanAsync(client, year);
+        PayerDto[] half = [new(s.Member.Id.Value, 50), new(other.Id.Value, 50)];
+
+        HttpResponseMessage response = await EditAsync(client, year, s.Proposal.Id, dated.Id, new { month = 8 });
+        ProposalChangeDto edited = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        foreach ((Guid id, object body) in new (Guid, object)[]
+        {
+            (rise.Id, new { amount = -25.5m }),
+            (payers.Id, new { payers = half }),
+            (line.Id, new { line = new { name = "Music", lineType = "variable", payers = half, beneficiary = new { memberId = other.Id.Value } } }),
+            (follow.Id, new { percentage = (object?)null }),
+            (trigger.Id, new { name = "Better job" }),
+            (share.Id, new { percent = 25m })
+        })
+        {
+            HttpResponseMessage answer = await EditAsync(client, year, s.Proposal.Id, id, body);
+            answer.StatusCode.ShouldBe(HttpStatusCode.OK, await answer.Content.ReadAsStringAsync(Cancellation));
+        }
+
+        IReadOnlyList<ProposalChangeDto> listed = (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldNotBeNull();
+        PlanDto planAfter = await GetPlanAsync(client, year);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        edited.ShouldBe(dated with { Month = 8 });
+        listed.Select(c => c.Id).ShouldBe([dated.Id, rise.Id, payers.Id, line.Id, follow.Id, trigger.Id, share.Id]);
+        listed[0].ShouldBe(edited);
+        listed[1].ShouldBe(rise with { Percent = null, Amount = -25.5m });
+        listed[2].Payers.ShouldNotBeNull().ShouldBe(half, ignoreOrder: true);
+        listed[3].Line.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            l => l.Name.ShouldBe("Music"),
+            l => l.LineType.ShouldBe(LineType.Variable),
+            l => l.Payers.ShouldBe(half, ignoreOrder: true),
+            l => l.Beneficiary.MemberId.ShouldBe(other.Id.Value));
+        listed[4].Percentage.ShouldBeNull();
+        listed[5].ShouldBe(trigger with { Name = "Better job" });
+        listed[6].ShouldBe(share with { Percent = 25m });
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+    }
+
+    [Test]
+    public async Task ARefusedEditAnswersAsStagingDoesAndChangesNothing()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Guid missing = Guid.NewGuid();
+        HttpResponseMessage noBudget = await EditAsync(client, year, missing, missing, new { month = 8 });
+        Setup s = await SetUpAsync(factory, client, year);
+        Guid proposal = s.Proposal.Id;
+        Guid dated = (await StagedAsync(client, year, proposal, Dated(s.Water.Id, 6, 900m))).Id;
+        await StagedAsync(client, year, proposal, Dated(s.Water.Id, 9, 950m));
+        Guid single = (await StagedAsync(client, year, proposal, Override(s.Water.Id, 6, 900m))).Id;
+        Guid line = (await StagedAsync(client, year, proposal, NewLine(s, "Lessons"))).Id;
+        Guid follow = (await StagedAsync(client, year, proposal, Follow(line, 10m, s.Water.Id))).Id;
+        HttpResponseMessage overridden = await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{s.Water.Id}/overrides/11", new OverrideRequest(5m), Cancellation);
+        overridden.EnsureSuccessStatusCode();
+        Guid removal = (await StagedAsync(client, year, proposal, Removal(s.Water.Id, new(ProposalChangeKind.Override, 11)))).Id;
+        string before = JsonSerializer.Serialize(await ListedAsync(client, year, proposal), Json);
+
+        (Guid Proposal, Guid Change, object Body, HttpStatusCode Status, string Code)[] refusals =
+        [
+            (missing, dated, new { month = 8 }, HttpStatusCode.NotFound, "Budget.ProposalNotFound"),
+            (proposal, missing, new { month = 8 }, HttpStatusCode.NotFound, "Budget.ProposalChangeNotFound"),
+            (proposal, dated, new { }, HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (proposal, dated, new { percent = 5m }, HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (proposal, dated, new { month = 9 }, HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (proposal, dated, new { month = 13 }, HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (proposal, dated, new { line = new { name = "No" } }, HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (proposal, single, new { month = 4 }, HttpStatusCode.UnprocessableEntity, "Budget.OverrideMonthFrozen"),
+            (proposal, line, new { name = "Outside its line" }, HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (proposal, line, new { line = new { beneficiary = new { household = false } } }, HttpStatusCode.BadRequest, "Budget.InvalidBeneficiary"),
+            (proposal, line, new { line = new { payers = new[] { new PayerDto(missing, 100) } } }, HttpStatusCode.UnprocessableEntity, "Budget.PayerNotAMember"),
+            (proposal, line, new { line = new { lineType = "event" } }, HttpStatusCode.UnprocessableEntity, "Budget.EventLineCannotFollow"),
+            (proposal, follow, new { percentage = new { rate = 5m } }, HttpStatusCode.BadRequest, "Budget.InvalidPercentage"),
+            (proposal, removal, new { month = 10 }, HttpStatusCode.BadRequest, "Budget.InvalidProposalChange")
+        ];
+
+        noBudget.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        foreach ((Guid proposalId, Guid changeId, object body, HttpStatusCode status, string code) in refusals)
+        {
+            HttpResponseMessage refused = await EditAsync(client, year, proposalId, changeId, body);
+            string text = await refused.Content.ReadAsStringAsync(Cancellation);
+            refused.StatusCode.ShouldBe(status, $"{JsonSerializer.Serialize(body)}: {text}");
+            text.ShouldContain($"\"{code}\"");
+        }
+
+        JsonSerializer.Serialize(await ListedAsync(client, year, proposal), Json).ShouldBe(before);
+    }
+
+    [Test]
     public async Task ATakenOutChangeLeavesTheListAndTheRestStays()
     {
         int year = TestYears.Next();
@@ -1171,6 +1275,7 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         HttpResponseMessage[] responses =
         [
             await StageAsync(client, year, id, Dated(id, 6, 900m)),
+            await EditAsync(client, year, id, id, new { month = 8 }),
             await client.DeleteAsync(ChangeUrl(year, id, id), Cancellation)
         ];
 
@@ -1319,6 +1424,9 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
 
     private static Task<HttpResponseMessage> StageAsync(HttpClient client, int year, Guid proposalId, StageProposalChangeRequest request) =>
         client.PostAsJsonAsync($"/api/budgets/{year}/proposals/{proposalId}/changes", request, Json, Cancellation);
+
+    private static Task<HttpResponseMessage> EditAsync(HttpClient client, int year, Guid proposalId, Guid changeId, object body) =>
+        client.PatchAsJsonAsync(ChangeUrl(year, proposalId, changeId), body, Json, Cancellation);
 
     private static async Task<ProposalChangeDto> StagedAsync(HttpClient client, int year, Guid proposalId, StageProposalChangeRequest request)
     {

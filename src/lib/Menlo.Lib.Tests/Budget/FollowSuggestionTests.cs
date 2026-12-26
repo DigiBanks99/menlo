@@ -145,6 +145,29 @@ public sealed class FollowSuggestionTests
     }
 
     [Test]
+    public void EditingASuggestionsChangeMarksItAsWorkedOnUnlessTheEditIsRefused()
+    {
+        Home home = SetUp();
+        Proposal suggestion = Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend).Proposal!;
+
+        Edit(Rand(-1)).ShouldBeFalse();
+        suggestion.WorkedOn.ShouldBeFalse();
+
+        Edit(Rand(3000)).ShouldBeTrue();
+        suggestion.WorkedOn.ShouldBeTrue();
+        Follow(home, FoodActuals(home), SuggestionTrigger.VariableOverTrend).Outcome.ShouldBe(SuggestionOutcome.LeftAlone);
+
+        bool Edit(Money amount) => home.Budget.EditProposalChange(
+            suggestion.Id,
+            suggestion.Changes.Single().Id,
+            new ProposalChangeEdit(Amount: amount),
+            June,
+            new HashSet<UserId>(),
+            new HashSet<BeneficiaryTagId>(),
+            new HashSet<RentalUnitId>()).IsSuccess;
+    }
+
+    [Test]
     public void AMemberDismissingTheFollowIsRememberedUntilTheLineIsDoingWorse()
     {
         Home home = SetUp();

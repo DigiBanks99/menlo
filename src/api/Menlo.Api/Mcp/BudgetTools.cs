@@ -126,10 +126,7 @@ public sealed class BudgetTools
     [McpServerTool(Name = "get_totals", ReadOnly = true)]
     [Description("Reads a year's budgeted totals for each month, 1 to 12, as the budget page's views work them out; amounts are rand strings with two decimals. A member's totals (memberId, from list_members) are income (their payslips' net pay among it), expenses and net. The household's (household: true) are income, expenses and net of all members together. A rental unit's (rentalUnitId, from list_rental_units) are its income, expenses and rental profit. Give at most one of memberId, household and rentalUnitId; with none, the answer holds the household, every member who has signed in and every rental unit. Budgeted figures only, no payments. An unknown member or rental unit is refused with the reason. Fails if the year has no budget.")]
     public static async Task<TotalsAnswer> GetTotals(
-        BudgetViewHandlers views,
-        RentalViewHandlers rentals,
-        RentalUnitHandlers rentalUnits,
-        MemberHandlers members,
+        BudgetTotals totals,
         [Description("The calendar year, e.g. 2027.")] int year,
         [Description("Optional: only this member's totals. A userId from list_members.")] Guid? memberId = null,
         [Description("Optional: true for only the household's totals.")] bool? household = null,
@@ -142,68 +139,20 @@ public sealed class BudgetTools
             throw new McpException("Give at most one of memberId, household and rentalUnitId, or none for all of them.");
         }
 
-        bool all = memberId is null && !householdOnly && rentalUnitId is null;
-        IReadOnlyList<MemberDto> signedIn = memberId is not null || all ? await members.ListAsync(cancellationToken) : [];
-        IReadOnlyList<TotalsMonthItem>? householdMonths = null;
-        List<MemberTotalsItem> memberTotals = [];
-        List<RentalUnitTotalsItem> unitTotals = [];
-
-        if (householdOnly || all)
+        if (householdOnly)
         {
-            BudgetViewDto view = Read(await views.GetHouseholdAsync(year, cancellationToken), year);
-            householdMonths = Months(view);
+            return new TotalsAnswer(year, await totals.ReadHouseholdAsync(year, cancellationToken), [], []);
         }
 
         if (memberId is not null)
         {
-            BudgetViewDto view = Read(await views.GetMemberAsync(year, memberId.Value, cancellationToken), year);
-            memberTotals.Add(new MemberTotalsItem(memberId.Value, signedIn.FirstOrDefault(m => m.Id == memberId.Value)?.DisplayName ?? "Member", Months(view)));
-        }
-        else if (all)
-        {
-            foreach (MemberDto member in signedIn)
-            {
-                BudgetViewDto view = Read(await views.GetMemberAsync(year, member.Id, cancellationToken), year);
-                memberTotals.Add(new MemberTotalsItem(member.Id, member.DisplayName, Months(view)));
-            }
+            return new TotalsAnswer(year, null, [await totals.ReadMemberAsync(year, memberId.Value, cancellationToken)], []);
         }
 
-        if (rentalUnitId is not null || all)
-        {
-            IReadOnlyList<RentalUnitDto> units = all ? await rentalUnits.ListAsync(cancellationToken) : [new RentalUnitDto(rentalUnitId!.Value, string.Empty)];
-            foreach (RentalUnitDto unit in units)
-            {
-                RentalViewDto view = Read(await rentals.GetAsync(year, unit.Id, cancellationToken), year);
-                unitTotals.Add(new RentalUnitTotalsItem(
-                    view.RentalUnitId,
-                    view.Name,
-                    [.. view.Months.Select(m => new RentalTotalsMonthItem(m.Month, Rand(m.IncomePlanned), Rand(m.ExpensesPlanned), Rand(m.ProfitPlanned)))]));
-            }
-        }
-
-        return new TotalsAnswer(year, householdMonths, memberTotals, unitTotals);
+        return rentalUnitId is not null
+            ? new TotalsAnswer(year, null, [], [await totals.ReadRentalUnitAsync(year, rentalUnitId.Value, cancellationToken)])
+            : await totals.ReadAllAsync(year, cancellationToken);
     }
-
-    private static T Read<T>(Result<T, BudgetError> read, int year)
-    {
-        if (read.IsSuccess)
-        {
-            return read.Value;
-        }
-
-        throw read.Error is BudgetNotFoundError
-            ? BudgetImport.NoBudget(year)
-            : new McpException($"{read.Error.Code}: {read.Error.Message}");
-    }
-
-    private static IReadOnlyList<TotalsMonthItem> Months(BudgetViewDto view) =>
-        [.. Enumerable.Range(0, 12).Select(i => new TotalsMonthItem(
-            i + 1,
-            Rand(view.Totals.IncomePlanned[i]),
-            Rand(view.Totals.ExpensesPlanned[i]),
-            Rand(view.Totals.NetPlanned[i])))];
-
-    private static string Rand(decimal amount) => amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 /// <summary>What <c>get_totals</c> answers: the household's totals, each member's and each rental unit's, as asked.</summary>

@@ -60,8 +60,16 @@ public static class BudgetProposalEndpoints
 
         proposals.MapPost("/{proposalId:guid}/changes", Stage)
             .WithName("StageBudgetProposalChange")
-            .WithSummary("Stages a change into a proposal: a dated change, an event line amount, a conditional change or a new line. The plan stays as it was.")
+            .WithSummary("Stages a change of any kind into a proposal. The plan stays as it was.")
             .Produces<ProposalChangeDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        proposals.MapPatch("/{proposalId:guid}/changes/{changeId:guid}", Edit)
+            .WithName("EditBudgetProposalChange")
+            .WithSummary("Gives a change staged into a proposal other values. It keeps its kind, line and place, and the plan stays as it was.")
+            .Produces<ProposalChangeDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -174,24 +182,42 @@ public static class BudgetProposalEndpoints
             return Results.Created($"/api/budgets/{year}/proposals/{proposalId}/changes/{staged.Value.Id}", staged.Value);
         }
 
-        return staged.Error switch
+        return ChangeProblem(staged.Error, "The change can't be staged");
+    }
+
+    private static async Task<IResult> Edit(
+        int year,
+        Guid proposalId,
+        Guid changeId,
+        EditProposalChangeRequest request,
+        [FromServices] BudgetProposalHandlers handlers,
+        CancellationToken cancellationToken)
+    {
+        Result<ProposalChangeDto, BudgetError> edited = await handlers.EditChangeAsync(year, proposalId, changeId, request, cancellationToken);
+
+        return edited.IsSuccess ? Results.Ok(edited.Value) : ChangeProblem(edited.Error, "The change can't be edited");
+    }
+
+    // Why a change wasn't staged or edited, which are refused for the same reasons
+    private static IResult ChangeProblem(BudgetError error, string title) =>
+        error switch
         {
-            BudgetNotFoundError => BudgetEndpoints.Problem(staged.Error, "The year has no budget", StatusCodes.Status404NotFound),
-            ProposalNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such proposal", StatusCodes.Status404NotFound),
-            LineNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            BudgetNotFoundError => BudgetEndpoints.Problem(error, "The year has no budget", StatusCodes.Status404NotFound),
+            ProposalNotFoundError => BudgetEndpoints.Problem(error, "The budget has no such proposal", StatusCodes.Status404NotFound),
+            ProposalChangeNotFoundError => BudgetEndpoints.Problem(error, "The proposal has no such change", StatusCodes.Status404NotFound),
+            LineNotFoundError => BudgetEndpoints.Problem(error, "The budget has no such line", StatusCodes.Status404NotFound),
             OverrideNotFoundError or EventAmountNotFoundError or YearlyChangeNotFoundError or SeasonalVariationNotFoundError or ConditionalChangeNotFoundError
                 or TriggerEffectNotFoundError =>
-                BudgetEndpoints.Problem(staged.Error, "The line has no such change", StatusCodes.Status404NotFound),
-            PayslipNotFoundError => BudgetEndpoints.Problem(staged.Error, "The percentage's base isn't in the budget", StatusCodes.Status404NotFound),
-            TriggerNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
+                BudgetEndpoints.Problem(error, "The line has no such change", StatusCodes.Status404NotFound),
+            PayslipNotFoundError => BudgetEndpoints.Problem(error, "The percentage's base isn't in the budget", StatusCodes.Status404NotFound),
+            TriggerNotFoundError => BudgetEndpoints.Problem(error, "The budget has no such trigger", StatusCodes.Status404NotFound),
             EventAmountMonthFrozenError or TriggerMonthFrozenError or OverrideMonthFrozenError or YearlyChangeMonthFrozenError or SeasonalVariationMonthsFrozenError
                 or RentalShareNotExpenseError or RentalUnitNotFoundError or EventLineCannotFollowError or NetPayCannotFollowError
                 or PercentageCycleError or LineIsCalculatedError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
                 or PayerNotAMemberError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
-                BudgetEndpoints.Problem(staged.Error, "The change can't be staged", StatusCodes.Status422UnprocessableEntity),
-            _ => BudgetEndpoints.Problem(staged.Error, "The change can't be staged", StatusCodes.Status400BadRequest)
+                BudgetEndpoints.Problem(error, title, StatusCodes.Status422UnprocessableEntity),
+            _ => BudgetEndpoints.Problem(error, title, StatusCodes.Status400BadRequest)
         };
-    }
 
     private static async Task<IResult> TakeOut(
         int year,

@@ -99,6 +99,8 @@ public sealed class ToolList(IBudgetContext context)
         TriggerHasEffectsError => $"{error.Message} Remove its effects first: remove_conditional_changes, remove_triggered_payers and remove_triggered_rental_shares, each in an earlier call; get_budget lists them on each line.",
         TriggerEffectNotFoundError => $"{error.Message} Use ids from a line's triggeredPayers or triggeredRentalShares in get_budget for this year.",
         LineIsCalculatedError => $"{error.Message} Change its percentage with change_lines (percentage), or clear it (percentage: null), then set the amount.",
+        ProposalNotFoundError => "No such proposal in this year's budget. Use ids from list_proposals or add_proposals for this year.",
+        ProposalChangeNotFoundError => "The proposal has no such change. Use the ids of its changes in list_proposals.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",
         _ => error.Message,
     };
@@ -123,6 +125,7 @@ public sealed record ListAnswer(string Version, int Accepted, int Refused, IRead
 /// <param name="Months">What a line now plans for each month the item changed, where the item sets amounts.</param>
 /// <param name="Code">The domain's code for the refusal, when the domain refused.</param>
 /// <param name="Reason">Why the item was refused, and how to correct it.</param>
+/// <param name="AlsoRemoved">The other changes that left a proposal with the one the item took out.</param>
 public sealed record ItemAnswer(
     int Position,
     string Status,
@@ -131,7 +134,8 @@ public sealed record ItemAnswer(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Created = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlannedMonthItem>? Months = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Code = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProposalChangeDto>? AlsoRemoved = null)
 {
     /// <summary>The status of an item that was accepted and saved.</summary>
     public const string OkStatus = "ok";

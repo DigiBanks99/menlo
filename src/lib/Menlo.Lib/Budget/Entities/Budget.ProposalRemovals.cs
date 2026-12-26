@@ -108,9 +108,10 @@ public sealed partial class Budget
     }
 
     // Takes out the staged removal of an override or an event amount, because an amount is staged for the month instead
-    private static void ReplaceRemoval(Proposal proposal, ProposalChangeKind kind, LineId lineId, int month)
+    private static void ReplaceRemoval(Proposal proposal, ProposalChange change)
     {
-        if (proposal.Changes.FirstOrDefault(c => c.LineId == lineId && c.Removes == RemovedChange.InMonth(kind, month)) is { } removal)
+        if (change is { Kind: ProposalChangeKind.Override or ProposalChangeKind.EventAmount, Month: { } month }
+            && proposal.Changes.FirstOrDefault(c => c.LineId == change.LineId && c.Removes == RemovedChange.InMonth(change.Kind, month)) is { } removal)
         {
             proposal.TakeOut(removal.Id);
         }
