@@ -57,3 +57,13 @@ In a chat with the connector on, say which year to import and how to read the wo
 Every tool that changes the budget takes the `version` from `get_budget`, or from the last answer, and answers each item as saved or refused with the reason; Claude fixes the refused items and sends them again. If a member changes the budget in Menlo in between, the call is refused and Claude reads the budget again. The [MCP API](../reference/mcp-api.md) lists every tool.
 
 Review the result in the budget page. An import never marks a category set up, so the set-up checklist in the rail lists every imported category: open each one, check it, and save its form to mark it set up. Fix anything wrong by hand in the page.
+
+## Trying changes out in a proposal
+
+Claude can work out what a change would do before anything changes. Ask it, for example, "what does a holiday of R12,000 in March do to our budget?". Claude can:
+
+1. Read the proposals there are with `list_proposals`, and make one with `add_proposals`.
+2. Put changes into it with `add_proposal_changes`, edit them with `change_proposal_changes` and take them out with `remove_proposal_changes`.
+3. Work out the result with `preview_proposals`, on its own or with other proposals: the lines that change, the totals of the household, each member and each rental unit, and any proposal that clashes with another.
+
+The proposal and its changes show in the budget page's Proposals section like any other. Only a member commits or dismisses it, there.

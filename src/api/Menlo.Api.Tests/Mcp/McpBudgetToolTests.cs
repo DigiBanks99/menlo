@@ -22,7 +22,7 @@ namespace Menlo.Api.Tests.Mcp;
 
 /// <summary>The budget tools through an MCP client against <c>/mcp</c>, on a real PostgreSQL database.</summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
-public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
+public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
 {
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
@@ -2554,6 +2554,14 @@ public sealed class McpBudgetToolTests(PostgresApiFixture fixture) : TestFixture
             Line line = budget.Lines.Single(l => l.Id == new LineId(lineId));
 
             return (BudgetLineHandlers.ToDto(line, budget), line.CreatedBy?.Value);
+        }
+
+        /// <summary>Asks one of the app's handlers, as the app does.</summary>
+        public async Task<T> AskAsync<THandlers, T>(Func<THandlers, Task<T>> ask)
+            where THandlers : notnull
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            return await ask(scope.ServiceProvider.GetRequiredService<THandlers>());
         }
 
         public async ValueTask DisposeAsync()

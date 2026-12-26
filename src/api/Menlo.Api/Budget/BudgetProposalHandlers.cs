@@ -12,7 +12,7 @@ namespace Menlo.Api.Budget;
 
 /// <summary>
 /// What can be done with a budget's proposals: create one, rename it, dismiss it, commit it, list them, and stage changes
-/// into one and take them out. The JSON endpoints call these, and so will the budget page.
+/// into one, edit them and take them out. The JSON endpoints, the budget page and the connector's tools call these.
 /// </summary>
 public sealed class BudgetProposalHandlers(
     IBudgetContext context,
@@ -26,11 +26,14 @@ public sealed class BudgetProposalHandlers(
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="request">The proposal's name.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save the budget. A caller that changes several things as one save passes
+    /// <see langword="false"/> and saves itself.</param>
     /// <returns>The new proposal, or why it is refused: the year has no budget, or the name is blank or too long.</returns>
     public async Task<Result<ProposalDto, BudgetError>> CreateAsync(
         int year,
         CreateProposalRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -44,7 +47,10 @@ public sealed class BudgetProposalHandlers(
             return created.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(created.Value, budget);
     }
@@ -204,13 +210,16 @@ public sealed class BudgetProposalHandlers(
     /// <param name="proposalId">The proposal's ID.</param>
     /// <param name="request">The new name.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save the budget. A caller that changes several things as one save passes
+    /// <see langword="false"/> and saves itself.</param>
     /// <returns>The renamed proposal, or why it is refused: the year has no budget or no such proposal, or the name is
     /// blank or too long.</returns>
     public async Task<Result<ProposalDto, BudgetError>> RenameAsync(
         int year,
         Guid proposalId,
         RenameProposalRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -224,7 +233,10 @@ public sealed class BudgetProposalHandlers(
             return renamed.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(renamed.Value, budget);
     }
@@ -296,13 +308,16 @@ public sealed class BudgetProposalHandlers(
     /// <param name="proposalId">The proposal's ID.</param>
     /// <param name="request">The change.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save the budget. A caller that changes several things as one save passes
+    /// <see langword="false"/> and saves itself.</param>
     /// <returns>The staged change, or why it is refused: the year has no budget, proposal, line or trigger, the kind is
     /// missing or what it needs is, or the change breaks the rule of its kind.</returns>
     public async Task<Result<ProposalChangeDto, BudgetError>> StageAsync(
         int year,
         Guid proposalId,
         StageProposalChangeRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -317,7 +332,10 @@ public sealed class BudgetProposalHandlers(
             return staged.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         return ToDto(staged.Value, BudgetLineHandlers.BaseNames(budget));
     }
@@ -383,19 +401,25 @@ public sealed class BudgetProposalHandlers(
     }
 
     /// <summary>
-    /// Takes a change out of a proposal. Only the change leaves: the rest of the proposal and the plan stay as they
-    /// are, except that taking out a new line also takes out the changes staged to it.
+    /// Gives a change staged into a proposal other values. It keeps its ID, kind, line and place, and the plan and its
+    /// planned amounts are not touched.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="proposalId">The proposal's ID.</param>
     /// <param name="changeId">The change's ID.</param>
+    /// <param name="request">The new values. What is left out stays.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>Nothing on success, or why it is refused: the year has no budget, or no such proposal or change.</returns>
-    public async Task<UnitResult<BudgetError>> TakeOutAsync(
+    /// <param name="save">Whether to save the budget. A caller that changes several things as one save passes
+    /// <see langword="false"/> and saves itself.</param>
+    /// <returns>The edited change, or why it is refused: the year has no budget, or no such proposal or change, the change
+    /// has none of the values given, or the reasons <see cref="BudgetAggregate.EditProposalChange"/> gives.</returns>
+    public async Task<Result<ProposalChangeDto, BudgetError>> EditChangeAsync(
         int year,
         Guid proposalId,
         Guid changeId,
-        CancellationToken cancellationToken)
+        EditProposalChangeRequest request,
+        CancellationToken cancellationToken,
+        bool save = true)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
         if (budget is null)
@@ -403,15 +427,84 @@ public sealed class BudgetProposalHandlers(
             return new BudgetNotFoundError(year);
         }
 
+        ProposalId id = new(proposalId);
+        ProposalChangeId proposalChangeId = new(changeId);
+        ProposalChange? change = budget.Proposals.FirstOrDefault(p => p.Id == id)?.Changes.FirstOrDefault(c => c.Id == proposalChangeId);
+        Result<ProposalChangeEdit, BudgetError> read = ToEdit(request, change?.Kind);
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        ProposalChangeEdit edit = read.Value;
+        IReadOnlyList<Payer> payers = edit.Payers ?? change?.Payers ?? [];
+        Beneficiary? beneficiary = edit.Beneficiary ?? change?.Beneficiary;
+        Result<ProposalChange, BudgetError> edited = budget.EditProposalChange(
+            id,
+            proposalChangeId,
+            edit,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            await lines.SignedInAsync(payers, beneficiary, cancellationToken),
+            await lines.ExistingAsync(beneficiary, cancellationToken),
+            (edit.RentalUnitId ?? change?.RentalUnitId) is { } unitId ? await ExistingUnitsAsync(unitId, cancellationToken) : new HashSet<RentalUnitId>());
+        if (edited.IsFailure)
+        {
+            return edited.Error;
+        }
+
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(edited.Value, BudgetLineHandlers.BaseNames(budget));
+    }
+
+    /// <summary>
+    /// Takes a change out of a proposal. Only the change leaves: the rest of the proposal and the plan stay as they
+    /// are, except that taking out a new line or trigger also takes out the changes that name it.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="proposalId">The proposal's ID.</param>
+    /// <param name="changeId">The change's ID.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="save">Whether to save the budget. A caller that changes several things as one save passes
+    /// <see langword="false"/> and saves itself.</param>
+    /// <returns>The other changes that left with it, none for most, or why it is refused: the year has no budget, or no
+    /// such proposal or change.</returns>
+    public async Task<Result<IReadOnlyList<ProposalChangeDto>, BudgetError>> TakeOutAsync(
+        int year,
+        Guid proposalId,
+        Guid changeId,
+        CancellationToken cancellationToken,
+        bool save = true)
+    {
+        BudgetAggregate? budget = await FindAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        Proposal? proposal = budget.Proposals.FirstOrDefault(p => p.Id == new ProposalId(proposalId));
+        ProposalChange[] before = [.. proposal?.Changes ?? []];
         UnitResult<BudgetError> takenOut = budget.TakeOutProposalChange(new ProposalId(proposalId), new ProposalChangeId(changeId));
         if (takenOut.IsFailure)
         {
             return takenOut.Error;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
-        return UnitResult.Success<BudgetError>();
+        Func<PercentageBase, string> baseNames = BudgetLineHandlers.BaseNames(budget);
+
+        return before
+            .Except(proposal!.Changes)
+            .Where(change => change.Id.Value != changeId)
+            .Select(change => ToDto(change, baseNames))
+            .ToList();
     }
 
     /// <summary>
@@ -804,6 +897,53 @@ public sealed class BudgetProposalHandlers(
             { Amount: null } => new InvalidProposalChangeError("A change needs an amount."),
             _ => null
         };
+
+    // The new values a request gives a change. Those of a new line are in its line, as when it was staged
+    private static Result<ProposalChangeEdit, BudgetError> ToEdit(EditProposalChangeRequest request, ProposalChangeKind? kind)
+    {
+        if (request.Line is not null && kind is not (null or ProposalChangeKind.NewLine))
+        {
+            return new InvalidProposalChangeError("Only a newLine has a line to edit.");
+        }
+
+        if (kind == ProposalChangeKind.NewLine && request with { Line = null } != new EditProposalChangeRequest())
+        {
+            return new InvalidProposalChangeError("Give the new values of a newLine in its line: name, lineType, payers or beneficiary.");
+        }
+
+        Result<PercentageChange?, BudgetError> percentage = PercentageValue.ChangeFor(request.Percentage);
+        if (percentage.IsFailure)
+        {
+            return percentage.Error;
+        }
+
+        Beneficiary? beneficiary = null;
+        if (request.Line?.Beneficiary is { } chosen)
+        {
+            Result<Beneficiary, BudgetError> choice = BudgetLineHandlers.Choose(chosen);
+            if (choice.IsFailure)
+            {
+                return choice.Error;
+            }
+
+            beneficiary = choice.Value;
+        }
+
+        IReadOnlyList<PayerDto>? payers = request.Line?.Payers ?? request.Payers;
+
+        return new ProposalChangeEdit(
+            request.Month,
+            request.Amount is { } amount ? Rand(amount) : null,
+            request.Percent,
+            request.TriggerId is { } triggerId ? new TriggerId(triggerId) : null,
+            payers is null ? null : BudgetLineHandlers.ToPayers(payers),
+            request.Months,
+            request.RentalUnitId is { } unitId ? new RentalUnitId(unitId) : null,
+            percentage.Value,
+            request.Line?.Name ?? request.Name,
+            request.Line?.LineType,
+            beneficiary);
+    }
 
     private static Money Rand(decimal amount) => Money.Create(amount, PlanCalculator.Currency).Value;
 

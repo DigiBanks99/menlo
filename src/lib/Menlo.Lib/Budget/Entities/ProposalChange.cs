@@ -495,16 +495,43 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     internal void Place(int position) => Position = position;
 
     /// <summary>
-    /// Replaces the amount of a change that has one, such as the same line's dated change in the same month. Only the
-    /// budget calls this.
+    /// Whether another change is the same one with other values: a proposal has one dated change, who-pays change, event
+    /// amount and override for a line and month, one rental share for a line, unit and month, and one percentage for a line.
+    /// The other kinds can be there more than once.
     /// </summary>
-    internal void ReplaceAmount(Money amount) => Amount = amount;
+    internal bool IsSameAs(ProposalChange other) =>
+        Kind == other.Kind
+        && LineId == other.LineId
+        && Kind switch
+        {
+            ProposalChangeKind.DatedChange or ProposalChangeKind.PayersChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override =>
+                Month == other.Month,
+            ProposalChangeKind.RentalShareChange => Month == other.Month && RentalUnitId == other.RentalUnitId,
+            ProposalChangeKind.PercentageChange => true,
+            _ => false
+        };
 
     /// <summary>
-    /// Replaces the percentage of a rental share, such as the same line's and unit's in the same month. Only the budget
-    /// calls this.
+    /// Takes the values of another change of the same kind to the same line. The ID and the place stay. Only the budget
+    /// calls this, once it has checked its rules.
     /// </summary>
-    internal void ReplacePercent(decimal percent) => Percent = percent;
+    internal void TakeValuesOf(ProposalChange other)
+    {
+        Month = other.Month;
+        _months = other._months?.ToList();
+        Amount = other.Amount;
+        Percent = other.Percent;
+        TriggerId = other.TriggerId;
+        RentalUnitId = other.RentalUnitId;
+        ReplacePercentage(other.Percentage);
+        LineName = other.LineName;
+        LineType = other.LineType;
+        BeneficiaryKind = other.BeneficiaryKind;
+        BeneficiaryMemberId = other.BeneficiaryMemberId;
+        BeneficiaryTagId = other.BeneficiaryTagId;
+        _payers.Clear();
+        _payers.AddRange(other._payers);
+    }
 
     /// <summary>
     /// Replaces the name and month of a new trigger or a trigger change. Only the budget calls this.
@@ -523,16 +550,6 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         PercentageRate = percentage?.Rate;
         PercentageBaseLineId = percentage?.Base.LineId;
         PercentageBasePayslipId = percentage?.Base.PayslipId;
-    }
-
-    /// <summary>
-    /// Replaces the payers of a who-pays change, such as the same line's change in the same month. Only the budget
-    /// calls this.
-    /// </summary>
-    internal void ReplacePayers(IEnumerable<Payer> payers)
-    {
-        _payers.Clear();
-        _payers.AddRange(payers);
     }
 
     /// <summary>

@@ -28,21 +28,24 @@ public sealed partial class Budget
         LineId lineId,
         TriggerId triggerId,
         IReadOnlyList<Payer> payers,
+        IReadOnlySet<UserId> members) =>
+        StageChecked(proposalId, changes => CheckTriggeredPayers(proposalId, changes, lineId, triggerId, payers, members));
+
+    private Result<ProposalChange, BudgetError> CheckTriggeredPayers(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        TriggerId triggerId,
+        IReadOnlyList<Payer> payers,
         IReadOnlySet<UserId> members)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
-        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        Result<LineType, BudgetError> target = TargetLineType(changes, lineId);
         if (target.IsFailure)
         {
             return target.Error;
         }
 
-        if (!HasTrigger(proposal, triggerId))
+        if (!HasTrigger(changes, triggerId))
         {
             return new TriggerNotFoundError(triggerId);
         }
@@ -54,7 +57,7 @@ public sealed partial class Budget
 
         return payers.FirstOrDefault(payer => !members.Contains(payer.UserId)) is { } stranger
             ? new PayerNotAMemberError(stranger.UserId)
-            : Stage(proposal, ProposalChange.TriggeredPayers(proposalId, lineId, triggerId, payers));
+            : ProposalChange.TriggeredPayers(proposalId, lineId, triggerId, payers);
     }
 
     /// <summary>
@@ -79,21 +82,26 @@ public sealed partial class Budget
         RentalUnitId rentalUnitId,
         decimal percent,
         DateOnly currentMonth,
+        IReadOnlySet<RentalUnitId> rentalUnits) =>
+        StageChecked(proposalId, changes => CheckTriggeredRentalShare(proposalId, changes, lineId, triggerId, rentalUnitId, percent, currentMonth, rentalUnits));
+
+    private Result<ProposalChange, BudgetError> CheckTriggeredRentalShare(
+        ProposalId proposalId,
+        IReadOnlyList<ProposalChange> changes,
+        LineId lineId,
+        TriggerId triggerId,
+        RentalUnitId rentalUnitId,
+        decimal percent,
+        DateOnly currentMonth,
         IReadOnlySet<RentalUnitId> rentalUnits)
     {
-        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
-        if (proposal is null)
-        {
-            return new ProposalNotFoundError(proposalId);
-        }
-
         if (percent is < 0m or > RentalShare.MaxPercent)
         {
             return new InvalidRentalShareError("A rental share is from 0 to 100 percent of the line.");
         }
 
         LineDirection? direction = _lines.Find(l => l.Id == lineId)?.Direction
-            ?? proposal.Changes.FirstOrDefault(c => c.NewLineId == lineId)?.Direction;
+            ?? changes.FirstOrDefault(c => c.NewLineId == lineId)?.Direction;
         if (direction is null)
         {
             return new LineNotFoundError(lineId);
@@ -109,7 +117,7 @@ public sealed partial class Budget
             return new RentalUnitNotFoundError(rentalUnitId);
         }
 
-        if (!HasTrigger(proposal, triggerId))
+        if (!HasTrigger(changes, triggerId))
         {
             return new TriggerNotFoundError(triggerId);
         }
@@ -119,16 +127,16 @@ public sealed partial class Budget
 
         return ProposedSharesFit(
             lineId,
-            proposal.Changes.Where(c => c.LineId == lineId).Append(change),
+            changes.Where(c => c.LineId == lineId).Append(change),
             firstOpenMonth,
             firstOpenMonth,
-            TriggerMonthsWith(proposal.Changes, firstOpenMonth))
-            ? Stage(proposal, change)
+            TriggerMonthsWith(changes, firstOpenMonth))
+            ? change
             : new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
     }
 
-    private bool HasTrigger(Proposal proposal, TriggerId triggerId) =>
-        _triggers.Exists(t => t.Id == triggerId) || proposal.Changes.Any(c => c.NewTriggerId == triggerId);
+    private bool HasTrigger(IReadOnlyList<ProposalChange> changes, TriggerId triggerId) =>
+        _triggers.Exists(t => t.Id == triggerId) || changes.Any(c => c.NewTriggerId == triggerId);
 
     // The triggered who-pays changes of a line with a proposal's on top, added after them in the order they were staged,
     // and without the ones it removes. A staged one has the staged change's ID
