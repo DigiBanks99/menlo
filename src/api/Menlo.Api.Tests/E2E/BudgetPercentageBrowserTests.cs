@@ -115,6 +115,51 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
     }
 
     [Test]
+    public async Task AMemberWorkingOnAProposalStagesAPercentageAndSeesTheLineAndItsFollowerMoveBeforeCommitting()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeAsync(app.Services, year);
+        await GivingHalvedIntoCharityAsync(app.Services, year);
+        ILocator giving = page.GetByTestId("budget-line-row").Filter(new() { Has = page.GetByTestId("budget-line-name").GetByText("Giving", new() { Exact = true }) }).GetByTestId("budget-line-amount");
+        ILocator charity = page.GetByTestId("budget-line-row").Filter(new() { Has = page.GetByTestId("budget-line-name").GetByText("Charity", new() { Exact = true }) }).GetByTestId("budget-line-amount");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on Tithe first");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByRole(AriaRole.Button, new() { Name = "Adjust Giving" }).ClickAsync();
+        await panel.GetByTestId("adjust-action-percentage").ClickAsync();
+        await panel.GetByTestId("adjust-percentage-rate").FillAsync("10");
+        await panel.GetByTestId("adjust-percentage-base").SelectOptionAsync(new SelectOptionValue { Label = "Home > Wages" });
+        await Expect(panel.GetByTestId("adjust-percentage-preview")).ToContainTextAsync("10% of Wages");
+        await app.HtmxIdleAsync();
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldShowBothLinesMoving();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await Expect(page.GetByTestId("budget-proposal-change-text")).ToHaveTextAsync("Giving: 10% of Wages");
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldShowBothLinesMoving()
+        {
+            await Expect(page.GetByText("Staged Giving as 10% of Wages into Tithe first.")).ToBeVisibleAsync();
+            await Expect(giving.Nth(2).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0000.00");
+            await Expect(charity.Nth(2).GetByTestId("budget-line-now")).ToContainTextAsync("1\u00a0000.00");
+            await Expect(giving.Nth(1).GetByTestId("budget-line-now")).ToHaveCountAsync(0); // February is frozen
+            await app.HtmxIdleAsync();
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task ThePercentageFormAndItsPreviewAreLegibleOnAPhoneInTheDarkTheme()
     {
         int year = TestYears.Next();
@@ -167,5 +212,24 @@ public sealed class BudgetPercentageBrowserTests(PostgresApiFixture fixture, Bro
         Guid wages = await AddLineAsync("Wages", LineDirection.Income);
         await AddLineAsync("Giving", LineDirection.Expense);
         (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(wages, 20_000m)]), cancellation)).IsSuccess.ShouldBeTrue();
+    }
+
+    // Adds Charity, half of Giving, and an empty proposal, Tithe first
+    private static async Task GivingHalvedIntoCharityAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = services.CreateScope();
+        BudgetLineHandlers lines = scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>();
+        PlanDto plan = (await scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>().GetAsync(year, cancellation))!;
+        PlanCategoryDto home = plan.Categories.Single(c => c.Lines.Any(l => l.Name == "Giving"));
+        Guid giving = home.Lines.Single(l => l.Name == "Giving").Id;
+        LineDto line = (await lines.GetLineAsync(year, giving, cancellation))!;
+        LineDto charity = (await lines.AddLineAsync(
+            year,
+            new AddLineRequest(home.Id, "Charity", LineDirection.Expense, LineType.Fixed, line.Payers, new BeneficiaryDto(Household: true)),
+            cancellation)).Value;
+        (await lines.EditLineAsync(year, charity.Id, new EditLineRequest(Percentage: new PercentageValue(50m, giving)), cancellation)).IsSuccess.ShouldBeTrue();
+        (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+            .CreateAsync(year, new CreateProposalRequest("Tithe first"), cancellation)).IsSuccess.ShouldBeTrue();
     }
 }

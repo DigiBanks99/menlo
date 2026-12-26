@@ -227,10 +227,16 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     }
 
     /// <summary>
-    /// Takes out every change that names a line, because the line has gone, and the line's own staging when it is a
-    /// new line. Only the budget calls this.
+    /// Takes out every change that names a line or follows it, because the line has gone, and the line's own staging when
+    /// it is a new line. Only the budget calls this.
     /// </summary>
-    internal void TakeOutLine(LineId lineId) => _changes.RemoveAll(c => c.Target == lineId);
+    internal void TakeOutLine(LineId lineId) => _changes.RemoveAll(c => c.Target == lineId || c.PercentageBaseLineId == lineId);
+
+    /// <summary>
+    /// Takes out every percentage that follows a payslip's gross pay, because the payslip has gone. Only the budget
+    /// calls this.
+    /// </summary>
+    internal void TakeOutPayslip(PayslipId payslipId) => _changes.RemoveAll(c => c.PercentageBasePayslipId == payslipId);
 
     /// <summary>
     /// Puts back a change year copy dismissed, at the place it had: the changes from there on move down one. It doesn't

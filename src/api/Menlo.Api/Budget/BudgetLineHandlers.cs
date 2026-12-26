@@ -239,13 +239,16 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     /// <param name="lineId">The line.</param>
     /// <param name="draft">The percentage typed so far, or <see langword="null"/> when there is none.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <param name="proposalId">The proposal the member works on, whose changes and new lines are read on top of the plan, or
+    /// <see langword="null"/> for the plan alone.</param>
     /// <returns>The form's choices and preview, or why it can't be read: the year has no budget or the budget has no
     /// such line.</returns>
     public async Task<Result<PercentageFormDto, BudgetError>> PercentageFormAsync(
         int year,
         Guid lineId,
         PercentageValue? draft,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? proposalId = null)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
@@ -254,11 +257,20 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         }
 
         LineId id = new(lineId);
-        Line? line = budget.Lines.FirstOrDefault(l => l.Id == id);
-        if (line is null)
+        Proposal? proposal = proposalId is { } working ? budget.Proposals.FirstOrDefault(p => p.Id == new ProposalId(working)) : null;
+        List<(LineId Id, string Name, CategoryId CategoryId)> lines =
+        [
+            .. budget.Lines.Select(l => (l.Id, l.Name, l.CategoryId)),
+            .. (proposal?.Changes ?? []).Where(c => c.Kind == ProposalChangeKind.NewLine)
+                .Select(c => (c.NewLineId!.Value, c.LineName!, c.CategoryId!.Value))
+        ];
+        if (!lines.Exists(l => l.Id == id))
         {
             return new LineNotFoundError(id);
         }
+
+        bool CanFollow(PercentageBase @base) =>
+            proposal is null ? budget.CanFollow(id, @base) : budget.CanFollowIn(proposal.Id, id, @base);
 
         string PathOf(Category category)
         {
@@ -270,10 +282,10 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         [
             .. budget.Payslips
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .Where(p => budget.CanFollow(id, PercentageBase.OfPayslip(p.Id)))
+                .Where(p => CanFollow(PercentageBase.OfPayslip(p.Id)))
                 .Select(p => new PercentageChoiceDto(null, p.Id.Value, $"{p.Name} gross")),
-            .. budget.Lines
-                .Where(l => l.Id != id && budget.CanFollow(id, PercentageBase.OfLine(l.Id)))
+            .. lines
+                .Where(l => l.Id != id && CanFollow(PercentageBase.OfLine(l.Id)))
                 .Select(l => (Line: l, Path: PathOf(budget.Categories.First(c => c.Id == l.CategoryId))))
                 .OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(x => x.Line.Name, StringComparer.OrdinalIgnoreCase)
@@ -286,10 +298,12 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             .FirstOrDefault(month => BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen);
         if (draft is { Clears: false } && firstOpen > 0 && PercentageValue.ChangeFor(draft) is { IsSuccess: true, Value: { Value: { } percentage } })
         {
-            Result<Money, BudgetError> amount = budget.PreviewPercentage(id, percentage, firstOpen);
+            Result<Money, BudgetError> amount = proposal is null
+                ? budget.PreviewPercentage(id, percentage, firstOpen)
+                : budget.PreviewPercentageIn(proposal.Id, id, percentage, firstOpen, currentMonth);
             if (amount.IsSuccess)
             {
-                preview = new PercentagePreviewDto(firstOpen, amount.Value.Amount, BaseNames(budget.Lines, budget.Payslips)(percentage.Base));
+                preview = new PercentagePreviewDto(firstOpen, amount.Value.Amount, BaseNames(budget)(percentage.Base));
             }
         }
 
@@ -404,15 +418,13 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
     }
 
     // What a line's percentage names as its base: a line's name, or "<payslip> gross"
-    internal static Func<PercentageBase, string> BaseNames(IEnumerable<Line> lines, IEnumerable<Payslip> payslips)
-    {
-        List<Line> lineList = [.. lines];
-        List<Payslip> payslipList = [.. payslips];
-
-        return @base => @base.LineId is { } lineId
-            ? lineList.Find(l => l.Id == lineId)?.Name ?? string.Empty
-            : $"{payslipList.Find(p => p.Id == @base.PayslipId)?.Name} gross";
-    }
+    // The base of a percentage in a proposal can be a new line of the proposal
+    internal static Func<PercentageBase, string> BaseNames(BudgetAggregate budget) =>
+        @base => @base.LineId is { } lineId
+            ? budget.Lines.FirstOrDefault(l => l.Id == lineId)?.Name
+                ?? budget.Proposals.SelectMany(p => p.Changes).FirstOrDefault(c => c.NewLineId == lineId)?.LineName
+                ?? string.Empty
+            : $"{budget.Payslips.FirstOrDefault(p => p.Id == @base.PayslipId)?.Name} gross";
 
     // The names of a line's base, looked up when the budget isn't at hand
     private async Task<Func<PercentageBase, string>> BaseNamesAsync(int year, Line line, CancellationToken cancellationToken)
@@ -424,7 +436,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
 
         if (context.LoadedBudget(year) is { } loaded)
         {
-            return BaseNames(loaded.Lines, loaded.Payslips);
+            return BaseNames(loaded);
         }
 
         string? name = percentage.Base.LineId is { } baseLine
@@ -436,7 +448,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
         return @base => @base.LineId is null ? $"{name} gross" : name ?? string.Empty;
     }
 
-    internal static LineDto ToDto(Line line, BudgetAggregate budget) => ToDto(line, BaseNames(budget.Lines, budget.Payslips));
+    internal static LineDto ToDto(Line line, BudgetAggregate budget) => ToDto(line, BaseNames(budget));
 
     internal static PercentageDto? ToDto(Percentage? percentage, Func<PercentageBase, string> baseName) => percentage is null
         ? null

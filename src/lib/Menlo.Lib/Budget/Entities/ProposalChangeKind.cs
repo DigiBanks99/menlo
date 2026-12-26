@@ -33,5 +33,8 @@ public enum ProposalChangeKind
     SeasonalVariation = 8,
 
     /// <summary>The share of a line that belongs to a rental unit from a month onwards.</summary>
-    RentalShareChange = 9
+    RentalShareChange = 9,
+
+    /// <summary>What a line plans as a percentage of another line or of a payslip's gross pay, or that it no longer does.</summary>
+    PercentageChange = 10
 }

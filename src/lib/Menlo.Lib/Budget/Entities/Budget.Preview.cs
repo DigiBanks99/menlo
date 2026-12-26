@@ -14,7 +14,7 @@ public sealed partial class Budget
     /// <summary>
     /// Previews the plan with proposals switched on, in the order given. Each proposal is applied unless it conflicts
     /// with one applied before it: both change the same line in at least one of the same open months, a conditional
-    /// change counting from its trigger's month. A conflicting proposal is blocked, naming the proposal and the line it
+    /// change counting from its trigger's month; or their percentages would together make a line follow itself. A conflicting proposal is blocked, naming the proposal and the line it
     /// clashes with, and its changes are left out. A dated change staged before the first open month starts in it, as
     /// a commit would start it. Frozen months keep what is stored, and so do the lines no applied proposal changes.
     /// </summary>
@@ -60,22 +60,16 @@ public sealed partial class Budget
         }
 
         ILookup<LineId?, ProposalChange> changes = applied.SelectMany(p => p.Changes).ToLookup(c => c.LineId);
-        List<PreviewedLine> lines = PreviewLines(changes, currentMonth, firstOpenMonth, triggerMonths);
-
-        foreach (Proposal proposal in applied)
-        {
-            foreach (ProposalChange newLine in proposal.Changes.Where(c => c.Kind == ProposalChangeKind.NewLine))
-            {
-                lines.Add(PreviewNewLine(proposal, newLine, currentMonth, firstOpenMonth, triggerMonths));
-            }
-        }
+        List<PreviewedLine> lines = PreviewLines(applied, changes, currentMonth, firstOpenMonth, triggerMonths);
 
         return new PlanPreview(previewed, lines);
     }
 
-    // The lines the changes name, and then the lines that follow one, directly or through others, whose plan changes.
-    // They are worked out in the order the plan replans them, so a line that follows another reads its previewed amounts
+    // The lines the changes name, then the lines that follow one, directly or through others, whose plan changes, and
+    // then the proposals' new lines. They are worked out in the order the plan replans them, with the proposals'
+    // percentages in place of the stored ones, so a line that follows another reads its previewed amounts
     private List<PreviewedLine> PreviewLines(
+        IReadOnlyList<Proposal> applied,
         ILookup<LineId?, ProposalChange> changes,
         DateOnly currentMonth,
         int firstOpenMonth,
@@ -84,14 +78,28 @@ public sealed partial class Budget
         List<Line> changed = [.. _lines.Where(l => changes.Contains(l.Id))];
         Dictionary<LineId, PreviewedLine> byLine = [];
         List<PreviewedLine> followers = [];
+        List<(Proposal Proposal, ProposalChange Change)> newLines =
+        [
+            .. applied.SelectMany(p => p.Changes.Where(c => c.Kind == ProposalChangeKind.NewLine).Select(c => (p, c)))
+        ];
+        List<PercentageGraph.Shape> shapes = ShapesWith(applied.SelectMany(p => p.Changes));
+        Dictionary<LineId, Percentage?> percentages = shapes.ToDictionary(shape => shape.LineId, shape => shape.Percentage);
 
-        Money AmountOf(Line line, int month) =>
-            byLine.TryGetValue(line.Id, out PreviewedLine? shown) ? shown.Months[month - 1].Amount : StoredAmount(line, month);
+        Money AmountOf(LineId lineId, int month) =>
+            byLine.TryGetValue(lineId, out PreviewedLine? shown) ? shown.Months[month - 1].Amount : StoredAmount(lineId, month);
 
-        foreach (Line line in new PercentageGraph(_lines, _payslips).FollowersInOrder(changed, includeRoots: true))
+        List<LineId> roots = [.. changed.Select(line => line.Id), .. newLines.Select(line => line.Change.NewLineId!.Value)];
+        foreach (LineId lineId in new PercentageGraph(shapes, _payslips).FollowersInOrder(roots, includeRoots: true))
         {
+            if (_lines.Find(l => l.Id == lineId) is not { } line)
+            {
+                (Proposal proposal, ProposalChange newLine) = newLines.First(l => l.Change.NewLineId == lineId);
+                byLine[lineId] = PreviewNewLine(proposal, newLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggerMonths);
+                continue;
+            }
+
             List<ProposalChange> toLine = [.. changes[line.Id]];
-            PreviewedLine shown = PreviewLine(line, toLine, AmountOf, currentMonth, firstOpenMonth, triggerMonths);
+            PreviewedLine shown = PreviewLine(line, toLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggerMonths);
             if (toLine.Count > 0)
             {
                 byLine[line.Id] = shown;
@@ -103,7 +111,12 @@ public sealed partial class Budget
             }
         }
 
-        return [.. changed.Select(line => byLine[line.Id]), .. followers];
+        return
+        [
+            .. changed.Select(line => byLine[line.Id]),
+            .. followers,
+            .. newLines.Select(line => byLine[line.Change.NewLineId!.Value])
+        ];
     }
 
     // The first clash, in the order the proposal's changes were staged, with a proposal applied before it
@@ -138,16 +151,59 @@ public sealed partial class Budget
             }
         }
 
-        return null;
+        return FindLoop(proposal, applied, firstOpenMonth);
+    }
+
+    // The line that would follow itself with the proposal's percentages on top of the plan and the proposals applied
+    // before it, though no two change the same line, such as A following B in one and B following A in the other. It
+    // names the first proposal that closes the loop, or none when the plan itself does
+    private ProposalConflict? FindLoop(Proposal proposal, IReadOnlyList<Proposal> applied, int firstOpenMonth)
+    {
+        List<LineId> followers =
+        [
+            .. proposal.Changes
+                .Where(c => c.Kind == ProposalChangeKind.PercentageChange && c.Percentage is not null)
+                .Select(c => c.LineId!.Value)
+        ];
+        if (followers.Count == 0 || firstOpenMonth > PlanCalculator.MonthsInYear)
+        {
+            return null;
+        }
+
+        PercentageGraph.Shape? LoopWith(IEnumerable<Proposal> others)
+        {
+            List<PercentageGraph.Shape> shapes = ShapesWith(others.Append(proposal).SelectMany(p => p.Changes));
+            PercentageGraph graph = new(shapes, _payslips);
+            return shapes.Find(shape => followers.Contains(shape.LineId) && graph.CycleThrough(shape.LineId) is not null);
+        }
+
+        if (LoopWith(applied) is not { } loops)
+        {
+            return null;
+        }
+
+        Proposal? closes = LoopWith([]) is null
+            ? applied.Where((_, index) => LoopWith(applied.Take(index + 1)) is not null).First()
+            : null;
+
+        return new ProposalConflict(
+            closes?.Id,
+            closes?.Name,
+            loops.LineId,
+            loops.Name,
+            [.. Enumerable.Range(firstOpenMonth, PlanCalculator.MonthsInYear - firstOpenMonth + 1)],
+            IsLoop: true);
     }
 
     // A line with the changes to it on top of its stored layers. A line that is worked out, from its percentage or as a
     // payslip's net pay, plans that in place of its layers, from what amountOf says the lines it follows plan. An
-    // override wins in its month either way, and a frozen month keeps what is stored
+    // override wins in its month either way, and a frozen month keeps what is stored. A line whose percentage is cleared
+    // starts from what it plans now as typed amounts
     private PreviewedLine PreviewLine(
         Line line,
         IReadOnlyList<ProposalChange> changes,
-        Func<Line, int, Money> amountOf,
+        Percentage? percentage,
+        Func<LineId, int, Money> amountOf,
         DateOnly currentMonth,
         int firstOpenMonth,
         IReadOnlyDictionary<TriggerId, int> triggerMonths)
@@ -159,8 +215,11 @@ public sealed partial class Budget
             line.Overrides,
             line.YearlyChanges,
             line.SeasonalVariations);
-        LineLayers proposed = WithChanges(stored, changes, firstOpenMonth);
-        IReadOnlyList<PlannedMonth> open = WorkedOut(line, amountOf) is { } workedOut
+        LineLayers start = line.Percentage is not null && percentage is null
+            ? stored with { Changes = line.TypedFrom(firstOpenMonth), ConditionalChanges = [], YearlyChanges = [], SeasonalVariations = [] }
+            : stored;
+        LineLayers proposed = WithChanges(start, changes, firstOpenMonth);
+        IReadOnlyList<PlannedMonth> open = WorkedOut(line.Id, percentage, amountOf) is { } workedOut
             ? PlanWorkedOut(workedOut, proposed.Overrides, firstOpenMonth)
             : PlanCalculator.Calculate(
                 proposed.Changes,
@@ -196,12 +255,13 @@ public sealed partial class Budget
                     layers.EventAmounts,
                     month,
                     layers.SeasonalVariations,
-                    percentage: planned is not null && line.Percentage is not null),
+                    percentage: planned is not null && percentage is not null),
                 changed.Contains(month) || amount != storedAmount));
         }
 
         return new PreviewedLine(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, months)
         {
+            Percentage = percentage,
             Payers = changes.Count > 0 ? PreviewPayers(line, changes, firstOpenMonth, triggerMonths) : [],
             RentalShares = PreviewRentalShares(line, changes, firstOpenMonth, triggerMonths)
         };
@@ -209,14 +269,14 @@ public sealed partial class Budget
 
     // What a line that isn't typed plans for a month, as a replan works it out: net pay from its payslip's lines, or a
     // percentage of its base. Nothing for a line that plans its own layers
-    private Func<int, Money>? WorkedOut(Line line, Func<Line, int, Money> amountOf)
+    private Func<int, Money>? WorkedOut(LineId lineId, Percentage? percentage, Func<LineId, int, Money> amountOf)
     {
-        if (_payslips.Find(p => p.NetPayLineId == line.Id) is { } ownNetPay)
+        if (_payslips.Find(p => p.NetPayLineId == lineId) is { } ownNetPay)
         {
             return month => PayslipCalculator.NetPay(PayslipLinesFor(ownNetPay, month, amountOf));
         }
 
-        return line.Percentage is { } percentage
+        return percentage is not null
             ? month => PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month, amountOf))
             : null;
     }
@@ -309,6 +369,8 @@ public sealed partial class Budget
     private PreviewedLine PreviewNewLine(
         Proposal proposal,
         ProposalChange newLine,
+        Percentage? percentage,
+        Func<LineId, int, Money> amountOf,
         DateOnly currentMonth,
         int firstOpenMonth,
         IReadOnlyDictionary<TriggerId, int> triggerMonths)
@@ -318,16 +380,18 @@ public sealed partial class Budget
         LineType lineType = newLine.LineType!.Value;
         List<ProposalChange> changes = [.. proposal.Changes.Where(c => c.LineId == id)];
         LineLayers proposed = WithChanges(new LineLayers([], [], lineType == LineType.Event ? [] : null, [], [], []), changes, firstOpenMonth);
-        IReadOnlyList<PlannedMonth> open = PlanCalculator.Calculate(
-            proposed.Changes,
-            proposed.YearlyChanges,
-            proposed.ConditionalChanges,
-            triggerMonths,
-            proposed.Overrides,
-            proposed.EventAmounts,
-            Year,
-            currentMonth,
-            proposed.SeasonalVariations);
+        IReadOnlyList<PlannedMonth> open = WorkedOut(id, percentage, amountOf) is { } workedOut
+            ? PlanWorkedOut(workedOut, proposed.Overrides, firstOpenMonth)
+            : PlanCalculator.Calculate(
+                proposed.Changes,
+                proposed.YearlyChanges,
+                proposed.ConditionalChanges,
+                triggerMonths,
+                proposed.Overrides,
+                proposed.EventAmounts,
+                Year,
+                currentMonth,
+                proposed.SeasonalVariations);
 
         // A new line is all proposal: every open month is new, and a frozen month plans nothing
         List<PreviewedMonth> months = [];
@@ -349,7 +413,8 @@ public sealed partial class Budget
                         proposed.Overrides,
                         proposed.EventAmounts,
                         month,
-                        proposed.SeasonalVariations),
+                        proposed.SeasonalVariations,
+                        percentage: percentage is not null),
                 planned is not null));
         }
 
@@ -374,6 +439,7 @@ public sealed partial class Budget
             lineType,
             months)
         {
+            Percentage = percentage,
             Payers = payers,
             RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, triggerMonths)
         };

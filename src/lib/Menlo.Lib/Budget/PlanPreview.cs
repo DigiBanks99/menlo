@@ -28,19 +28,23 @@ public sealed record PreviewedProposal(ProposalId Id, string Name, ProposalConfl
 
 /// <summary>
 /// Why a proposal is blocked: it changes a line that a proposal switched on before it changes, in at least one of the
-/// same months.
+/// same months, or its percentages would make a line follow itself.
 /// </summary>
-/// <param name="ProposalId">The proposal switched on before it that it clashes with.</param>
+/// <param name="ProposalId">The proposal switched on before it that it clashes with, or <see langword="null"/> when its
+/// percentages already make a loop with the plan's own.</param>
 /// <param name="ProposalName">That proposal's name.</param>
-/// <param name="LineId">The line both change.</param>
+/// <param name="LineId">The line both change, or the line that would follow itself.</param>
 /// <param name="LineName">The line's name.</param>
-/// <param name="Months">The open months, from 1 to 12, both change it in, earliest first.</param>
+/// <param name="Months">The open months, from 1 to 12, both change it in, earliest first; every open month for a
+/// line that would follow itself.</param>
+/// <param name="IsLoop">Whether it is blocked because the line would follow itself.</param>
 public sealed record ProposalConflict(
-    ProposalId ProposalId,
-    string ProposalName,
+    ProposalId? ProposalId,
+    string? ProposalName,
     LineId LineId,
     string LineName,
-    IReadOnlyList<int> Months);
+    IReadOnlyList<int> Months,
+    bool IsLoop = false);
 
 /// <summary>
 /// A line as the preview plans it.
@@ -63,6 +67,12 @@ public sealed record PreviewedLine(
 {
     /// <summary>Gets whether the line is a new line a proposal stages, which isn't in the plan.</summary>
     public bool IsNew => ProposalId is not null;
+
+    /// <summary>
+    /// Gets the percentage of its base the line plans each month in the preview, the plan's own or a proposal's, or
+    /// <see langword="null"/> when it plans its own amounts.
+    /// </summary>
+    public Percentage? Percentage { get; init; }
 
     /// <summary>
     /// Gets who pays for each of the twelve months, January first, when an applied proposal changes who pays for the

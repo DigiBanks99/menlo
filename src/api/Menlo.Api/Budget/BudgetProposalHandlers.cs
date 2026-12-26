@@ -46,7 +46,7 @@ public sealed class BudgetProposalHandlers(
 
         await context.SaveChangesAsync(cancellationToken);
 
-        return ToDto(created.Value);
+        return ToDto(created.Value, budget);
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public sealed class BudgetProposalHandlers(
 
         return new SuggestionResultDto(
             suggested.Value.Outcome,
-            suggested.Value.Proposal is { } proposal ? ToDto(proposal) : null);
+            suggested.Value.Proposal is { } proposal ? ToDto(proposal, budget) : null);
     }
 
     /// <summary>
@@ -129,7 +129,7 @@ public sealed class BudgetProposalHandlers(
                 produced.Add((finding.LineId, finding.Trigger));
                 results.Add(new SuggestionResultDto(
                     followed.Value.Outcome,
-                    followed.Value.Proposal is { } proposal ? ToDto(proposal) : null));
+                    followed.Value.Proposal is { } proposal ? ToDto(proposal, budget) : null));
             }
         }
 
@@ -186,7 +186,7 @@ public sealed class BudgetProposalHandlers(
             {
                 results.Add(new SuggestionResultDto(
                     suggested.Value.Outcome,
-                    suggested.Value.Proposal is { } proposal ? ToDto(proposal) : null));
+                    suggested.Value.Proposal is { } proposal ? ToDto(proposal, budget) : null));
             }
         }
 
@@ -226,7 +226,7 @@ public sealed class BudgetProposalHandlers(
 
         await context.SaveChangesAsync(cancellationToken);
 
-        return ToDto(renamed.Value);
+        return ToDto(renamed.Value, budget);
     }
 
     /// <summary>
@@ -319,7 +319,7 @@ public sealed class BudgetProposalHandlers(
 
         await context.SaveChangesAsync(cancellationToken);
 
-        return ToDto(staged.Value);
+        return ToDto(staged.Value, BudgetLineHandlers.BaseNames(budget));
     }
 
     /// <summary>
@@ -354,7 +354,7 @@ public sealed class BudgetProposalHandlers(
                 return change.Error;
             }
 
-            staged.Add(ToDto(change.Value));
+            staged.Add(ToDto(change.Value, BudgetLineHandlers.BaseNames(budget)));
         }
 
         await context.SaveChangesAsync(cancellationToken);
@@ -407,7 +407,7 @@ public sealed class BudgetProposalHandlers(
         return budget?.Proposals
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Id.Value)
-            .Select(proposal => ToDto(proposal))
+            .Select(proposal => ToDto(proposal, budget))
             .ToList();
     }
 
@@ -425,9 +425,10 @@ public sealed class BudgetProposalHandlers(
             ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
             ProposalChangeKind.PayersChange => await StagePayersChangeAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.RentalShareChange => await StageRentalShareAsync(budget, id, request, cancellationToken),
+            ProposalChangeKind.PercentageChange => StagePercentage(budget, id, request),
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange or a newLine.")
+                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange, a percentageChange or a newLine.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -612,6 +613,28 @@ public sealed class BudgetProposalHandlers(
             existing);
     }
 
+    private static Result<ProposalChange, BudgetError> StagePercentage(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (request.LineId is not { } lineId)
+        {
+            return new InvalidProposalChangeError("A percentage needs a lineId.");
+        }
+
+        if (request.Percentage is null)
+        {
+            return new InvalidProposalChangeError("A percentage needs a percentage, or null to clear the line's.");
+        }
+
+        Result<PercentageChange?, BudgetError> percentage = PercentageValue.ChangeFor(request.Percentage);
+
+        return percentage.IsFailure
+            ? percentage.Error
+            : budget.StagePercentage(proposalId, new LineId(lineId), percentage.Value!.Value.Value);
+    }
+
     private async Task<Result<ProposalChange, BudgetError>> StageNewLineAsync(
         BudgetAggregate budget,
         ProposalId proposalId,
@@ -661,11 +684,14 @@ public sealed class BudgetProposalHandlers(
 
     private static Money Rand(decimal amount) => Money.Create(amount, PlanCalculator.Currency).Value;
 
-    private static ProposalDto ToDto(Proposal proposal) =>
-        new(
+    private static ProposalDto ToDto(Proposal proposal, BudgetAggregate budget)
+    {
+        Func<PercentageBase, string> baseNames = BudgetLineHandlers.BaseNames(budget);
+
+        return new(
             proposal.Id.Value,
             proposal.Name,
-            [.. proposal.Changes.Select(ToDto)],
+            [.. proposal.Changes.Select(change => ToDto(change, baseNames))],
             proposal.Trigger is { } trigger
                 ? new SuggestionDto(
                     trigger,
@@ -674,8 +700,9 @@ public sealed class BudgetProposalHandlers(
                     proposal.Reason ?? string.Empty,
                     proposal.WorkedOn)
                 : null);
+    }
 
-    private static ProposalChangeDto ToDto(ProposalChange change) => new(
+    private static ProposalChangeDto ToDto(ProposalChange change, Func<PercentageBase, string> baseNames) => new(
         change.Id.Value,
         change.Kind,
         change.Target?.Value,
@@ -688,7 +715,8 @@ public sealed class BudgetProposalHandlers(
             ? [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]
             : null,
         change.Months,
-        change.RentalUnitId?.Value);
+        change.RentalUnitId?.Value,
+        BudgetLineHandlers.ToDto(change.Percentage, baseNames));
 
     private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
         change.CategoryId!.Value.Value,

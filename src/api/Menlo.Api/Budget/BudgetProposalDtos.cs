@@ -1,5 +1,6 @@
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using System.Text.Json.Serialization;
 
 namespace Menlo.Api.Budget;
 
@@ -73,7 +74,8 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// same months every year),
 /// <c>conditionalChange</c> (from a trigger's month onwards),
 /// <c>payersChange</c> (who pays for a line from a month onwards), <c>rentalShareChange</c> (a rental unit's share of an
-/// expense line from a month onwards) or <c>newLine</c>.</param>
+/// expense line from a month onwards), <c>percentageChange</c> (what a line plans as a percentage of another line, or that
+/// it no longer does) or <c>newLine</c>.</param>
 /// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
 /// proposal. Not for a <c>newLine</c>.</param>
 /// <param name="Month">The month, from 1 to 12, a <c>datedChange</c>, <c>yearlyChange</c>, <c>payersChange</c> or <c>rentalShareChange</c> starts in or an
@@ -90,6 +92,9 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// to 100.</param>
 /// <param name="Months">The months, each from 1 to 12, a <c>seasonalVariation</c> shapes, at least one of them open.</param>
 /// <param name="RentalUnitId">The rental unit a <c>rentalShareChange</c> gives the share to.</param>
+/// <param name="Percentage">What a <c>percentageChange</c> sets: <c>{ rate, baseLineId }</c> to follow a line of the budget or
+/// a new line staged in this proposal, <c>{ rate, basePayslipId }</c> to follow a payslip's gross pay, or <c>null</c> to
+/// clear the line's percentage.</param>
 public sealed record StageProposalChangeRequest(
     ProposalChangeKind? Kind,
     Guid? LineId = null,
@@ -100,7 +105,8 @@ public sealed record StageProposalChangeRequest(
     AddLineRequest? Line = null,
     IReadOnlyList<PayerDto>? Payers = null,
     IReadOnlyList<int>? Months = null,
-    Guid? RentalUnitId = null);
+    Guid? RentalUnitId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null);
 
 /// <summary>
 /// A change staged into a proposal. The plan is not changed by it.
@@ -117,6 +123,8 @@ public sealed record StageProposalChangeRequest(
 /// <param name="Payers">The new payers, for a who-pays change.</param>
 /// <param name="Months">The months a seasonal variation shapes, earliest first, or <see langword="null"/> for the other kinds.</param>
 /// <param name="RentalUnitId">The rental unit a rental share belongs to, or <see langword="null"/> for the other kinds.</param>
+/// <param name="Percentage">What a percentage change sets, or <see langword="null"/> when it clears the line's percentage and
+/// for the other kinds.</param>
 public sealed record ProposalChangeDto(
     Guid Id,
     ProposalChangeKind Kind,
@@ -128,7 +136,8 @@ public sealed record ProposalChangeDto(
     ProposedLineDto? Line,
     IReadOnlyList<PayerDto>? Payers = null,
     IReadOnlyList<int>? Months = null,
-    Guid? RentalUnitId = null);
+    Guid? RentalUnitId = null,
+    PercentageDto? Percentage = null);
 
 /// <summary>
 /// A new line staged into a proposal, which exists only inside it until it is committed.

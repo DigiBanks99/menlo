@@ -84,12 +84,66 @@ public sealed partial class Budget
         return PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month, StoredAmount));
     }
 
+    /// <summary>
+    /// Whether a line may follow a base in a proposal: <see cref="CanFollow"/> with the proposal's percentages and new
+    /// lines on top of the plan.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line that would follow, or a new line staged in the proposal.</param>
+    /// <param name="base">What it would follow.</param>
+    public bool CanFollowIn(ProposalId proposalId, LineId lineId, PercentageBase @base) =>
+        _proposals.Find(p => p.Id == proposalId) is { } proposal
+        && Percentage.Create(0m, @base) is { IsSuccess: true } percentage
+        && StagedPercentageProblem(proposal.Changes, lineId, percentage.Value) is null;
+
+    /// <summary>
+    /// What a line would plan in a month if it followed a percentage in a proposal, with the proposal's other changes
+    /// previewed. Nothing in the budget changes.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line that would follow, or a new line staged in the proposal.</param>
+    /// <param name="percentage">The percentage it would follow.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The rate of what the base is previewed at that month, rounded to the cent, or why the line can't follow
+    /// it.</returns>
+    public Result<Money, BudgetError> PreviewPercentageIn(
+        ProposalId proposalId,
+        LineId lineId,
+        Percentage percentage,
+        int month,
+        DateOnly currentMonth)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (StagedPercentageProblem(proposal.Changes, lineId, percentage) is { } problem)
+        {
+            return problem;
+        }
+
+        Result<PlanPreview, BudgetError> previewed = Preview([proposal], currentMonth);
+        if (previewed.IsFailure)
+        {
+            return previewed.Error;
+        }
+
+        Dictionary<LineId, PreviewedLine> shown = previewed.Value.Lines.ToDictionary(l => l.Id);
+
+        return PayslipCalculator.PercentOf(
+            percentage.Rate,
+            BaseAmountFor(percentage, month, (id, m) => shown.TryGetValue(id, out PreviewedLine? line) ? line.Months[m - 1].Amount : StoredAmount(id, m)));
+    }
+
     // Puts a percentage on a line, or clears it, and recalculates what follows. The rules were checked
     private void ApplyPercentage(Line line, Percentage? percentage, DateOnly currentMonth)
     {
         if (percentage is null)
         {
-            line.TypeOpenMonths(Year, currentMonth);
+            line.TypeOpenMonths(BudgetCalendar.FirstOpenMonth(Year, currentMonth));
         }
 
         line.SetPercentage(percentage);
@@ -105,33 +159,84 @@ public sealed partial class Budget
             return null;
         }
 
-        if (percentage.Base.LineId is { } baseLineId && !_lines.Exists(l => l.Id == baseLineId))
+        PercentageGraph.Shape asChanged = new(line.Id, line.Name, payslipId, kind, percentage);
+        return PercentageProblem(asChanged, lineType, [.. _lines.Select(l => l.Id == line.Id ? asChanged : PercentageGraph.Shape.Of(l))]);
+    }
+
+    // Why a line can't have the percentage a proposal would give it, with the proposal's other percentages and its new
+    // lines on top of the plan; nothing when it can
+    private BudgetError? StagedPercentageProblem(IReadOnlyList<ProposalChange> changes, LineId lineId, Percentage percentage)
+    {
+        List<PercentageGraph.Shape> shapes = ShapesWith(changes);
+        int index = shapes.FindIndex(shape => shape.LineId == lineId);
+        if (index < 0)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        shapes[index] = shapes[index] with { Percentage = percentage };
+        LineType lineType = _lines.Find(l => l.Id == lineId)?.LineType ?? changes.First(c => c.NewLineId == lineId).LineType!.Value;
+
+        return PercentageProblem(shapes[index], lineType, shapes);
+    }
+
+    // The plan's lines, then the new lines of the changes given, each with the percentage those changes leave it with
+    private List<PercentageGraph.Shape> ShapesWith(IEnumerable<ProposalChange> changes)
+    {
+        List<PercentageGraph.Shape> shapes = [.. _lines.Select(PercentageGraph.Shape.Of)];
+        List<ProposalChange> staged = [.. changes];
+        shapes.AddRange(staged
+            .Where(c => c.Kind == ProposalChangeKind.NewLine)
+            .Select(c => new PercentageGraph.Shape(c.NewLineId!.Value, c.LineName!, null, null, null)));
+        foreach (ProposalChange change in staged.Where(c => c.Kind == ProposalChangeKind.PercentageChange))
+        {
+            int index = shapes.FindIndex(shape => shape.LineId == change.LineId);
+            if (index >= 0)
+            {
+                shapes[index] = shapes[index] with { Percentage = change.Percentage };
+            }
+        }
+
+        return shapes;
+    }
+
+    // Whether a proposal leaves a line with a percentage: the one it stages, or else the plan's own
+    private bool IsCalculated(IReadOnlyList<ProposalChange> changes, LineId lineId) =>
+        changes.FirstOrDefault(c => c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId) is { } staged
+            ? staged.Percentage is not null
+            : _lines.Find(l => l.Id == lineId)?.Percentage is not null;
+
+    // Why a line can't have the percentage its shape has, among the lines given
+    private BudgetError? PercentageProblem(PercentageGraph.Shape line, LineType lineType, IReadOnlyList<PercentageGraph.Shape> shapes)
+    {
+        PercentageBase @base = line.Percentage!.Base;
+        if (@base.LineId is { } baseLineId && !shapes.Any(l => l.LineId == baseLineId))
         {
             return new LineNotFoundError(baseLineId);
         }
 
-        if (percentage.Base.PayslipId is { } basePayslipId && !_payslips.Exists(p => p.Id == basePayslipId))
+        if (@base.PayslipId is { } basePayslipId && !_payslips.Exists(p => p.Id == basePayslipId))
         {
             return new PayslipNotFoundError(basePayslipId);
         }
 
         if (lineType == LineType.Event)
         {
-            return new EventLineCannotFollowError(line.Id);
+            return new EventLineCannotFollowError(line.LineId);
         }
 
-        if (_payslips.Exists(p => p.NetPayLineId == line.Id))
+        if (_payslips.Exists(p => p.NetPayLineId == line.LineId))
         {
-            return new NetPayCannotFollowError(line.Id);
+            return new NetPayCannotFollowError(line.LineId);
         }
 
-        return CycleProblem(line, new PercentageGraph.Shape(line.Id, payslipId, kind, percentage));
+        return CycleProblem(line, shapes);
     }
 
     // A chain from the line, as it would be, back to itself, named: "Net pay follows Tithe, so Tithe can't follow Net pay."
-    private PercentageCycleError? CycleProblem(Line line, PercentageGraph.Shape asChanged)
+    private PercentageCycleError? CycleProblem(PercentageGraph.Shape line, IReadOnlyList<PercentageGraph.Shape> shapes)
     {
-        IReadOnlyList<string>? chain = new PercentageGraph(_lines, _payslips, asChanged).CycleThrough(line);
+        IReadOnlyList<string>? chain = new PercentageGraph(shapes, _payslips).CycleThrough(line.LineId);
         if (chain is null)
         {
             return null;
@@ -139,19 +244,22 @@ public sealed partial class Budget
 
         if (chain.Count == 1)
         {
-            return new PercentageCycleError(line.Id, $"{line.Name} can't follow itself.");
+            return new PercentageCycleError(line.LineId, $"{line.Name} can't follow itself.");
         }
 
         string follows = string.Join(", ", chain.Take(chain.Count - 1).Select((name, i) => $"{name} follows {chain[i + 1]}"));
-        return new PercentageCycleError(line.Id, $"{follows}, so {line.Name} can't follow {chain[0]}.");
+        return new PercentageCycleError(line.LineId, $"{follows}, so {line.Name} can't follow {chain[0]}.");
     }
+
+    // What the plan's lines follow now
+    private PercentageGraph Graph() => new([.. _lines.Select(PercentageGraph.Shape.Of)], _payslips);
 
     // The lines that follow a line, or a payslip's gross, as a refusal that names them; nothing when none do
     private LineHasFollowersError? FollowersProblem(Line? line, Payslip? payslip)
     {
-        IReadOnlyList<Line> followers = new PercentageGraph(_lines, _payslips)
+        IReadOnlyList<PercentageGraph.Shape> followers = Graph()
             .FollowersOf(line?.Id, payslip?.Id)
-            .Where(f => f.Id != line?.Id)
+            .Where(f => f.LineId != line?.Id)
             .ToList();
         if (followers.Count == 0)
         {
@@ -166,6 +274,6 @@ public sealed partial class Budget
             ? $"{names} follows {followed}. Change or clear its percentage first."
             : $"{names} follow {followed}. Change or clear their percentages first.";
 
-        return new LineHasFollowersError([.. followers.Select(f => f.Id)], message);
+        return new LineHasFollowersError([.. followers.Select(f => f.LineId)], message);
     }
 }

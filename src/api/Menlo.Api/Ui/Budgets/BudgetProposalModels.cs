@@ -176,11 +176,18 @@ public sealed record BudgetProposalItem(
     }
 
     /// <summary>
-    /// Why a proposal is blocked: the proposal switched on before it, the line and the months they both change.
+    /// Why a proposal is blocked: the proposal switched on before it, the line and the months they both change, or the
+    /// line that would follow itself.
     /// </summary>
-    public static string BlockedText(int year, ProposalConflictDto conflict) =>
-        $"Blocked: it changes {conflict.LineName} in {MonthsText(year, conflict.Months)}, as {conflict.ProposalName} does. "
-        + $"Switch {conflict.ProposalName} off to preview it.";
+    public static string BlockedText(int year, ProposalConflictDto conflict) => conflict switch
+    {
+        { Loop: true, ProposalName: null } =>
+            $"Blocked: {conflict.LineName} would follow itself. Take its percentage out, or change what it follows.",
+        { Loop: true } =>
+            $"Blocked: with {conflict.ProposalName}, {conflict.LineName} would follow itself. Switch {conflict.ProposalName} off to preview it.",
+        _ => $"Blocked: it changes {conflict.LineName} in {MonthsText(year, conflict.Months)}, as {conflict.ProposalName} does. "
+            + $"Switch {conflict.ProposalName} off to preview it."
+    };
 
     // "June", "June to December" for a run of months, otherwise each month by name
     private static string MonthsText(int year, IReadOnlyList<int> months)
@@ -291,6 +298,9 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.ConditionalChange => $"{line}: {RateText(change)} from its trigger",
             ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
             ProposalChangeKind.RentalShareChange => $"{line}: {(change.Percent ?? 0).ToString("0.####", CultureInfo.InvariantCulture)}% to {unit} from {Month(change.Month)}",
+            ProposalChangeKind.PercentageChange => change.Percentage is { } percentage
+                ? $"{line}: {BudgetPercentageText.Of(percentage)}"
+                : $"{line}: no longer a percentage",
             _ => $"New line {line}"
         };
     }

@@ -165,6 +165,15 @@ public sealed class BudgetProposalsModelTests
         new(Guid.NewGuid(), "Raise rates", Guid.NewGuid(), "Rates", months);
 
     [Test]
+    public void AProposalBlockedByALoopNamesTheLineThatWouldFollowItself()
+    {
+        BudgetProposalItem.BlockedText(2026, Conflict(7, 8) with { Loop = true })
+            .ShouldBe("Blocked: with Raise rates, Rates would follow itself. Switch Raise rates off to preview it.");
+        BudgetProposalItem.BlockedText(2026, Conflict(7, 8) with { Loop = true, ProposalId = null, ProposalName = null })
+            .ShouldBe("Blocked: Rates would follow itself. Take its percentage out, or change what it follows.");
+    }
+
+    [Test]
     public void AProposalOffersToBeSwitchedOnUntilItIs()
     {
         ProposalDto proposal = Proposal("New school");
@@ -301,7 +310,9 @@ public sealed class BudgetProposalsModelTests
             new(Guid.NewGuid(), ProposalChangeKind.YearlyChange, rates, 7, null, 7m, null, null),
             new(Guid.NewGuid(), ProposalChangeKind.SeasonalVariation, rates, null, 400m, null, null, null, null, [6, 7, 8]),
             new(Guid.NewGuid(), ProposalChangeKind.RentalShareChange, rates, 6, null, 30m, null, null, RentalUnitId: cottage.Id),
-            new(Guid.NewGuid(), ProposalChangeKind.RentalShareChange, rates, 6, null, 12.5m, null, null, RentalUnitId: Guid.NewGuid())
+            new(Guid.NewGuid(), ProposalChangeKind.RentalShareChange, rates, 6, null, 12.5m, null, null, RentalUnitId: Guid.NewGuid()),
+            new(Guid.NewGuid(), ProposalChangeKind.PercentageChange, rates, null, null, null, null, null, Percentage: new PercentageDto(32.8002m, null, Guid.NewGuid(), "Main job gross")),
+            new(Guid.NewGuid(), ProposalChangeKind.PercentageChange, rates, null, null, null, null, null)
         ];
 
         BudgetProposalItem item = BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan, rentalUnits: [cottage]);
@@ -321,7 +332,9 @@ public sealed class BudgetProposalsModelTests
             "Rates: +7% every year from July",
             "Rates: +R 400.00 in June, July and August every year",
             "Rates: 30% to Cottage from June",
-            "Rates: 12.5% to a rental unit from June"
+            "Rates: 12.5% to a rental unit from June",
+            "Rates: 32.8002% of Main job gross",
+            "Rates: no longer a percentage"
         ]);
         item.Changes![0].TakeOutLabel.ShouldStartWith("Take out Rates");
         item.Changes[0].TakeOutLabel.ShouldEndWith("from New school");

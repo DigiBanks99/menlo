@@ -78,19 +78,23 @@ public sealed record PreviewProposalDto(Guid Id, string Name, bool Blocked, Prop
 
 /// <summary>
 /// Why a proposal is blocked: a proposal switched on before it changes the same line in at least one of the same
-/// months.
+/// months, or its percentages would make a line follow itself.
 /// </summary>
-/// <param name="ProposalId">The proposal it clashes with.</param>
+/// <param name="ProposalId">The proposal it clashes with, or <see langword="null"/> when its percentages already make a
+/// loop with the plan's own.</param>
 /// <param name="ProposalName">That proposal's name.</param>
-/// <param name="LineId">The line both change.</param>
+/// <param name="LineId">The line both change, or the line that would follow itself.</param>
 /// <param name="LineName">The line's name.</param>
-/// <param name="Months">The months, from 1 to 12, both change it in, earliest first.</param>
+/// <param name="Months">The months, from 1 to 12, both change it in, earliest first; every open month for a
+/// line that would follow itself.</param>
+/// <param name="Loop">Whether it is blocked because the line would follow itself.</param>
 public sealed record ProposalConflictDto(
-    Guid ProposalId,
-    string ProposalName,
+    Guid? ProposalId,
+    string? ProposalName,
     Guid LineId,
     string LineName,
-    IReadOnlyList<int> Months);
+    IReadOnlyList<int> Months,
+    bool Loop = false);
 
 /// <summary>
 /// A category in the plan.

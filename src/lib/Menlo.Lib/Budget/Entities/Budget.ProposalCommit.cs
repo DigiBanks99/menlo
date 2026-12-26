@@ -18,7 +18,7 @@ public sealed partial class Budget
     /// frozen is left out; a yearly change, a seasonal variation and a conditional change are added beside the line's own,
     /// a yearly change from a month that has since frozen starting in the current month, and a seasonal variation whose
     /// months have all frozen left out; a who-pays change and a rental share start in the current month when they were
-    /// staged earlier. Every line committed is recalculated from the current month to December and its
+    /// staged earlier. Percentages are set and cleared before the other changes. Every line committed is recalculated from the current month to December and its
     /// category is marked set up. Other proposals stay as they are. It is all or nothing:
     /// nothing changes when it is refused.
     /// </summary>
@@ -26,8 +26,8 @@ public sealed partial class Budget
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What was written for each line committed, in the order the proposal first changes it, or why it was
     /// refused: the budget has no such proposal, every month of the year is frozen, or a change no longer fits its
-    /// line, because the line, its category or its trigger has gone, the line's type has changed or its rental units would
-    /// carry more than all of it.</returns>
+    /// line, because the line, its category or its trigger has gone, the line's type has changed, its rental units would
+    /// carry more than all of it or it would follow itself.</returns>
     public Result<IReadOnlyList<CommittedLine>, BudgetError> CommitProposal(ProposalId proposalId, DateOnly currentMonth)
     {
         Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
@@ -67,6 +67,28 @@ public sealed partial class Budget
         }
 
         Line LineFor(LineId lineId) => newLines.GetValueOrDefault(lineId) ?? _lines.Find(l => l.Id == lineId)!;
+
+        // Percentages first, all of them before anything is replanned: a cleared line keeps what it plans now, and the
+        // other changes go on top
+        foreach (ProposalChange change in changes.Where(c => c.Kind == ProposalChangeKind.PercentageChange))
+        {
+            Line line = LineFor(change.LineId!.Value);
+            Percentage? percentage = change.Percentage is { Base.LineId: { } baseLineId } followed
+                ? Percentage.Restore(followed.Rate, PercentageBase.OfLine(LineFor(baseLineId).Id))
+                : change.Percentage;
+            if (percentage == line.Percentage)
+            {
+                continue;
+            }
+
+            if (percentage is null)
+            {
+                line.TypeOpenMonths(firstOpenMonth);
+            }
+
+            line.SetPercentage(percentage);
+            AddDomainEvent(new LinePercentageChangedEvent(Id, line.Id, percentage));
+        }
 
         // Two staged before the current month both start in it, so the later month wins
         foreach (ProposalChange change in changes.OrderBy(c => c.Month).ThenBy(c => c.Position))
@@ -113,11 +135,18 @@ public sealed partial class Budget
             }
         }
 
-        List<CommittedLine> committed = [];
-        foreach (LineId lineId in changes.Select(c => c.Target!.Value).Distinct())
+        // Each line is replanned after the lines it follows, and the lines that follow a changed one with it
+        List<Line> changed = [.. changes.Select(c => c.Target!.Value).Distinct().Select(LineFor)];
+        Dictionary<LineId, IReadOnlyList<PlannedAmount>> written = [];
+        foreach (LineId lineId in Graph().FollowersInOrder([.. changed.Select(l => l.Id)], includeRoots: true))
         {
-            Line line = LineFor(lineId);
-            committed.Add(new CommittedLine(line.Id, Replan(line, currentMonth)));
+            written[lineId] = ReplanOne(LineFor(lineId), currentMonth);
+        }
+
+        List<CommittedLine> committed = [];
+        foreach (Line line in changed)
+        {
+            committed.Add(new CommittedLine(line.Id, written[line.Id]));
             _categories.Find(c => c.Id == line.CategoryId)?.MarkSetUp();
         }
 
@@ -133,6 +162,9 @@ public sealed partial class Budget
         Dictionary<LineId, LineType> types = changes
             .Where(c => c.Kind == ProposalChangeKind.NewLine)
             .ToDictionary(c => c.NewLineId!.Value, c => c.LineType!.Value);
+
+        // What a proposal types on a line it gives a percentage to is kept beneath it, as in the plan
+        HashSet<LineId> percentages = [.. changes.Where(c => c.Kind == ProposalChangeKind.PercentageChange).Select(c => c.LineId!.Value)];
 
         foreach (ProposalChange change in changes)
         {
@@ -154,8 +186,11 @@ public sealed partial class Budget
                 case var _ when lineType is null:
                     return new LineNotFoundError(lineId);
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
-                    when _lines.Find(l => l.Id == lineId)?.Percentage is not null:
+                    when _lines.Find(l => l.Id == lineId)?.Percentage is not null && !percentages.Contains(lineId):
                     return new LineIsCalculatedError(lineId);
+                case ProposalChangeKind.PercentageChange
+                    when change.Percentage is { } percentage && StagedPercentageProblem(changes, lineId, percentage) is { } refused:
+                    return refused;
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.SeasonalVariation when lineType == LineType.Event:
                     return new InvalidProposalChangeError(
                         "A line in the proposal is now an event line, so it has no baseline to change. Take the change out first.");
