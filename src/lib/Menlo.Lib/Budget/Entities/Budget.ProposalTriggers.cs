@@ -101,10 +101,17 @@ public sealed partial class Budget
             }
         }
 
-        // Only a change that starts in a trigger's month follows a new one, so it has no rental shares to add up
+        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
         if (newTrigger is not null)
         {
-            newTrigger.ReplaceTrigger(trimmed ?? newTrigger.TriggerName, expectedMonth ?? newTrigger.Month);
+            (string? oldName, int? oldMonth) = (newTrigger.TriggerName, newTrigger.Month);
+            newTrigger.ReplaceTrigger(trimmed ?? oldName, expectedMonth ?? oldMonth);
+            if (!MovedSharesFit(proposal.Changes, firstOpenMonth))
+            {
+                newTrigger.ReplaceTrigger(oldName, oldMonth);
+                return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
+            }
+
             AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, newTrigger.Id));
             return newTrigger;
         }
@@ -112,7 +119,7 @@ public sealed partial class Budget
         ProposalChange change = ProposalChange.TriggerChange(proposalId, triggerId, trimmed, expectedMonth);
         ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
             c.Kind == ProposalChangeKind.TriggerChange && c.TriggerId == triggerId);
-        if (!MovedSharesFit([.. proposal.Changes.Where(c => c != existing), change], BudgetCalendar.FirstOpenMonth(Year, currentMonth)))
+        if (!MovedSharesFit([.. proposal.Changes.Where(c => c != existing), change], firstOpenMonth))
         {
             return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
         }
@@ -153,15 +160,25 @@ public sealed partial class Budget
         return months;
     }
 
-    // Whether every line whose triggered rental shares move with a proposal's triggers would still have rental units
+    // Whether every line whose triggered rental shares move with a proposal's triggers, its own or staged, would still have rental units
     // carrying 100 percent or less of it, with the proposal's own shares counted
     private bool MovedSharesFit(IReadOnlyList<ProposalChange> changes, int firstOpenMonth)
     {
         Dictionary<TriggerId, int> months = TriggerMonthsWith(changes, firstOpenMonth);
-        HashSet<TriggerId> moved = [.. changes.Where(c => c.Kind == ProposalChangeKind.TriggerChange).Select(c => c.TriggerId!.Value)];
+        HashSet<TriggerId> moved =
+        [
+            .. changes
+                .Where(c => c.Kind is ProposalChangeKind.TriggerChange or ProposalChangeKind.NewTrigger)
+                .Select(c => c.NewTriggerId ?? c.TriggerId!.Value)
+        ];
 
         return _lines
             .Where(l => l.TriggeredRentalShares.Any(s => moved.Contains(s.TriggerId)))
-            .All(l => ProposedSharesFit(l.Id, changes.Where(c => c.LineId == l.Id), firstOpenMonth, firstOpenMonth, months));
+            .Select(l => l.Id)
+            .Concat(changes
+                .Where(c => c.Kind == ProposalChangeKind.TriggeredRentalShare && moved.Contains(c.TriggerId!.Value))
+                .Select(c => c.LineId!.Value))
+            .Distinct()
+            .All(id => ProposedSharesFit(id, changes.Where(c => c.LineId == id), firstOpenMonth, firstOpenMonth, months));
     }
 }

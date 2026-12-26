@@ -108,7 +108,7 @@ public sealed partial class Budget
 
         return Line.Fits(
             WithShares(line?.RentalShares ?? [], changes, firstOpenMonth),
-            line?.TriggeredRentalShares ?? [],
+            WithTriggeredShares(line?.TriggeredRentalShares ?? [], changes),
             triggerMonths,
             fromMonth);
     }

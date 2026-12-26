@@ -179,7 +179,8 @@ public static class BudgetProposalEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(staged.Error, "The year has no budget", StatusCodes.Status404NotFound),
             ProposalNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such proposal", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such line", StatusCodes.Status404NotFound),
-            OverrideNotFoundError or EventAmountNotFoundError or YearlyChangeNotFoundError or SeasonalVariationNotFoundError or ConditionalChangeNotFoundError =>
+            OverrideNotFoundError or EventAmountNotFoundError or YearlyChangeNotFoundError or SeasonalVariationNotFoundError or ConditionalChangeNotFoundError
+                or TriggerEffectNotFoundError =>
                 BudgetEndpoints.Problem(staged.Error, "The line has no such change", StatusCodes.Status404NotFound),
             PayslipNotFoundError => BudgetEndpoints.Problem(staged.Error, "The percentage's base isn't in the budget", StatusCodes.Status404NotFound),
             TriggerNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),

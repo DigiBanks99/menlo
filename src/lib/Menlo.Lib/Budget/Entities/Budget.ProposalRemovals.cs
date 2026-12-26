@@ -12,7 +12,8 @@ public sealed partial class Budget
 {
     /// <summary>
     /// Stages that a line no longer has a change the plan holds: an override or an event amount by its month, or a yearly
-    /// change, a seasonal variation or a conditional change by its ID. The plan keeps it until the proposal is committed.
+    /// change, a seasonal variation, a conditional change, a triggered who-pays change or a triggered rental share by its
+    /// ID. The plan keeps it until the proposal is committed.
     /// Staging the same removal again keeps the one there, and removing an override or an event amount takes out the one
     /// staged for that month.
     /// </summary>
@@ -72,11 +73,15 @@ public sealed partial class Budget
                 }
 
                 break;
-            case { Kind: ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange, Month: null, Id: not null }:
+            case
+            {
+                Kind: ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
+                or ProposalChangeKind.TriggeredPayers or ProposalChangeKind.TriggeredRentalShare, Month: null, Id: not null
+            }:
                 break;
             default:
                 return new InvalidProposalChangeError(
-                    "A removal names an override or an event amount by its month, or a yearly change, a seasonal variation or a conditional change by its ID.");
+                    "A removal names an override or an event amount by its month, or a yearly change, a seasonal variation, a conditional change, a triggered who-pays change or a triggered rental share by its ID.");
         }
 
         if (_lines.Find(l => l.Id == lineId) is not { } line)
@@ -97,6 +102,7 @@ public sealed partial class Budget
                 ProposalChangeKind.EventAmount => new EventAmountNotFoundError(lineId, removes.Month!.Value),
                 ProposalChangeKind.YearlyChange => new YearlyChangeNotFoundError(new YearlyChangeId(removes.Id!.Value)),
                 ProposalChangeKind.SeasonalVariation => new SeasonalVariationNotFoundError(new SeasonalVariationId(removes.Id!.Value)),
+                ProposalChangeKind.TriggeredPayers or ProposalChangeKind.TriggeredRentalShare => new TriggerEffectNotFoundError(removes.Id!.Value),
                 _ => new ConditionalChangeNotFoundError(new ConditionalChangeId(removes.Id!.Value))
             };
     }
@@ -119,8 +125,8 @@ public sealed partial class Budget
         }
     }
 
-    // The open months a change changes its line in. A removal changes those the change it removes shapes in the plan, a
-    // conditional change's from the month the plan expects its trigger in
+    // The open months a change changes its line in. A removal changes those the change it removes shapes in the plan, one
+    // that follows a trigger from the month the plan expects its trigger in
     private IReadOnlyList<int> MonthsChangedBy(
         ProposalChange change,
         int firstOpenMonth,
@@ -133,12 +139,14 @@ public sealed partial class Budget
 
         Line? line = _lines.Find(l => l.Id == change.LineId);
         static IEnumerable<int> From(int? month) => month is { } from ? Enumerable.Range(from, PlanCalculator.MonthsInYear - from + 1) : [];
+        IEnumerable<int> FromTrigger(TriggerId? followed) => From(_triggers.Find(t => t.Id == followed)?.ExpectedMonth);
         IEnumerable<int> months = removes.Kind switch
         {
             ProposalChangeKind.YearlyChange => From(line?.YearlyChanges.FirstOrDefault(y => y.Id.Value == removes.Id)?.FromMonth),
             ProposalChangeKind.SeasonalVariation => line?.SeasonalVariations.FirstOrDefault(v => v.Id.Value == removes.Id)?.Months ?? [],
-            ProposalChangeKind.ConditionalChange => From(
-                _triggers.Find(t => t.Id == line?.ConditionalChanges.FirstOrDefault(c => c.Id.Value == removes.Id)?.TriggerId)?.ExpectedMonth),
+            ProposalChangeKind.ConditionalChange => FromTrigger(line?.ConditionalChanges.FirstOrDefault(c => c.Id.Value == removes.Id)?.TriggerId),
+            ProposalChangeKind.TriggeredPayers => FromTrigger(line?.TriggeredPayerChanges.FirstOrDefault(c => c.Id.Value == removes.Id)?.TriggerId),
+            ProposalChangeKind.TriggeredRentalShare => FromTrigger(line?.TriggeredRentalShares.FirstOrDefault(s => s.Id.Value == removes.Id)?.TriggerId),
             _ => [removes.Month!.Value]
         };
 

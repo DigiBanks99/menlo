@@ -552,6 +552,7 @@ public sealed class MigrationTests : IAsyncDisposable
         List<string> triggers = await ColumnsAsync(ctx, "folded_triggers", ct);
         List<string> triggerKeys = await ForeignKeysAsync(ctx, "folded_triggers", ct);
         List<string> changes = await ColumnsAsync(ctx, "folded_proposal_changes", ct);
+        List<string> changePayers = await ColumnsAsync(ctx, "folded_proposal_change_payers", ct);
         List<string> changeKeys = await ForeignKeysAsync(ctx, "folded_proposal_changes", ct);
         List<string> changeChecks = await ChecksAsync(ctx, "folded_proposal_changes", ct);
 
@@ -567,7 +568,8 @@ public sealed class MigrationTests : IAsyncDisposable
 
         void ItShouldHaveTheProposalChangeColumns()
         {
-            changes.ShouldBe(["amount", "budget_id", "created_at", "created_by", "folded_trigger_id", "id", "line_id", "modified_at", "modified_by", "percent", "position", "proposal_id"]);
+            changes.ShouldBe(["amount", "budget_id", "created_at", "created_by", "folded_trigger_id", "id", "kind", "line_id", "modified_at", "modified_by", "percent", "position", "proposal_id", "rental_unit_id"]);
+            changePayers.ShouldBe(["folded_proposal_change_id", "percent", "user_id"]);
             changeChecks.ShouldBe(["ck_folded_proposal_changes_percent_or_amount"]);
         }
 
@@ -575,7 +577,8 @@ public sealed class MigrationTests : IAsyncDisposable
             [
                 "fk_folded_proposal_changes_budgets_budget_id",
                 "fk_folded_proposal_changes_folded_triggers_folded_trigger_id",
-                "fk_folded_proposal_changes_proposals_proposal_id"
+                "fk_folded_proposal_changes_proposals_proposal_id",
+                "fk_folded_proposal_changes_rental_units_rental_unit_id"
             ]);
     }
 

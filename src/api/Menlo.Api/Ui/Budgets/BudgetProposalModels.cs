@@ -50,6 +50,7 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// <param name="plan">The plan, whose lines name what each staged change is to, or null.</param>
     /// <param name="agent">How the agent stands, or null when it isn't loaded.</param>
     /// <param name="rentalUnits">The household's rental units, which name who a rental share goes to, or null.</param>
+    /// <param name="members">The members who have signed in, who name who pays, or null.</param>
     public static BudgetProposalsModel For(
         int year,
         IReadOnlyList<ProposalDto> proposals,
@@ -59,7 +60,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
         IReadOnlyList<PreviewProposalDto>? previewed = null,
         PlanDto? plan = null,
         AgentStatusDto? agent = null,
-        IReadOnlyList<RentalUnitDto>? rentalUnits = null) =>
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null,
+        IReadOnlyList<MemberDto>? members = null) =>
         new(
             [.. proposals.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(p => p.Id)
@@ -70,7 +72,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
                     switchedOn?.Contains(p.Id) ?? false,
                     previewed?.FirstOrDefault(v => v.Id == p.Id)?.Conflict,
                     plan,
-                    rentalUnits))],
+                    rentalUnits,
+                    members))],
             BudgetProposalAddFormModel.For(year),
             proposals.Count == 0 ? emptyText : null,
             agent is null ? null : BudgetAgentModel.For(year, agent));
@@ -141,6 +144,7 @@ public sealed record BudgetProposalItem(
     /// <param name="conflict">What blocks it in the preview, or null.</param>
     /// <param name="plan">The plan, whose lines name what each change is to, or null.</param>
     /// <param name="rentalUnits">The household's rental units, which name who a rental share goes to, or null.</param>
+    /// <param name="members">The members who have signed in, who name who pays, or null.</param>
     public static BudgetProposalItem For(
         int year,
         ProposalDto proposal,
@@ -148,7 +152,8 @@ public sealed record BudgetProposalItem(
         bool isOn = false,
         ProposalConflictDto? conflict = null,
         PlanDto? plan = null,
-        IReadOnlyList<RentalUnitDto>? rentalUnits = null)
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null,
+        IReadOnlyList<MemberDto>? members = null)
     {
         string url = BudgetProposalsModel.Url(year, proposal.Id);
 
@@ -168,7 +173,7 @@ public sealed record BudgetProposalItem(
             BudgetProposalsModel.SwitchUrl(year, proposal.Id),
             isOn ? $"Switch off {proposal.Name}" : $"Switch on {proposal.Name}",
             conflict is null ? null : BlockedText(year, conflict),
-            [.. (proposal.Changes ?? []).Select(change => BudgetProposalChangeItem.For(year, proposal, change, plan, rentalUnits))],
+            [.. (proposal.Changes ?? []).Select(change => BudgetProposalChangeItem.For(year, proposal, change, plan, rentalUnits, members))],
             BudgetProposalsModel.CommitUrl(year, proposal.Id),
             $"Commit {proposal.Name}",
             $"Commit {proposal.Name}? Its changes go into the plan from this month, and the proposal is deleted.",
@@ -258,14 +263,16 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
     /// <param name="change">The change.</param>
     /// <param name="plan">The plan, whose lines name what the change is to, or null.</param>
     /// <param name="rentalUnits">The household's rental units, which name who a rental share goes to, or null.</param>
+    /// <param name="members">The members who have signed in, who name who pays, or null.</param>
     public static BudgetProposalChangeItem For(
         int year,
         ProposalDto proposal,
         ProposalChangeDto change,
         PlanDto? plan,
-        IReadOnlyList<RentalUnitDto>? rentalUnits = null)
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null,
+        IReadOnlyList<MemberDto>? members = null)
     {
-        string text = TextOf(year, proposal, change, plan, rentalUnits);
+        string text = TextOf(year, proposal, change, plan, rentalUnits, members);
 
         return new BudgetProposalChangeItem(
             change.Id,
@@ -279,13 +286,30 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
         ProposalDto proposal,
         ProposalChangeDto change,
         PlanDto? plan,
-        IReadOnlyList<RentalUnitDto>? rentalUnits)
+        IReadOnlyList<RentalUnitDto>? rentalUnits,
+        IReadOnlyList<MemberDto>? members)
     {
         string line = change.Line?.Name
             ?? plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Name
             ?? proposal.Changes?.FirstOrDefault(c => c.Line is not null && c.LineId == change.LineId)?.Line?.Name
             ?? "A line";
-        string unit = rentalUnits?.FirstOrDefault(u => u.Id == change.RentalUnitId)?.Name ?? "a rental unit";
+        string Unit(Guid? id) => rentalUnits?.FirstOrDefault(u => u.Id == id)?.Name ?? "a rental unit";
+        string Share(decimal? percent, Guid? unit) => $"{(percent ?? 0).ToString("0.####", CultureInfo.InvariantCulture)}% to {Unit(unit)}";
+        string Split(IReadOnlyList<PayerDto>? payers) => string.Join(
+            ", ",
+            (payers ?? []).Select(p => $"{members?.FirstOrDefault(m => m.Id == p.UserId)?.DisplayName ?? "a member"} {p.Percent.ToString(CultureInfo.InvariantCulture)}%"));
+
+        // A new trigger by the name the proposal gives it, another by the plan's
+        string Once(Guid? triggerId)
+        {
+            string? name = proposal.Changes?.FirstOrDefault(c => c.Kind == ProposalChangeKind.NewTrigger && c.TriggerId == triggerId)?.Name;
+            if (name is null && plan?.Triggers?.FirstOrDefault(t => t.Trigger.Id == triggerId) is { } known)
+            {
+                name = known.StoredName ?? known.Trigger.Name;
+            }
+
+            return $"once {name ?? "its trigger"} happens";
+        }
         string Month(int? month) => month is >= 1 and <= 12
             ? new DateOnly(year, month.Value, 1).ToString("MMMM", CultureInfo.InvariantCulture)
             : "the start of the year";
@@ -300,13 +324,15 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.SeasonalVariation => $"{line}: {RateText(change.Percent, change.Amount)} in {BudgetAdjustSeasonalFormModel.MonthList(change.Months ?? [])} every year",
             ProposalChangeKind.ConditionalChange => $"{line}: {RateText(change.Percent, change.Amount)} from its trigger",
             ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
-            ProposalChangeKind.RentalShareChange => $"{line}: {(change.Percent ?? 0).ToString("0.####", CultureInfo.InvariantCulture)}% to {unit} from {Month(change.Month)}",
+            ProposalChangeKind.RentalShareChange => $"{line}: {Share(change.Percent, change.RentalUnitId)} from {Month(change.Month)}",
             ProposalChangeKind.PercentageChange => change.Percentage is { } percentage
                 ? $"{line}: {BudgetPercentageText.Of(percentage)}"
                 : $"{line}: no longer a percentage",
             ProposalChangeKind.NewTrigger => $"New trigger {change.Name} in {Month(change.Month)}",
             ProposalChangeKind.TriggerChange => TriggerText(change, plan, Month),
-            ProposalChangeKind.Removal => $"{line}: removes {RemovedText(change, plan, Month)}",
+            ProposalChangeKind.Removal => $"{line}: removes {RemovedText(change, plan, Month, Split, Share, Once)}",
+            ProposalChangeKind.TriggeredPayers => $"{line}: {Split(change.Payers)} {Once(change.TriggerId)}",
+            ProposalChangeKind.TriggeredRentalShare => $"{line}: {Share(change.Percent, change.RentalUnitId)} {Once(change.TriggerId)}",
             _ => $"New line {line}"
         };
     }
@@ -327,7 +353,13 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
     }
 
     // The plan's change as its form lists it, or its kind alone once the plan can't be read
-    private static string RemovedText(ProposalChangeDto change, PlanDto? plan, Func<int?, string> month)
+    private static string RemovedText(
+        ProposalChangeDto change,
+        PlanDto? plan,
+        Func<int?, string> month,
+        Func<IReadOnlyList<PayerDto>?, string> split,
+        Func<decimal?, Guid?, string> share,
+        Func<Guid?, string> once)
     {
         RemovedChangeDto removes = change.Removes!;
         StoredChangesDto? stored = plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Stored;
@@ -350,6 +382,14 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
                 return stored?.SeasonalVariations.FirstOrDefault(v => v.Id == removes.Id) is { } seasonal
                     ? $"{RateText(seasonal.Percent, seasonal.Amount)} in {BudgetAdjustSeasonalFormModel.MonthList(seasonal.Months)} every year"
                     : "a seasonal variation";
+            case ProposalChangeKind.TriggeredPayers:
+                return stored?.TriggeredPayers.FirstOrDefault(p => p.Id == removes.Id) is { } payers
+                    ? $"{split(payers.Payers)} {once(payers.TriggerId)}"
+                    : "a who-pays change that follows a trigger";
+            case ProposalChangeKind.TriggeredRentalShare:
+                return stored?.TriggeredRentalShares.FirstOrDefault(s => s.Id == removes.Id) is { } carried
+                    ? $"{share(carried.Percent, carried.RentalUnitId)} {once(carried.TriggerId)}"
+                    : "a rental share that follows a trigger";
             default:
                 return stored?.ConditionalChanges.FirstOrDefault(c => c.Id == removes.Id) is { } conditional
                     ? $"{RateText(conditional.Percent, conditional.Amount)} from its trigger"

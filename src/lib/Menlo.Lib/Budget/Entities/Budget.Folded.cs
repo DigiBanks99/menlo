@@ -20,8 +20,8 @@ public sealed partial class Budget
     public IReadOnlyCollection<FoldedTrigger> FoldedTriggers => _foldedTriggers.AsReadOnly();
 
     /// <summary>
-    /// Gets the conditional changes year copy dismissed from proposals because their trigger had happened and was folded
-    /// in. A budget made any other way has none.
+    /// Gets the changes that follow a trigger year copy dismissed from proposals because their trigger had happened and
+    /// was folded in. A budget made any other way has none.
     /// </summary>
     public IReadOnlyCollection<FoldedProposalChange> FoldedProposalChanges => _foldedProposalChanges.AsReadOnly();
 
@@ -80,9 +80,7 @@ public sealed partial class Budget
             if (proposal is not null
                 && (_lines.Exists(l => l.Id == dismissed.LineId) || proposal.Changes.Any(c => c.NewLineId == dismissed.LineId)))
             {
-                proposal.Restore(
-                    ProposalChange.ConditionalChange(proposal.Id, dismissed.LineId, trigger.Id, dismissed.Percent, dismissed.Amount),
-                    dismissed.Position);
+                proposal.Restore(dismissed.Unfold(trigger.Id), dismissed.Position);
             }
         }
 

@@ -246,7 +246,7 @@ public sealed partial class Budget
             return new LineIsCalculatedError(lineId);
         }
 
-        if (!_triggers.Exists(t => t.Id == triggerId) && !proposal.Changes.Any(c => c.NewTriggerId == triggerId))
+        if (!HasTrigger(proposal, triggerId))
         {
             return new TriggerNotFoundError(triggerId);
         }

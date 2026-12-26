@@ -193,6 +193,11 @@ internal static class BudgetsEndpoints
             ? await rentalUnitHandlers.ListAsync(cancellationToken)
             : null;
 
+        // The members, only while the Proposals section is open to name who pays
+        IReadOnlyList<MemberDto>? members = budget is not null && query.Panel == BudgetRailSection.ProposalsKey
+            ? who?.Members ?? await memberHandlers.ListAsync(cancellationToken)
+            : null;
+
         // The month of payments under a line, only while the query opens one and its line is in the grid
         BudgetPaymentsModel? payments = budget is not null && view is null && query.PayTarget is { } payTarget
             ? await paymentsLoader.LoadAsync(query, payTarget, plan, cancellationToken)
@@ -200,7 +205,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments));
+            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments, members));
     }
 
     private static async Task<IResult> Create(HttpContext context, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)

@@ -89,6 +89,7 @@ public sealed partial class Budget
         line.RemoveTriggeredPayers(effectId);
         line.KeepFrozen(frozen, triggerMonths);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineTriggeredPayersRemovedEvent(Id, lineId, effectId, effect.TriggerId));
 
         return UnitResult.Success<BudgetError>();
@@ -184,6 +185,7 @@ public sealed partial class Budget
         line.RemoveTriggeredRentalShare(effectId);
         line.KeepFrozen(frozen, triggerMonths);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineTriggeredRentalShareRemovedEvent(Id, lineId, effectId, effect.TriggerId));
 
         return UnitResult.Success<BudgetError>();

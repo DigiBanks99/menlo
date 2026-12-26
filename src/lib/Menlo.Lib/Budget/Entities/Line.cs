@@ -341,14 +341,23 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <summary>
     /// The splits that start in a month of the year, dated ones first in precedence order, then triggered ones.
     /// </summary>
-    internal IEnumerable<PayerStart> PayerStarts(IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    internal IEnumerable<PayerStart> PayerStarts(IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+        StartsOf(_payerChanges, TriggeredPayerChanges, triggerMonths);
+
+    /// <summary>
+    /// The month each split of some dated and triggered who-pays changes starts in.
+    /// </summary>
+    internal static IEnumerable<PayerStart> StartsOf(
+        IEnumerable<PayerChange> datedChanges,
+        IEnumerable<TriggeredPayerChange> triggeredChanges,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
-        foreach (IGrouping<int, PayerChange> dated in _payerChanges.GroupBy(change => change.FromMonth))
+        foreach (IGrouping<int, PayerChange> dated in datedChanges.GroupBy(change => change.FromMonth))
         {
             yield return new PayerStart(dated.Key, DatedTier, 0, [.. dated.Select(change => new Payer(change.UserId, change.Percent))]);
         }
 
-        foreach (TriggeredPayerChange triggered in TriggeredPayerChanges)
+        foreach (TriggeredPayerChange triggered in triggeredChanges)
         {
             if (triggerMonths.TryGetValue(triggered.TriggerId, out int month))
             {
@@ -908,15 +917,20 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// Gets each rental unit's share of the line in a month, as <see cref="RentalShareFor"/> does, with these dated
     /// shares in place of the line's own, as a proposal would leave them.
     /// </summary>
-    internal IReadOnlyList<RentalUnitShare> RentalSharesIn(int month, IReadOnlyList<RentalShare> dated, IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+    internal IReadOnlyList<RentalUnitShare> RentalSharesIn(
+        int month,
+        IReadOnlyList<RentalShare> dated,
+        IReadOnlyList<TriggeredRentalShare> triggered,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
     [
         .. dated.Select(share => share.RentalUnitId)
+            .Concat(triggered.Select(share => share.RentalUnitId))
             .Concat(KnownUnits())
             .Distinct()
             .Select(unit => new RentalUnitShare(
                 unit,
                 _keptRentalShares.Find(kept => kept.RentalUnitId == unit && kept.Month == month)?.Percent
-                    ?? ShareIn(dated, _triggeredRentalShares, triggerMonths, unit, month)))
+                    ?? ShareIn(dated, triggered, triggerMonths, unit, month)))
             .Where(share => share.Percent != 0m)
     ];
 
@@ -1160,6 +1174,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
         ProposalChangeKind.YearlyChange => _yearlyChanges.Exists(y => y.Id.Value == change.Id),
         ProposalChangeKind.SeasonalVariation => _seasonalVariations.Exists(v => v.Id.Value == change.Id),
         ProposalChangeKind.ConditionalChange => _conditionalChanges.Exists(c => c.Id.Value == change.Id),
+        ProposalChangeKind.TriggeredPayers => _triggeredPayers.Exists(p => p.ChangeId.Value == change.Id),
+        ProposalChangeKind.TriggeredRentalShare => _triggeredRentalShares.Exists(s => s.Id.Value == change.Id),
         _ => false
     };
 
@@ -1185,13 +1201,18 @@ public sealed class Line : IEntity<LineId>, IAuditable
             case ProposalChangeKind.ConditionalChange:
                 RemoveConditionalChange(new ConditionalChangeId(change.Id!.Value));
                 break;
+            case ProposalChangeKind.TriggeredPayers:
+                RemoveTriggeredPayers(new TriggeredPayerChangeId(change.Id!.Value));
+                break;
+            case ProposalChangeKind.TriggeredRentalShare:
+                RemoveTriggeredRentalShare(new TriggeredRentalShareId(change.Id!.Value));
+                break;
         }
     }
 
     /// <summary>
     /// What a removal of one of this line's changes names on next year's copy of the line, or <see langword="null"/>
-    /// when year copy doesn't carry it: an override never is, and neither is a conditional change whose trigger has
-    /// happened. Copies are in the order of what they copy, so each is found by its place. Only the budget calls this,
+    /// when year copy doesn't carry it: an override never is, and neither is a change whose trigger has happened. Copies are in the order of what they copy, so each is found by its place. Only the budget calls this,
     /// on a copy just made.
     /// </summary>
     /// <param name="change">What the removal names on this line.</param>
@@ -1214,6 +1235,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
             ProposalChangeKind.ConditionalChange => CopyOf(
                 _conditionalChanges.Where(c => carriedTriggers.ContainsKey(c.TriggerId)).Select(c => c.Id.Value),
                 copy._conditionalChanges.Select(c => c.Id.Value)),
+            ProposalChangeKind.TriggeredPayers => CopyOf(
+                TriggeredPayerChanges.Where(c => carriedTriggers.ContainsKey(c.TriggerId)).Select(c => c.Id.Value),
+                copy.TriggeredPayerChanges.Select(c => c.Id.Value)),
+            ProposalChangeKind.TriggeredRentalShare => CopyOf(
+                _triggeredRentalShares.Where(s => carriedTriggers.ContainsKey(s.TriggerId)).OrderBy(s => s.Sequence).Select(s => s.Id.Value),
+                copy._triggeredRentalShares.OrderBy(s => s.Sequence).Select(s => s.Id.Value)),
             _ => null
         };
 
