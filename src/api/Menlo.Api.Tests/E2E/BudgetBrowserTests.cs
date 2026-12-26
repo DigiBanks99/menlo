@@ -683,7 +683,6 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await adjust.GetByTestId("adjust-save").ClickAsync();
         await ItShouldPreviewTheCostInMarchAlone();
 
-        await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await form.GetByTestId("plan-add-line").ClickAsync();
         await line.GetByTestId("line-name").FillAsync("Side job");
         await line.GetByTestId("line-direction").SelectOptionAsync("income");
@@ -693,7 +692,6 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await Expect(RowOf("Side job")).ToHaveCountAsync(12);
         await app.HtmxIdleAsync();
 
-        await page.GetByTestId("budget-category-edit").First.ClickAsync();
         await form.GetByLabel("Side job (Income)", new() { Exact = true }).FillAsync("1000");
         await form.GetByTestId("plan-save").ClickAsync();
         await ItShouldRaiseEachMonthsNetByTheIncome();
