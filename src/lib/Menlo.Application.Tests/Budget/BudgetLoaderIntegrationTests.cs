@@ -13,8 +13,6 @@ namespace Menlo.Application.Tests.Budget;
 [NotInParallel("Persistence")]
 public sealed class BudgetLoaderIntegrationTests(PersistenceFixture fixture)
 {
-    private static int _lastYear = Random.Shared.Next(3000, 5000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
@@ -65,14 +63,14 @@ public sealed class BudgetLoaderIntegrationTests(PersistenceFixture fixture)
         using IServiceScope scope = fixture.Services.CreateScope();
         IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
 
-        BudgetAggregate? none = await context.LoadBudgetAsync(Interlocked.Increment(ref _lastYear), Cancellation);
+        BudgetAggregate? none = await context.LoadBudgetAsync(fixture.TakeYears(), Cancellation);
 
         none.ShouldBeNull();
     }
 
     private async Task<int> SavedBudgetAsync()
     {
-        int year = Interlocked.Increment(ref _lastYear);
+        int year = fixture.TakeYears();
         using IServiceScope scope = fixture.Services.CreateScope();
         IBudgetContext context = scope.ServiceProvider.GetRequiredService<IBudgetContext>();
         context.Budgets.Add(BudgetAggregate.Create(year).Value);

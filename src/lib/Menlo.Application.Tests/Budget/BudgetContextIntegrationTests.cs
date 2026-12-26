@@ -20,18 +20,12 @@ namespace Menlo.Application.Tests.Budget;
 [NotInParallel("Persistence")]
 public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
 {
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(1000, 5000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     [Test]
     public async Task ABudgetIsSaved()
     {
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
 
         await SaveAsync(budget);
         BudgetAggregate? stored = await LoadAsync(budget.Year);
@@ -53,7 +47,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ASecondBudgetIsSavedForTheSameYear()
     {
-        int year = UnusedYear();
+        int year = fixture.TakeYears();
         await SaveAsync(BudgetAggregate.Create(year).Value);
 
         Exception? exception = await CatchAsync(() => SaveAsync(BudgetAggregate.Create(year).Value));
@@ -70,7 +64,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ABudgetIsSavedWithItsCategories()
     {
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category home = budget.AddCategory("Home", parentId: null).Value;
         Category electricity = budget.AddCategory("Electricity", home.Id).Value;
 
@@ -96,7 +90,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ACategoryIsAddedToASavedBudget()
     {
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category home = budget.AddCategory("Home", parentId: null).Value;
         await SaveAsync(budget);
 
@@ -115,7 +109,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     public async Task ASuggestionAndWhatWasDismissedKeepTheirBandsAsTheirNames()
     {
         User wilma = await SaveUserAsync();
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category water = budget.AddCategory("Water", parentId: null).Value;
         Line line = budget.AddLine(
             new NewLine(water.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma.Id, 100)], Beneficiary.ForMember(wilma.Id), CanBeCut: true),
@@ -173,7 +167,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     public async Task ASuggestionAndWhatWasDismissedKeepTheNetTheyWereFor()
     {
         User wilma = await SaveUserAsync();
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category water = budget.AddCategory("Water", parentId: null).Value;
         Line line = budget.AddLine(
             new NewLine(water.Id, "Municipal water", LineDirection.Expense, LineType.Variable, [new Payer(wilma.Id, 100)], Beneficiary.ForMember(wilma.Id), CanBeCut: true),
@@ -201,7 +195,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         User wilma = await SaveUserAsync();
         User pieter = await SaveUserAsync();
         BeneficiaryTag tag = await SaveTagAsync($"Child A {Guid.NewGuid():N}");
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category water = budget.AddCategory("Water", parentId: null).Value;
         Line line = budget.AddLine(
             new NewLine(
@@ -247,7 +241,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     public async Task ALineForTheHouseholdAndALineForAMemberAreSaved()
     {
         User wilma = await SaveUserAsync();
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category home = budget.AddCategory("Home", parentId: null).Value;
         NewLine Draft(Beneficiary beneficiary) => new(
             home.Id, "Levy", LineDirection.Expense, LineType.Fixed, [new Payer(wilma.Id, 100)], beneficiary);
@@ -268,7 +262,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ALineIsSavedWithAPayerWhoIsNotAUser()
     {
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category home = budget.AddCategory("Home", parentId: null).Value;
         UserId stranger = UserId.NewId();
         budget.AddLine(
@@ -317,7 +311,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     public async Task ALineThatTakesNoPaymentsIsSavedAsSuch()
     {
         User wilma = await SaveUserAsync();
-        BudgetAggregate budget = BudgetAggregate.Create(UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         Category pay = budget.AddCategory("Pay", parentId: null).Value;
         Line payslip = budget.AddLine(
             new NewLine(pay.Id, "Payslip", LineDirection.Income, LineType.Fixed, [new Payer(wilma.Id, 100)], Beneficiary.Household, TakesPayments: false),
@@ -520,8 +514,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task NextYearsCopyIsSavedWithItsLinesPointingAtTheLinesTheyCameFrom()
     {
-        int year = UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(2);
         User wilma = await SaveUserAsync();
         BudgetAggregate budget = BudgetAggregate.Create(year).Value;
         budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id });
@@ -555,8 +548,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task APercentageOfAPayslipsGrossIsSavedWithItsLineAndCarriesToNextYear()
     {
-        int year = UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(2);
         User wilma = await SaveUserAsync();
         BudgetAggregate budget = BudgetAggregate.Create(year).Value;
         Payslip payslip = budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id }).Value;
@@ -591,8 +583,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task APercentageOfAnotherLineIsSavedWithItsLineAndFollowsItsBaseInNextYear()
     {
-        int year = UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(2);
         BudgetAggregate budget = BudgetAggregate.Create(year).Value;
         Category category = budget.AddCategory("Giving", parentId: null).Value;
         User wilma = await SaveUserAsync();
@@ -626,8 +617,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ACopyForgetsTheLineItCameFromWhenThatLineIsRemoved()
     {
-        int year = UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(2);
         (BudgetAggregate budget, Line water, _, _) = await SaveBudgetWithALineAsync(year);
         await SaveAsync(budget.CopyToNextYear().Value);
 
@@ -643,9 +633,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ALineIsFollowedBackAcrossYearsThroughTheLinesItWasCopiedFrom()
     {
-        int year = UnusedYear();
-        UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(3);
         (BudgetAggregate first, Line water, _, User wilma) = await SaveBudgetWithALineAsync(year);
         await ChangeAsync(year, b => b.Commit(1, [new LineAmount(water.Id, Money.Create(300m, "ZAR").Value)], new DateOnly(year, 1, 1)));
         BudgetAggregate second = (await LoadAsync(year))!.CopyToNextYear().Value;
@@ -684,8 +672,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task ALineRemovedAndAddedAgainEndsTheChainWithoutFailing()
     {
-        int year = UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(2);
         (BudgetAggregate first, Line water, _, _) = await SaveBudgetWithALineAsync(year);
         BudgetAggregate second = first.CopyToNextYear().Value;
         await SaveAsync(second);
@@ -722,8 +709,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     [Test]
     public async Task WhatYearCopyFoldedIsSavedWithNextYearsBudgetLoadedWithItAndDeletedWithIt()
     {
-        int year = UnusedYear();
-        UnusedYear();
+        int year = fixture.TakeYears(2);
         User anna = await SaveUserAsync();
         User ben = await SaveUserAsync();
         RentalUnit flat = RentalUnit.Create($"Garden flat {Guid.NewGuid():N}").Value;
@@ -857,7 +843,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     private async Task<(BudgetAggregate Budget, Line Water, Category Transport, User Member)> SaveBudgetWithALineAsync(int? year = null)
     {
         User wilma = await SaveUserAsync();
-        BudgetAggregate budget = BudgetAggregate.Create(year ?? UnusedYear()).Value;
+        BudgetAggregate budget = BudgetAggregate.Create(year ?? fixture.TakeYears()).Value;
         Category water = budget.AddCategory("Water", parentId: null).Value;
         Category transport = budget.AddCategory("Transport", parentId: null).Value;
         Line line = budget.AddLine(
