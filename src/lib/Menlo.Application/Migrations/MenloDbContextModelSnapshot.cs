@@ -890,6 +890,15 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("proposal_id");
 
+                    b.Property<Guid?>("RemovedId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("removed_id");
+
+                    b.Property<string>("RemovedKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("removed_kind");
+
                     b.Property<Guid?>("RentalUnitId")
                         .HasColumnType("uuid")
                         .HasColumnName("rental_unit_id");

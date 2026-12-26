@@ -19,7 +19,7 @@ public sealed partial class Budget
     /// frozen is left out; a yearly change, a seasonal variation and a conditional change are added beside the line's own,
     /// a yearly change from a month that has since frozen starting in the current month, and a seasonal variation whose
     /// months have all frozen left out; a who-pays change and a rental share start in the current month when they were
-    /// staged earlier. Percentages are set and cleared before the other changes. Every line committed is recalculated from the current month to December and its
+    /// staged earlier. What the proposal removes goes first, except an amount of a month that has since frozen, then percentages are set and cleared, then come the other changes. Every line committed is recalculated from the current month to December and its
     /// category is marked set up. Other proposals stay as they are. It is all or nothing:
     /// nothing changes when it is refused.
     /// </summary>
@@ -96,7 +96,13 @@ public sealed partial class Budget
 
         Line LineFor(LineId lineId) => newLines.GetValueOrDefault(lineId) ?? _lines.Find(l => l.Id == lineId)!;
 
-        // Percentages first, all of them before anything is replanned: a cleared line keeps what it plans now, and the
+        // Removals next, so the other changes go on top of what is left. A month that has since frozen keeps its amount
+        foreach (ProposalChange change in changes.Where(c => c.Removes is { Month: null } || c.Removes?.Month >= firstOpenMonth))
+        {
+            LineFor(change.LineId!.Value).Remove(change.Removes!);
+        }
+
+        // Percentages then, all of them before anything is replanned: a cleared line keeps what it plans now, and the
         // other changes go on top
         foreach (ProposalChange change in changes.Where(c => c.Kind == ProposalChangeKind.PercentageChange))
         {
@@ -182,6 +188,7 @@ public sealed partial class Budget
         }
 
         _proposals.Remove(proposal);
+        TakeOutSpentRemovals();
         AddDomainEvent(new ProposalCommittedEvent(Id, proposalId, firstOpenMonth, [.. committed.Select(c => c.LineId)]));
 
         return committed;

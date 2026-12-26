@@ -308,6 +308,82 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     }
 
     [Test]
+    [Arguments(ProposalChangeKind.Override)]
+    [Arguments(ProposalChangeKind.EventAmount)]
+    [Arguments(ProposalChangeKind.YearlyChange)]
+    [Arguments(ProposalChangeKind.SeasonalVariation)]
+    [Arguments(ProposalChangeKind.ConditionalChange)]
+    public async Task ARemovalIsStoredPreviewedAndCommittedAndTheStoredPlanKeepsTheChangeUntilThen(ProposalChangeKind kind)
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        Guid lineId = kind == ProposalChangeKind.EventAmount ? s.Service.Id : s.Water.Id;
+        IReadOnlyList<decimal> without = (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines).Single(l => l.Id == lineId).Months;
+        RemovedChangeDto removes = await AddPlanChangeAsync(client, year, s, kind);
+        PlanDto before = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, Removal(lineId, removes));
+        string body = await response.Content.ReadAsStringAsync(Cancellation);
+        ProposalChangeDto staged = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalChangeDto listed = (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldNotBeNull().ShouldHaveSingleItem();
+        PlanLineDto previewed = (await PreviewedLinesAsync(client, year, s.Proposal.Id)).Single(l => l.Id == lineId);
+        PlanDto after = await GetPlanAsync(client, year);
+        HttpResponseMessage committed = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, body);
+        (staged.Kind, staged.LineId, staged.Month, staged.Removes).ShouldBe((ProposalChangeKind.Removal, lineId, null, removes));
+        body.ShouldContain("\"kind\":\"removal\"");
+        body.ShouldContain(removes.Id is { } id ? $"\"id\":\"{id}\"}}" : $"\"month\":{removes.Month}}}");
+        listed.ShouldBe(staged);
+        previewed.Months.ShouldBe(without);
+        ((previewed.YearlyChanges?.Count, previewed.SeasonalVariations?.Count, previewed.ConditionalChanges?.Count)).ShouldBe((0, 0, 0));
+        after.ShouldBe(before, new PlanComparer());
+        committed.StatusCode.ShouldBe(HttpStatusCode.OK, await committed.Content.ReadAsStringAsync(Cancellation));
+        (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines).Single(l => l.Id == lineId).Months.ShouldBe(without);
+    }
+
+    [Test]
+    public async Task ARemovalOfWhatThePlanDoesntHaveIsRefused()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        Guid water = s.Water.Id;
+        Guid stranger = Guid.NewGuid();
+
+        (StageProposalChangeRequest Request, HttpStatusCode Status, string Code)[] refusals =
+        [
+            (Removal(null, new(ProposalChangeKind.Override, 9)), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Removal(water, null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Removal(water, new(null, 9)), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Removal(water, new(ProposalChangeKind.PayersChange, 9)), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Removal(water, new(ProposalChangeKind.Override, 13)), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (Removal(water, new(ProposalChangeKind.Override, 4)), HttpStatusCode.UnprocessableEntity, "Budget.OverrideMonthFrozen"),
+            (Removal(water, new(ProposalChangeKind.Override, 9)), HttpStatusCode.NotFound, "Budget.OverrideNotFound"),
+            (Removal(water, new(ProposalChangeKind.EventAmount, 9)), HttpStatusCode.UnprocessableEntity, "Budget.NotAnEventLine"),
+            (Removal(s.Service.Id, new(ProposalChangeKind.EventAmount, 4)), HttpStatusCode.UnprocessableEntity, "Budget.EventAmountMonthFrozen"),
+            (Removal(s.Service.Id, new(ProposalChangeKind.EventAmount, 12)), HttpStatusCode.NotFound, "Budget.EventAmountNotFound"),
+            (Removal(water, new(ProposalChangeKind.YearlyChange, Id: stranger)), HttpStatusCode.NotFound, "Budget.YearlyChangeNotFound"),
+            (Removal(water, new(ProposalChangeKind.SeasonalVariation, Id: stranger)), HttpStatusCode.NotFound, "Budget.SeasonalVariationNotFound"),
+            (Removal(water, new(ProposalChangeKind.ConditionalChange, Id: stranger)), HttpStatusCode.NotFound, "Budget.ConditionalChangeNotFound"),
+            (Removal(stranger, new(ProposalChangeKind.Override, 9)), HttpStatusCode.NotFound, "Budget.LineNotFound")
+        ];
+
+        foreach ((StageProposalChangeRequest request, HttpStatusCode status, string code) in refusals)
+        {
+            HttpResponseMessage refused = await StageAsync(client, year, s.Proposal.Id, request);
+            string body = await refused.Content.ReadAsStringAsync(Cancellation);
+            refused.StatusCode.ShouldBe(status, body);
+            body.ShouldContain($"\"{code}\"");
+        }
+
+        (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task TwoProposalsThatChangeTheSameTriggerClashAndTheConflictNamesIt()
     {
         int year = TestYears.Next();
@@ -1037,6 +1113,9 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
 
+    private static StageProposalChangeRequest Removal(Guid? lineId, RemovedChangeDto? removes) =>
+        new(ProposalChangeKind.Removal, lineId, Removes: removes);
+
     private static StageProposalChangeRequest NewTrigger(string? name, int? month) =>
         new(ProposalChangeKind.NewTrigger, Month: month, Name: name);
 
@@ -1067,6 +1146,25 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
                 PayslipKind: payslip ? Menlo.Lib.Budget.Entities.PayslipKind.Earning : null));
 
     // ---- helpers
+
+    // Adds a change of a kind to the plan, and answers what a removal of it names
+    private static async Task<RemovedChangeDto> AddPlanChangeAsync(HttpClient client, int year, Setup s, ProposalChangeKind kind)
+    {
+        string water = $"/api/budgets/{year}/lines/{s.Water.Id}";
+        (HttpResponseMessage added, bool byMonth) = kind switch
+        {
+            ProposalChangeKind.Override => (await client.PutAsJsonAsync($"{water}/overrides/9", new OverrideRequest(1234m), Cancellation), true),
+            ProposalChangeKind.EventAmount => (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{s.Service.Id}/event-amounts/9", new EventAmountRequest(1234m), Cancellation), true),
+            ProposalChangeKind.YearlyChange => (await client.PostAsJsonAsync($"{water}/yearly-changes", new YearlyChangeRequest(7, 7m, null), Cancellation), false),
+            ProposalChangeKind.SeasonalVariation => (await client.PostAsJsonAsync($"{water}/seasonal-variations", new SeasonalVariationRequest([6, 7], null, 50m), Cancellation), false),
+            _ => (await client.PostAsJsonAsync($"{water}/conditional-changes", new ConditionalChangeRequest(s.School.Id, 10m, null), Cancellation), false)
+        };
+        added.EnsureSuccessStatusCode();
+
+        return byMonth
+            ? new RemovedChangeDto(kind, 9)
+            : new RemovedChangeDto(kind, Id: (await added.Content.ReadFromJsonAsync<JsonElement>(Cancellation)).GetProperty("id").GetGuid());
+    }
 
     private static async Task<RentalUnitDto> AddRentalUnitAsync(HttpClient client)
     {

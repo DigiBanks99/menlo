@@ -85,6 +85,15 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
             .HasForeignKey(change => change.RentalUnitId)
             .OnDelete(DeleteBehavior.NoAction);
 
+        // What a removal names can go from the plan by itself, so no foreign key; the budget takes the removal out then
+        builder.Property(change => change.RemovedKind)
+            .HasConversion<string>()
+            .HasMaxLength(EnumColumnLength)
+            .IsRequired(false);
+
+        builder.Property(change => change.RemovedId)
+            .IsRequired(false);
+
         builder.Property(change => change.PercentageRate)
             .HasPrecision(PercentPrecision, PercentScale)
             .IsRequired(false);
@@ -172,6 +181,7 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
         builder.Ignore(change => change.NewLineId);
         builder.Ignore(change => change.NewTriggerId);
         builder.Ignore(change => change.Target);
+        builder.Ignore(change => change.Removes);
         builder.Ignore(change => change.Aspect);
         builder.Ignore(change => change.Percentage);
     }

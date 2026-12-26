@@ -296,9 +296,9 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.DatedChange => $"{line}: {Amount(change.Amount)} from {Month(change.Month)}",
             ProposalChangeKind.EventAmount => $"{line}: {Amount(change.Amount)} in {Month(change.Month)}",
             ProposalChangeKind.Override => $"{line}: {Amount(change.Amount)} in {Month(change.Month)} only",
-            ProposalChangeKind.YearlyChange => $"{line}: {RateText(change)} every year from {Month(change.Month)}",
-            ProposalChangeKind.SeasonalVariation => $"{line}: {RateText(change)} in {BudgetAdjustSeasonalFormModel.MonthList(change.Months ?? [])} every year",
-            ProposalChangeKind.ConditionalChange => $"{line}: {RateText(change)} from its trigger",
+            ProposalChangeKind.YearlyChange => $"{line}: {RateText(change.Percent, change.Amount)} every year from {Month(change.Month)}",
+            ProposalChangeKind.SeasonalVariation => $"{line}: {RateText(change.Percent, change.Amount)} in {BudgetAdjustSeasonalFormModel.MonthList(change.Months ?? [])} every year",
+            ProposalChangeKind.ConditionalChange => $"{line}: {RateText(change.Percent, change.Amount)} from its trigger",
             ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
             ProposalChangeKind.RentalShareChange => $"{line}: {(change.Percent ?? 0).ToString("0.####", CultureInfo.InvariantCulture)}% to {unit} from {Month(change.Month)}",
             ProposalChangeKind.PercentageChange => change.Percentage is { } percentage
@@ -306,6 +306,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
                 : $"{line}: no longer a percentage",
             ProposalChangeKind.NewTrigger => $"New trigger {change.Name} in {Month(change.Month)}",
             ProposalChangeKind.TriggerChange => TriggerText(change, plan, Month),
+            ProposalChangeKind.Removal => $"{line}: removes {RemovedText(change, plan, Month)}",
             _ => $"New line {line}"
         };
     }
@@ -325,10 +326,41 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
         };
     }
 
-    private static string RateText(ProposalChangeDto change) => change switch
+    // The plan's change as its form lists it, or its kind alone once the plan can't be read
+    private static string RemovedText(ProposalChangeDto change, PlanDto? plan, Func<int?, string> month)
     {
-        { Percent: { } percent } => $"{(percent > 0 ? "+" : string.Empty)}{percent.ToString("0.##", CultureInfo.InvariantCulture)}%",
-        { Amount: { } amount } => $"{(amount > 0 ? "+" : "\u2212")}{MoneyFormat.Rand(Math.Abs(amount))}",
+        RemovedChangeDto removes = change.Removes!;
+        StoredChangesDto? stored = plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Stored;
+
+        switch (removes.Kind)
+        {
+            case ProposalChangeKind.Override when removes.Month is { } overridden:
+                return stored?.Overrides.TryGetValue(overridden, out decimal planned) == true
+                    ? $"{MoneyFormat.Rand(planned)} in {month(overridden)} only"
+                    : $"the amount in {month(overridden)} only";
+            case ProposalChangeKind.EventAmount when removes.Month is { } eventMonth:
+                return stored?.EventAmounts.TryGetValue(eventMonth, out decimal amount) == true
+                    ? $"{MoneyFormat.Rand(amount)} in {month(eventMonth)}"
+                    : $"the amount in {month(eventMonth)}";
+            case ProposalChangeKind.YearlyChange:
+                return stored?.YearlyChanges.FirstOrDefault(y => y.Id == removes.Id) is { } yearly
+                    ? $"{RateText(yearly.Percent, yearly.Amount)} every year from {month(yearly.FromMonth)}"
+                    : "a yearly change";
+            case ProposalChangeKind.SeasonalVariation:
+                return stored?.SeasonalVariations.FirstOrDefault(v => v.Id == removes.Id) is { } seasonal
+                    ? $"{RateText(seasonal.Percent, seasonal.Amount)} in {BudgetAdjustSeasonalFormModel.MonthList(seasonal.Months)} every year"
+                    : "a seasonal variation";
+            default:
+                return stored?.ConditionalChanges.FirstOrDefault(c => c.Id == removes.Id) is { } conditional
+                    ? $"{RateText(conditional.Percent, conditional.Amount)} from its trigger"
+                    : "a change that follows a trigger";
+        }
+    }
+
+    private static string RateText(decimal? percent, decimal? amount) => (percent, amount) switch
+    {
+        ({ } rate, _) => $"{(rate > 0 ? "+" : string.Empty)}{rate.ToString("0.##", CultureInfo.InvariantCulture)}%",
+        (_, { } value) => $"{(value > 0 ? "+" : "\u2212")}{MoneyFormat.Rand(Math.Abs(value))}",
         _ => "a change"
     };
 }

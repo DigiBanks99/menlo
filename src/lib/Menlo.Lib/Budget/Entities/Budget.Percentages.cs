@@ -147,6 +147,7 @@ public sealed partial class Budget
         }
 
         line.SetPercentage(percentage);
+        TakeOutSpentRemovals();
         Replan(line, currentMonth);
         AddDomainEvent(new LinePercentageChangedEvent(Id, line.Id, percentage));
     }

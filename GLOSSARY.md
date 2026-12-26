@@ -168,7 +168,7 @@ The owner's decision to make something part of the budget. The plan only changes
 _Avoid_: Accept, approve, realize
 
 **Proposal**:
-A named, uncommitted set of changes to the budget (event lines, dated changes, conditional changes, who pays, rental shares, percentages or triggers) that can be kept, switched on to see its effect, and later committed or dismissed. Dismissing a proposal deletes it. Two proposals that change the same thing can't be switched on together.
+A named, uncommitted set of changes to the budget (event lines, dated changes, conditional changes, who pays, rental shares, percentages, triggers, or the removal of a change the plan has) that can be kept, switched on to see its effect, and later committed or dismissed. Dismissing a proposal deletes it. Two proposals that change the same thing can't be switched on together.
 _Avoid_: Scenario, draft, plan
 
 **Suggestion**:

@@ -165,6 +165,7 @@ public sealed partial class Budget
 
         PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineOverrideRemovedEvent(Id, lineId, month));
 
         return planned;
@@ -238,6 +239,7 @@ public sealed partial class Budget
 
         Replan(line, currentMonth);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineYearlyChangeRemovedEvent(Id, lineId, yearlyChangeId));
 
         return UnitResult.Success<BudgetError>();
@@ -329,6 +331,7 @@ public sealed partial class Budget
 
         PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineEventAmountRemovedEvent(Id, lineId, month));
 
         return planned;
@@ -416,6 +419,7 @@ public sealed partial class Budget
 
         Replan(line, currentMonth);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineConditionalChangeRemovedEvent(Id, lineId, conditionalChangeId));
 
         return UnitResult.Success<BudgetError>();
@@ -504,6 +508,7 @@ public sealed partial class Budget
 
         Replan(line, currentMonth);
 
+        TakeOutSpentRemovals();
         AddDomainEvent(new LineSeasonalVariationRemovedEvent(Id, lineId, seasonalVariationId));
 
         return UnitResult.Success<BudgetError>();

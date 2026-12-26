@@ -170,6 +170,8 @@ public sealed record PlanCategoryDto(
 /// plans typed amounts.</param>
 /// <param name="RentalShares">In a preview, for a line whose rental shares a switched-on proposal changes, how much of it
 /// each rental unit carries in each of the twelve months, January first; otherwise <see langword="null"/>.</param>
+/// <param name="Stored">The changes the stored plan has on the line, or <see langword="null"/> for a line a proposal
+/// stages. Not part of the JSON.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -190,7 +192,35 @@ public sealed record PlanLineDto(
     IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
     IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
     PercentageDto? Percentage = null,
-    IReadOnlyList<PlanRentalSharesDto>? RentalShares = null);
+    IReadOnlyList<PlanRentalSharesDto>? RentalShares = null,
+    [property: JsonIgnore] StoredChangesDto? Stored = null);
+
+/// <summary>
+/// The changes the stored plan has on a line, whatever the proposals of a preview add or remove.
+/// </summary>
+/// <param name="Overrides">The amount of each overridden month, by month.</param>
+/// <param name="EventAmounts">An event line's amount in each month that has one, by month.</param>
+/// <param name="YearlyChanges">The yearly changes.</param>
+/// <param name="SeasonalVariations">The seasonal variations.</param>
+/// <param name="ConditionalChanges">The conditional changes.</param>
+public sealed record StoredChangesDto(
+    IReadOnlyDictionary<int, decimal> Overrides,
+    IReadOnlyDictionary<int, decimal> EventAmounts,
+    IReadOnlyList<YearlyChangeDto> YearlyChanges,
+    IReadOnlyList<SeasonalVariationDto> SeasonalVariations,
+    IReadOnlyList<ConditionalChangeDto> ConditionalChanges)
+{
+    /// <summary>Whether the stored plan has the change a removal would name.</summary>
+    public bool Has(RemovedChangeDto change) => change.Kind switch
+    {
+        ProposalChangeKind.Override => change.Month is { } month && Overrides.ContainsKey(month),
+        ProposalChangeKind.EventAmount => change.Month is { } month && EventAmounts.ContainsKey(month),
+        ProposalChangeKind.YearlyChange => YearlyChanges.Any(y => y.Id == change.Id),
+        ProposalChangeKind.SeasonalVariation => SeasonalVariations.Any(v => v.Id == change.Id),
+        ProposalChangeKind.ConditionalChange => ConditionalChanges.Any(c => c.Id == change.Id),
+        _ => false
+    };
+}
 
 /// <summary>
 /// How much of a line its rental units carry in one month of a preview.

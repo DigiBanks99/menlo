@@ -679,7 +679,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Line line = budget.Lines.Single(l => l.Id.Value == lineId);
         return ToDto(
             added.Value,
-            line,
+            line.Id,
             [
                 .. line.PlannedAmounts
                     .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
@@ -724,7 +724,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             c.TriggerId.Value == request.TriggerId && c.Percent == request.Percent && c.Amount?.Amount == request.Amount);
         if (existing is not null && identical is not null)
         {
-            return new ConditionalChangeBatchResult(ToDto(identical, existing, PlannedFromNow(year, existing, currentMonth)), false);
+            return new ConditionalChangeBatchResult(ToDto(identical, existing.Id, PlannedFromNow(year, existing, currentMonth)), false);
         }
 
         Money? amount = request.Amount is { } rand ? Money.Create(rand, PlanCalculator.Currency).Value : null;
@@ -740,7 +740,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         }
 
         Line line = budget.Lines.Single(l => l.Id.Value == lineId);
-        return new ConditionalChangeBatchResult(ToDto(added.Value, line, PlannedFromNow(year, line, currentMonth)), true);
+        return new ConditionalChangeBatchResult(ToDto(added.Value, line.Id, PlannedFromNow(year, line, currentMonth)), true);
     }
 
     /// <summary>
@@ -884,7 +884,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         Line line = budget.Lines.Single(l => l.Id.Value == lineId);
         return ToDto(
             added.Value,
-            line,
+            line.Id,
             [
                 .. line.PlannedAmounts
                     .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
@@ -948,7 +948,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
 
     private static SeasonalVariationDto PlannedFromNow(int year, Line line, DateOnly currentMonth, SeasonalVariation variation) => ToDto(
         variation,
-        line,
+        line.Id,
         [
             .. line.PlannedAmounts
                 .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)
@@ -1204,7 +1204,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             .. budget.Lines
                 .Where(line => line.CategoryId == category.Id)
                 .Select(line => ToDto(line, triggerMonths, previewedLines.GetValueOrDefault(line.Id), actuals, currentMonth, budget.Year, baseNames))
-                .Concat(newLines.Where(line => line.CategoryId == category.Id).Select(line => ToDto(line, baseNames)))
+                .Concat(newLines.Where(line => line.CategoryId == category.Id).Select(line => ToDto(line, triggerMonths, baseNames)))
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
         ],
         UnsortedMonths(category, actuals));
@@ -1235,19 +1235,13 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             line.Direction,
             previewed is null ? months : [.. previewed.Months.Select(m => m.Amount.Amount)],
             previewed is null ? months.Sum() : previewed.Months.Sum(m => m.Amount.Amount),
-            [.. line.YearlyChanges.OrderBy(y => y.FromMonth).Select(y => ToDto(y, line, months: []))],
-            [
-                // The database gives no order, so go by the month each change starts in, then by ID
-                .. line.ConditionalChanges
-                    .OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1))
-                    .ThenBy(c => c.Id.Value)
-                    .Select(c => ToDto(c, line, months: []))
-            ],
+            YearlyDtos(previewed?.YearlyChanges ?? line.YearlyChanges, line.Id),
+            ConditionalDtos(previewed?.ConditionalChanges ?? line.ConditionalChanges, line.Id, triggerMonths),
             previewed is null
                 ? [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths, line.Percentage is not null && BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen))]
                 : [.. previewed.Months.Select(ToMonthDto)],
             line.LineType,
-            [.. line.SeasonalVariations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, line, []))],
+            SeasonalDtos(previewed?.SeasonalVariations ?? line.SeasonalVariations, line.Id),
             previewed is null ? null : months,
             Actuals: [.. lineActuals.Select(a => a?.Amount)],
             StandIns: [.. lineActuals.Select(a => a?.IsStandIn ?? false)],
@@ -1256,8 +1250,32 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             TriggeredPayers: [.. line.TriggeredPayerChanges.OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(c => c.Sequence).Select(c => ToDto(c, line))],
             TriggeredRentalShares: [.. line.TriggeredRentalShares.OrderBy(s => triggerMonths.GetValueOrDefault(s.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(s => s.Sequence).Select(s => ToDto(s, line))],
             Percentage: BudgetLineHandlers.ToDto(previewed is null ? line.Percentage : previewed.Percentage, baseNames),
-            RentalShares: previewed is null ? null : ToRentalSharesDtos(previewed));
+            RentalShares: previewed is null ? null : ToRentalSharesDtos(previewed),
+            Stored: new StoredChangesDto(
+                line.Overrides.ToDictionary(o => o.Month, o => o.Amount.Amount),
+                line.EventAmounts.ToDictionary(e => e.Month, e => e.Amount.Amount),
+                YearlyDtos(line.YearlyChanges, line.Id),
+                SeasonalDtos(line.SeasonalVariations, line.Id),
+                ConditionalDtos(line.ConditionalChanges, line.Id, triggerMonths)));
     }
+
+    private static IReadOnlyList<YearlyChangeDto> YearlyDtos(IEnumerable<YearlyChange> changes, LineId lineId) =>
+        [.. changes.OrderBy(y => y.FromMonth).Select(y => ToDto(y, lineId, []))];
+
+    private static IReadOnlyList<SeasonalVariationDto> SeasonalDtos(IEnumerable<SeasonalVariation> variations, LineId lineId) =>
+        [.. variations.OrderBy(v => v.Months[0]).Select(v => ToDto(v, lineId, []))];
+
+    // The database gives no order, so go by the month each change starts in, then by ID
+    private static IReadOnlyList<ConditionalChangeDto> ConditionalDtos(
+        IEnumerable<ConditionalChange> changes,
+        LineId lineId,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+        [
+            .. changes
+                .OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1))
+                .ThenBy(c => c.Id.Value)
+                .Select(c => ToDto(c, lineId, []))
+        ];
 
     internal static TriggeredPayersDto ToDto(TriggeredPayerChange change, Line line) => new(
         change.Id.Value,
@@ -1289,17 +1307,17 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
     }
 
     // A new line a switched-on proposal stages: it has none of the plan's own changes, and planned nothing before
-    private static PlanLineDto ToDto(PreviewedLine line, Func<PercentageBase, string> baseNames) => new(
+    private static PlanLineDto ToDto(PreviewedLine line, IReadOnlyDictionary<TriggerId, int> triggerMonths, Func<PercentageBase, string> baseNames) => new(
         line.Id.Value,
         line.Name,
         line.Direction,
         [.. line.Months.Select(m => m.Amount.Amount)],
         line.Months.Sum(m => m.Amount.Amount),
-        [],
-        [],
+        YearlyDtos(line.YearlyChanges, line.Id),
+        ConditionalDtos(line.ConditionalChanges, line.Id, triggerMonths),
         [.. line.Months.Select(ToMonthDto)],
         line.LineType,
-        [],
+        SeasonalDtos(line.SeasonalVariations, line.Id),
         [.. line.Months.Select(m => m.StoredAmount.Amount)],
         line.ProposalId?.Value,
         Payers: ToPayersDtos(line),
@@ -1336,25 +1354,25 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             overridden ? planned?.CalculatedAmount.Amount : null);
     }
 
-    private static SeasonalVariationDto ToDto(SeasonalVariation variation, Line line, IReadOnlyList<PlannedMonthDto> plannedMonths) => new(
+    private static SeasonalVariationDto ToDto(SeasonalVariation variation, LineId lineId, IReadOnlyList<PlannedMonthDto> plannedMonths) => new(
         variation.Id.Value,
-        line.Id.Value,
+        lineId.Value,
         variation.Months,
         variation.Percent,
         variation.Amount?.Amount,
         plannedMonths);
 
-    private static ConditionalChangeDto ToDto(ConditionalChange conditional, Line line, IReadOnlyList<PlannedMonthDto> months) => new(
+    private static ConditionalChangeDto ToDto(ConditionalChange conditional, LineId lineId, IReadOnlyList<PlannedMonthDto> months) => new(
         conditional.Id.Value,
-        line.Id.Value,
+        lineId.Value,
         conditional.TriggerId.Value,
         conditional.Percent,
         conditional.Amount?.Amount,
         months);
 
-    private static YearlyChangeDto ToDto(YearlyChange yearly, Line line, IReadOnlyList<PlannedMonthDto> months) => new(
+    private static YearlyChangeDto ToDto(YearlyChange yearly, LineId lineId, IReadOnlyList<PlannedMonthDto> months) => new(
         yearly.Id.Value,
-        line.Id.Value,
+        lineId.Value,
         yearly.FromMonth,
         yearly.Percent,
         yearly.Amount?.Amount,
@@ -1362,7 +1380,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
 
     private static YearlyChangeDto ToDto(YearlyChange yearly, Line line, DateOnly currentMonth, int year) => ToDto(
         yearly,
-        line,
+        line.Id,
         [
             .. line.PlannedAmounts
                 .Where(p => BudgetCalendar.StateOf(year, p.Month, currentMonth) != BudgetMonthState.Frozen)

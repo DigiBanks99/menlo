@@ -22,6 +22,10 @@
                                 <span data-testid="adjust-override-month">@current.MonthName</span>:
                                 <span data-testid="adjust-override-amount">@current.Amount</span>
                                 <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-override-calculated">Calculated @current.Calculated</MnlText>
+                                @if (current.InProposal)
+                                {
+                                    <MnlBadge Tone="MnlTone.Accent" Size="MnlSize.Sm" data-testid="adjust-in-proposal">In the proposal</MnlBadge>
+                                }
                             </span>
                             <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
                                        aria-label="@current.RemoveLabel" title="@current.RemoveLabel"

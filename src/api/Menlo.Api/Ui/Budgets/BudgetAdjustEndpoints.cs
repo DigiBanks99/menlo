@@ -745,7 +745,15 @@ internal static class BudgetAdjustEndpoints
 
         if (working is not null)
         {
-            return Refused(context, BudgetWork.CantHold("Removing an override", working));
+            return await RemoveInProposalAsync(
+                context,
+                year,
+                line,
+                working,
+                new RemovedChangeDto(ProposalChangeKind.Override, month),
+                $"the override on {line.Name} for {BudgetPlanFormModel.MonthName(year, month)}",
+                proposalHandlers,
+                cancellationToken);
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveOverrideAsync(year, lineId, month, cancellationToken);
@@ -881,7 +889,15 @@ internal static class BudgetAdjustEndpoints
 
         if (working is not null)
         {
-            return Refused(context, BudgetWork.CantHold("Removing a yearly change", working));
+            return await RemoveInProposalAsync(
+                context,
+                year,
+                line,
+                working,
+                new RemovedChangeDto(ProposalChangeKind.YearlyChange, Id: changeId),
+                $"the yearly change on {line.Name}",
+                proposalHandlers,
+                cancellationToken);
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveYearlyChangeAsync(year, lineId, changeId, cancellationToken);
@@ -1030,7 +1046,15 @@ internal static class BudgetAdjustEndpoints
 
         if (working is not null)
         {
-            return Refused(context, BudgetWork.CantHold("Removing a seasonal variation", working));
+            return await RemoveInProposalAsync(
+                context,
+                year,
+                line,
+                working,
+                new RemovedChangeDto(ProposalChangeKind.SeasonalVariation, Id: variationId),
+                $"the seasonal variation on {line.Name}",
+                proposalHandlers,
+                cancellationToken);
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveSeasonalVariationAsync(year, lineId, variationId, cancellationToken);
@@ -1226,7 +1250,15 @@ internal static class BudgetAdjustEndpoints
 
         if (working is not null)
         {
-            return Refused(context, BudgetWork.CantHold("Removing a conditional change", working));
+            return await RemoveInProposalAsync(
+                context,
+                year,
+                line,
+                working,
+                new RemovedChangeDto(ProposalChangeKind.ConditionalChange, Id: changeId),
+                $"the change on {line.Name} that follows a trigger",
+                proposalHandlers,
+                cancellationToken);
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveConditionalChangeAsync(year, lineId, changeId, cancellationToken);
@@ -1370,7 +1402,15 @@ internal static class BudgetAdjustEndpoints
 
         if (working is not null)
         {
-            return Refused(context, BudgetWork.CantHold("Removing an event amount", working));
+            return await RemoveInProposalAsync(
+                context,
+                year,
+                line,
+                working,
+                new RemovedChangeDto(ProposalChangeKind.EventAmount, month),
+                $"the event amount on {line.Name} for {BudgetPlanFormModel.MonthName(year, month)}",
+                proposalHandlers,
+                cancellationToken);
         }
 
         UnitResult<BudgetError> removed = await planHandlers.RemoveEventAmountAsync(year, lineId, month, cancellationToken);
@@ -1398,17 +1438,45 @@ internal static class BudgetAdjustEndpoints
         return (plan, line, work.Proposal, work.Lost);
     }
 
+    // Removes a change while a proposal is worked on: one the plan has is staged for removal, and one only the proposal
+    // has is taken out of it, as there is nothing in the plan to remove
+    private static async Task<IResult> RemoveInProposalAsync(
+        HttpContext context,
+        int year,
+        PlanLineDto line,
+        ProposalDto working,
+        RemovedChangeDto removes,
+        string what,
+        BudgetProposalHandlers proposalHandlers,
+        CancellationToken cancellationToken)
+    {
+        ProposalChangeDto? own = BudgetAdjustRemoval.IsInProposal(line, removes)
+            ? working.Changes?.FirstOrDefault(c =>
+                c.Kind == removes.Kind && c.LineId == line.Id && (removes.Id is { } id ? c.Id == id : c.Month == removes.Month))
+            : null;
+        if (own is not null)
+        {
+            UnitResult<BudgetError> takenOut = await proposalHandlers.TakeOutAsync(year, working.Id, own.Id, cancellationToken);
+            return takenOut.IsSuccess
+                ? Staged(context, $"Took {what} out of {working.Name}.")
+                : Gone(context, takenOut.Error);
+        }
+
+        Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+            year,
+            working.Id,
+            new StageProposalChangeRequest(ProposalChangeKind.Removal, line.Id, Removes: removes),
+            cancellationToken);
+        return staged.IsSuccess
+            ? Staged(context, $"Staged removing {what} into {working.Name}.")
+            : Gone(context, staged.Error);
+    }
+
     // Staged into the proposal being worked on: say so, close the panel, and reload the frame, whose grid shows it
     private static IResult Staged(HttpContext context, string message) =>
         new HxResponse()
             .Toast(message)
             .ClosePanel()
             .Raise(UiEvents.BudgetChanged)
-            .NoContent(context);
-
-    // The proposal being worked on can't hold this: say why and leave the panel open, so the member can stop working
-    private static IResult Refused(HttpContext context, string message) =>
-        new HxResponse()
-            .Toast(message, MnlTone.Error)
             .NoContent(context);
 }
