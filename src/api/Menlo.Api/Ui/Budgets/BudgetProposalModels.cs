@@ -244,7 +244,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
     /// <param name="plan">The plan, whose lines name what the change is to, or null.</param>
     public static BudgetProposalChangeItem For(int year, ProposalDto proposal, ProposalChangeDto change, PlanDto? plan)
     {
-        string text = TextOf(year, change, plan);
+        string text = TextOf(year, proposal, change, plan);
 
         return new BudgetProposalChangeItem(
             change.Id,
@@ -253,10 +253,11 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             $"Take out {text} from {proposal.Name}");
     }
 
-    private static string TextOf(int year, ProposalChangeDto change, PlanDto? plan)
+    private static string TextOf(int year, ProposalDto proposal, ProposalChangeDto change, PlanDto? plan)
     {
         string line = change.Line?.Name
             ?? plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Name
+            ?? proposal.Changes?.FirstOrDefault(c => c.Line is not null && c.LineId == change.LineId)?.Line?.Name
             ?? "A line";
         string Month(int? month) => month is >= 1 and <= 12
             ? new DateOnly(year, month.Value, 1).ToString("MMMM", CultureInfo.InvariantCulture)
@@ -267,6 +268,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
         {
             ProposalChangeKind.DatedChange => $"{line}: {Amount(change.Amount)} from {Month(change.Month)}",
             ProposalChangeKind.EventAmount => $"{line}: {Amount(change.Amount)} in {Month(change.Month)}",
+            ProposalChangeKind.Override => $"{line}: {Amount(change.Amount)} in {Month(change.Month)} only",
             ProposalChangeKind.ConditionalChange => $"{line}: {ConditionalText(change)} from its trigger",
             ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
             _ => $"New line {line}"

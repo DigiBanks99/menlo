@@ -538,10 +538,114 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         (await setup.ChangesAsync()).Count.ShouldBe(2);
     }
 
+    [Test]
+    public async Task AOneMonthChangeIsStagedAndShowsInThatMonthAlone()
+    {
+        await using Setup setup = await SetupAsync();
+        PlanDto before = await setup.PlanAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("one-month"), [new("month", "9"), new("amount", "1 500.00")]);
+        IHtmlDocument page = await setup.PageAsync("&panel=proposals");
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("one-month"))).DocumentAsync();
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Toast(saved).ShouldBe($"Staged Rates for September {setup.Year} only into New school.");
+        Raised(saved, "budget-changed").ShouldBeTrue();
+        (await setup.ChangesAsync()).ShouldHaveSingleItem().Kind.ShouldBe(ProposalChangeKind.Override);
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        IElement[] amounts = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(amounts[8].ByTestId("budget-line-was").TextContent).ShouldContain("1 000.00");
+        Plain(amounts[8].ByTestId("budget-line-now").TextContent).ShouldContain("1 500.00");
+        amounts.Where((_, i) => i is not 8).Take(11).ShouldAllBe(cell => cell.FindByTestId("budget-line-was") == null);
+        Plain(page.ByTestId("budget-proposal-change-text").TextContent).ShouldContain("Rates: R 1 500.00 in September only");
+        form.QuerySelectorAll("[data-testid='adjust-override']").Length.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task ARefusedOneMonthChangeStaysInTheFormAndStagesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("one-month"), [new("month", "3"), new("amount", "1 500.00")]);
+        IHtmlDocument form = await saved.DocumentAsync();
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.Body!.TextContent.ShouldContain("Overrides can only be set or removed from the current month onwards.");
+        ((IHtmlInputElement)form.ByTestId("adjust-amount")).Value.ShouldBe("1 500.00");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task WhoPaysIsStagedAndTheFormThenStartsFromTheProposedSplit()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid other = await setup.AddMemberAsync("Other Payer");
+        PlanDto before = await setup.PlanAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("payers"), [new("fromMonth", "7"), new("payerId", other.ToString()), new("payerPercent", "100")]);
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("payers"))).DocumentAsync();
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Toast(saved).ShouldBe($"Staged who pays for Rates from July {setup.Year} into New school.");
+        Raised(saved, "budget-changed").ShouldBeTrue();
+        (await setup.ChangesAsync()).ShouldHaveSingleItem().Kind.ShouldBe(ProposalChangeKind.PayersChange);
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        ((IHtmlSelectElement)form.QuerySelector("select[name='payerId']")!).Value.ShouldBe(other.ToString());
+    }
+
+    [Test]
+    public async Task ARefusedSplitStaysInTheFormAndStagesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage unknown = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("payers"), [new("fromMonth", "9"), new("payerId", Guid.NewGuid().ToString()), new("payerPercent", "100")]);
+        HttpResponseMessage short100 = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("payers"), [new("fromMonth", "9"), new("payerId", setup.Member.ToString()), new("payerPercent", "60")]);
+
+        unknown.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        short100.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((IHtmlInputElement)(await short100.DocumentAsync()).QuerySelector("input[name='payerPercent']")!).Value.ShouldBe("60");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ALineNewInTheProposalTakesAOneMonthAmountAndANewSplit()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid other = await setup.AddMemberAsync("Other Payer");
+        await setup.WorkAsync(setup.Proposal);
+        await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines",
+            [new("categoryId", setup.Category.ToString()), new("name", "Gym"), new("direction", "expense"),
+             new("lineType", "fixed"), new("payerId", setup.Member.ToString()), new("payerPercent", "100"),
+             new("beneficiary", "household")]);
+        Guid gym = (await setup.ChangesAsync()).Single().LineId!.Value;
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("payers", gym))).DocumentAsync();
+        HttpResponseMessage split = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("payers", gym), [new("fromMonth", "9"), new("payerId", other.ToString()), new("payerPercent", "100")]);
+        HttpResponseMessage month = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("one-month", gym), [new("month", "10"), new("amount", "450.00")]);
+
+        ((IHtmlSelectElement)form.QuerySelector("select[name='payerId']")!).Value.ShouldBe(setup.Member.ToString());
+        Toast(split).ShouldBe($"Staged who pays for Gym from September {setup.Year} into New school.");
+        Toast(month).ShouldBe($"Staged Gym for October {setup.Year} only into New school.");
+        (await setup.ChangesAsync()).Select(c => c.Kind)
+            .ShouldBe([ProposalChangeKind.NewLine, ProposalChangeKind.PayersChange, ProposalChangeKind.Override]);
+    }
+
     // ---- Saves a proposal can't hold are refused ----
 
     [Test]
-    [Arguments("one-month", "A one-month override")]
     [Arguments("yearly", "A yearly change")]
     [Arguments("seasonal", "A seasonal variation")]
     public async Task ASaveAProposalCantHoldIsRefusedAndThePlanStaysAsItIs(string kind, string what)
@@ -551,7 +655,6 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         await setup.WorkAsync(setup.Proposal);
         KeyValuePair<string, string>[] form = kind switch
         {
-            "one-month" => [new("month", "9"), new("amount", "1 500.00")],
             "yearly" => [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")],
             _ => [new("months", "12"), new("kind", "percent"), new("value", "10")]
         };
@@ -655,6 +758,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     [Test]
     [Arguments("from-month")]
     [Arguments("one-month")]
+    [Arguments("payers")]
     [Arguments("yearly")]
     [Arguments("seasonal")]
     [Arguments("conditional")]
@@ -684,6 +788,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         {
             "from-month" => (HttpMethod.Post, setup.AdjustUrl("from-month"), [new("fromMonth", "9"), new("amount", "1 500.00")]),
             "one-month" => (HttpMethod.Post, setup.AdjustUrl("one-month"), [new("month", "9"), new("amount", "1 500.00")]),
+            "payers" => (HttpMethod.Post, setup.AdjustUrl("payers"), [new("fromMonth", "9"), new("payerId", setup.Member.ToString()), new("payerPercent", "100")]),
             "yearly" => (HttpMethod.Post, setup.AdjustUrl("yearly"), [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")]),
             "seasonal" => (HttpMethod.Post, setup.AdjustUrl("seasonal"), [new("months", "12"), new("kind", "percent"), new("value", "10")]),
             "conditional" => (HttpMethod.Post, setup.AdjustUrl("conditional"), [new("trigger", setup.Trigger.ToString()), new("kind", "percent"), new("value", "10")]),
@@ -914,6 +1019,13 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
                     return AdjustUrl("event-amounts/10", service);
             }
         }
+
+        public async Task<Guid> AddMemberAsync(string name) =>
+            (await UserApiTestData.ProvisionUserAsync(
+                factory.Services,
+                externalId: $"external-{Guid.NewGuid():N}",
+                email: $"member-{Guid.NewGuid():N}@menlo.app",
+                displayName: name)).Id.Value;
 
         public string AdjustUrl(string kind, Guid? line = null) => $"/budgets/{year}/lines/{line ?? rates}/adjust/{kind}";
 

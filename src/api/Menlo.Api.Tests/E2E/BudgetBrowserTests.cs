@@ -591,11 +591,10 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await ItShouldStrikeThroughThePlansAmountFromApril();
 
         await form.GetByTestId("plan-line-adjust").First.ClickAsync();
-        await panel.GetByTestId("adjust-action-one-month").ClickAsync();
-        await panel.GetByTestId("adjust-one-month").SelectOptionAsync("5");
-        await panel.GetByTestId("adjust-amount").FillAsync("2500");
+        await panel.GetByTestId("adjust-action-yearly").ClickAsync();
+        await panel.GetByTestId("adjust-yearly-value").FillAsync("10");
         await panel.GetByTestId("adjust-save").ClickAsync();
-        await ItShouldRefuseTheOverride();
+        await ItShouldRefuseTheYearlyChange();
         await panel.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
 
         await banner.GetByTestId("budget-work-stop").ClickAsync();
@@ -629,10 +628,10 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(banner).ToBeVisibleAsync();
         }
 
-        async Task ItShouldRefuseTheOverride()
+        async Task ItShouldRefuseTheYearlyChange()
         {
             await Expect(panel.GetByTestId("budget-adjust-form-error"))
-                .ToContainTextAsync("A one-month override can't go into a proposal. Stop working on New school to save it to the plan.");
+                .ToContainTextAsync("A yearly change can't go into a proposal. Stop working on New school to save it to the plan.");
             await Expect(rates.Nth(4)).Not.ToHaveAttributeAsync("data-overridden", "true");
         }
 
@@ -642,6 +641,94 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(banner).ToHaveCountAsync(0);
             await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
             await Expect(rates.Nth(3)).ToHaveTextAsync(Planned("1\u00a0800.00"));
+        }
+
+        void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+
+        void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberTriesOutAOneMonthCostAndAnExtraIncomeInAProposalAndCommitsIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("Holiday"), TestContext.Current!.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator RowOf(string name) =>
+            page.GetByTestId("budget-line-row").Filter(new() { HasText = name }).GetByTestId("budget-line-amount");
+        ILocator nets = page.GetByTestId("budget-net-amount");
+        ILocator form = page.GetByTestId("budget-plan-form");
+        ILocator adjust = page.GetByTestId("budget-adjust-panel");
+        ILocator line = page.GetByTestId("budget-line-panel");
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on Holiday");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await form.GetByTestId("plan-line-adjust").First.ClickAsync();
+        await adjust.GetByTestId("adjust-action-one-month").ClickAsync();
+        await adjust.GetByTestId("adjust-one-month").SelectOptionAsync("3");
+        await adjust.GetByTestId("adjust-amount").FillAsync("2500");
+        await adjust.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldPreviewTheCostInMarchAlone();
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await form.GetByTestId("plan-add-line").ClickAsync();
+        await line.GetByTestId("line-name").FillAsync("Side job");
+        await line.GetByTestId("line-direction").SelectOptionAsync("income");
+        await line.GetByTestId("line-payer").SelectOptionAsync(new SelectOptionValue { Label = "Budget Browser Member" });
+        await line.GetByTestId("line-save").ClickAsync();
+        await Expect(page.GetByText("Staged Side job into Holiday.")).ToBeVisibleAsync();
+        await Expect(RowOf("Side job")).ToHaveCountAsync(12);
+        await app.HtmxIdleAsync();
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await form.GetByLabel("Side job (Income)", new() { Exact = true }).FillAsync("1000");
+        await form.GetByTestId("plan-save").ClickAsync();
+        await ItShouldRaiseEachMonthsNetByTheIncome();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-commit").ClickAsync();
+        await ItShouldHavePutBothInThePlan();
+        ItShouldNotHaveBrokenTheContentSecurityPolicy();
+        ItShouldHaveLoggedNoBrowserError();
+
+        async Task ItShouldPreviewTheCostInMarchAlone()
+        {
+            await Expect(page.GetByText($"Staged Rates for March {year} only into Holiday.")).ToBeVisibleAsync();
+            await Expect(RowOf("Rates").Nth(2).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(RowOf("Rates").Nth(2).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0500.00");
+            await Expect(RowOf("Rates").Nth(3).GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(nets.Nth(2).GetByTestId("budget-net-now")).ToContainTextAsync("3\u00a0150.00");
+            await Expect(nets.Nth(3).GetByTestId("budget-net-was")).ToHaveCountAsync(0);
+            await app.HtmxIdleAsync();
+        }
+
+        async Task ItShouldRaiseEachMonthsNetByTheIncome()
+        {
+            await Expect(nets.Nth(2).GetByTestId("budget-net-now")).ToContainTextAsync("2\u00a0150.00");
+            await Expect(nets.Nth(3).GetByTestId("budget-net-now")).ToContainTextAsync("1\u00a0450.00");
+            await app.HtmxIdleAsync();
+        }
+
+        async Task ItShouldHavePutBothInThePlan()
+        {
+            await Expect(page.GetByTestId("budget-proposals-empty")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(RowOf("Rates").Nth(2)).ToContainTextAsync("2\u00a0500.00");
+            await Expect(RowOf("Rates").Nth(3)).ToHaveTextAsync(Planned("1\u00a0800.00"));
+            await Expect(RowOf("Side job").Nth(3)).ToHaveTextAsync(Planned("1\u00a0000.00"));
         }
 
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));

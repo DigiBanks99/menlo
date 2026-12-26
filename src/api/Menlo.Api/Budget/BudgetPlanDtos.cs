@@ -139,8 +139,8 @@ public sealed record PlanCategoryDto(
 /// <param name="Bands">For each of the twelve months, January first, the band the line's actual is in against its
 /// plan. A month with nothing recorded, a stand-in, or one still ahead is <c>NotKnown</c>, and the current month
 /// shows only what is certain. <see langword="null"/> altogether for a line a proposal stages.</param>
-/// <param name="Payers">In a preview, for a line a switched-on proposal changes who pays for, who pays in each of the
-/// twelve months, January first; otherwise <see langword="null"/>.</param>
+/// <param name="Payers">In a preview, for a line a switched-on proposal changes who pays for, or a new line a
+/// proposal stages, who pays in each of the twelve months, January first; otherwise <see langword="null"/>.</param>
 /// <param name="TriggeredPayers">The line's triggered who-pays changes, earliest trigger month first.</param>
 /// <param name="TriggeredRentalShares">The line's triggered rental shares, earliest trigger month first.</param>
 /// <param name="Percentage">What the line plans as a percentage of its base each month, or <see langword="null"/> when it

@@ -193,7 +193,15 @@
                                     <td class="@Model.Months[i].ColumnClass budget-grid__cell" data-month="@Model.Months[i].State" data-overridden="true" data-testid="budget-line-amount">
                                         <div class="budget-grid__stack">
                                             <span class="budget-grid__plan">
-                                                <span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span>
+                                                @if (line.WasIn(i) is { } wasOverridden)
+                                                {
+                                                    <del class="budget-grid__was" data-testid="budget-line-was"><span class="mnl-visually-hidden">Was </span>@wasOverridden</del>
+                                                    <ins class="budget-grid__now" data-testid="budget-line-now"><span class="mnl-visually-hidden">Proposed </span><span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span></ins>
+                                                }
+                                                else
+                                                {
+                                                    <span class="budget-grid__override" data-testid="budget-line-override">@line.Months[i]<span class="mnl-visually-hidden"> (overridden)</span></span>
+                                                }
                                                 <span class="budget-grid__calculated" data-testid="budget-line-calculated"><span class="mnl-visually-hidden">Calculated </span>@calculated</span>
                                                 <BudgetLayers Letters="line.Layers[i]" />
                                             </span>

@@ -1234,9 +1234,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             Actuals: [.. lineActuals.Select(a => a?.Amount)],
             StandIns: [.. lineActuals.Select(a => a?.IsStandIn ?? false)],
             Bands: [.. lineActuals.Select((actual, i) => BandOf(line.Direction, months[i], actual, BudgetCalendar.StateOf(year, i + 1, currentMonth)))],
-            Payers: previewed is { Payers.Count: > 0 } && previewed.Payers.Any(p => p.IsProposed)
-                ? [.. previewed.Payers.Select(p => new PlanPayersDto(p.Month, [.. p.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))], p.IsProposed))]
-                : null,
+            Payers: previewed is { Payers.Count: > 0 } && previewed.Payers.Any(p => p.IsProposed) ? ToPayersDtos(previewed) : null,
             TriggeredPayers: [.. line.TriggeredPayerChanges.OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(c => c.Sequence).Select(c => ToDto(c, line))],
             TriggeredRentalShares: [.. line.TriggeredRentalShares.OrderBy(s => triggerMonths.GetValueOrDefault(s.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(s => s.Sequence).Select(s => ToDto(s, line))],
             Percentage: BudgetLineHandlers.ToDto(line.Percentage, baseNames));
@@ -1284,7 +1282,11 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         line.LineType,
         [],
         [.. line.Months.Select(m => m.StoredAmount.Amount)],
-        line.ProposalId?.Value);
+        line.ProposalId?.Value,
+        Payers: ToPayersDtos(line));
+
+    private static IReadOnlyList<PlanPayersDto> ToPayersDtos(PreviewedLine line) =>
+        [.. line.Payers.Select(p => new PlanPayersDto(p.Month, [.. p.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))], p.IsProposed))];
 
     private static PlanMonthDto ToMonthDto(PreviewedMonth month) => new(
         month.Month,

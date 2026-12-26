@@ -419,11 +419,12 @@ public sealed class BudgetProposalHandlers(
         {
             ProposalChangeKind.DatedChange => StageDatedChange(budget, id, request),
             ProposalChangeKind.EventAmount => StageEventAmount(budget, id, request),
+            ProposalChangeKind.Override => StageOverride(budget, id, request),
             ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
             ProposalChangeKind.PayersChange => await StagePayersChangeAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, a conditionalChange, a payersChange or a newLine.")
+                "A change is a datedChange, an eventAmount, an override, a conditionalChange, a payersChange or a newLine.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -457,6 +458,24 @@ public sealed class BudgetProposalHandlers(
         }
 
         return budget.StageEventAmount(
+            proposalId,
+            new LineId(request.LineId!.Value),
+            request.Month!.Value,
+            Rand(request.Amount!.Value),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+    }
+
+    private Result<ProposalChange, BudgetError> StageOverride(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (Missing(request) is { } missing)
+        {
+            return missing;
+        }
+
+        return budget.StageOverride(
             proposalId,
             new LineId(request.LineId!.Value),
             request.Month!.Value,
@@ -550,7 +569,7 @@ public sealed class BudgetProposalHandlers(
             await lines.ExistingAsync(beneficiary.Value, cancellationToken));
     }
 
-    // What a dated change or an event amount needs that the request left out
+    // What a dated change, an event amount or an override needs that the request left out
     private static InvalidProposalChangeError? Missing(StageProposalChangeRequest request) =>
         request switch
         {

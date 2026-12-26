@@ -289,6 +289,13 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
             (EventAmount(s.Service.Id, 9, -5m), HttpStatusCode.BadRequest, "Budget.InvalidEventAmount"),
             (EventAmount(s.Water.Id, 9, 2400m), HttpStatusCode.UnprocessableEntity, "Budget.NotAnEventLine"),
             (EventAmount(stranger, 9, 2400m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (Override(null, 9, 100m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Override(s.Water.Id, null, 100m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Override(s.Water.Id, 9, null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Override(s.Water.Id, 4, 100m), HttpStatusCode.UnprocessableEntity, "Budget.OverrideMonthFrozen"),
+            (Override(s.Water.Id, 13, 100m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (Override(s.Water.Id, 9, -5m), HttpStatusCode.BadRequest, "Budget.InvalidOverride"),
+            (Override(stranger, 9, 100m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
             (Conditional(s.Water.Id, s.School.Id), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
             (Conditional(s.Water.Id, s.School.Id, percent: 10m, amount: 50m), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
             (Conditional(s.Water.Id, s.School.Id, percent: -101m), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
@@ -376,6 +383,66 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         committed.PayersFor(6, new Dictionary<TriggerId, int>()).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(s.Member.Id, 100)]);
         committed.PayersFor(7, new Dictionary<TriggerId, int>()).ShouldBe([new Menlo.Lib.Budget.ValueObjects.Payer(other.Id, 100)]);
         committed.PlannedAmounts.Where(p => p.Month >= 5).ShouldAllBe(p => p.Amount.Amount == 500m);
+    }
+
+    [Test]
+    public async Task AnOverrideIsStagedPreviewedAndCommittedInItsMonthAlone()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        PlanDto planBefore = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, Override(s.Water.Id, 9, 900m));
+        ProposalChangeDto staged = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id}", Json, Cancellation)).ShouldNotBeNull();
+        HttpResponseMessage commit = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        Line committed = await StoredLineAsync(factory, year, s.Water.Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        staged.ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.Override),
+            c => c.LineId.ShouldBe(s.Water.Id),
+            c => c.Month.ShouldBe(9),
+            c => c.Amount.ShouldBe(900m));
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(staged);
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+        PlanLineDto water = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id);
+        water.Months.ShouldBe([0m, 0m, 0m, 0m, 500m, 500m, 500m, 500m, 900m, 500m, 500m, 500m]);
+        water.MonthLayers.ShouldNotBeNull()[8].CalculatedAmount.ShouldBe(500m);
+        commit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        committed.Overrides.ShouldHaveSingleItem().ShouldSatisfyAllConditions(o => o.Month.ShouldBe(9), o => o.Amount.Amount.ShouldBe(900m));
+        committed.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)
+            .ShouldBe(water.Months.Skip(12 - committed.PlannedAmounts.Count));
+    }
+
+    [Test]
+    public async Task AWhoPaysChangeToANewLineOfTheProposalIsStagedPreviewedAndCommitted()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        User other = await OtherMemberAsync(factory);
+        ProposalChangeDto gym = await StagedAsync(client, year, s.Proposal.Id, NewLine(s, "Gym"));
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, WhoPays(gym.LineId, 7, [new PayerDto(other.Id.Value, 100)]));
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id}", Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation)).EnsureSuccessStatusCode();
+        PlanLineDto added = (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Gym");
+        Line committed = await StoredLineAsync(factory, year, added.Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        IReadOnlyList<PlanPayersDto> previewed = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Gym").Payers.ShouldNotBeNull();
+        previewed[5].Payers.Single().UserId.ShouldBe(s.Member.Id.Value);
+        previewed[6].Payers.Single().UserId.ShouldBe(other.Id.Value);
+        committed.PayersFor(6, new Dictionary<TriggerId, int>()).Single().UserId.ShouldBe(s.Member.Id);
+        committed.PayersFor(7, new Dictionary<TriggerId, int>()).Single().UserId.ShouldBe(other.Id);
     }
 
     [Test]
@@ -616,6 +683,9 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
 
     private static StageProposalChangeRequest EventAmount(Guid lineId, int month, decimal amount) =>
         new(ProposalChangeKind.EventAmount, lineId, month, amount);
+
+    private static StageProposalChangeRequest Override(Guid? lineId, int? month, decimal? amount) =>
+        new(ProposalChangeKind.Override, lineId, month, amount);
 
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
