@@ -877,6 +877,10 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("proposal_id");
 
+                    b.Property<Guid?>("RentalUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rental_unit_id");
+
                     b.Property<Guid?>("TriggerId")
                         .HasColumnType("uuid")
                         .HasColumnName("trigger_id");
@@ -916,6 +920,9 @@ namespace Menlo.Application.Migrations
 
                     b.HasIndex("ProposalId")
                         .HasDatabaseName("ix_proposal_changes_proposal_id");
+
+                    b.HasIndex("RentalUnitId")
+                        .HasDatabaseName("ix_proposal_changes_rental_unit_id");
 
                     b.HasIndex("TriggerId")
                         .HasDatabaseName("ix_proposal_changes_trigger_id");
@@ -2208,6 +2215,12 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_proposal_changes_proposals_proposal_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                        .WithMany()
+                        .HasForeignKey("RentalUnitId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_proposal_changes_rental_units_rental_unit_id");
 
                     b.HasOne("Menlo.Lib.Budget.Entities.Trigger", null)
                         .WithMany()

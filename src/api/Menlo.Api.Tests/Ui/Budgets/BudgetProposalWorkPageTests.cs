@@ -696,6 +696,73 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         (await setup.ChangesAsync()).ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task ARentalShareIsStagedShownInTheUnitsViewAndTheFormStartsFromIt()
+    {
+        await using Setup setup = await SetupAsync();
+        (Guid unit, string name) = await setup.AddRentalUnitAsync();
+        PlanDto before = await setup.PlanAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("rental-share"), [new("fromMonth", "7"), new("rentalUnitId", unit.ToString()), new("percent", "30")]);
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("rental-share"))).DocumentAsync();
+        IHtmlDocument page = await setup.PageAsync($"&panel=proposals&view=rental:{unit}");
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Toast(saved).ShouldBe($"Staged the rental share of Rates from July {setup.Year} into New school.");
+        Raised(saved, "budget-changed").ShouldBeTrue();
+        (await setup.ChangesAsync()).ShouldHaveSingleItem().Kind.ShouldBe(ProposalChangeKind.RentalShareChange);
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        (await setup.LineAsync(setup.Rates)).RentalShares.ShouldBeNull();
+        IElement[] amounts = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(amounts[6].ByTestId("budget-line-now").TextContent).ShouldContain("300.00");
+        Plain(page.ByTestId("budget-proposal-change-text").TextContent).ShouldContain($"Rates: 30% to {name} from July");
+    }
+
+    [Test]
+    public async Task ALineNewInTheProposalTakesARentalShareAndShowsAsNewInTheUnitsView()
+    {
+        await using Setup setup = await SetupAsync();
+        (Guid unit, _) = await setup.AddRentalUnitAsync();
+        await setup.WorkAsync(setup.Proposal);
+        await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"/budgets/{setup.Year}/lines",
+            [new("categoryId", setup.Category.ToString()), new("name", "Gym"), new("direction", "expense"),
+             new("lineType", "fixed"), new("payerId", setup.Member.ToString()), new("payerPercent", "100"),
+             new("beneficiary", "household")]);
+        Guid gym = (await setup.ChangesAsync()).Single().LineId!.Value;
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("rental-share", gym))).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("rental-share", gym), [new("fromMonth", "9"), new("rentalUnitId", unit.ToString()), new("percent", "50")]);
+        IHtmlDocument page = await setup.PageAsync($"&view=rental:{unit}");
+
+        ((IHtmlInputElement)form.ByTestId("adjust-rental-percent")).Value.ShouldBe("0");
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        LineRow(page, "Gym").TextContent.ShouldContain("New in the proposal");
+    }
+
+    [Test]
+    public async Task ARefusedRentalShareStaysInTheFormAndStagesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+        (Guid unit, _) = await setup.AddRentalUnitAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage unknown = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("rental-share"), [new("fromMonth", "9"), new("rentalUnitId", Guid.NewGuid().ToString()), new("percent", "30")]);
+        HttpResponseMessage tooMuch = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("rental-share"), [new("fromMonth", "9"), new("rentalUnitId", unit.ToString()), new("percent", "130")]);
+
+        unknown.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await unknown.DocumentAsync()).ByTestId("adjust-rental-unit").GetAttribute("aria-invalid").ShouldBe("true");
+        tooMuch.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((IHtmlInputElement)(await tooMuch.DocumentAsync()).ByTestId("adjust-rental-percent")).Value.ShouldBe("130");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
     // ---- Saves a proposal can't hold are refused ----
 
     [Test]
@@ -1021,6 +1088,14 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         public Guid Proposal => proposal;
 
         public Guid Member => member;
+
+        public async Task<(Guid Id, string Name)> AddRentalUnitAsync()
+        {
+            string name = $"Unit {Guid.NewGuid():N}";
+            HttpResponseMessage unit = await client.PostAsJsonAsync("/api/rental-units", new CreateRentalUnitRequest(name), Cancellation);
+            unit.EnsureSuccessStatusCode();
+            return ((await unit.Content.ReadFromJsonAsync<RentalUnitDto>(Json, Cancellation))!.Id, name);
+        }
 
         // Adds a change of a kind to the plan, and answers the address of the Adjust panel's button that removes it
         public async Task<string> AddPlanChangeAsync(string kind)

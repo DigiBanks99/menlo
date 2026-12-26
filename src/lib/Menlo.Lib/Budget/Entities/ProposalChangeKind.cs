@@ -30,5 +30,8 @@ public enum ProposalChangeKind
     YearlyChange = 7,
 
     /// <summary>A rise or fall in a line's amount in chosen months only, the same ones every year.</summary>
-    SeasonalVariation = 8
+    SeasonalVariation = 8,
+
+    /// <summary>The share of a line that belongs to a rental unit from a month onwards.</summary>
+    RentalShareChange = 9
 }

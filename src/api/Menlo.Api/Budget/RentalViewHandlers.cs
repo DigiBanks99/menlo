@@ -72,7 +72,8 @@ public sealed class RentalViewHandlers(IBudgetContext context, TimeProvider time
                 line.Direction.ToString(),
                 line.Planned,
                 line.Actual,
-                line.StoredPlanned))],
+                line.StoredPlanned,
+                line.ProposalId?.Value))],
             [.. view.Months.Select(month => new RentalViewMonthDto(
                 month.Month,
                 month.State.ToString(),

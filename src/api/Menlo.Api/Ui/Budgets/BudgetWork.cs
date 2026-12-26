@@ -156,8 +156,8 @@ internal static class BudgetWork
     public const string LostMessage =
         "The proposal you were working on was dismissed or committed, so nothing was saved. Saves go to the plan again.";
 
-    /// <summary>Why a save can't go into the proposal being worked on, such as a rental share, which a proposal can't hold.</summary>
-    /// <param name="what">What was being saved, such as "Setting a rental share".</param>
+    /// <summary>Why a save can't go into the proposal being worked on, such as a percentage, which a proposal can't hold.</summary>
+    /// <param name="what">What was being saved, such as "Changing a percentage".</param>
     /// <param name="proposal">The proposal being worked on.</param>
     public static string CantHold(string what, ProposalDto proposal) =>
         $"{what} can't go into a proposal. Stop working on {proposal.Name} to save it to the plan.";

@@ -188,8 +188,8 @@ internal static class BudgetsEndpoints
             ? await lineHandlers.BeneficiariesAsync(query.Year, cancellationToken)
             : null;
 
-        // The rental units, only while the Year tools section is open to list them
-        IReadOnlyList<RentalUnitDto>? rentalUnits = budget is not null && query.Panel == BudgetRailSection.YearKey
+        // The rental units, only while the Year tools section is open to list them, or the Proposals section to name them
+        IReadOnlyList<RentalUnitDto>? rentalUnits = budget is not null && query.Panel is BudgetRailSection.YearKey or BudgetRailSection.ProposalsKey
             ? await rentalUnitHandlers.ListAsync(cancellationToken)
             : null;
 

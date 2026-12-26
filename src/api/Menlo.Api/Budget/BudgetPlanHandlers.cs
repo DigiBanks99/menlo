@@ -1237,7 +1237,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             Payers: previewed is { Payers.Count: > 0 } && previewed.Payers.Any(p => p.IsProposed) ? ToPayersDtos(previewed) : null,
             TriggeredPayers: [.. line.TriggeredPayerChanges.OrderBy(c => triggerMonths.GetValueOrDefault(c.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(c => c.Sequence).Select(c => ToDto(c, line))],
             TriggeredRentalShares: [.. line.TriggeredRentalShares.OrderBy(s => triggerMonths.GetValueOrDefault(s.TriggerId, PlanCalculator.MonthsInYear + 1)).ThenBy(s => s.Sequence).Select(s => ToDto(s, line))],
-            Percentage: BudgetLineHandlers.ToDto(line.Percentage, baseNames));
+            Percentage: BudgetLineHandlers.ToDto(line.Percentage, baseNames),
+            RentalShares: previewed is null ? null : ToRentalSharesDtos(previewed));
     }
 
     internal static TriggeredPayersDto ToDto(TriggeredPayerChange change, Line line) => new(
@@ -1283,10 +1284,16 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         [],
         [.. line.Months.Select(m => m.StoredAmount.Amount)],
         line.ProposalId?.Value,
-        Payers: ToPayersDtos(line));
+        Payers: ToPayersDtos(line),
+        RentalShares: ToRentalSharesDtos(line));
 
     private static IReadOnlyList<PlanPayersDto> ToPayersDtos(PreviewedLine line) =>
         [.. line.Payers.Select(p => new PlanPayersDto(p.Month, [.. p.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))], p.IsProposed))];
+
+    private static IReadOnlyList<PlanRentalSharesDto>? ToRentalSharesDtos(PreviewedLine line) =>
+        line.RentalShares.Count == 0
+            ? null
+            : [.. line.RentalShares.Select(m => new PlanRentalSharesDto(m.Month, [.. m.Shares.Select(s => new RentalUnitShareDto(s.RentalUnitId.Value, s.Percent))]))];
 
     private static PlanMonthDto ToMonthDto(PreviewedMonth month) => new(
         month.Month,

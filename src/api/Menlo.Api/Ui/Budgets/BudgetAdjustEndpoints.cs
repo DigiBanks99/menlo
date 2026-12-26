@@ -18,7 +18,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// The budget page's Adjust panel, opened from a line in a category's form: it lists the kinds of change a line takes
 /// and holds each one's form. "From a month onwards" calls the same commit handler as the JSON endpoint, for the one
 /// line. While the member works on a proposal, a change a proposal holds (from a month onwards, only in one month, every
-/// year, in the same months every year, who pays from a month, an event amount, a conditional change) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
+/// year, in the same months every year, who pays or a rental share from a month,
+/// an event amount, a conditional change) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
 /// the banner.
 /// </summary>
 internal static class BudgetAdjustEndpoints
@@ -449,18 +450,20 @@ internal static class BudgetAdjustEndpoints
         Guid lineId,
         HttpContext context,
         [FromServices] BudgetLineHandlers lineHandlers,
+        [FromServices] BudgetPlanHandlers planHandlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
         [FromServices] RentalUnitHandlers rentalUnitHandlers,
         [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
-        LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
         if (line is null)
         {
-            return Gone(context, new LineNotFoundError(new LineId(lineId)));
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
         }
 
         return Render.Fragment<BudgetAdjustRentalShareForm>(
-            BudgetAdjustRentalShareFormModel.For(year, line, await rentalUnitHandlers.ListAsync(cancellationToken), BudgetCalendar.CurrentMonth(time.GetUtcNow())));
+            BudgetAdjustRentalShareFormModel.For(year, line, await lineHandlers.GetLineAsync(year, lineId, cancellationToken), await rentalUnitHandlers.ListAsync(cancellationToken), BudgetCalendar.CurrentMonth(time.GetUtcNow())));
     }
 
     private static async Task<IResult> RentalShare(
@@ -475,16 +478,15 @@ internal static class BudgetAdjustEndpoints
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
-        BudgetWorkState work = await BudgetWork.StateAsync(context, year, proposalHandlers, cancellationToken);
-        if (work.Lost)
+        (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
+        if (lost)
         {
             return BudgetWork.Lost(context);
         }
 
-        LineDto? line = await lineHandlers.GetLineAsync(year, lineId, cancellationToken);
         if (line is null)
         {
-            return Gone(context, new LineNotFoundError(new LineId(lineId)));
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
         }
 
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
@@ -510,10 +512,24 @@ internal static class BudgetAdjustEndpoints
             errors = errors.Add("percent", "Enter a percentage from 0 to 100. Enter 0 to end the unit's share.");
         }
 
-        if (errors.IsValid && work.Proposal is { } working)
+        if (errors.IsValid && working is not null)
         {
-            // A proposal holds amounts, not rental shares: the plan changes behind no banner
-            errors = errors.AddForm(BudgetWork.CantHold("Setting a rental share", working));
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.RentalShareChange, lineId, fromMonth, Percent: percent, RentalUnitId: unitId),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Staged(context, $"Staged the rental share of {line.Name} from {BudgetPlanFormModel.MonthName(year, fromMonth)} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = RentalShareErrors(errors, staged.Error);
         }
         else if (errors.IsValid)
         {
@@ -536,18 +552,21 @@ internal static class BudgetAdjustEndpoints
                 return Gone(context, set.Error);
             }
 
-            errors = set.Error switch
-            {
-                RentalShareMonthFrozenError or InvalidMonthError => errors.Add("fromMonth", set.Error.Message),
-                RentalUnitNotFoundError => errors.Add("rentalUnitId", set.Error.Message),
-                InvalidRentalShareError => errors.Add("percent", set.Error.Message),
-                _ => errors.AddForm(set.Error.Message)
-            };
+            errors = RentalShareErrors(errors, set.Error);
         }
 
         return Render.Invalid<BudgetAdjustRentalShareForm>(
-            BudgetAdjustRentalShareFormModel.For(year, line, await rentalUnitHandlers.ListAsync(cancellationToken), currentMonth, fromText, unitText, percentText, errors));
+            BudgetAdjustRentalShareFormModel.For(year, line, await lineHandlers.GetLineAsync(year, lineId, cancellationToken), await rentalUnitHandlers.ListAsync(cancellationToken), currentMonth, fromText, unitText, percentText, errors));
     }
+
+    // A refused rental share, on the field it is about
+    private static FormErrors RentalShareErrors(FormErrors errors, BudgetError error) => error switch
+    {
+        RentalShareMonthFrozenError or InvalidMonthError => errors.Add("fromMonth", error.Message),
+        RentalUnitNotFoundError => errors.Add("rentalUnitId", error.Message),
+        InvalidRentalShareError => errors.Add("percent", error.Message),
+        _ => errors.AddForm(error.Message)
+    };
 
     private static async Task<IResult> OneMonthForm(
         int year,

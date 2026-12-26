@@ -221,10 +221,17 @@ public sealed class BudgetRentalPageTests(PostgresApiFixture fixture) : TestFixt
             RentalShares = [new LineRentalShareDto(unit, 3, 20m), new LineRentalShareDto(unit, 7, 25m), new LineRentalShareDto(unit, 10, 40m)]
         };
 
-        BudgetAdjustRentalShareFormModel july = BudgetAdjustRentalShareFormModel.For(2026, line, [new RentalUnitDto(unit, "Cottage")], new DateOnly(2026, 7, 1));
-        BudgetAdjustRentalShareFormModel typed = BudgetAdjustRentalShareFormModel.For(2026, line, [new RentalUnitDto(unit, "Cottage")], new DateOnly(2026, 7, 1), percent: "55");
+        BudgetAdjustRentalShareFormModel july = BudgetAdjustRentalShareFormModel.For(2026, Shown(line), line, [new RentalUnitDto(unit, "Cottage")], new DateOnly(2026, 7, 1));
+        BudgetAdjustRentalShareFormModel typed = BudgetAdjustRentalShareFormModel.For(2026, Shown(line), line, [new RentalUnitDto(unit, "Cottage")], new DateOnly(2026, 7, 1), percent: "55");
+
+        PlanLineDto previewed = Shown(line) with
+        {
+            RentalShares = [.. Enumerable.Range(1, 12).Select(m => new PlanRentalSharesDto(m, m < 7 ? [] : [new RentalUnitShareDto(unit, 35m)]))]
+        };
+        BudgetAdjustRentalShareFormModel staged = BudgetAdjustRentalShareFormModel.For(2026, previewed, line, [new RentalUnitDto(unit, "Cottage")], new DateOnly(2026, 7, 1));
 
         july.Percent.ShouldBe("25");
+        staged.Percent.ShouldBe("35");
         typed.Percent.ShouldBe("55");
     }
 
@@ -335,8 +342,8 @@ public sealed class BudgetRentalPageTests(PostgresApiFixture fixture) : TestFixt
     {
         LineDto line = new(Guid.NewGuid(), Guid.NewGuid(), "Rates", LineDirection.Expense, LineType.Fixed, [], new BeneficiaryDto(Household: true), false);
 
-        BudgetAdjustRentalShareFormModel none = BudgetAdjustRentalShareFormModel.For(2026, line, [], new DateOnly(2026, 7, 1));
-        BudgetAdjustRentalShareFormModel frozen = BudgetAdjustRentalShareFormModel.For(2026, line, [new RentalUnitDto(Guid.NewGuid(), "Cottage")], new DateOnly(2027, 1, 1));
+        BudgetAdjustRentalShareFormModel none = BudgetAdjustRentalShareFormModel.For(2026, Shown(line), line, [], new DateOnly(2026, 7, 1));
+        BudgetAdjustRentalShareFormModel frozen = BudgetAdjustRentalShareFormModel.For(2026, Shown(line), line, [new RentalUnitDto(Guid.NewGuid(), "Cottage")], new DateOnly(2027, 1, 1));
 
         none.Message.ShouldBe("Add a rental unit in the Year tools first.");
         frozen.Message!.ShouldContain("frozen");
@@ -413,6 +420,8 @@ public sealed class BudgetRentalPageTests(PostgresApiFixture fixture) : TestFixt
         panel.FindByTestId("line-rental-unit").ShouldBeNull();
         other.FindByTestId("line-recovery-text").ShouldBeNull();
     }
+
+    private static PlanLineDto Shown(LineDto line) => new(line.Id, line.Name, line.Direction, [], 0m);
 
     private async Task<Setup> SetupAsync()
     {

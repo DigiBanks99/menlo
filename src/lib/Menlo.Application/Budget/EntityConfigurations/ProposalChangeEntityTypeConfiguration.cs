@@ -69,6 +69,14 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
             .HasPrecision(PercentPrecision, PercentScale)
             .IsRequired(false);
 
+        builder.Property(change => change.RentalUnitId)
+            .IsRequired(false);
+
+        builder.HasOne<RentalUnit>()
+            .WithMany()
+            .HasForeignKey(change => change.RentalUnitId)
+            .OnDelete(DeleteBehavior.NoAction);
+
         builder.Property(change => change.CategoryId)
             .IsRequired(false);
 
@@ -139,5 +147,6 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
         builder.Ignore(change => change.Beneficiary);
         builder.Ignore(change => change.NewLineId);
         builder.Ignore(change => change.Target);
+        builder.Ignore(change => change.Aspect);
     }
 }

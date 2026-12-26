@@ -18,6 +18,7 @@ namespace Menlo.Lib.Budget;
 /// <param name="StandIn">Whether each month's actual is the plan standing in, January first.</param>
 /// <param name="StoredPlanned">In a preview, what the unit's part of the line plans in the stored plan, when the preview
 /// changes it; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
 public sealed record RentalViewLine(
     LineId LineId,
     string Name,
@@ -27,12 +28,13 @@ public sealed record RentalViewLine(
     IReadOnlyList<decimal> Planned,
     IReadOnlyList<decimal?> Actual,
     IReadOnlyList<bool> StandIn,
-    IReadOnlyList<decimal>? StoredPlanned = null)
+    IReadOnlyList<decimal>? StoredPlanned = null,
+    ProposalId? ProposalId = null)
 {
     /// <summary>
     /// Gets the line as a line of a view, which is what a month's table is laid out from.
     /// </summary>
-    public ViewLine ToViewLine() => new(LineId, Name, CategoryId, Direction, LineType, Planned, Actual, StandIn, StoredPlanned);
+    public ViewLine ToViewLine() => new(LineId, Name, CategoryId, Direction, LineType, Planned, Actual, StandIn, StoredPlanned, ProposalId);
 }
 
 /// <summary>
@@ -95,9 +97,8 @@ public sealed record RentalView(
     /// <param name="triggerMonths">The month each of the budget's triggers is expected in, from
     /// <see cref="Budget.Entities.Budget.TriggerMonths"/>, so the shares that start with a trigger count from its month.
     /// <see langword="null"/> when the budget has no triggers.</param>
-    /// <param name="preview">A preview whose planned amounts stand in for the stored ones, or <see langword="null"/> for
-    /// the stored plan. Rental shares can't be staged in a proposal, so they stay as stored. What a preview changes keeps
-    /// the stored figure beside it.</param>
+    /// <param name="preview">A preview whose planned amounts, rental shares and new lines stand in for the stored ones, or
+    /// <see langword="null"/> for the stored plan. What a preview changes keeps the stored figure beside it.</param>
     public static RentalView Of(
         int year,
         RentalUnitId rentalUnitId,
@@ -108,32 +109,50 @@ public sealed record RentalView(
         PlanPreview? preview = null)
     {
         triggerMonths ??= new Dictionary<TriggerId, int>();
+        List<(Line? Line, PreviewedLine? Previewed)> candidates =
+        [
+            .. lines.Select(l => ((Line?)l, preview?.Lines.FirstOrDefault(p => p.Id == l.Id && !p.IsNew))),
+            .. (preview?.Lines.Where(l => l.IsNew) ?? []).Select(l => ((Line?)null, (PreviewedLine?)l))
+        ];
+
         List<RentalViewLine> viewLines = [];
-        foreach (Line line in lines.OrderBy(l => l.Direction).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
+        foreach ((Line? line, PreviewedLine? previewed) in candidates
+            .OrderBy(c => c.Line?.Direction ?? c.Previewed!.Direction)
+            .ThenBy(c => c.Line?.Name ?? c.Previewed!.Name, StringComparer.OrdinalIgnoreCase))
         {
-            decimal[] share = line.Direction == LineDirection.Income
-                ? [.. Enumerable.Repeat(line.RentalUnitId == rentalUnitId ? Whole : 0m, MonthCount)]
-                : [.. Enumerable.Range(1, MonthCount).Select(m => line.RentalShareFor(rentalUnitId, m, triggerMonths))];
-            if (share.All(s => s == 0m))
+            decimal[] storedShare = line switch
+            {
+                null => new decimal[MonthCount],
+                { Direction: LineDirection.Income } => [.. Enumerable.Repeat(line.RentalUnitId == rentalUnitId ? Whole : 0m, MonthCount)],
+                _ => [.. Enumerable.Range(1, MonthCount).Select(m => line.RentalShareFor(rentalUnitId, m, triggerMonths))]
+            };
+            decimal[] share = previewed is { RentalShares.Count: > 0 }
+                ? [.. previewed.RentalShares.Select(month => month.Shares.FirstOrDefault(s => s.RentalUnitId == rentalUnitId)?.Percent ?? 0m)]
+                : storedShare;
+            if (share.All(s => s == 0m) && storedShare.All(s => s == 0m))
             {
                 continue;
             }
 
-            decimal[] planned = PlannedMonths(line, preview);
+            LineId id = line?.Id ?? previewed!.Id;
+            CategoryId categoryId = line?.CategoryId ?? previewed!.CategoryId;
+            decimal[] stored = line is null ? new decimal[MonthCount] : PlannedMonths(line);
+            decimal[] planned = previewed is null ? stored : [.. previewed.Months.Select(m => m.Amount.Amount)];
             decimal[] now = [.. planned.Select((amount, i) => amount * share[i] / Whole)];
-            decimal[] was = [.. PlannedMonths(line).Select((amount, i) => amount * share[i] / Whole)];
+            decimal[] was = [.. stored.Select((amount, i) => amount * storedShare[i] / Whole)];
+            // A new line has no actual until it is in the plan
+            LineActual?[] actual = [.. Enumerable.Range(1, MonthCount).Select(m => line is null ? null : actuals.ActualFor(id, categoryId, m, planned[m - 1]))];
             viewLines.Add(new RentalViewLine(
-                line.Id,
-                line.Name,
-                line.CategoryId,
-                line.Direction,
-                line.LineType,
+                id,
+                line?.Name ?? previewed!.Name,
+                categoryId,
+                line?.Direction ?? previewed!.Direction,
+                line?.LineType ?? previewed!.LineType,
                 now,
-                [.. Enumerable.Range(1, MonthCount).Select(m =>
-                    actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1])?.Amount * share[m - 1] / Whole)],
-                [.. Enumerable.Range(1, MonthCount).Select(m =>
-                    actuals.ActualFor(line.Id, line.CategoryId, m, planned[m - 1]) is { IsStandIn: true })],
-                now.SequenceEqual(was) ? null : was));
+                [.. actual.Select((a, i) => a?.Amount * share[i] / Whole)],
+                [.. actual.Select(a => a is { IsStandIn: true })],
+                now.SequenceEqual(was) ? null : was,
+                previewed?.ProposalId));
         }
 
         List<RentalViewMonth> months = [];
@@ -175,20 +194,12 @@ public sealed record RentalView(
         return new RentalView(rentalUnitId, viewLines, months);
     }
 
-    private static decimal[] PlannedMonths(Line line, PlanPreview? preview = null)
+    private static decimal[] PlannedMonths(Line line)
     {
         decimal[] planned = new decimal[MonthCount];
         foreach (PlannedAmount amount in line.PlannedAmounts)
         {
             planned[amount.Month - 1] = amount.Amount.Amount;
-        }
-
-        if (preview?.Lines.FirstOrDefault(l => l.Id == line.Id && !l.IsNew) is { } previewed)
-        {
-            foreach (PreviewedMonth month in previewed.Months)
-            {
-                planned[month.Month - 1] = month.Amount.Amount;
-            }
         }
 
         return planned;

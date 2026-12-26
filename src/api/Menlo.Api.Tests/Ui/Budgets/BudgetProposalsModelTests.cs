@@ -286,6 +286,7 @@ public sealed class BudgetProposalsModelTests
             2026,
             [new PlanCategoryDto(Guid.NewGuid(), "Home", null, true, [new PlanLineDto(rates, "Rates", LineDirection.Expense, [], 0m)])]);
         ProposedLineDto gym = new(Guid.NewGuid(), "Gym", LineDirection.Expense, LineType.Fixed, [], new BeneficiaryDto(Household: true), false);
+        RentalUnitDto cottage = new(Guid.NewGuid(), "Cottage");
         ProposalChangeDto[] changes =
         [
             new(Guid.NewGuid(), ProposalChangeKind.DatedChange, rates, 6, 1500m, null, null, null),
@@ -298,10 +299,12 @@ public sealed class BudgetProposalsModelTests
             new(Guid.NewGuid(), ProposalChangeKind.PayersChange, rates, 8, null, null, null, null, [new PayerDto(Guid.NewGuid(), 100)]),
             new(Guid.NewGuid(), ProposalChangeKind.Override, rates, 3, 9000m, null, null, null),
             new(Guid.NewGuid(), ProposalChangeKind.YearlyChange, rates, 7, null, 7m, null, null),
-            new(Guid.NewGuid(), ProposalChangeKind.SeasonalVariation, rates, null, 400m, null, null, null, null, [6, 7, 8])
+            new(Guid.NewGuid(), ProposalChangeKind.SeasonalVariation, rates, null, 400m, null, null, null, null, [6, 7, 8]),
+            new(Guid.NewGuid(), ProposalChangeKind.RentalShareChange, rates, 6, null, 30m, null, null, RentalUnitId: cottage.Id),
+            new(Guid.NewGuid(), ProposalChangeKind.RentalShareChange, rates, 6, null, 12.5m, null, null, RentalUnitId: Guid.NewGuid())
         ];
 
-        BudgetProposalItem item = BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan);
+        BudgetProposalItem item = BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan, rentalUnits: [cottage]);
         string[] texts = [.. item.Changes!.Select(c => c.Text.Replace('\u00A0', ' ').Replace('\u202F', ' '))];
 
         texts.ShouldBe(
@@ -316,7 +319,9 @@ public sealed class BudgetProposalsModelTests
             "Rates: who pays changes from August",
             "Rates: R 9 000.00 in March only",
             "Rates: +7% every year from July",
-            "Rates: +R 400.00 in June, July and August every year"
+            "Rates: +R 400.00 in June, July and August every year",
+            "Rates: 30% to Cottage from June",
+            "Rates: 12.5% to a rental unit from June"
         ]);
         item.Changes![0].TakeOutLabel.ShouldStartWith("Take out Rates");
         item.Changes[0].TakeOutLabel.ShouldEndWith("from New school");

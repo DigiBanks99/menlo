@@ -126,7 +126,7 @@ public sealed partial class Budget
                 List<int> shared =
                 [
                     .. other.Changes
-                        .Where(c => c.LineId == change.LineId && c.Kind != ProposalChangeKind.NewLine && c.ChangesPayers == change.ChangesPayers)
+                        .Where(c => c.LineId == change.LineId && c.Kind != ProposalChangeKind.NewLine && c.Aspect == change.Aspect)
                         .SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))
                         .Intersect(months)
                         .Order()
@@ -172,7 +172,7 @@ public sealed partial class Budget
                 Year,
                 currentMonth,
                 proposed.SeasonalVariations);
-        HashSet<int> changed = [.. changes.Where(c => !c.ChangesPayers).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
+        HashSet<int> changed = [.. changes.Where(c => c.Aspect == ProposalChangeAspect.Amounts).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
 
         List<PreviewedMonth> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
@@ -202,7 +202,8 @@ public sealed partial class Budget
 
         return new PreviewedLine(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, months)
         {
-            Payers = changes.Count > 0 ? PreviewPayers(line, changes, firstOpenMonth, triggerMonths) : []
+            Payers = changes.Count > 0 ? PreviewPayers(line, changes, firstOpenMonth, triggerMonths) : [],
+            RentalShares = PreviewRentalShares(line, changes, firstOpenMonth, triggerMonths)
         };
     }
 
@@ -242,7 +243,7 @@ public sealed partial class Budget
         IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
         List<(Line.PayerStart Start, bool Proposed)> starts = [.. line.PayerStarts(triggerMonths).Select(start => (start, false))];
-        foreach (ProposalChange change in changes.Where(c => c.ChangesPayers).OrderBy(c => c.Month).ThenBy(c => c.Position))
+        foreach (ProposalChange change in changes.Where(c => c.Aspect == ProposalChangeAspect.Payers).OrderBy(c => c.Month).ThenBy(c => c.Position))
         {
             int from = Math.Max(change.Month!.Value, firstOpenMonth);
             if (from <= PlanCalculator.MonthsInYear)
@@ -272,6 +273,37 @@ public sealed partial class Budget
         }
 
         return months;
+    }
+
+    // How much of a line, of the plan or new, each rental unit carries in each month with the rental shares staged for it
+    // on top of its own. Nothing when none is staged, so the stored shares stand
+    private static List<ProposedRentalShares> PreviewRentalShares(
+        Line? line,
+        IReadOnlyList<ProposalChange> changes,
+        int firstOpenMonth,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        if (!changes.Any(c => c.Aspect == ProposalChangeAspect.RentalShares))
+        {
+            return [];
+        }
+
+        List<RentalShare> dated = WithShares(line?.RentalShares ?? [], changes, firstOpenMonth);
+
+        return
+        [
+            .. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => new ProposedRentalShares(
+                month,
+                line is not null
+                    ? line.RentalSharesIn(month, dated, triggerMonths)
+                    :
+                    [
+                        .. dated.Select(share => share.RentalUnitId)
+                            .Distinct()
+                            .Select(unit => new RentalUnitShare(unit, Line.ShareIn(dated, [], triggerMonths, unit, month)))
+                            .Where(share => share.Percent != 0m)
+                    ]))
+        ];
     }
 
     private PreviewedLine PreviewNewLine(
@@ -326,7 +358,7 @@ public sealed partial class Budget
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
             ProposalChange? change = changes
-                .Where(c => c.ChangesPayers && Math.Max(c.Month!.Value, firstOpenMonth) <= month)
+                .Where(c => c.Aspect == ProposalChangeAspect.Payers && Math.Max(c.Month!.Value, firstOpenMonth) <= month)
                 .OrderByDescending(c => c.Month)
                 .ThenByDescending(c => c.Position)
                 .FirstOrDefault();
@@ -342,7 +374,8 @@ public sealed partial class Budget
             lineType,
             months)
         {
-            Payers = payers
+            Payers = payers,
+            RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, triggerMonths)
         };
     }
 

@@ -7,8 +7,8 @@ namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
 /// One change staged into a proposal: a dated change, an event line amount, an override of one month, a
-/// yearly change, a seasonal variation, a conditional change, a who-pays change or a new line. It has the same shape as
-/// the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
+/// yearly change, a seasonal variation, a conditional change, a who-pays change, a rental share or a
+/// new line. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
 public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 {
@@ -53,8 +53,8 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public LineId? LineId { get; private set; }
 
     /// <summary>
-    /// Gets the month, from 1 to 12, a dated change, a yearly change or a who-pays change starts in, or an event
-    /// amount or an override is planned in. It is empty for the other kinds.
+    /// Gets the month, from 1 to 12, a dated change, a yearly change, a who-pays change or a rental share starts
+    /// in, or an event amount or an override is planned in. It is empty for the other kinds.
     /// </summary>
     public int? Month { get; private set; }
 
@@ -76,7 +76,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 
     /// <summary>
     /// Gets the percentage a yearly change, a seasonal variation or a conditional change rises by, or falls by when
-    /// negative. It is empty for an amount and for the other kinds.
+    /// negative, or the share of the line a rental unit carries. It is empty for an amount and for the other kinds.
     /// </summary>
     public decimal? Percent { get; private set; }
 
@@ -140,10 +140,19 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public LineId? NewLineId => Kind == ProposalChangeKind.NewLine ? new LineId(Id.Value) : null;
 
     /// <summary>
-    /// Gets whether the change is to who pays for its line rather than to what the line plans. Changes to who pays and
-    /// changes to the plan never clash with each other.
+    /// Gets the rental unit a rental share belongs to. It is empty for the other kinds.
     /// </summary>
-    public bool ChangesPayers => Kind == ProposalChangeKind.PayersChange;
+    public RentalUnitId? RentalUnitId { get; private set; }
+
+    /// <summary>
+    /// Gets what about its line the change changes. Changes to different aspects of a line never clash with each other.
+    /// </summary>
+    public ProposalChangeAspect Aspect => Kind switch
+    {
+        ProposalChangeKind.PayersChange => ProposalChangeAspect.Payers,
+        ProposalChangeKind.RentalShareChange => ProposalChangeAspect.RentalShares,
+        _ => ProposalChangeAspect.Amounts
+    };
 
     /// <summary>
     /// Gets the line the change is about: a line it names, or the new line it is.
@@ -291,10 +300,28 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     }
 
     /// <summary>
+    /// Stages a rental unit's share of a line from a month onwards. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal static ProposalChange RentalShareChange(
+        ProposalId proposalId,
+        LineId lineId,
+        RentalUnitId rentalUnitId,
+        int month,
+        decimal percent) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.RentalShareChange)
+        {
+            LineId = lineId,
+            RentalUnitId = rentalUnitId,
+            Month = month,
+            Percent = percent
+        };
+
+    /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
     /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a yearly
     /// change from its month; a seasonal variation in its own months; a conditional change from its trigger's month, and
-    /// a who-pays change from its month. A new line changes no line of the plan, so it has none. A frozen month is never
+    /// a who-pays change or a rental share from its month. A new line changes no line of the plan, so it has none. A frozen month is never
     /// changed, so it is never among them.
     /// </summary>
     /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
@@ -309,7 +336,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         int? from = Kind switch
         {
             ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override
-                or ProposalChangeKind.YearlyChange or ProposalChangeKind.PayersChange => Month,
+                or ProposalChangeKind.YearlyChange or ProposalChangeKind.PayersChange or ProposalChangeKind.RentalShareChange => Month,
             ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
             _ => null
         };
@@ -334,6 +361,12 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// budget calls this.
     /// </summary>
     internal void ReplaceAmount(Money amount) => Amount = amount;
+
+    /// <summary>
+    /// Replaces the percentage of a rental share, such as the same line's and unit's in the same month. Only the budget
+    /// calls this.
+    /// </summary>
+    internal void ReplacePercent(decimal percent) => Percent = percent;
 
     /// <summary>
     /// Replaces the payers of a who-pays change, such as the same line's change in the same month. Only the budget
@@ -369,6 +402,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
             Amount = Amount,
             TriggerId = triggerId,
             Percent = Percent,
+            RentalUnitId = RentalUnitId,
             CategoryId = categoryId,
             LineName = LineName,
             Direction = Direction,

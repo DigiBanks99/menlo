@@ -84,6 +84,7 @@ internal static class BudgetProposalsEndpoints
         HttpContext context,
         [FromServices] BudgetProposalHandlers handlers,
         [FromServices] BudgetPlanHandlers plans,
+        [FromServices] RentalUnitHandlers rentalUnits,
         CancellationToken cancellationToken)
     {
         (ProposalDto? proposal, BudgetError? missing) = await FindAsync(year, proposalId, handlers, cancellationToken);
@@ -95,7 +96,7 @@ internal static class BudgetProposalsEndpoints
         BudgetPageState state = await BudgetWork.PageAsync(context, year, plans, handlers, cancellationToken);
         ProposalConflictDto? conflict = state.Plan?.Proposals?.FirstOrDefault(p => p.Id == proposalId)?.Conflict;
         return Render.Fragment<BudgetProposalRow>(
-            BudgetProposalItem.For(year, proposal, state.Work.Proposal?.Id == proposal.Id, state.On.Contains(proposalId), conflict, state.Plan));
+            BudgetProposalItem.For(year, proposal, state.Work.Proposal?.Id == proposal.Id, state.On.Contains(proposalId), conflict, state.Plan, await rentalUnits.ListAsync(cancellationToken)));
     }
 
     private static async Task<IResult> EditForm(

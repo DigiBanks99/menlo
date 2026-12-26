@@ -126,6 +126,67 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
     }
 
     [Test]
+    public async Task AMemberStagesABiggerShareAndSeesTheUnitsProfitMoveWhileThePlanStays()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        string unit = await RentedHomeAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("Bigger share"), TestContext.Current!.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on Bigger share");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+        await Expect(page.GetByTestId("budget-rail-panel")).ToHaveCountAsync(0);
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await ItShouldStageTheShare();
+
+        await page.GetByTestId("budget-view-button").ClickAsync();
+        await page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit }).ClickAsync();
+        ILocator net = page.GetByTestId("budget-month").Nth(4).GetByTestId("budget-net");
+        await ItShouldMoveTheUnitsProfit();
+
+        await page.GetByTestId("budget-work-stop").ClickAsync();
+        await ItShouldShowThePlansProfitAgain();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldStageTheShare()
+        {
+            ILocator panel = page.GetByTestId("budget-adjust-panel");
+            await panel.GetByTestId("adjust-action-rental-share").ClickAsync();
+            await panel.GetByTestId("adjust-rental-month").SelectOptionAsync("5");
+            await panel.GetByTestId("adjust-rental-unit").SelectOptionAsync(new SelectOptionValue { Label = unit });
+            await panel.GetByTestId("adjust-rental-percent").FillAsync("35");
+            await panel.GetByTestId("adjust-save").ClickAsync();
+            await Expect(page.GetByText($"Staged the rental share of Rates from May {year} into Bigger share.")).ToBeVisibleAsync();
+            await Expect(panel).ToHaveCountAsync(0);
+        }
+
+        // R1 600 less 35% of R4 000 is R200, where the plan has R400
+        async Task ItShouldMoveTheUnitsProfit()
+        {
+            await Expect(net).ToContainTextAsync(MoneyFormat.Rand(200m));
+            await Expect(net).ToContainTextAsync(MoneyFormat.Rand(400m));
+        }
+
+        async Task ItShouldShowThePlansProfitAgain()
+        {
+            await Expect(page.GetByTestId("budget-work-banner")).ToHaveCountAsync(0);
+            await Expect(net).Not.ToContainTextAsync(MoneyFormat.Rand(200m));
+            await Expect(net).ToContainTextAsync(MoneyFormat.Rand(400m));
+        }
+    }
+
+    [Test]
     public async Task AMemberSwitchesToTheTaxYearAndBackToTheGrid()
     {
         int year = TestYears.Next();

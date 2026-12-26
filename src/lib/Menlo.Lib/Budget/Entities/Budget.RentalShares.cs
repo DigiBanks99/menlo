@@ -73,4 +73,38 @@ public sealed partial class Budget
 
         return line.RentalShares.Single(share => share.RentalUnitId == rentalUnitId && share.FromMonth == fromMonth);
     }
+
+    // The dated shares of a line with a proposal's on top: each starts in its month, or in the first open month when it
+    // was staged earlier, replacing the unit's share that starts there. The later month wins, as it would at commit
+    private static List<RentalShare> WithShares(IEnumerable<RentalShare> stored, IEnumerable<ProposalChange> changes, int firstOpenMonth)
+    {
+        List<RentalShare> dated = [.. stored];
+        foreach (ProposalChange change in changes
+            .Where(c => c.Kind == ProposalChangeKind.RentalShareChange)
+            .OrderBy(c => c.Month)
+            .ThenBy(c => c.Position))
+        {
+            int from = Math.Max(change.Month!.Value, firstOpenMonth);
+            if (from <= PlanCalculator.MonthsInYear)
+            {
+                dated.RemoveAll(share => share.RentalUnitId == change.RentalUnitId && share.FromMonth == from);
+                dated.Add(new RentalShare(change.RentalUnitId!.Value, from, change.Percent!.Value));
+            }
+        }
+
+        return dated;
+    }
+
+    // Whether a line, of the plan or new in the proposal, would still have rental units carrying 100 percent or less of
+    // it in every month from a month to December, with a proposal's shares on top
+    private bool ProposedSharesFit(LineId lineId, IEnumerable<ProposalChange> changes, int firstOpenMonth, int fromMonth)
+    {
+        Line? line = _lines.Find(l => l.Id == lineId);
+
+        return Line.Fits(
+            WithShares(line?.RentalShares ?? [], changes, firstOpenMonth),
+            line?.TriggeredRentalShares ?? [],
+            TriggerMonths,
+            fromMonth);
+    }
 }

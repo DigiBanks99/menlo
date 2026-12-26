@@ -403,6 +403,86 @@ public sealed partial class Budget
     }
 
     /// <summary>
+    /// Stages the share of an expense line that belongs to a rental unit from a month onwards. Staging the same line,
+    /// unit and month again replaces the percentage. Unlike setting it in the plan, an earlier month than the current
+    /// one is allowed: a commit starts it in the current month. A share of 0 ends the unit's share.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal.</param>
+    /// <param name="rentalUnitId">The rental unit the share belongs to.</param>
+    /// <param name="fromMonth">The month, from 1 to 12, it starts in.</param>
+    /// <param name="percent">The percentage of the line, from 0 to 100.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="rentalUnits">The rental units, among those the share names, that exist.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal, or the reasons
+    /// <see cref="SetRentalShare"/> gives, other than a frozen month. The line's rental units are added up with the
+    /// proposal's other rental shares counted.</returns>
+    public Result<ProposalChange, BudgetError> StageRentalShare(
+        ProposalId proposalId,
+        LineId lineId,
+        RentalUnitId rentalUnitId,
+        int fromMonth,
+        decimal percent,
+        DateOnly currentMonth,
+        IReadOnlySet<RentalUnitId> rentalUnits)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(fromMonth);
+        }
+
+        if (percent is < 0m or > RentalShare.MaxPercent)
+        {
+            return new InvalidRentalShareError("A rental share is from 0 to 100 percent of the line.");
+        }
+
+        LineDirection? direction = _lines.Find(l => l.Id == lineId)?.Direction
+            ?? proposal.Changes.FirstOrDefault(c => c.NewLineId == lineId)?.Direction;
+        if (direction is null)
+        {
+            return new LineNotFoundError(lineId);
+        }
+
+        if (direction != LineDirection.Expense)
+        {
+            return new RentalShareNotExpenseError(lineId);
+        }
+
+        if (!rentalUnits.Contains(rentalUnitId))
+        {
+            return new RentalUnitNotFoundError(rentalUnitId);
+        }
+
+        ProposalChange change = ProposalChange.RentalShareChange(proposalId, lineId, rentalUnitId, fromMonth, percent);
+        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
+            c.Kind == ProposalChangeKind.RentalShareChange
+            && c.LineId == lineId
+            && c.RentalUnitId == rentalUnitId
+            && c.Month == fromMonth);
+        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
+        IEnumerable<ProposalChange> shares = proposal.Changes.Where(c => c.LineId == lineId && c != existing).Append(change);
+        if (!ProposedSharesFit(lineId, shares, firstOpenMonth, Math.Max(fromMonth, firstOpenMonth)))
+        {
+            return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
+        }
+
+        if (existing is not null)
+        {
+            existing.ReplacePercent(percent);
+            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
+            return existing;
+        }
+
+        return Stage(proposal, change);
+    }
+
+    /// <summary>
     /// Stages a new line: it exists only inside the proposal until the proposal is committed, so it can't conflict with
     /// anything. Changes staged afterwards name it by the new change's ID. Payslip lines and utility recovery lines
     /// can't be staged: they are added to the plan.

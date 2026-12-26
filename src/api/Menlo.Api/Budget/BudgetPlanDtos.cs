@@ -145,6 +145,8 @@ public sealed record PlanCategoryDto(
 /// <param name="TriggeredRentalShares">The line's triggered rental shares, earliest trigger month first.</param>
 /// <param name="Percentage">What the line plans as a percentage of its base each month, or <see langword="null"/> when it
 /// plans typed amounts.</param>
+/// <param name="RentalShares">In a preview, for a line whose rental shares a switched-on proposal changes, how much of it
+/// each rental unit carries in each of the twelve months, January first; otherwise <see langword="null"/>.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -164,7 +166,22 @@ public sealed record PlanLineDto(
     IReadOnlyList<PlanPayersDto>? Payers = null,
     IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
     IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
-    PercentageDto? Percentage = null);
+    PercentageDto? Percentage = null,
+    IReadOnlyList<PlanRentalSharesDto>? RentalShares = null);
+
+/// <summary>
+/// How much of a line its rental units carry in one month of a preview.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Shares">The rental units that carry some of it, each with its percentage.</param>
+public sealed record PlanRentalSharesDto(int Month, IReadOnlyList<RentalUnitShareDto> Shares);
+
+/// <summary>
+/// The percentage of a line a rental unit carries in a month.
+/// </summary>
+/// <param name="RentalUnitId">The rental unit.</param>
+/// <param name="Percent">The percentage of the line.</param>
+public sealed record RentalUnitShareDto(Guid RentalUnitId, decimal Percent);
 
 /// <summary>
 /// Who pays for a line in one month of a preview.
