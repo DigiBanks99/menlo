@@ -1,0 +1,20 @@
+@*
+    One choice of the "Who it is for" filter: a link to the page with that filter, and, for a beneficiary tag, a button
+    beside it that swaps this row for its rename form.
+*@
+<li class="budget-who__item">
+    <a class="budget-who__choice" href="@Model.Url" aria-current="@Model.AriaCurrent"
+       data-testid="budget-who-choice" @attributes="BudgetRegion.GoTo(Model.Url)">@Model.Name</a>
+    @if (Model.Rename is { } rename)
+    {
+        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+                   aria-label="@rename.Label" title="@rename.Label"
+                   hx-get="@rename.EditUrl" hx-target="closest li" hx-swap="outerHTML"
+                   data-testid="budget-tag-edit" />
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetWhoChoice Model { get; set; } = null!;
+}

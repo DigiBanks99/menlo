@@ -1,0 +1,34 @@
+@*
+    Renames a beneficiary tag, in place of its row. It answers 422 with this form again, and its errors; Cancel brings
+    the row back.
+*@
+<li data-testid="budget-tag-editing">
+    <form hx-put="@Model.Action" hx-target="closest li" hx-swap="outerHTML" novalidate
+          data-testid="budget-tag-edit-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="budget-tag-form-error">@problem</MnlAlert>
+                }
+                <MnlFormField Label="Name" For="@NameId" Error="@Model.Errors.For("name")"
+                              Hint="This changes the name in every year's budget.">
+                    <MnlInput Name="name" Id="@NameId" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              maxlength="100" autocomplete="off" data-testid="budget-tag-edit-name" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-tag-edit-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="budget-tag-edit-save">Save</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTagEditFormModel Model { get; set; } = null!;
+
+    private string NameId => $"tag-name-{Model.Id}";
+}
