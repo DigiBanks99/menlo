@@ -63,6 +63,32 @@ public sealed class BudgetWhoBrowserTests(PostgresApiFixture fixture, BrowserFix
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    public async Task AMemberRenamesATagAndTheLineFormOffersTheNewName()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        string tag = await TwoLinesAsync(app.Services, year);
+        string renamed = $"Child B {Guid.NewGuid():N}";
+        ILocator who = page.GetByTestId("budget-who");
+
+        await page.GotoAsync($"/budgets?year={year}&panel=who&open=all");
+        await who.GetByLabel($"Rename {tag}").ClickAsync();
+        await who.GetByTestId("budget-tag-edit-name").FillAsync(renamed);
+        await who.GetByTestId("budget-tag-edit-save").ClickAsync();
+        await Expect(who.GetByTestId("budget-who-choice").Filter(new() { HasText = renamed })).ToBeVisibleAsync();
+        await Expect(who.GetByTestId("budget-who-choice").Filter(new() { HasText = tag })).ToHaveCountAsync(0);
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-add-line").ClickAsync();
+        await Expect(page.GetByTestId("budget-line-panel").Locator("option").Filter(new() { HasText = renamed })).Not.ToHaveCountAsync(0);
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
     // A year with Rates for the household and School fees for a new tag; returns the tag's name
     private static async Task<string> TwoLinesAsync(IServiceProvider services, int year)
     {

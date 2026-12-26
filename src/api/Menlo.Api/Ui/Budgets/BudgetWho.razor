@@ -6,10 +6,7 @@
     <ul class="budget-who__list">
         @foreach (BudgetWhoChoice choice in Model.Choices)
         {
-            <li>
-                <a class="budget-who__choice" href="@choice.Url" aria-current="@choice.AriaCurrent"
-                   data-testid="budget-who-choice" @attributes="BudgetRegion.GoTo(choice.Url)">@choice.Name</a>
-            </li>
+            <BudgetWhoRow Model="choice" />
         }
     </ul>
 </nav>
