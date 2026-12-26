@@ -1,12 +1,15 @@
 @*
     The side rail's Year tools: the form that adds a category, "Copy to next year", which opens the year copy checklist
-    page, and the household's rental units.
+    page, the household's rental units, and the button that opens the panel to delete the year's budget.
 *@
 <MnlStack Gap="MnlGap.Lg" data-testid="budget-year-tools">
     <BudgetCategoryForm Model="AddCategory" />
     <MnlButton Href="@Model.CopyUrl" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Calendar"
                data-testid="budget-copy-link">@Model.CopyLabel</MnlButton>
     <BudgetRentalUnits Model="Model.RentalUnits" />
+    <MnlButton Variant="MnlButtonVariant.Destructive" Icon="MnlIconName.Trash"
+               hx-get="@Model.DeleteUrl" hx-target="@MnlPanel.HostSelector"
+               data-testid="budget-delete-open">@Model.DeleteLabel</MnlButton>
 </MnlStack>
 
 @code {

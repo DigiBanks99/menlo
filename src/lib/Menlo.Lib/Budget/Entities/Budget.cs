@@ -108,6 +108,26 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
     /// <returns>Nothing when the budget may be deleted, or why not: it has payments, or its year has started.</returns>
     public UnitResult<BudgetError> Delete(bool hasPayments, DateOnly currentMonth)
     {
+        UnitResult<BudgetError> allowed = CheckDelete(hasPayments, currentMonth);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
+        AddDomainEvent(new BudgetDeletedEvent(Id, Year));
+
+        return allowed;
+    }
+
+    /// <summary>
+    /// Checks whether <see cref="Delete"/> would delete the budget, and changes nothing. For showing why it can't before
+    /// anyone tries.
+    /// </summary>
+    /// <param name="hasPayments">Whether any of the budget's lines has a payment.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Nothing when the budget may be deleted, or why not: it has payments, or its year has started.</returns>
+    public UnitResult<BudgetError> CheckDelete(bool hasPayments, DateOnly currentMonth)
+    {
         if (hasPayments)
         {
             return new BudgetHasPaymentsError(Year);
@@ -118,8 +138,6 @@ public sealed partial class Budget : IAggregateRoot<BudgetId>, IHasDomainEvents,
         {
             return new BudgetYearStartedError(Year);
         }
-
-        AddDomainEvent(new BudgetDeletedEvent(Id, Year));
 
         return UnitResult.Success<BudgetError>();
     }

@@ -45,6 +45,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetPaymentPages();
         budgets.MapBudgetProposalPages();
         budgets.MapBudgetCopyPages();
+        budgets.MapBudgetDeletePages();
         budgets.MapBudgetRentalUnitPages();
 
         return app;

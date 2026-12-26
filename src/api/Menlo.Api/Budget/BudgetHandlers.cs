@@ -380,6 +380,33 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
         return deleted;
     }
 
+    /// <summary>
+    /// Reads what deleting a year's budget would take with it, and why it can't be deleted if it can't.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>What goes with the budget, or <see langword="null"/> when the year has no budget.</returns>
+    public async Task<BudgetDeletionDto?> GetDeletionAsync(int year, CancellationToken cancellationToken)
+    {
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return null;
+        }
+
+        bool hasPayments = await lineUsage.AnyHasPaymentsAsync([.. budget.Lines.Select(line => line.Id)], cancellationToken);
+        UnitResult<BudgetError> allowed = budget.CheckDelete(hasPayments, BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+
+        return new BudgetDeletionDto(
+            year,
+            budget.Categories.Count,
+            budget.Lines.Count,
+            budget.Payslips.Count,
+            budget.Triggers.Count,
+            budget.Proposals.Count,
+            allowed.IsFailure ? allowed.Error.Message : null);
+    }
+
     private static BudgetDto ToDto(BudgetAggregate budget) => ToDto(budget.Id.Value, budget.Year, budget.Categories);
 
     private static BudgetDto ToDto(Guid id, int year, IEnumerable<Category> categories)

@@ -167,6 +167,11 @@ internal static class BudgetWork
     public static string CantMark(ProposalDto proposal) =>
         $"Marking a trigger records what happened, so it can't go into a proposal. Stop working on {proposal.Name} first.";
 
+    /// <summary>Why a year's budget can't be deleted while a proposal in it is being worked on.</summary>
+    /// <param name="proposal">The proposal being worked on.</param>
+    public static string CantDelete(ProposalDto proposal) =>
+        $"Deleting a budget can't go into a proposal. Stop working on {proposal.Name} first.";
+
     // Without session middleware, as in a test host that leaves it out, nothing is kept
     private static ISession? SessionOf(HttpContext context) => context.Features.Get<ISessionFeature>()?.Session;
 

@@ -5,19 +5,31 @@ using System.Globalization;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// What the side rail's Year tools section shows: the way to copy the year to the next one, and the household's
-/// rental units.
+/// What the side rail's Year tools section shows: the way to copy the year to the next one, the household's rental
+/// units, and the way to delete the year's budget.
 /// </summary>
 /// <param name="CopyUrl">The address of the year copy checklist.</param>
 /// <param name="CopyLabel">The link's text, such as "Copy to 2027".</param>
 /// <param name="RentalUnits">The household's rental units, with the form that adds one.</param>
-public sealed record BudgetYearToolsModel(string CopyUrl, string CopyLabel, BudgetRentalUnitsModel RentalUnits)
+/// <param name="DeleteUrl">The address of the panel that deletes the year's budget.</param>
+/// <param name="DeleteLabel">The delete button's text, such as "Delete the 2027 budget".</param>
+public sealed record BudgetYearToolsModel(
+    string CopyUrl,
+    string CopyLabel,
+    BudgetRentalUnitsModel RentalUnits,
+    string DeleteUrl,
+    string DeleteLabel)
 {
     /// <summary>The section for a year.</summary>
     /// <param name="year">The calendar year.</param>
     /// <param name="rentalUnits">The household's rental units.</param>
     public static BudgetYearToolsModel For(int year, IReadOnlyList<RentalUnitDto> rentalUnits) =>
-        new(BudgetCopyPageModel.Url(year), $"Copy to {(year + 1).ToString(CultureInfo.InvariantCulture)}", BudgetRentalUnitsModel.For(rentalUnits));
+        new(
+            BudgetCopyPageModel.Url(year),
+            $"Copy to {(year + 1).ToString(CultureInfo.InvariantCulture)}",
+            BudgetRentalUnitsModel.For(rentalUnits),
+            BudgetDeletePanelModel.Url(year),
+            BudgetDeletePanelModel.Label(year));
 }
 
 /// <summary>
