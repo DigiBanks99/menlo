@@ -1945,6 +1945,94 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberSetsWhoPaysOnceSomethingHappensAndEachPayersViewFollowsTheTrigger()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        User first = await HomeWithLinesAsync(app.Services, year);
+        User second = await UserApiTestData.ProvisionUserAsync(
+            app.Services,
+            externalId: $"external-{Guid.NewGuid():N}",
+            email: $"member-{Guid.NewGuid():N}@menlo.app",
+            displayName: "Second Payer");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-triggered-payers").ClickAsync();
+        await panel.GetByTestId("adjust-triggered-payers-new-name").FillAsync("New job");
+        await panel.GetByTestId("adjust-triggered-payers-new-month").SelectOptionAsync("6");
+        await panel.GetByTestId("adjust-payer-percent").FillAsync("60");
+        await panel.GetByTestId("adjust-payer-add").ClickAsync();
+        await panel.GetByTestId("adjust-payer").Last.SelectOptionAsync(new SelectOptionValue { Value = second.Id.Value.ToString() });
+        await panel.GetByTestId("adjust-payer-percent").Last.FillAsync("40");
+        await Expect(panel.GetByTestId("adjust-payers-total")).ToHaveTextAsync("100%");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await Expect(page.GetByText("Saved who pays for Rates once New job happens.")).ToBeVisibleAsync();
+        await ItShouldSplitRatesFrom(6);
+
+        await page.GotoAsync($"/budgets?year={year}&panel=triggers&open=all");
+        await page.GetByTestId("budget-trigger-edit").ClickAsync();
+        await page.GetByTestId("budget-trigger-edit-month").SelectOptionAsync("8");
+        await page.GetByTestId("budget-trigger-edit-save").ClickAsync();
+        await Expect(page.GetByText("Saved New job.")).ToBeVisibleAsync();
+        await ItShouldSplitRatesFrom(8);
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        // Rates is R1 800 a month: all the first member's before the month, then split 60 to 40
+        async Task ItShouldSplitRatesFrom(int month)
+        {
+            await page.GotoAsync($"/budgets?year={year}&view={first.Id.Value}&open=all");
+            await Expect(rates.Nth(month - 2)).ToContainTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(month - 1)).ToContainTextAsync("1\u00a0080.00");
+            await page.GotoAsync($"/budgets?year={year}&view={second.Id.Value}&open=all");
+            await Expect(rates.Nth(month - 2)).Not.ToContainTextAsync("720.00");
+            await Expect(rates.Nth(month - 1)).ToContainTextAsync("720.00");
+        }
+    }
+
+    [Test]
+    [Arguments(390, 844, ColorScheme.Dark)]
+    [Arguments(1280, 900, ColorScheme.Light)]
+    public async Task TheTriggeredPayersFormFitsItsPanelAndKeepsItsStyles(int width, int height, ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = width, Height = height },
+            colorScheme: scheme);
+        IPage page = app.Page;
+        User member = await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            TriggerDto job = (await scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>()
+                .AddAsync(year, new AddTriggerRequest("A new job with a rather long name that could crowd the row", 6), cancellation)).Value;
+            (await plan.AddTriggeredPayersAsync(year, rates, new TriggeredPayersRequest(job.Id, [new PayerDto(member.Id.Value, 100)]), cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-triggered-payers").ClickAsync();
+
+        await ItShouldBeAStyledChangeList(panel.GetByTestId("adjust-triggered-payers-changes"));
+        await Expect(panel.GetByTestId("adjust-payer-row")).ToHaveCSSAsync("display", "grid");
+        await Expect(panel.GetByTestId("adjust-save")).ToBeVisibleAsync();
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        (await panel.GetByTestId("adjust-triggered-payers-trigger").EvaluateAsync<bool>("e => e.scrollWidth <= e.parentElement.clientWidth")).ShouldBeTrue();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task AMemberGivesAnEventLineAnAmountInOneMonthAndRemovesIt()
     {
         int year = TestYears.Next();

@@ -1,0 +1,38 @@
+@*
+    Changes who pays for one line once something happens: the payers and their shares from the month a trigger is expected,
+    moving with it. The trigger is picked from the year's triggers or added here. Changes of this kind the line already has
+    are listed first. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-triggered-payers-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            <BudgetAdjustTriggeredChanges Changes="Model.Changes" Label="Who pays once something happens on this line" Prefix="adjust-triggered-payers" />
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <BudgetAdjustTriggerFields Choice="Model.Choice" Errors="Model.Errors" Prefix="adjust-triggered-payers" />
+                <BudgetAdjustPayerRows Split="Model.Split" Errors="Model.Errors" />
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustTriggeredPayersFormModel Model { get; set; } = null!;
+}

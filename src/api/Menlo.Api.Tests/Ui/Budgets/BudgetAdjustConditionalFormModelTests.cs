@@ -30,9 +30,9 @@ public sealed class BudgetAdjustConditionalFormModelTests
 
         BudgetAdjustConditionalFormModel model = BudgetAdjustConditionalFormModel.For(Year, Line(), [school, job], July);
 
-        model.Triggers.Select(t => t.Label).ShouldBe(["New job, August 2027", "New school, October 2027", "A new trigger"]);
-        model.Triggers.Select(t => t.Value).ShouldBe([job.Id.ToString(), school.Id.ToString(), "new"]);
-        model.Trigger.ShouldBe(job.Id.ToString());
+        model.Choice.Triggers.Select(t => t.Label).ShouldBe(["New job, August 2027", "New school, October 2027", "A new trigger"]);
+        model.Choice.Triggers.Select(t => t.Value).ShouldBe([job.Id.ToString(), school.Id.ToString(), "new"]);
+        model.Choice.Trigger.ShouldBe(job.Id.ToString());
     }
 
     [Test]
@@ -40,8 +40,8 @@ public sealed class BudgetAdjustConditionalFormModelTests
     {
         BudgetAdjustConditionalFormModel model = BudgetAdjustConditionalFormModel.For(Year, Line(), [], July);
 
-        model.Triggers.Select(t => t.Value).ShouldBe(["new"]);
-        model.Trigger.ShouldBe("new");
+        model.Choice.Triggers.Select(t => t.Value).ShouldBe(["new"]);
+        model.Choice.Trigger.ShouldBe("new");
         model.Changes.ShouldBeEmpty();
     }
 
@@ -54,7 +54,7 @@ public sealed class BudgetAdjustConditionalFormModelTests
             [Trigger("Bonus", 9, TriggerState.Realized)],
             July);
 
-        model.Triggers[0].Label.ShouldBe("Bonus, September 2027 (happened)");
+        model.Choice.Triggers[0].Label.ShouldBe("Bonus, September 2027 (happened)");
     }
 
     [Test]
@@ -66,7 +66,7 @@ public sealed class BudgetAdjustConditionalFormModelTests
     {
         TriggerDto job = Trigger("New job", 8);
 
-        BudgetAdjustConditionalFormModel.For(Year, Line(), [job], July, trigger: picked).Trigger.ShouldBe(job.Id.ToString());
+        BudgetAdjustConditionalFormModel.For(Year, Line(), [job], July, trigger: picked).Choice.Trigger.ShouldBe(job.Id.ToString());
     }
 
     [Test]
@@ -74,7 +74,7 @@ public sealed class BudgetAdjustConditionalFormModelTests
     {
         TriggerDto job = Trigger("New job", 8);
 
-        BudgetAdjustConditionalFormModel.For(Year, Line(), [job], July, trigger: "new").Trigger.ShouldBe("new");
+        BudgetAdjustConditionalFormModel.For(Year, Line(), [job], July, trigger: "new").Choice.Trigger.ShouldBe("new");
     }
 
     [Test]
@@ -84,10 +84,10 @@ public sealed class BudgetAdjustConditionalFormModelTests
         BudgetAdjustConditionalFormModel bad = BudgetAdjustConditionalFormModel.For(Year, Line(), [], July, newMonth: "soon");
         BudgetAdjustConditionalFormModel chosen = BudgetAdjustConditionalFormModel.For(Year, Line(), [], July, newMonth: "11");
 
-        model.Months.Select(m => m.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
-        model.NewMonth.ShouldBe("7");
-        bad.NewMonth.ShouldBe("7");
-        chosen.NewMonth.ShouldBe("11");
+        model.Choice.Months.Select(m => m.Value).ShouldBe(["7", "8", "9", "10", "11", "12"]);
+        model.Choice.NewMonth.ShouldBe("7");
+        bad.Choice.NewMonth.ShouldBe("7");
+        chosen.Choice.NewMonth.ShouldBe("11");
     }
 
     [Test]
@@ -109,7 +109,7 @@ public sealed class BudgetAdjustConditionalFormModelTests
             kind: "amount",
             value: "1 5oo");
 
-        model.NewName.ShouldBe("  <b>Job</b>  ");
+        model.Choice.NewName.ShouldBe("  <b>Job</b>  ");
         model.Kind.ShouldBe("amount");
         model.Value.ShouldBe("1 5oo");
     }
@@ -121,7 +121,7 @@ public sealed class BudgetAdjustConditionalFormModelTests
 
         model.Errors.IsValid.ShouldBeTrue();
         model.Message.ShouldBeNull();
-        model.NewName.ShouldBeEmpty();
+        model.Choice.NewName.ShouldBeEmpty();
         model.Value.ShouldBeEmpty();
     }
 
@@ -131,8 +131,8 @@ public sealed class BudgetAdjustConditionalFormModelTests
         BudgetAdjustConditionalFormModel model = BudgetAdjustConditionalFormModel.For(Year, Line(), [], new DateOnly(Year + 1, 1, 1));
 
         model.Message.ShouldNotBeNull().ShouldContain("frozen");
-        model.Months.ShouldBeEmpty();
-        model.NewMonth.ShouldBeEmpty();
+        model.Choice.Months.ShouldBeEmpty();
+        model.Choice.NewMonth.ShouldBeEmpty();
     }
 
     [Test]
@@ -156,14 +156,14 @@ public sealed class BudgetAdjustConditionalFormModelTests
         ConditionalChangeDto amount = Change(school.Id, amount: -150m);
         PlanLineDto line = Line(percent, amount);
 
-        IReadOnlyList<BudgetAdjustConditionalChange> changes = BudgetAdjustConditionalFormModel.For(Year, line, [school, job], July).Changes;
+        IReadOnlyList<BudgetAdjustTriggeredChange> changes = BudgetAdjustConditionalFormModel.For(Year, line, [school, job], July).Changes;
 
         changes.Count.ShouldBe(2);
-        changes[0].Rate.ShouldBe("+10%");
+        changes[0].Text.ShouldBe("+10%");
         changes[0].When.ShouldBe("once New job happens, expected August 2027");
         changes[0].RemoveUrl.ShouldBe($"/budgets/{Year}/lines/{line.Id}/adjust/conditional/{percent.Id}");
         changes[0].RemoveLabel.ShouldBe("Remove the change that follows New job");
-        changes[1].Rate.ShouldBe("−R\u00a0150.00");
+        changes[1].Text.ShouldBe("−R\u00a0150.00");
         changes[1].When.ShouldBe("once New school happens, expected October 2027");
     }
 
@@ -172,9 +172,9 @@ public sealed class BudgetAdjustConditionalFormModelTests
     {
         ConditionalChangeDto orphan = Change(Guid.NewGuid(), percent: -5m);
 
-        BudgetAdjustConditionalChange change = BudgetAdjustConditionalFormModel.For(Year, Line(orphan), [], July).Changes.Single();
+        BudgetAdjustTriggeredChange change = BudgetAdjustConditionalFormModel.For(Year, Line(orphan), [], July).Changes.Single();
 
-        change.Rate.ShouldBe("-5%");
+        change.Text.ShouldBe("-5%");
         change.When.ShouldBe("once a trigger that has gone happens");
         change.RemoveLabel.ShouldBe("Remove the change that follows a trigger that has gone");
         change.RemoveUrl.ShouldEndWith(orphan.Id.ToString());

@@ -1011,6 +1011,8 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     [Arguments("yearly")]
     [Arguments("seasonal")]
     [Arguments("conditional")]
+    [Arguments("triggered-payers")]
+    [Arguments("triggered-rental-share")]
     [Arguments("event-amounts")]
     [Arguments("percentage")]
     [Arguments("clear-percentage")]
@@ -1018,6 +1020,8 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     [Arguments("remove-yearly")]
     [Arguments("remove-seasonal")]
     [Arguments("remove-conditional")]
+    [Arguments("remove-triggered-payers")]
+    [Arguments("remove-triggered-rental-share")]
     [Arguments("remove-event-amount")]
     [Arguments("add-line")]
     [Arguments("change-line")]
@@ -1046,6 +1050,8 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             "yearly" => (HttpMethod.Post, setup.AdjustUrl("yearly"), [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")]),
             "seasonal" => (HttpMethod.Post, setup.AdjustUrl("seasonal"), [new("months", "12"), new("kind", "percent"), new("value", "10")]),
             "conditional" => (HttpMethod.Post, setup.AdjustUrl("conditional"), [new("trigger", setup.Trigger.ToString()), new("kind", "percent"), new("value", "10")]),
+            "triggered-payers" => (HttpMethod.Post, setup.AdjustUrl("triggered-payers"), [new("trigger", setup.Trigger.ToString()), new("payerId", setup.Member.ToString()), new("payerPercent", "100")]),
+            "triggered-rental-share" => (HttpMethod.Post, setup.AdjustUrl("triggered-rental-share"), [new("trigger", setup.Trigger.ToString()), new("rentalUnitId", Guid.NewGuid().ToString()), new("percent", "30")]),
             "event-amounts" => (HttpMethod.Post, setup.AdjustUrl("event-amounts", setup.Service), [new("month", "10"), new("amount", "2 400.00")]),
             "percentage" => (HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{setup.Water}")]),
             "clear-percentage" => (HttpMethod.Delete, setup.AdjustUrl("percentage"), null),
@@ -1053,6 +1059,8 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             "remove-yearly" => (HttpMethod.Delete, setup.AdjustUrl($"yearly/{Guid.NewGuid()}"), null),
             "remove-seasonal" => (HttpMethod.Delete, setup.AdjustUrl($"seasonal/{Guid.NewGuid()}"), null),
             "remove-conditional" => (HttpMethod.Delete, setup.AdjustUrl($"conditional/{Guid.NewGuid()}"), null),
+            "remove-triggered-payers" => (HttpMethod.Delete, setup.AdjustUrl($"triggered-payers/{Guid.NewGuid()}"), null),
+            "remove-triggered-rental-share" => (HttpMethod.Delete, setup.AdjustUrl($"triggered-rental-share/{Guid.NewGuid()}"), null),
             "remove-event-amount" => (HttpMethod.Delete, setup.AdjustUrl("event-amounts/10", setup.Service), null),
             "add-line" => (HttpMethod.Post, lines, line),
             "change-line" => (HttpMethod.Put, $"{lines}/{setup.Rates}", line),

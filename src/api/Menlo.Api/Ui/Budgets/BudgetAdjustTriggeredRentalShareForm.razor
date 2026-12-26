@@ -1,0 +1,47 @@
+@*
+    Sets the share of an expense line that a rental unit carries once something happens: a percentage from the month a
+    trigger is expected, moving with it. The trigger is picked from the year's triggers or added here. Shares of this kind
+    the line already has are listed first. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-triggered-rental-share-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            <BudgetAdjustTriggeredChanges Changes="Model.Changes" Label="Rental shares once something happens on this line" Prefix="adjust-triggered-rental" />
+            @if (Model.Message is { } message)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-form-message">@message</MnlText>
+            }
+            else
+            {
+                <BudgetAdjustTriggerFields Choice="Model.Choice" Errors="Model.Errors" Prefix="adjust-triggered-rental" />
+                <MnlFormField Label="Rental unit" For="adjust-triggered-rental-unit" Error="@Model.Errors.For("rentalUnitId")">
+                    <MnlSelect Name="rentalUnitId" Id="adjust-triggered-rental-unit" Value="@Model.UnitId" Options="Model.Units"
+                               Invalid="@Model.Errors.Has("rentalUnitId")" data-testid="adjust-triggered-rental-unit" />
+                </MnlFormField>
+                <MnlFormField Label="Share of the line (%)" For="adjust-triggered-rental-percent" Error="@Model.Errors.For("percent")"
+                              Hint="The part of this line the unit carries. Enter 0 to end its share.">
+                    <MnlInput Name="percent" Id="adjust-triggered-rental-percent" Type="number" Value="@Model.Percent"
+                              Invalid="@Model.Errors.Has("percent")" min="0" max="100" step="any" inputmode="decimal"
+                              data-testid="adjust-triggered-rental-percent" />
+                </MnlFormField>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            @if (Model.Message is null)
+            {
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+            }
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustTriggeredRentalShareFormModel Model { get; set; } = null!;
+}

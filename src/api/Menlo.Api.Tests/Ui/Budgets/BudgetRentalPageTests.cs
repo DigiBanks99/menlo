@@ -158,6 +158,9 @@ public sealed class BudgetRentalPageTests(PostgresApiFixture fixture) : TestFixt
         expense.ByTestId("adjust-action-rental-share").TextContent.Trim().ShouldBe("Rental share from a month");
         expense.ByTestId("adjust-action-rental-share").GetAttribute("hx-get").ShouldBe($"/budgets/{setup.Year}/lines/{setup.Expense}/adjust/rental-share");
         recovery.FindByTestId("adjust-action-rental-share").ShouldBeNull();
+        expense.ByTestId("adjust-action-triggered-rental-share").TextContent.Trim().ShouldBe("Rental share once something happens");
+        recovery.FindByTestId("adjust-action-triggered-rental-share").ShouldBeNull();
+        recovery.ByTestId("adjust-action-triggered-payers").TextContent.Trim().ShouldBe("Who pays once something happens");
     }
 
     [Test]
