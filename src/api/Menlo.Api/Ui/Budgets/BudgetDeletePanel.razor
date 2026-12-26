@@ -1,0 +1,16 @@
+@*
+    The panel the Year tools' delete button opens: what goes with the year's budget, and the form that deletes it.
+*@
+<MnlPanel data-testid="budget-delete-panel">
+    <Header>
+        <MnlHeading Level="2" data-testid="budget-delete-title">@Model.Title</MnlHeading>
+    </Header>
+    <ChildContent>
+        <BudgetDeleteForm Model="Model.Form" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetDeletePanelModel Model { get; set; } = null!;
+}

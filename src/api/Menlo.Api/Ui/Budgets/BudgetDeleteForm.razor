@@ -1,0 +1,34 @@
+@*
+    Deletes a year's budget for good, once its year is typed. A wrong year answers 422 with this form again. A budget
+    that can't be deleted shows why in place of the form.
+*@
+@if (Model.Refusal is { } refusal)
+{
+    <MnlAlert Tone="MnlTone.Warning" data-testid="budget-delete-refused">@refusal</MnlAlert>
+}
+else
+{
+    <form hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="budget-delete-form">
+        <MnlFormLayout>
+            <ChildContent>
+                <MnlText data-testid="budget-delete-loses">@Model.Loses</MnlText>
+                <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-delete-keeps">@Model.Keeps</MnlText>
+                <MnlFormField Label="@Model.FieldLabel" For="budget-delete-year" Error="@Model.Errors.For("confirmYear")">
+                    <MnlInput Name="confirmYear" Id="budget-delete-year" Value="@Model.ConfirmYear"
+                              Invalid="@Model.Errors.Has("confirmYear")" inputmode="numeric" autocomplete="off"
+                              data-testid="budget-delete-year" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close data-testid="budget-delete-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Destructive" Icon="MnlIconName.Trash"
+                           data-testid="budget-delete-confirm">@Model.ButtonLabel</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetDeleteFormModel Model { get; set; } = null!;
+}

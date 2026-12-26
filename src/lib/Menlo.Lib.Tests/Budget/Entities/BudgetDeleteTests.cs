@@ -69,6 +69,21 @@ public sealed class BudgetDeleteTests
         void ItShouldAnnounceNothing() => budget.DomainEvents.ShouldNotContain(e => e is BudgetDeletedEvent);
     }
 
+    [Test]
+    [Arguments(false, 2026, 12, null)]
+    [Arguments(false, 2027, 1, null)]
+    [Arguments(false, 2027, 2, "Budget.YearStarted")]
+    [Arguments(true, 2026, 12, "Budget.HasPayments")]
+    public void CheckingSaysWhetherABudgetCanBeDeletedAndAnnouncesNothing(bool hasPayments, int year, int month, string? code)
+    {
+        BudgetAggregate budget = NewBudget();
+
+        UnitResult<BudgetError> result = budget.CheckDelete(hasPayments, new DateOnly(year, month, 1));
+
+        (result.IsFailure ? result.Error.Code : null).ShouldBe(code);
+        budget.DomainEvents.ShouldBeEmpty();
+    }
+
     private static BudgetAggregate NewBudget()
     {
         BudgetAggregate budget = BudgetAggregate.Create(Year).Value;

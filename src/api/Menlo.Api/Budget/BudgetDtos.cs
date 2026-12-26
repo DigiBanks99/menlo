@@ -109,3 +109,22 @@ public sealed record CopyChecklistDto(
     IReadOnlyList<TriggerDto> Triggers,
     IReadOnlyList<CopyChecklistLineDto> EventLines,
     IReadOnlyList<CopyChecklistLineDto> ZeroLines);
+
+/// <summary>
+/// What deleting a year's budget takes with it, for the page to show before anyone confirms.
+/// </summary>
+/// <param name="Year">The calendar year.</param>
+/// <param name="Categories">How many categories it has, subcategories included.</param>
+/// <param name="Lines">How many lines it has, each payslip's net pay included.</param>
+/// <param name="Payslips">How many payslips it has.</param>
+/// <param name="Triggers">How many triggers it has.</param>
+/// <param name="Proposals">How many proposals it has.</param>
+/// <param name="Refusal">Why it can't be deleted, or <see langword="null"/> when it can.</param>
+public sealed record BudgetDeletionDto(
+    int Year,
+    int Categories,
+    int Lines,
+    int Payslips,
+    int Triggers,
+    int Proposals,
+    string? Refusal);
