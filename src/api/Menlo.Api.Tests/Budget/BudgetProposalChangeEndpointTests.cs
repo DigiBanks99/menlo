@@ -527,6 +527,145 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     }
 
     [Test]
+    public async Task APercentageIsStagedPreviewedAndCommittedAndItsFollowerMovesWithIt()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        LineDto tithe = await AddLineAsync(client, year, s.Home.Id, s.Member, "Tithe", LineType.Fixed);
+        LineDto gift = await AddLineAsync(client, year, s.Home.Id, s.Member, "Gift", LineType.Fixed);
+        await FollowAsync(client, year, gift.Id, new PercentageValue(50m, tithe.Id));
+        PlanDto planBefore = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, Follow(tithe.Id, 12.5m, s.Water.Id));
+        ProposalChangeDto staged = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+        PlanLineDto[] preview = await PreviewedLinesAsync(client, year, s.Proposal.Id);
+        HttpResponseMessage commit = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        PlanLineDto[] committed = [.. (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines)];
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        staged.Kind.ShouldBe(ProposalChangeKind.PercentageChange);
+        staged.Percentage.ShouldBe(new PercentageDto(12.5m, s.Water.Id, null, "Water"));
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(staged);
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+        PlanLineDto previewed = preview.Single(l => l.Id == tithe.Id);
+        previewed.Percentage.ShouldBe(new PercentageDto(12.5m, s.Water.Id, null, "Water"));
+        previewed.Months.ShouldBe([0m, 0m, 0m, 0m, 62.5m, 62.5m, 62.5m, 62.5m, 62.5m, 62.5m, 62.5m, 62.5m]);
+        preview.Single(l => l.Id == gift.Id).Months[4].ShouldBe(31.25m);
+        commit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        committed.Single(l => l.Id == tithe.Id).ShouldSatisfyAllConditions(
+            l => l.Percentage.ShouldBe(previewed.Percentage),
+            l => l.Months.ShouldBe(previewed.Months));
+        committed.Single(l => l.Id == gift.Id).Months[4].ShouldBe(31.25m);
+    }
+
+    [Test]
+    public async Task ANullPercentageStagesALineBackToTypedAmounts()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        LineDto tithe = await AddLineAsync(client, year, s.Home.Id, s.Member, "Tithe", LineType.Fixed);
+        await FollowAsync(client, year, tithe.Id, new PercentageValue(10m, s.Water.Id));
+
+        HttpResponseMessage response = await client.PostAsync(
+            $"/api/budgets/{year}/proposals/{s.Proposal.Id}/changes",
+            new StringContent($$"""{"kind":"percentageChange","lineId":"{{tithe.Id}}","percentage":null}""", System.Text.Encoding.UTF8, "application/json"),
+            Cancellation);
+        await StagedAsync(client, year, s.Proposal.Id, Dated(tithe.Id, 8, 75m));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanLineDto previewed = (await PreviewedLinesAsync(client, year, s.Proposal.Id)).Single(l => l.Id == tithe.Id);
+        (await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation)).EnsureSuccessStatusCode();
+        PlanLineDto committed = (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines).Single(l => l.Id == tithe.Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        listed.Changes.ShouldNotBeNull()[0].ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.PercentageChange),
+            c => c.Percentage.ShouldBeNull());
+        previewed.Percentage.ShouldBeNull();
+        previewed.Months.Skip(4).ShouldBe([50m, 50m, 50m, 75m, 75m, 75m, 75m, 75m]);
+        committed.Percentage.ShouldBeNull();
+        committed.Months.ShouldBe(previewed.Months);
+    }
+
+    [Test]
+    public async Task ARefusedPercentageIsNeverStagedOrShown()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        LineDto tithe = await AddLineAsync(client, year, s.Home.Id, s.Member, "Tithe", LineType.Fixed);
+        await FollowAsync(client, year, tithe.Id, new PercentageValue(10m, s.Water.Id));
+        PayslipDto payslip = await AddPayslipAsync(client, year, s.Member);
+
+        (StageProposalChangeRequest Request, HttpStatusCode Status, string Code)[] refusals =
+        [
+            (new(ProposalChangeKind.PercentageChange, tithe.Id), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Follow(null, 10m, s.Water.Id), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Follow(tithe.Id, 101m, s.Water.Id), HttpStatusCode.BadRequest, "Budget.InvalidPercentage"),
+            (Follow(tithe.Id, 10m, null), HttpStatusCode.BadRequest, "Budget.InvalidPercentage"),
+            (Follow(Guid.NewGuid(), 10m, s.Water.Id), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (Follow(tithe.Id, 10m, Guid.NewGuid()), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (new(ProposalChangeKind.PercentageChange, tithe.Id, Percentage: new PercentageValue(10m, BasePayslipId: Guid.NewGuid())), HttpStatusCode.NotFound, "Budget.PayslipNotFound"),
+            (Follow(s.Service.Id, 10m, s.Water.Id), HttpStatusCode.UnprocessableEntity, "Budget.EventLineCannotFollow"),
+            (Follow(payslip.NetPay.Id, 10m, s.Water.Id), HttpStatusCode.UnprocessableEntity, "Budget.NetPayCannotFollow"),
+            (Follow(s.Water.Id, 10m, tithe.Id), HttpStatusCode.UnprocessableEntity, "Budget.PercentageCycle"),
+            (Dated(tithe.Id, 6, 100m), HttpStatusCode.UnprocessableEntity, "Budget.LineIsCalculated")
+        ];
+
+        List<string> problems = [];
+        foreach ((StageProposalChangeRequest request, HttpStatusCode status, string code) in refusals)
+        {
+            HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, request);
+            string text = await response.Content.ReadAsStringAsync(Cancellation);
+            if (response.StatusCode != status || !text.Contains($"\"{code}\"", StringComparison.Ordinal))
+            {
+                problems.Add($"{request}: expected {(int)status} {code}, got {(int)response.StatusCode} {text}");
+            }
+        }
+
+        problems.ShouldBeEmpty();
+        (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldNotBeNull().ShouldBeEmpty();
+        (await StoredChangeCountAsync(factory, year)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task ThePreviewNamesTheLineTwoProposalsWouldMakeFollowItself()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        LineDto tithe = await AddLineAsync(client, year, s.Home.Id, s.Member, "Tithe", LineType.Fixed);
+        ProposalDto other = await CreatedAsync(client, year, "Other");
+        await StagedAsync(client, year, s.Proposal.Id, Follow(tithe.Id, 10m, s.Water.Id));
+        await StagedAsync(client, year, other.Id, Follow(s.Water.Id, 10m, tithe.Id));
+
+        PlanDto together = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id}&proposals={other.Id}", Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation)).EnsureSuccessStatusCode();
+        PlanDto alone = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={other.Id}", Json, Cancellation)).ShouldNotBeNull();
+        HttpResponseMessage commit = await client.PostAsync($"/api/budgets/{year}/proposals/{other.Id}/commit", null, Cancellation);
+
+        together.Proposals.ShouldNotBeNull().Single(p => p.Id == other.Id).Conflict.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            c => c.Loop.ShouldBeTrue(),
+            c => c.ProposalName.ShouldBe("Move to the new school"),
+            c => c.LineName.ShouldBe("Water"));
+        alone.Proposals.ShouldNotBeNull().Single().Conflict.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            c => c.Loop.ShouldBeTrue(),
+            c => c.ProposalId.ShouldBeNull(),
+            c => c.LineName.ShouldBe("Water"));
+        commit.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await commit.Content.ReadAsStringAsync(Cancellation)).ShouldContain("Budget.PercentageCycle");
+    }
+
+    [Test]
     public async Task AWhoPaysChangeToANewLineOfTheProposalIsStagedPreviewedAndCommitted()
     {
         int year = TestYears.Next();
@@ -802,6 +941,9 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static StageProposalChangeRequest RentalShare(Guid? lineId, Guid? unitId, int? month, decimal? percent) =>
         new(ProposalChangeKind.RentalShareChange, lineId, month, Percent: percent, RentalUnitId: unitId);
 
+    private static StageProposalChangeRequest Follow(Guid? lineId, decimal rate, Guid? baseLineId) =>
+        new(ProposalChangeKind.PercentageChange, lineId, Percentage: new PercentageValue(rate, baseLineId));
+
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
 
@@ -837,6 +979,22 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         created.EnsureSuccessStatusCode();
         return (await created.Content.ReadFromJsonAsync<RentalUnitDto>(Json, Cancellation)).ShouldNotBeNull();
     }
+
+    private static async Task FollowAsync(HttpClient client, int year, Guid lineId, PercentageValue percentage) =>
+        (await client.PatchAsJsonAsync($"/api/budgets/{year}/lines/{lineId}", new { percentage = new { percentage.Rate, percentage.BaseLineId } }, Json, Cancellation))
+            .EnsureSuccessStatusCode();
+
+    private static async Task<PayslipDto> AddPayslipAsync(HttpClient client, int year, User member)
+    {
+        HttpResponseMessage added = await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/payslips", new CreatePayslipRequest(member.Id.Value, "Main job"), Cancellation);
+        added.EnsureSuccessStatusCode();
+        return (await added.Content.ReadFromJsonAsync<PayslipDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
+
+    private static async Task<PlanLineDto[]> PreviewedLinesAsync(HttpClient client, int year, Guid proposalId) =>
+        [.. (await client.GetFromJsonAsync<PlanDto>($"/api/budgets/{year}/plan?proposals={proposalId}", Json, Cancellation))
+            .ShouldNotBeNull().Categories.SelectMany(c => c.Lines)];
 
     private static string ChangeUrl(int year, Guid proposalId, Guid changeId) =>
         $"/api/budgets/{year}/proposals/{proposalId}/changes/{changeId}";

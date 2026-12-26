@@ -196,7 +196,7 @@ internal static class BudgetAdjustEndpoints
         string? rate = refresh ? query["rate"].ToString() : null;
         string? chosen = refresh ? query["base"].ToString() : null;
 
-        Result<PercentageFormDto, BudgetError> read = await lineHandlers.PercentageFormAsync(year, lineId, DraftOf(rate, chosen), cancellationToken);
+        Result<PercentageFormDto, BudgetError> read = await lineHandlers.PercentageFormAsync(year, lineId, DraftOf(rate, chosen), cancellationToken, working?.Id);
         return read.IsFailure
             ? Gone(context, read.Error)
             : Render.Fragment<BudgetAdjustPercentageForm>(BudgetAdjustPercentageFormModel.For(year, line, read.Value, rate, chosen));
@@ -242,8 +242,22 @@ internal static class BudgetAdjustEndpoints
 
         if (errors.IsValid && working is not null)
         {
-            // A proposal holds amounts, not a percentage: the plan changes behind no banner
-            errors = errors.AddForm(BudgetWork.CantHold("Changing a percentage", working));
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.PercentageChange, lineId, Percentage: new PercentageValue(rate, baseLine, basePayslip)),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Staged(context, $"Staged {line.Name} as {BudgetPercentageText.Of(staged.Value.Percentage!)} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError || staged.Error is LineNotFoundError gone && gone.LineId.Value == lineId)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = PercentageErrors(errors, staged.Error);
         }
         else if (errors.IsValid)
         {
@@ -266,19 +280,22 @@ internal static class BudgetAdjustEndpoints
                 return Gone(context, set.Error);
             }
 
-            errors = set.Error switch
-            {
-                InvalidPercentageError => errors.Add("rate", set.Error.Message),
-                LineNotFoundError or PayslipNotFoundError => errors.Add("base", set.Error.Message),
-                _ => errors.AddForm(set.Error.Message)
-            };
+            errors = PercentageErrors(errors, set.Error);
         }
 
-        Result<PercentageFormDto, BudgetError> read = await lineHandlers.PercentageFormAsync(year, lineId, null, cancellationToken);
+        Result<PercentageFormDto, BudgetError> read = await lineHandlers.PercentageFormAsync(year, lineId, null, cancellationToken, working?.Id);
         return read.IsFailure
             ? Gone(context, read.Error)
             : Render.Invalid<BudgetAdjustPercentageForm>(BudgetAdjustPercentageFormModel.For(year, line, read.Value, rateText, baseText, errors));
     }
+
+    // A refused percentage, on the field it is about
+    private static FormErrors PercentageErrors(FormErrors errors, BudgetError error) => error switch
+    {
+        InvalidPercentageError => errors.Add("rate", error.Message),
+        LineNotFoundError or PayslipNotFoundError => errors.Add("base", error.Message),
+        _ => errors.AddForm(error.Message)
+    };
 
     private static async Task<IResult> ClearPercentage(
         int year,
@@ -302,7 +319,7 @@ internal static class BudgetAdjustEndpoints
 
         if (working is not null)
         {
-            return Refused(context, BudgetWork.CantHold("Clearing a percentage", working));
+            return await ClearStagedPercentageAsync(context, year, line, working, proposalHandlers, lineHandlers, cancellationToken);
         }
 
         Result<LineDto, BudgetError> cleared = await lineHandlers.EditLineAsync(
@@ -316,6 +333,37 @@ internal static class BudgetAdjustEndpoints
                 .ClosePanel()
                 .Raise(UiEvents.BudgetChanged)
                 .NoContent(context)
+            : Gone(context, cleared.Error);
+    }
+
+    // A line the plan makes a percentage line is cleared in the proposal; one only the proposal does goes back to its own
+    // amounts by taking the change out
+    private static async Task<IResult> ClearStagedPercentageAsync(
+        HttpContext context,
+        int year,
+        PlanLineDto line,
+        ProposalDto working,
+        BudgetProposalHandlers proposalHandlers,
+        BudgetLineHandlers lineHandlers,
+        CancellationToken cancellationToken)
+    {
+        LineDto? stored = await lineHandlers.GetLineAsync(year, line.Id, cancellationToken);
+        ProposalChangeDto? staged = working.Changes?.FirstOrDefault(c => c.Kind == ProposalChangeKind.PercentageChange && c.LineId == line.Id);
+        if (stored?.Percentage is null && staged is not null)
+        {
+            UnitResult<BudgetError> takenOut = await proposalHandlers.TakeOutAsync(year, working.Id, staged.Id, cancellationToken);
+            return takenOut.IsSuccess
+                ? Staged(context, $"Took the percentage on {line.Name} out of {working.Name}.")
+                : Gone(context, takenOut.Error);
+        }
+
+        Result<ProposalChangeDto, BudgetError> cleared = await proposalHandlers.StageAsync(
+            year,
+            working.Id,
+            new StageProposalChangeRequest(ProposalChangeKind.PercentageChange, line.Id, Percentage: new PercentageValue(null, Clears: true)),
+            cancellationToken);
+        return cleared.IsSuccess
+            ? Staged(context, $"Staged {line.Name} as no longer a percentage into {working.Name}. Its amounts are typed again, from what it plans now.")
             : Gone(context, cleared.Error);
     }
 

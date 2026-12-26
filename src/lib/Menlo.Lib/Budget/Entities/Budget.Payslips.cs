@@ -209,6 +209,9 @@ public sealed partial class Budget
         }
 
         _payslips.Remove(payslip);
+
+        // A percentage a proposal staged to follow its gross has nothing left to follow
+        _proposals.ForEach(proposal => proposal.TakeOutPayslip(payslip.Id));
         AddDomainEvent(new PayslipRemovedEvent(Id, payslip.Id, payslip.OwnerId, payslip.Name));
 
         return UnitResult.Success<BudgetError>();

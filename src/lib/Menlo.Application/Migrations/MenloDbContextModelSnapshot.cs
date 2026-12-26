@@ -869,6 +869,19 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("numeric(9,4)")
                         .HasColumnName("percent");
 
+                    b.Property<Guid?>("PercentageBaseLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("percentage_base_line_id");
+
+                    b.Property<Guid?>("PercentageBasePayslipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("percentage_base_payslip_id");
+
+                    b.Property<decimal?>("PercentageRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("percentage_rate");
+
                     b.Property<int>("Position")
                         .HasColumnType("integer")
                         .HasColumnName("position");
@@ -918,6 +931,9 @@ namespace Menlo.Application.Migrations
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_proposal_changes_category_id");
 
+                    b.HasIndex("PercentageBasePayslipId")
+                        .HasDatabaseName("ix_proposal_changes_percentage_base_payslip_id");
+
                     b.HasIndex("ProposalId")
                         .HasDatabaseName("ix_proposal_changes_proposal_id");
 
@@ -934,6 +950,10 @@ namespace Menlo.Application.Migrations
                             t.HasCheckConstraint("ck_proposal_changes_month", "month IS NULL OR month BETWEEN 1 AND 12");
 
                             t.HasCheckConstraint("ck_proposal_changes_percent_or_amount", "percent IS NULL OR amount IS NULL");
+
+                            t.HasCheckConstraint("ck_proposal_changes_percentage_base", "(percentage_rate IS NULL AND percentage_base_line_id IS NULL AND percentage_base_payslip_id IS NULL) OR (percentage_rate IS NOT NULL AND (percentage_base_line_id IS NULL) <> (percentage_base_payslip_id IS NULL))");
+
+                            t.HasCheckConstraint("ck_proposal_changes_percentage_range", "percentage_rate IS NULL OR (percentage_rate >= 0 AND percentage_rate <= 100)");
                         });
                 });
 
@@ -2208,6 +2228,12 @@ namespace Menlo.Application.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_proposal_changes_categories_category_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.Payslip", null)
+                        .WithMany()
+                        .HasForeignKey("PercentageBasePayslipId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_proposal_changes_payslips_percentage_base_payslip_id");
 
                     b.HasOne("Menlo.Lib.Budget.Entities.Proposal", null)
                         .WithMany("Changes")

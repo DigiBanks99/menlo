@@ -516,9 +516,9 @@ public sealed partial class Budget
     private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth)
     {
         IReadOnlyList<PlannedAmount> written = ReplanOne(line, currentMonth);
-        foreach (Line follower in new PercentageGraph(_lines, _payslips).FollowersInOrder([line], includeRoots: false))
+        foreach (LineId follower in Graph().FollowersInOrder([line.Id], includeRoots: false))
         {
-            ReplanOne(follower, currentMonth);
+            ReplanOne(_lines.Find(l => l.Id == follower)!, currentMonth);
         }
 
         return written;
@@ -543,15 +543,16 @@ public sealed partial class Budget
     private static Money StoredAmount(Line line, int month) =>
         line.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount ?? Money.Zero(PlanCalculator.Currency);
 
+    private Money StoredAmount(LineId lineId, int month) =>
+        _lines.Find(l => l.Id == lineId) is { } line ? StoredAmount(line, month) : Money.Zero(PlanCalculator.Currency);
+
     // What a percentage's base plans for a month, as amountOf reads each line: a line's amount, an override included,
     // or a payslip's gross
-    private Money BaseAmountFor(Percentage percentage, int month, Func<Line, int, Money> amountOf)
+    private Money BaseAmountFor(Percentage percentage, int month, Func<LineId, int, Money> amountOf)
     {
         if (percentage.Base.LineId is { } lineId)
         {
-            return _lines.Find(l => l.Id == lineId) is { } baseLine
-                ? amountOf(baseLine, month)
-                : Money.Zero(PlanCalculator.Currency);
+            return amountOf(lineId, month);
         }
 
         Payslip? payslip = _payslips.Find(p => p.Id == percentage.Base.PayslipId);
@@ -561,10 +562,10 @@ public sealed partial class Budget
     }
 
     // What each of a payslip's lines plans for a month, as amountOf reads each line
-    private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month, Func<Line, int, Money> amountOf) =>
+    private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month, Func<LineId, int, Money> amountOf) =>
         _lines
             .Where(l => l.PayslipId == payslip.Id && l.PayslipKind is not null)
-            .Select(l => (l.PayslipKind!.Value, amountOf(l, month)));
+            .Select(l => (l.PayslipKind!.Value, amountOf(l.Id, month)));
 
     /// <summary>
     /// Reads a payslip's taxable income for each month of the year: its earnings plus company contributions, less

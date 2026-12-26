@@ -25,6 +25,14 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
             table.HasCheckConstraint("ck_proposal_changes_percent_or_amount", "percent IS NULL OR amount IS NULL");
             table.HasCheckConstraint("ck_proposal_changes_month", "month IS NULL OR month BETWEEN 1 AND 12");
             table.HasCheckConstraint("ck_proposal_changes_has_months", "months IS NULL OR cardinality(months) > 0");
+            table.HasCheckConstraint(
+                "ck_proposal_changes_percentage_range", "percentage_rate IS NULL OR (percentage_rate >= 0 AND percentage_rate <= 100)");
+
+            // A percentage follows a line or a payslip's gross, never both and never neither; one that clears has none of the three
+            table.HasCheckConstraint(
+                "ck_proposal_changes_percentage_base",
+                "(percentage_rate IS NULL AND percentage_base_line_id IS NULL AND percentage_base_payslip_id IS NULL) "
+                + "OR (percentage_rate IS NOT NULL AND (percentage_base_line_id IS NULL) <> (percentage_base_payslip_id IS NULL))");
         });
 
         builder.HasKey(change => change.Id);
@@ -75,6 +83,22 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
         builder.HasOne<RentalUnit>()
             .WithMany()
             .HasForeignKey(change => change.RentalUnitId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.Property(change => change.PercentageRate)
+            .HasPrecision(PercentPrecision, PercentScale)
+            .IsRequired(false);
+
+        // A line of the budget, or a new line staged in the same proposal, so no foreign key, as for the line above
+        builder.Property(change => change.PercentageBaseLineId)
+            .IsRequired(false);
+
+        builder.Property(change => change.PercentageBasePayslipId)
+            .IsRequired(false);
+
+        builder.HasOne<Payslip>()
+            .WithMany()
+            .HasForeignKey(change => change.PercentageBasePayslipId)
             .OnDelete(DeleteBehavior.NoAction);
 
         builder.Property(change => change.CategoryId)
@@ -148,5 +172,6 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
         builder.Ignore(change => change.NewLineId);
         builder.Ignore(change => change.Target);
         builder.Ignore(change => change.Aspect);
+        builder.Ignore(change => change.Percentage);
     }
 }

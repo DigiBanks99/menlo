@@ -167,9 +167,9 @@ public sealed partial class Budget
         if (percentages.Count > 0)
         {
             DateOnly january = new(next.Year, 1, 1);
-            foreach (Line follower in new PercentageGraph(next._lines, next._payslips).FollowersInOrder(percentages, includeRoots: true))
+            foreach (LineId follower in next.Graph().FollowersInOrder([.. percentages.Select(l => l.Id)], includeRoots: true))
             {
-                next.ReplanOne(follower, january);
+                next.ReplanOne(next._lines.Find(l => l.Id == follower)!, january);
             }
         }
 
@@ -179,7 +179,7 @@ public sealed partial class Budget
         {
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
             List<FoldedProposalChange> dismissedByFolding = CarryProposalChanges(
-                next.Id, proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories);
+                next.Id, proposal, proposalCopy, lines, payslips, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories);
 
             // A proposal that only touched lines dismissed at copy has nothing left to propose. One that only followed
             // triggers that have happened stays, empty, since it is where those changes go back. One that held
@@ -224,6 +224,7 @@ public sealed partial class Budget
         Proposal proposal,
         Proposal copy,
         IReadOnlyDictionary<LineId, Line> lines,
+        IReadOnlyDictionary<PayslipId, PayslipId> payslips,
         IReadOnlyDictionary<TriggerId, TriggerId> triggers,
         IReadOnlyDictionary<TriggerId, FoldedTriggerId> folded,
         IReadOnlyDictionary<CategoryId, CategoryId> categories)
@@ -249,10 +250,30 @@ public sealed partial class Budget
                 continue;
             }
 
-            LineId target = change.LineId!.Value;
-            LineId? carriedLine = newLines.TryGetValue(target, out ProposalChangeId newLine) ? new LineId(newLine.Value)
-                : lines.TryGetValue(target, out Line? line) ? line.Id
+            LineId? CarriedLine(LineId id) => newLines.TryGetValue(id, out ProposalChangeId newLine) ? new LineId(newLine.Value)
+                : lines.TryGetValue(id, out Line? line) ? line.Id
                 : null;
+
+            LineId? carriedLine = CarriedLine(change.LineId!.Value);
+
+            // A percentage follows next year's copy of its base; one whose base isn't carried has nothing to follow
+            Percentage? carriedPercentage = null;
+            if (change.Percentage is { } percentage)
+            {
+                PercentageBase? mapped = percentage.Base switch
+                {
+                    { LineId: { } baseLine } when CarriedLine(baseLine) is { } nextBase => PercentageBase.OfLine(nextBase),
+                    { PayslipId: { } basePayslip } when payslips.TryGetValue(basePayslip, out PayslipId copied) => PercentageBase.OfPayslip(copied),
+                    _ => null
+                };
+                if (mapped is null)
+                {
+                    continue;
+                }
+
+                carriedPercentage = Percentage.Restore(percentage.Rate, mapped);
+            }
+
             TriggerId? carriedTrigger = null;
             if (change.TriggerId is { } trigger)
             {
@@ -271,7 +292,7 @@ public sealed partial class Budget
 
             if (carriedLine is { } carriedTarget)
             {
-                copy.CarryChange(change.CopyToNextYear(copy.Id, carriedTarget, carriedTrigger, null, ProposalChangeId.NewId()));
+                copy.CarryChange(change.CopyToNextYear(copy.Id, carriedTarget, carriedTrigger, null, ProposalChangeId.NewId(), carriedPercentage));
             }
         }
 

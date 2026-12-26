@@ -783,37 +783,47 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
     /// <summary>
     /// Turns what the line has planned beneath any override into typed amounts, so that clearing its percentage leaves
-    /// the plan where it is: from the first open month on, one dated change for each run of equal months, and no
-    /// yearly changes, conditional changes or seasonal variations left over to move them. Frozen months keep what they
-    /// planned. Only the budget calls this, once it has checked its rules.
+    /// the plan where it is: the amounts of <see cref="TypedFrom"/>, and no yearly changes, conditional changes or
+    /// seasonal variations left over to move them. Frozen months keep what they planned. Only the budget calls this,
+    /// once it has checked its rules.
     /// </summary>
-    /// <param name="year">The calendar year of the budget.</param>
-    /// <param name="currentMonth">The current month.</param>
-    internal void TypeOpenMonths(int year, DateOnly currentMonth)
+    /// <param name="firstOpenMonth">The first open month. After December there is nothing left to type.</param>
+    internal void TypeOpenMonths(int firstOpenMonth)
     {
-        List<int> open = [.. Enumerable.Range(1, PlanCalculator.MonthsInYear)
-            .Where(month => BudgetCalendar.StateOf(year, month, currentMonth) != BudgetMonthState.Frozen)];
-        if (open.Count == 0)
+        if (firstOpenMonth > PlanCalculator.MonthsInYear)
         {
             return;
         }
 
-        _changes.RemoveAll(change => change.Month >= open[0]);
+        List<DatedChange> typed = [.. TypedFrom(firstOpenMonth).Where(change => change.Month >= firstOpenMonth)];
+        _changes.RemoveAll(change => change.Month >= firstOpenMonth);
+        _changes.AddRange(typed);
         _yearlyChanges.Clear();
         _conditionalChanges.Clear();
         _seasonalVariations.Clear();
+    }
 
+    /// <summary>
+    /// The dated changes the line has when what it planned beneath any override becomes typed amounts: its own before
+    /// the first open month, then one for each run of equal months. Nothing on the line changes.
+    /// </summary>
+    /// <param name="firstOpenMonth">The first open month.</param>
+    internal IReadOnlyList<DatedChange> TypedFrom(int firstOpenMonth)
+    {
+        List<DatedChange> typed = [.. _changes.Where(change => change.Month < firstOpenMonth)];
         Money? previous = null;
-        foreach (int month in open)
+        for (int month = firstOpenMonth; month <= PlanCalculator.MonthsInYear; month++)
         {
             Money planned = _plannedAmounts.Find(p => p.Month == month)?.CalculatedAmount ?? Money.Zero(PlanCalculator.Currency);
             if (previous is null || previous.Value.Amount != planned.Amount)
             {
-                _changes.Add(new DatedChange(month, planned));
+                typed.Add(new DatedChange(month, planned));
             }
 
             previous = planned;
         }
+
+        return typed;
     }
 
     /// <summary>

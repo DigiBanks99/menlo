@@ -179,9 +179,11 @@ public static class BudgetProposalEndpoints
             BudgetNotFoundError => BudgetEndpoints.Problem(staged.Error, "The year has no budget", StatusCodes.Status404NotFound),
             ProposalNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such proposal", StatusCodes.Status404NotFound),
             LineNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such line", StatusCodes.Status404NotFound),
+            PayslipNotFoundError => BudgetEndpoints.Problem(staged.Error, "The percentage's base isn't in the budget", StatusCodes.Status404NotFound),
             TriggerNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
             EventAmountMonthFrozenError or OverrideMonthFrozenError or YearlyChangeMonthFrozenError or SeasonalVariationMonthsFrozenError
-                or RentalShareNotExpenseError or RentalUnitNotFoundError or LineIsCalculatedError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
+                or RentalShareNotExpenseError or RentalUnitNotFoundError or EventLineCannotFollowError or NetPayCannotFollowError
+                or PercentageCycleError or LineIsCalculatedError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
                 or PayerNotAMemberError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
                 BudgetEndpoints.Problem(staged.Error, "The change can't be staged", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(staged.Error, "The change can't be staged", StatusCodes.Status400BadRequest)

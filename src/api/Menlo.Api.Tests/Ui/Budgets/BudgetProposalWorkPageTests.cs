@@ -763,6 +763,103 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         (await setup.ChangesAsync()).ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task APercentageIsStagedAndTheFormAndThePanelStartFromIt()
+    {
+        await using Setup setup = await SetupAsync();
+        PlanDto before = await setup.PlanAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{setup.Water}")]);
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("percentage"))).DocumentAsync();
+        IHtmlDocument watersForm = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("percentage", setup.Water))).DocumentAsync();
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"/budgets/{setup.Year}/lines/{setup.Rates}/adjust")).DocumentAsync();
+        IHtmlDocument page = await setup.PageAsync("&panel=proposals");
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Toast(saved).ShouldBe("Staged Rates as 10% of Water into New school.");
+        Raised(saved, "budget-changed").ShouldBeTrue();
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        form.ByTestId("adjust-percentage-current-text").TextContent.ShouldBe("10% of Water");
+        ((IHtmlSelectElement)watersForm.ByTestId("adjust-percentage-base")).Options.Select(o => o.TextContent).ShouldNotContain("Home > Rates");
+        panel.ByTestId("adjust-action-percentage").TextContent.Trim().ShouldBe("Its percentage");
+        panel.FindByTestId("adjust-action-from-month").ShouldBeNull();
+        IElement[] amounts = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(amounts[6].ByTestId("budget-line-now").TextContent).ShouldContain("30.00");
+        page.ByTestId("budget-proposal-change-text").TextContent.Trim().ShouldBe("Rates: 10% of Water");
+    }
+
+    [Test]
+    public async Task APercentageOfALineNewInTheProposalIsOfferedPreviewedAndStaged()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        Guid gym = (await setup.StageNewLineAsync("Gym")).LineId!.Value;
+        await setup.Client.HtmxAsync(HttpMethod.Post, setup.AdjustUrl("from-month", gym), [new("fromMonth", "7"), new("amount", "400.00")]);
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(
+            HttpMethod.Get, $"{setup.AdjustUrl("percentage")}?refresh=1&rate=50&base=line:{gym}")).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "50"), new("base", $"line:{gym}")]);
+        IHtmlDocument page = await setup.PageAsync();
+
+        Plain(form.ByTestId("adjust-percentage-preview").TextContent).ShouldContain("it plans R 200.00 (50% of Gym)");
+        Toast(saved).ShouldBe("Staged Rates as 50% of Gym into New school.");
+        Plain(LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")[6].ByTestId("budget-line-now").TextContent).ShouldContain("200.00");
+    }
+
+    [Test]
+    public async Task ClearingAPercentageThePlanHoldsIsStagedAndOneOnlyTheProposalHoldsIsTakenOut()
+    {
+        await using Setup setup = await SetupAsync();
+        (await setup.Client.HtmxAsync(HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{setup.Water}")]))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage staged = await setup.Client.HtmxAsync(HttpMethod.Delete, setup.AdjustUrl("percentage"));
+        ProposalChangeDto change = (await setup.ChangesAsync()).ShouldHaveSingleItem();
+        IHtmlDocument page = await setup.PageAsync("&panel=proposals");
+        Guid gym = (await setup.StageNewLineAsync("Gym")).LineId!.Value;
+        await setup.Client.HtmxAsync(HttpMethod.Post, setup.AdjustUrl("percentage", gym), [new("rate", "10"), new("base", $"line:{setup.Water}")]);
+        HttpResponseMessage takenOut = await setup.Client.HtmxAsync(HttpMethod.Delete, setup.AdjustUrl("percentage", gym));
+
+        Toast(staged).ShouldBe("Staged Rates as no longer a percentage into New school. Its amounts are typed again, from what it plans now.");
+        change.Kind.ShouldBe(ProposalChangeKind.PercentageChange);
+        change.Percentage.ShouldBeNull();
+        page.ByTestId("budget-proposal-change-text").TextContent.Trim().ShouldBe("Rates: no longer a percentage");
+        (await setup.LineAsync(setup.Rates)).Percentage.ShouldNotBeNull();
+        Toast(takenOut).ShouldBe("Took the percentage on Gym out of New school.");
+        (await setup.ChangesAsync()).Select(c => c.Kind).ShouldBe([ProposalChangeKind.PercentageChange, ProposalChangeKind.NewLine]);
+    }
+
+    [Test]
+    public async Task ARefusedPercentageStaysInTheFormAndStagesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage tooMuch = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "130"), new("base", $"line:{setup.Water}")]);
+        HttpResponseMessage unknown = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{Guid.NewGuid()}")]);
+        HttpResponseMessage itself = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{setup.Rates}")]);
+        HttpResponseMessage gone = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl("percentage", Guid.NewGuid()), [new("rate", "10"), new("base", $"line:{setup.Water}")]);
+
+        tooMuch.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((IHtmlInputElement)(await tooMuch.DocumentAsync()).ByTestId("adjust-percentage-rate")).Value.ShouldBe("130");
+        (await tooMuch.DocumentAsync()).FindByTestId("error-adjust-percentage-rate").ShouldNotBeNull();
+        unknown.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await unknown.DocumentAsync()).FindByTestId("error-adjust-percentage-base").ShouldNotBeNull();
+        itself.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await itself.DocumentAsync()).FindByTestId("budget-adjust-form-error").ShouldNotBeNull();
+        gone.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ToastTone(gone).ShouldBe("error");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
     // ---- Saves a proposal can't hold are refused ----
 
     [Test]
@@ -855,6 +952,8 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     [Arguments("seasonal")]
     [Arguments("conditional")]
     [Arguments("event-amounts")]
+    [Arguments("percentage")]
+    [Arguments("clear-percentage")]
     [Arguments("remove-override")]
     [Arguments("remove-yearly")]
     [Arguments("remove-seasonal")]
@@ -885,6 +984,8 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             "seasonal" => (HttpMethod.Post, setup.AdjustUrl("seasonal"), [new("months", "12"), new("kind", "percent"), new("value", "10")]),
             "conditional" => (HttpMethod.Post, setup.AdjustUrl("conditional"), [new("trigger", setup.Trigger.ToString()), new("kind", "percent"), new("value", "10")]),
             "event-amounts" => (HttpMethod.Post, setup.AdjustUrl("event-amounts", setup.Service), [new("month", "10"), new("amount", "2 400.00")]),
+            "percentage" => (HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{setup.Water}")]),
+            "clear-percentage" => (HttpMethod.Delete, setup.AdjustUrl("percentage"), null),
             "remove-override" => (HttpMethod.Delete, setup.AdjustUrl("one-month/9"), null),
             "remove-yearly" => (HttpMethod.Delete, setup.AdjustUrl($"yearly/{Guid.NewGuid()}"), null),
             "remove-seasonal" => (HttpMethod.Delete, setup.AdjustUrl($"seasonal/{Guid.NewGuid()}"), null),

@@ -7,8 +7,8 @@ namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
 /// One change staged into a proposal: a dated change, an event line amount, an override of one month, a
-/// yearly change, a seasonal variation, a conditional change, a who-pays change, a rental share or a
-/// new line. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
+/// yearly change, a seasonal variation, a conditional change, a who-pays change, a rental share, a
+/// percentage or a new line. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
 public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 {
@@ -143,6 +143,32 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// Gets the rental unit a rental share belongs to. It is empty for the other kinds.
     /// </summary>
     public RentalUnitId? RentalUnitId { get; private set; }
+
+    /// <summary>
+    /// Gets the rate of a percentage the line would plan each month, from 0 to 100. It is empty for a change that clears
+    /// the line's percentage and for the other kinds.
+    /// </summary>
+    public decimal? PercentageRate { get; private set; }
+
+    /// <summary>
+    /// Gets the line a percentage follows: a line of the budget, or a new line staged in the same proposal.
+    /// </summary>
+    public LineId? PercentageBaseLineId { get; private set; }
+
+    /// <summary>
+    /// Gets the payslip whose gross pay a percentage follows.
+    /// </summary>
+    public PayslipId? PercentageBasePayslipId { get; private set; }
+
+    /// <summary>
+    /// Gets the percentage of its base the line would plan each month. It is empty for a change that clears the line's
+    /// percentage and for the other kinds.
+    /// </summary>
+    public Percentage? Percentage => PercentageRate is { } rate
+        ? Percentage.Restore(
+            rate,
+            PercentageBaseLineId is { } lineId ? PercentageBase.OfLine(lineId) : PercentageBase.OfPayslip(PercentageBasePayslipId!.Value))
+        : null;
 
     /// <summary>
     /// Gets what about its line the change changes. Changes to different aspects of a line never clash with each other.
@@ -318,10 +344,21 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         };
 
     /// <summary>
+    /// Stages a line's percentage of a base, or, when it is <see langword="null"/>, clears it. Only the budget calls
+    /// this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange PercentageChange(ProposalId proposalId, LineId lineId, Percentage? percentage)
+    {
+        ProposalChange change = new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.PercentageChange) { LineId = lineId };
+        change.ReplacePercentage(percentage);
+        return change;
+    }
+
+    /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
     /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a yearly
-    /// change from its month; a seasonal variation in its own months; a conditional change from its trigger's month, and
-    /// a who-pays change or a rental share from its month. A new line changes no line of the plan, so it has none. A frozen month is never
+    /// change from its month; a seasonal variation in its own months; a conditional change from its trigger's month,
+    /// a who-pays change or a rental share from its month, and a percentage in every open month. A new line changes no line of the plan, so it has none. A frozen month is never
     /// changed, so it is never among them.
     /// </summary>
     /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
@@ -337,6 +374,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         {
             ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override
                 or ProposalChangeKind.YearlyChange or ProposalChangeKind.PayersChange or ProposalChangeKind.RentalShareChange => Month,
+            ProposalChangeKind.PercentageChange => firstOpenMonth,
             ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
             _ => null
         };
@@ -369,6 +407,16 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     internal void ReplacePercent(decimal percent) => Percent = percent;
 
     /// <summary>
+    /// Replaces the percentage of a line, or clears it. Only the budget calls this.
+    /// </summary>
+    internal void ReplacePercentage(Percentage? percentage)
+    {
+        PercentageRate = percentage?.Rate;
+        PercentageBaseLineId = percentage?.Base.LineId;
+        PercentageBasePayslipId = percentage?.Base.PayslipId;
+    }
+
+    /// <summary>
     /// Replaces the payers of a who-pays change, such as the same line's change in the same month. Only the budget
     /// calls this.
     /// </summary>
@@ -387,12 +435,14 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// <param name="triggerId">Next year's copy of the trigger the change follows, when it follows one.</param>
     /// <param name="categoryId">Next year's copy of the category a new line sits in, when it is one.</param>
     /// <param name="newId">The ID of the copy, which a new line's copy is known by.</param>
+    /// <param name="percentage">The percentage of next year's copy of its base, when it is one.</param>
     internal ProposalChange CopyToNextYear(
         ProposalId proposalId,
         LineId? lineId,
         TriggerId? triggerId,
         CategoryId? categoryId,
-        ProposalChangeId newId)
+        ProposalChangeId newId,
+        Percentage? percentage = null)
     {
         ProposalChange copy = new(newId, proposalId, Kind)
         {
@@ -413,6 +463,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
             BeneficiaryTagId = BeneficiaryTagId
         };
         copy._payers.AddRange(_payers.Select(payer => payer with { }));
+        copy.ReplacePercentage(percentage);
         return copy;
     }
 

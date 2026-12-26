@@ -52,7 +52,7 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
+        if (IsCalculated(proposal.Changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -234,7 +234,7 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
+        if (IsCalculated(proposal.Changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -344,7 +344,7 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
+        if (IsCalculated(proposal.Changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -389,7 +389,7 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
+        if (IsCalculated(proposal.Changes, lineId))
         {
             return new LineIsCalculatedError(lineId);
         }
@@ -483,6 +483,48 @@ public sealed partial class Budget
     }
 
     /// <summary>
+    /// Stages what a line plans as a percentage of a base each month, or that it no longer does. There is one for each
+    /// line in a proposal: staging another replaces it. It is checked against the plan with the proposal's own
+    /// percentages on top.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal.</param>
+    /// <param name="percentage">The percentage, whose base can be a new line staged in the proposal, or
+    /// <see langword="null"/> to clear the line's percentage.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal, or the reasons
+    /// <see cref="SetPercentage"/> gives.</returns>
+    public Result<ProposalChange, BudgetError> StagePercentage(ProposalId proposalId, LineId lineId, Percentage? percentage)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        if (percentage is not null && StagedPercentageProblem(proposal.Changes, lineId, percentage) is { } problem)
+        {
+            return problem;
+        }
+
+        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
+            c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId);
+        if (existing is not null)
+        {
+            existing.ReplacePercentage(percentage);
+            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
+            return existing;
+        }
+
+        return Stage(proposal, ProposalChange.PercentageChange(proposalId, lineId, percentage));
+    }
+
+    /// <summary>
     /// Stages a new line: it exists only inside the proposal until the proposal is committed, so it can't conflict with
     /// anything. Changes staged afterwards name it by the new change's ID. Payslip lines and utility recovery lines
     /// can't be staged: they are added to the plan.
@@ -529,7 +571,7 @@ public sealed partial class Budget
 
     /// <summary>
     /// Takes a change out of a proposal: it leaves the proposal and nothing else. Taking out a new line also takes out
-    /// the changes staged to it, which have nothing left to change.
+    /// the changes staged to it, which have nothing left to change, and the percentages that follow it.
     /// </summary>
     /// <param name="proposalId">The proposal.</param>
     /// <param name="proposalChangeId">The change.</param>
