@@ -118,6 +118,46 @@ public sealed class BudgetTriggerProposalTests
         f.Budget.RemoveTrigger(job).IsSuccess.ShouldBeTrue();
     }
 
+    [Test]
+    public void TheRefusalNamesTheLinesAndProposalsThatUseTheTrigger()
+    {
+        Fixture f = NewFixture();
+        TriggerId job = f.Budget.AddTrigger("New job", 9, May2027).Value.Id;
+        f.Budget.StageTriggerChange(f.Proposal.Id, job, null, 10, May2027).IsSuccess.ShouldBeTrue();
+        string moved = Refusal();
+
+        Proposal cut = f.Budget.CreateProposal("Cut back").Value;
+        f.Budget.StageTriggerChange(cut.Id, job, "Better job", null, May2027).IsSuccess.ShouldBeTrue();
+        string both = Refusal();
+
+        f.Budget.AddConditionalChange(f.Water.Id, job, 10m, null, May2027).IsSuccess.ShouldBeTrue();
+        f.Budget.AddTriggeredPayers(f.Rates.Id, job, [new Payer(Ben, 100)], May2027, Members).IsSuccess.ShouldBeTrue();
+        string linesToo = Refusal();
+
+        f.Budget.AddTriggeredPayers(f.Tithe.Id, job, [new Payer(Ben, 100)], May2027, Members).IsSuccess.ShouldBeTrue();
+        string threeLines = Refusal();
+
+        moved.ShouldBe("New job can't be removed yet: the proposal Move uses it. Remove those first.");
+        both.ShouldBe("New job can't be removed yet: the proposals Cut back and Move use it. Remove those first.");
+        linesToo.ShouldBe(
+            "New job can't be removed yet: changes on Rates and Water follow it, and the proposals Cut back and Move use it. Remove those first.");
+        threeLines.ShouldStartWith("New job can't be removed yet: changes on Rates, Tithe and Water follow it, and");
+
+        string Refusal() => f.Budget.RemoveTrigger(job).Error.ShouldBeOfType<TriggerHasEffectsError>().Message;
+    }
+
+    [Test]
+    public void TheRefusalNamesAProposalWithAStagedChangeThatFollowsTheTrigger()
+    {
+        Fixture f = NewFixture();
+        f.Budget.StageTriggeredPayers(f.Proposal.Id, f.Water.Id, f.School.Id, [new Payer(Ben, 100)], Members).IsSuccess.ShouldBeTrue();
+
+        TriggerHasEffectsError refused = f.Budget.RemoveTrigger(f.School.Id).Error.ShouldBeOfType<TriggerHasEffectsError>();
+
+        refused.LineNames.ShouldBeEmpty();
+        refused.ProposalNames.ShouldBe(["Move"]);
+    }
+
     // ---- preview
 
     [Test]

@@ -2,6 +2,8 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Integration.Users;
+using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
@@ -73,7 +75,7 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
     }
 
     [Test]
-    public async Task ATriggerThatHappenedHasOnlyTheNotHappenedButton()
+    public async Task ATriggerThatHappenedHasNotHappenedInPlaceOfEditAndHappened()
     {
         await using Setup setup = await SetupAsync();
         TriggerDto trigger = await setup.AddAsync("New job", 9);
@@ -420,7 +422,98 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
     }
 
     [Test]
-    public async Task ATriggerThatHasGoneCannotBeEditedMovedOrMarkedAsHappened()
+    [Arguments("Expected")]
+    [Arguments("Overdue")]
+    [Arguments("Happened")]
+    public async Task AMemberRemovesATriggerInAnyStateAndNoAmountChanges(string state)
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.AddLineAsync("Salary");
+        TriggerDto trigger = await setup.AddAsync("New job", 8);
+        if (state == "Happened")
+        {
+            (await setup.Client.PostAsync($"/api/budgets/{setup.Year}/triggers/{trigger.Id}/realize", null, Cancellation)).EnsureSuccessStatusCode();
+        }
+
+        await using Setup now = await setup.AtAsync(state == "Overdue" ? 10 : 7);
+        string before = await now.PlannedAsync();
+        IElement row = (await now.PageAsync()).ByTestId("budget-trigger");
+        IElement remove = row.ByTestId("budget-trigger-remove");
+
+        HttpResponseMessage response = await now.Client.HtmxAsync(HttpMethod.Delete, remove.GetAttribute("hx-delete")!);
+
+        row.ByTestId("budget-trigger-state").TextContent.Trim().ShouldBe(state);
+        remove.GetAttribute("aria-label").ShouldBe("Remove New job");
+        remove.GetAttribute("hx-confirm").ShouldBe("Remove New job? This can't be undone.");
+        Toast(response).ShouldBe(("success", "Removed New job."));
+        response.Triggers().ShouldContain("budget-changed");
+        (await now.ListAsync()).ShouldBeEmpty();
+        (await now.PlannedAsync()).ShouldBe(before);
+    }
+
+    [Test]
+    public async Task ATriggerStillUsedIsNotRemovedAndTheToastNamesWhatUsesIt()
+    {
+        await using Setup setup = await SetupAsync();
+        Guid salary = await setup.AddLineAsync("Salary");
+        TriggerDto followed = await setup.AddAsync("New job", 9);
+        TriggerDto proposed = await setup.AddAsync("New school", 9);
+        await setup.PostAsync($"lines/{salary}/conditional-changes", new ConditionalChangeRequest(followed.Id, 10m, null));
+        await setup.ProposeMoveAsync("Move in June", proposed.Id);
+        string before = await setup.PlanAsync();
+
+        HttpResponseMessage line = await setup.RemoveAsync(followed.Id);
+        HttpResponseMessage proposal = await setup.RemoveAsync(proposed.Id);
+
+        Toast(line).ShouldBe(("error", "New job can't be removed yet: changes on Salary follow it. Remove those first."));
+        Toast(proposal).ShouldBe(("error", "New school can't be removed yet: the proposal Move in June uses it. Remove those first."));
+        line.Triggers().ShouldNotContain("budget-changed");
+        (await setup.PlanAsync()).ShouldBe(before);
+        (await setup.ListAsync()).Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task ATriggerIsNotRemovedWhileAProposalIsWorkedOn()
+    {
+        await using Setup setup = await SetupAsync();
+        TriggerDto trigger = await setup.AddAsync("New job", 9);
+        TriggerDto moved = await setup.AddAsync("New school", 9);
+        Guid proposal = await setup.ProposeMoveAsync("Move in June", moved.Id);
+        (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/proposals/{proposal}/work")).EnsureSuccessStatusCode();
+        string before = await setup.PlanAsync();
+        string proposals = await setup.ProposalsAsync();
+
+        HttpResponseMessage refused = await setup.RemoveAsync(trigger.Id);
+        string after = await setup.PlanAsync();
+        string proposalsAfter = await setup.ProposalsAsync();
+        (await setup.Client.DeleteAsync($"/api/budgets/{setup.Year}/proposals/{proposal}", Cancellation)).EnsureSuccessStatusCode();
+        HttpResponseMessage lost = await setup.RemoveAsync(trigger.Id);
+
+        Toast(refused).ShouldBe(
+            ("error", "Removing a trigger can't go into a proposal. Stop working on Move in June to remove it from the plan."));
+        after.ShouldBe(before);
+        proposalsAfter.ShouldBe(proposals);
+        lost.Triggers().ShouldContain("nothing was saved");
+        (await setup.ListAsync()).Count.ShouldBe(2);
+    }
+
+    [Test]
+    public async Task ATriggerNewInAProposalHasNoRemoveButton()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.AddAsync("New job", 8);
+        Guid proposal = (await setup.PostAsync<ProposalDto>("proposals", new CreateProposalRequest("Move in June"))).Id;
+        (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/proposals/{proposal}/work")).EnsureSuccessStatusCode();
+        (await setup.Client.HtmxAsync(HttpMethod.Post, $"/budgets/{setup.Year}/triggers", [new("name", "New school"), new("month", "9")])).EnsureSuccessStatusCode();
+
+        IElement[] rows = [.. (await setup.PageAsync()).ByTestId("budget-triggers-list").QuerySelectorAll("[data-testid='budget-trigger']")];
+
+        rows.Select(row => (row.ByTestId("budget-trigger-name").TextContent.Trim(), row.FindByTestId("budget-trigger-remove") is not null))
+            .ShouldBe([("New job", true), ("New school", false)]);
+    }
+
+    [Test]
+    public async Task ATriggerThatHasGoneCannotBeEditedMovedMarkedOrRemoved()
     {
         await using Setup setup = await SetupAsync();
         string url = $"/budgets/{setup.Year}/triggers/{Guid.NewGuid()}";
@@ -431,7 +524,9 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
         HttpResponseMessage realize = await setup.Client.HtmxAsync(HttpMethod.Post, $"{url}/realize");
         HttpResponseMessage notHappened = await setup.Client.HtmxAsync(HttpMethod.Post, $"{url}/not-happened");
 
-        foreach (HttpResponseMessage response in new[] { edit, row, update, realize, notHappened })
+        HttpResponseMessage remove = await setup.Client.HtmxAsync(HttpMethod.Delete, url);
+
+        foreach (HttpResponseMessage response in new[] { edit, row, update, realize, notHappened, remove })
         {
             using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
@@ -457,11 +552,20 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
             await client.HtmxAsync(HttpMethod.Get, $"{url}/{id}"),
             await client.HtmxAsync(HttpMethod.Get, $"{url}/{id}/edit"),
             await client.HtmxAsync(HttpMethod.Put, $"{url}/{id}", [new("name", "Job"), new("month", "9")]),
+            await client.HtmxAsync(HttpMethod.Delete, $"{url}/{id}"),
             await client.HtmxAsync(HttpMethod.Post, $"{url}/{id}/realize"),
             await client.HtmxAsync(HttpMethod.Post, $"{url}/{id}/not-happened")
         ];
 
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NotFound);
+    }
+
+    // The tone and message of a response's toast
+    private static (string? Tone, string? Message) Toast(HttpResponseMessage response)
+    {
+        using JsonDocument triggers = JsonDocument.Parse(response.Triggers());
+        JsonElement toast = triggers.RootElement.GetProperty("mnl:toast");
+        return (toast.TryGetProperty("tone", out JsonElement tone) ? tone.GetString() : null, toast.GetProperty("message").GetString());
     }
 
     // A new year's budget, with the clock on the 15th of a month of that year
@@ -492,6 +596,54 @@ public sealed class BudgetTriggerPageTests(PostgresApiFixture fixture) : TestFix
 
         public async Task<IReadOnlyList<TriggerDto>> ListAsync() =>
             (await client.GetFromJsonAsync<IReadOnlyList<TriggerDto>>($"/api/budgets/{year}/triggers", Cancellation))!;
+
+        public Task<HttpResponseMessage> RemoveAsync(Guid triggerId) =>
+            client.HtmxAsync(HttpMethod.Delete, $"/budgets/{year}/triggers/{triggerId}");
+
+        public async Task<IHtmlDocument> PageAsync() =>
+            await (await client.GetAsync($"/budgets?year={year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
+
+        public Task<string> PlanAsync() => client.GetStringAsync($"/api/budgets/{year}/plan", Cancellation);
+
+        public Task<string> ProposalsAsync() => client.GetStringAsync($"/api/budgets/{year}/proposals", Cancellation);
+
+        // What the plan's categories and lines hold, without its triggers
+        public async Task<string> PlannedAsync()
+        {
+            using JsonDocument plan = JsonDocument.Parse(await PlanAsync());
+            return plan.RootElement.GetProperty("categories").GetRawText();
+        }
+
+        // An income line that plans R20 000 a month, in a category of its own
+        public async Task<Guid> AddLineAsync(string name)
+        {
+            User member = await UserApiTestData.ProvisionUserAsync(
+                factory.Services, externalId: $"external-{Guid.NewGuid():N}", email: $"member-{Guid.NewGuid():N}@menlo.app", displayName: "Trigger Member");
+            CategoryDto category = await PostAsync<CategoryDto>("categories", new AddCategoryRequest($"{name} category"));
+            LineDto line = await PostAsync<LineDto>(
+                "lines",
+                new AddLineRequest(category.Id, name, LineDirection.Income, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)));
+            await PostAsync("commits", new CommitRequest(7, [new LineAmountDto(line.Id, 20_000m)]));
+            return line.Id;
+        }
+
+        // A proposal that moves a trigger to October
+        public async Task<Guid> ProposeMoveAsync(string name, Guid triggerId)
+        {
+            ProposalDto proposal = await PostAsync<ProposalDto>("proposals", new CreateProposalRequest(name));
+            await PostAsync($"proposals/{proposal.Id}/changes", new StageProposalChangeRequest(ProposalChangeKind.TriggerChange, Month: 10, TriggerId: triggerId));
+            return proposal.Id;
+        }
+
+        public async Task PostAsync(string path, object body) =>
+            (await client.PostAsJsonAsync($"/api/budgets/{year}/{path}", body, Cancellation)).EnsureSuccessStatusCode();
+
+        public async Task<T> PostAsync<T>(string path, object body)
+        {
+            HttpResponseMessage response = await client.PostAsJsonAsync($"/api/budgets/{year}/{path}", body, Cancellation);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<T>(Cancellation))!;
+        }
 
         // Another app over the same database, with the clock at a different time
         public async Task<Setup> AtAsync(int month, int yearsLater = 0)

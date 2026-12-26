@@ -80,6 +80,8 @@ public sealed record BudgetTriggersModel(
 /// <param name="ProposedLabel">"New in the proposal" for a trigger that exists only in a proposal; otherwise null.</param>
 /// <param name="WasName">The name the plan has when a proposal renames it, or null.</param>
 /// <param name="WasMonthName">The month the plan has when a proposal moves it, or null.</param>
+/// <param name="Remove">The button that removes it from the plan, or null for a trigger that isn't the plan's: one new in a
+/// proposal, or one carried as happened.</param>
 public sealed record BudgetTriggerItem(
     Guid Id,
     string Name,
@@ -97,7 +99,8 @@ public sealed record BudgetTriggerItem(
     bool CanRealize = false,
     string? ProposedLabel = null,
     string? WasName = null,
-    string? WasMonthName = null)
+    string? WasMonthName = null,
+    BudgetTriggerRemoval? Remove = null)
 {
     /// <summary>A trigger of the plan that no proposal changes.</summary>
     public static PreviewTriggerDto AsStored(TriggerDto trigger) => new(trigger, null, trigger.Name, trigger.ExpectedMonth);
@@ -136,7 +139,8 @@ public sealed record BudgetTriggerItem(
             !realized && !isNew,
             isNew ? "New in the proposal" : null,
             previewed.StoredName is { } name && name != trigger.Name ? name : null,
-            previewed.StoredMonth is { } month && month != trigger.ExpectedMonth ? BudgetPlanFormModel.MonthName(year, month) : null);
+            previewed.StoredMonth is { } month && month != trigger.ExpectedMonth ? BudgetPlanFormModel.MonthName(year, month) : null,
+            isNew ? null : new BudgetTriggerRemoval(url, $"Remove {trigger.Name}", $"Remove {trigger.Name}? This can't be undone."));
     }
 
     /// <summary>The list row for a trigger the budget folded in as happened: it can only be put back.</summary>
@@ -155,6 +159,14 @@ public sealed record BudgetTriggerItem(
             string.Empty,
             "Not happened");
 }
+
+/// <summary>
+/// The button that removes a trigger.
+/// </summary>
+/// <param name="Url">The address that removes it.</param>
+/// <param name="Label">The button's accessible name.</param>
+/// <param name="Confirm">What the browser asks first.</param>
+public sealed record BudgetTriggerRemoval(string Url, string Label, string Confirm);
 
 /// <summary>
 /// The form that adds a trigger: a name and the month it is expected in.

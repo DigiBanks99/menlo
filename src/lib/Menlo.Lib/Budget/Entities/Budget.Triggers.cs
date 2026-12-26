@@ -204,7 +204,8 @@ public sealed partial class Budget
 
     /// <summary>
     /// Removes a trigger from the budget, for good. A trigger that has effects can't go: conditional changes, triggered
-    /// who-pays changes and triggered rental shares have to be removed first.
+    /// who-pays changes, triggered rental shares and the proposals' changes that use it have to be removed first. The
+    /// refusal names the lines and proposals.
     /// </summary>
     /// <param name="triggerId">The trigger to remove.</param>
     /// <returns>Nothing on success, or why it can't be removed: the budget has no such trigger, or effects still follow
@@ -217,16 +218,20 @@ public sealed partial class Budget
             return new TriggerNotFoundError(triggerId);
         }
 
-        if (_lines.Exists(l => l.HasEffectsOf(triggerId))
-            || _proposals.Exists(p => p.Changes.Any(c => c.TriggerId == triggerId)))
+        string[] lines = Names(_lines.Where(l => l.HasEffectsOf(triggerId)).Select(l => l.Name));
+        string[] proposals = Names(_proposals.Where(p => p.Changes.Any(c => c.TriggerId == triggerId)).Select(p => p.Name));
+        if (lines.Length > 0 || proposals.Length > 0)
         {
-            return new TriggerHasEffectsError(triggerId);
+            return new TriggerHasEffectsError(triggerId, trigger.Name, lines, proposals);
         }
 
         _triggers.Remove(trigger);
         AddDomainEvent(new TriggerRemovedEvent(Id, triggerId));
 
         return UnitResult.Success<BudgetError>();
+
+        static string[] Names(IEnumerable<string> names) =>
+            [.. names.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     private UnitResult<BudgetError> CheckTriggerMonth(int month, DateOnly currentMonth)
