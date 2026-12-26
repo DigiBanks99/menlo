@@ -221,6 +221,7 @@ public sealed class BudgetTriggerEffectEndpointTests(PostgresApiFixture fixture)
         HttpResponseMessage removed = await client.DeleteAsync($"/api/budgets/{year}/triggers/{s.Trigger.Id}", Cancellation);
 
         await ItShouldBeRefused(refused, HttpStatusCode.Conflict, "Budget.TriggerHasEffects");
+        (await refused.Content.ReadAsStringAsync(Cancellation)).ShouldContain("Remove those first.");
         removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 

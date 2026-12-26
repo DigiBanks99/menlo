@@ -1,6 +1,7 @@
 @*
     One trigger in the list: its name, its month and state, and, while it is still expected, buttons to edit it and to
     mark it as happened, or, once it has happened, a "Not happened" button that puts it back. The edit button swaps this row for its form.
+    A trigger of the plan also has a button that removes it once the browser's question is answered.
     A trigger a proposal adds says so, and one it moves or renames shows what the plan has struck through.
 *@
 <li class="budget-triggers__item" data-testid="budget-trigger" data-state="@Model.StateLabel.ToLowerInvariant()">
@@ -25,7 +26,7 @@
         }
     </span>
     <MnlBadge Tone="Model.StateTone" Size="MnlSize.Sm" data-testid="budget-trigger-state">@Model.StateLabel</MnlBadge>
-    @if (Model.CanEdit || Model.CanRealize)
+    @if (Model.CanEdit || Model.CanRealize || Model.CanPutBack || Model.Remove is not null)
     {
         <span class="budget-triggers__actions">
             @if (Model.CanEdit)
@@ -42,15 +43,20 @@
                            hx-post="@Model.RealizeUrl" hx-swap="none"
                            data-testid="budget-trigger-realize" />
             }
-        </span>
-    }
-    else if (Model.CanPutBack)
-    {
-        <span class="budget-triggers__actions">
-            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Undo"
-                       aria-label="@Model.NotHappenedLabel" title="@Model.NotHappenedLabel"
-                       hx-post="@Model.NotHappenedUrl" hx-swap="none"
-                       data-testid="budget-trigger-not-happened" />
+            @if (Model.CanPutBack)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Undo"
+                           aria-label="@Model.NotHappenedLabel" title="@Model.NotHappenedLabel"
+                           hx-post="@Model.NotHappenedUrl" hx-swap="none"
+                           data-testid="budget-trigger-not-happened" />
+            }
+            @if (Model.Remove is { } remove)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                           aria-label="@remove.Label" title="@remove.Label"
+                           hx-delete="@remove.Url" hx-confirm="@remove.Confirm" hx-swap="none"
+                           data-testid="budget-trigger-remove" />
+            }
         </span>
     }
 </li>

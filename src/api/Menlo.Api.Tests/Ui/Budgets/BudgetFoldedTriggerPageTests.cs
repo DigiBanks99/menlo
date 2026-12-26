@@ -43,6 +43,7 @@ public sealed class BudgetFoldedTriggerPageTests(PostgresApiFixture fixture) : T
         rows.Select(r => r.ByTestId("budget-trigger-name").TextContent.Trim()).ShouldBe(["Bonus", "New school"]);
         rows.Select(r => r.ByTestId("budget-trigger-month").TextContent.Trim()).ShouldBe([$"August {year + 1}", $"October {year + 1}"]);
         rows.ShouldAllBe(r => r.FindByTestId("budget-trigger-not-happened") != null);
+        rows.ShouldAllBe(r => r.FindByTestId("budget-trigger-remove") == null);
         page.ByTestId("budget-triggers-empty").ShouldNotBeNull();
     }
 
@@ -81,6 +82,24 @@ public sealed class BudgetFoldedTriggerPageTests(PostgresApiFixture fixture) : T
         row.ByTestId("budget-trigger-name").TextContent.Trim().ShouldBe("New school");
         row.ByTestId("budget-trigger-state").TextContent.Trim().ShouldBe("Expected");
         row.ByTestId("budget-trigger-month").TextContent.Trim().ShouldBe($"October {year + 1}");
+    }
+
+    [Test]
+    public async Task AnEntryCanStillBePutBackAfterTheYearBeforesTriggerIsRemoved()
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, July(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(NoRedirects, Cancellation);
+        await CopyWithHappenedAsync(client, year, ("New school", 10));
+        IHtmlDocument before = await (await client.GetAsync($"/budgets?year={year}&panel=triggers&open=all", Cancellation)).DocumentAsync();
+
+        HttpResponseMessage removed = await client.HtmxAsync(
+            HttpMethod.Delete, before.ByTestId("budget-trigger-remove").GetAttribute("hx-delete")!);
+        HttpResponseMessage putBack = await client.HtmxAsync(HttpMethod.Post, await FoldedUrlAsync(client, year + 1));
+
+        removed.Triggers().ShouldContain("Removed New school.");
+        putBack.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        putBack.Triggers().ShouldContain("New school is expected again.");
     }
 
     [Test]

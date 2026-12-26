@@ -772,17 +772,52 @@ public sealed class ConditionalChangeNotFoundError(ConditionalChangeId condition
 }
 
 /// <summary>
-/// Error indicating a trigger can't be removed because lines still have effects that follow it: conditional changes,
-/// triggered who-pays changes or triggered rental shares. They have to be removed first.
+/// Error indicating a trigger can't be removed because lines still have effects that follow it (conditional changes,
+/// triggered who-pays changes or triggered rental shares) or proposals have changes that use it. They have to be removed
+/// first.
 /// </summary>
 /// <param name="triggerId">The trigger given.</param>
-public sealed class TriggerHasEffectsError(TriggerId triggerId)
-    : BudgetError("Budget.TriggerHasEffects", "A trigger with effects can't be removed. Remove its effects first.")
+/// <param name="triggerName">Its name.</param>
+/// <param name="lineNames">The names of the lines with effects that follow it, each once.</param>
+/// <param name="proposalNames">The names of the proposals with changes that use it, each once.</param>
+public sealed class TriggerHasEffectsError(
+    TriggerId triggerId,
+    string triggerName,
+    IReadOnlyList<string> lineNames,
+    IReadOnlyList<string> proposalNames)
+    : BudgetError("Budget.TriggerHasEffects", MessageFor(triggerName, lineNames, proposalNames))
 {
     /// <summary>
     /// Gets the trigger given.
     /// </summary>
     public TriggerId TriggerId { get; } = triggerId;
+
+    /// <summary>
+    /// Gets the names of the lines with effects that follow the trigger, each once.
+    /// </summary>
+    public IReadOnlyList<string> LineNames { get; } = lineNames;
+
+    /// <summary>
+    /// Gets the names of the proposals with changes that use the trigger, each once.
+    /// </summary>
+    public IReadOnlyList<string> ProposalNames { get; } = proposalNames;
+
+    private static string MessageFor(string trigger, IReadOnlyList<string> lines, IReadOnlyList<string> proposals)
+    {
+        string? follow = lines.Count == 0 ? null : $"changes on {Listed(lines)} follow it";
+        string? use = proposals.Count switch
+        {
+            0 => null,
+            1 => $"the proposal {proposals[0]} uses it",
+            _ => $"the proposals {Listed(proposals)} use it"
+        };
+
+        return $"{trigger} can't be removed yet: {string.Join(", and ", new[] { follow, use }.OfType<string>())}. Remove those first.";
+    }
+
+    // "Rent", "Rent and Salary", "Rent, Salary and Water"
+    private static string Listed(IReadOnlyList<string> names) =>
+        names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
 }
 
 /// <summary>

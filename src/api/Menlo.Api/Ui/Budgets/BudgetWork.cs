@@ -167,6 +167,11 @@ internal static class BudgetWork
     public static string CantMark(ProposalDto proposal) =>
         $"Marking a trigger records what happened, so it can't go into a proposal. Stop working on {proposal.Name} first.";
 
+    /// <summary>Why a trigger can't be removed while a proposal is being worked on.</summary>
+    /// <param name="proposal">The proposal being worked on.</param>
+    public static string CantRemoveTrigger(ProposalDto proposal) =>
+        $"Removing a trigger can't go into a proposal. Stop working on {proposal.Name} to remove it from the plan.";
+
     /// <summary>Why a year's budget can't be deleted while a proposal in it is being worked on.</summary>
     /// <param name="proposal">The proposal being worked on.</param>
     public static string CantDelete(ProposalDto proposal) =>

@@ -303,6 +303,61 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberReadsWhatFollowsATriggerRemovesItAndThenTheTrigger()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        ILocator adjust = page.GetByTestId("budget-adjust-panel");
+        string triggers = $"/budgets?year={year}&panel=triggers&open=all";
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        Guid category = await FollowedTriggerAsync(app.Services, year);
+
+        await page.GotoAsync(triggers);
+        await page.GetByTestId("budget-trigger-remove").ClickAsync();
+        await Expect(page.GetByText("New job can't be removed yet: changes on Salary follow it. Remove those first.")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("budget-trigger")).ToHaveCountAsync(1);
+
+        await page.GotoAsync($"/budgets?year={year}&edit={category}&open=all");
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").ClickAsync();
+        await adjust.GetByTestId("adjust-action-conditional").ClickAsync();
+        await adjust.GetByTestId("adjust-conditional-change-remove").ClickAsync();
+        await Expect(adjust.GetByTestId("adjust-conditional-change")).ToHaveCountAsync(0);
+
+        await page.GotoAsync(triggers);
+        await page.GetByTestId("budget-trigger-remove").ClickAsync();
+        await Expect(page.GetByText("Removed New job.")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("budget-triggers-empty")).ToBeVisibleAsync();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    // A year with a Salary line that goes up 10% with the trigger New job; returns the line's category
+    private static async Task<Guid> FollowedTriggerAsync(IServiceProvider services, int year)
+    {
+        CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+        User member = await UserApiTestData.ProvisionUserAsync(
+            services, externalId: $"external-{Guid.NewGuid():N}", email: $"member-{Guid.NewGuid():N}@menlo.app", displayName: "Trigger Member");
+        using IServiceScope scope = services.CreateScope();
+        BudgetHandlers budgets = scope.ServiceProvider.GetRequiredService<BudgetHandlers>();
+        BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+
+        (await budgets.CreateAsync(year, cancellation)).IsSuccess.ShouldBeTrue();
+        Guid category = (await budgets.AddCategoryAsync(year, "Income", null, cancellation)).Value.Id;
+        Guid salary = (await scope.ServiceProvider.GetRequiredService<BudgetLineHandlers>().AddLineAsync(
+            year,
+            new AddLineRequest(category, "Salary", LineDirection.Income, LineType.Fixed, [new PayerDto(member.Id.Value, 100)], new BeneficiaryDto(Household: true)),
+            cancellation)).Value.Id;
+        (await plan.CommitAsync(year, new CommitRequest(3, [new LineAmountDto(salary, 20_000m)]), cancellation)).IsSuccess.ShouldBeTrue();
+        Guid trigger = (await scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>()
+            .AddAsync(year, new AddTriggerRequest("New job", 6), cancellation)).Value.Id;
+        (await plan.AddConditionalChangeAsync(year, salary, new ConditionalChangeRequest(trigger, 10m, null), cancellation)).IsSuccess.ShouldBeTrue();
+
+        return category;
+    }
+
+    [Test]
     public async Task AMemberAddsMovesRealizesAndPutsBackATriggerInTheRail()
     {
         int year = TestYears.Next();

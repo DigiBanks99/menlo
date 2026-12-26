@@ -1,6 +1,7 @@
-/* One trigger: name and month, the state, then the buttons */
+/* One trigger: name and month, the state, then the buttons, which drop to a line of their own when the row is narrow */
 .budget-triggers__item {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--mnl-space-2);
     padding-block-end: var(--mnl-space-2);
@@ -9,7 +10,7 @@
 
 .budget-triggers__text {
     display: flex;
-    flex: 1;
+    flex: 1 1 8rem;
     flex-direction: column;
     min-inline-size: 0;
     overflow-wrap: anywhere;
@@ -17,6 +18,7 @@
 
 .budget-triggers__actions {
     display: flex;
+    margin-inline-start: auto;
     gap: var(--mnl-space-1);
 }
 

@@ -2177,6 +2177,7 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
 
         void ItShouldRefuseRemovingATriggerThatHasAnEffect() => refusedRemoval.Items.Single().ShouldSatisfyAllConditions(
             i => i.GetProperty("code").GetString().ShouldBe("Budget.TriggerHasEffects"),
+            i => i.GetProperty("reason").GetString().ShouldContain("follow it. Remove those first. On a line, use"),
             i => i.GetProperty("reason").GetString().ShouldContain("remove_triggered_payers"));
 
         void ItShouldRemoveTheEffectAndRefuseAnUnknownOne() => ShouldSatisfyAll(

@@ -13,9 +13,9 @@ using IResult = Microsoft.AspNetCore.Http.IResult;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// The side rail's Triggers section: add a trigger, rename or move it, and mark it as happened or put it back. While the
-/// member works on a proposal, adding and changing go into it and marking is refused, because it records a fact. Every
-/// action calls the handler behind the JSON endpoint and raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads
+/// The side rail's Triggers section: add a trigger, rename or move it, mark it as happened or put it back, and remove it.
+/// While the member works on a proposal, adding and changing go into it, marking is refused, because it records a fact, and
+/// so is removing. Every action calls the handler behind the JSON endpoint and raises <see cref="UiEvents.BudgetChanged"/>, so the frame reloads
 /// its list.
 /// </summary>
 internal static class BudgetTriggersEndpoints
@@ -26,6 +26,7 @@ internal static class BudgetTriggersEndpoints
         budgets.MapGet("{year:int}/triggers/{triggerId:guid}", Row);
         budgets.MapGet("{year:int}/triggers/{triggerId:guid}/edit", EditForm);
         budgets.MapPut("{year:int}/triggers/{triggerId:guid}", Update);
+        budgets.MapDelete("{year:int}/triggers/{triggerId:guid}", Remove);
         budgets.MapPost("{year:int}/triggers/{triggerId:guid}/realize", Realize);
         budgets.MapPost("{year:int}/triggers/{triggerId:guid}/not-happened", NotHappened);
         budgets.MapPost("{year:int}/triggers/folded/{foldedTriggerId:guid}/not-happened", FoldedNotHappened);
@@ -229,7 +230,7 @@ internal static class BudgetTriggersEndpoints
         [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        if (await RefusedAsync(context, year, proposalHandlers, cancellationToken) is { } refused)
+        if (await RefusedAsync(context, year, BudgetWork.CantMark, proposalHandlers, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -249,7 +250,7 @@ internal static class BudgetTriggersEndpoints
         [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        if (await RefusedAsync(context, year, proposalHandlers, cancellationToken) is { } refused)
+        if (await RefusedAsync(context, year, BudgetWork.CantMark, proposalHandlers, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -273,7 +274,7 @@ internal static class BudgetTriggersEndpoints
         [FromServices] BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
-        if (await RefusedAsync(context, year, proposalHandlers, cancellationToken) is { } refused)
+        if (await RefusedAsync(context, year, BudgetWork.CantMark, proposalHandlers, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -298,11 +299,40 @@ internal static class BudgetTriggersEndpoints
         return Gone(context, unfolded.Error);
     }
 
-    // Marking a trigger records a fact, which a proposal can't hold: why it is refused while the member works on one, or
-    // null when they work on the plan
+    private static async Task<IResult> Remove(
+        int year,
+        Guid triggerId,
+        HttpContext context,
+        [FromServices] BudgetTriggerHandlers handlers,
+        [FromServices] BudgetProposalHandlers proposalHandlers,
+        CancellationToken cancellationToken)
+    {
+        if (await RefusedAsync(context, year, BudgetWork.CantRemoveTrigger, proposalHandlers, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        string? name = (await handlers.ListAsync(year, cancellationToken))?.FirstOrDefault(trigger => trigger.Id == triggerId)?.Name;
+        UnitResult<BudgetError> removed = await handlers.RemoveAsync(year, triggerId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            return Saved(context, $"Removed {name}.");
+        }
+
+        // Something still follows it: the list is as it was, so only the reason shows
+        return removed.Error is TriggerHasEffectsError
+            ? new HxResponse()
+                .Toast(removed.Error.Message, MnlTone.Error)
+                .NoContent(context)
+            : Gone(context, removed.Error);
+    }
+
+    // A proposal can't hold a mark, which records a fact, or a removal: why it is refused while the member works on one,
+    // or null when they work on the plan
     private static async Task<IResult?> RefusedAsync(
         HttpContext context,
         int year,
+        Func<ProposalDto, string> reason,
         BudgetProposalHandlers proposalHandlers,
         CancellationToken cancellationToken)
     {
@@ -312,7 +342,7 @@ internal static class BudgetTriggersEndpoints
         {
             { Lost: true } => BudgetWork.Lost(context),
             { Proposal: { } working } => new HxResponse()
-                .Toast(BudgetWork.CantMark(working), MnlTone.Error)
+                .Toast(reason(working), MnlTone.Error)
                 .NoContent(context),
             _ => null
         };

@@ -295,6 +295,55 @@ public sealed class BudgetTriggerEffectTests
     }
 
     [Test]
+    [Arguments("amount")]
+    [Arguments("payers")]
+    [Arguments("share")]
+    [Arguments("all")]
+    public void TheRefusalNamesTheLineOnceForEachKindOfEffect(string kind)
+    {
+        (BudgetAggregate budget, Line help) = BudgetWithLine();
+        Trigger june = budget.AddTrigger("New job", 6, May2027).Value;
+        if (kind is "amount" or "all")
+        {
+            budget.AddConditionalChange(help.Id, june.Id, 10m, null, May2027).IsSuccess.ShouldBeTrue();
+        }
+
+        if (kind is "payers" or "all")
+        {
+            budget.AddTriggeredPayers(help.Id, june.Id, ThirtySeventy, May2027, Members).IsSuccess.ShouldBeTrue();
+        }
+
+        if (kind is "share" or "all")
+        {
+            budget.AddTriggeredRentalShare(help.Id, june.Id, Flat, 30m, May2027, Units).IsSuccess.ShouldBeTrue();
+        }
+
+        TriggerHasEffectsError refused = budget.RemoveTrigger(june.Id).Error.ShouldBeOfType<TriggerHasEffectsError>();
+
+        refused.LineNames.ShouldBe(["House help"]);
+        refused.ProposalNames.ShouldBeEmpty();
+        refused.Code.ShouldBe("Budget.TriggerHasEffects");
+        refused.Message.ShouldBe("New job can't be removed yet: changes on House help follow it. Remove those first.");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public void ATriggerNothingFollowsIsRemovedWhetherOrNotItHasHappened(bool happened)
+    {
+        (BudgetAggregate budget, Line _) = BudgetWithLine();
+        Trigger june = budget.AddTrigger("New job", 6, May2027).Value;
+        if (happened)
+        {
+            budget.RealizeTrigger(june.Id).IsSuccess.ShouldBeTrue();
+        }
+
+        budget.RemoveTrigger(june.Id).IsSuccess.ShouldBeTrue();
+
+        budget.Triggers.ShouldBeEmpty();
+    }
+
+    [Test]
     public void ATriggerWithATriggeredShareCantBeRemovedEither()
     {
         (BudgetAggregate budget, Line water) = BudgetWithLine();
