@@ -271,6 +271,7 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup s = await SetUpAsync(factory, client, year);
         Guid stranger = Guid.NewGuid();
+        RentalUnitDto unit = await AddRentalUnitAsync(client);
 
         (StageProposalChangeRequest Request, HttpStatusCode Status, string Code)[] refusals =
         [
@@ -324,7 +325,15 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
             (NewLine(s, "Gym", share: 60), HttpStatusCode.BadRequest, "Budget.InvalidPayers"),
             (NewLine(s, "Gym", withBeneficiary: false), HttpStatusCode.BadRequest, "Budget.InvalidBeneficiary"),
             (NewLine(s, "Gym", payslip: true), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
-            (NewLine(s, "Gym", rentalUnit: true), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange")
+            (NewLine(s, "Gym", rentalUnit: true), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (RentalShare(null, unit.Id, 6, 30m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (RentalShare(s.Water.Id, null, 6, 30m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (RentalShare(s.Water.Id, unit.Id, null, 30m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (RentalShare(s.Water.Id, unit.Id, 6, null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (RentalShare(s.Water.Id, unit.Id, 13, 30m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (RentalShare(s.Water.Id, unit.Id, 6, 101m), HttpStatusCode.BadRequest, "Budget.InvalidRentalShare"),
+            (RentalShare(stranger, unit.Id, 6, 30m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (RentalShare(s.Water.Id, stranger, 6, 30m), HttpStatusCode.UnprocessableEntity, "RentalUnit.NotFound")
         ];
 
         List<string> problems = [];
@@ -475,6 +484,46 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         committed.SeasonalVariations.ShouldHaveSingleItem().Months.ShouldBe([2, 6, 12]);
         committed.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)
             .ShouldBe(water.Months.Skip(12 - committed.PlannedAmounts.Count));
+    }
+
+    [Test]
+    public async Task ARentalShareIsStagedPreviewedAndCommittedAndTheUnitsProfitMoves()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        RentalUnitDto unit = await AddRentalUnitAsync(client);
+        PlanDto planBefore = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, RentalShare(s.Water.Id, unit.Id, 7, 30m));
+        ProposalChangeDto staged = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id}", Json, Cancellation)).ShouldNotBeNull();
+        HttpResponseMessage commit = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        Line committed = await StoredLineAsync(factory, year, s.Water.Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        staged.ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.RentalShareChange),
+            c => c.LineId.ShouldBe(s.Water.Id),
+            c => c.RentalUnitId.ShouldBe(unit.Id),
+            c => c.Month.ShouldBe(7),
+            c => c.Percent.ShouldBe(30m));
+        listed.Changes.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(staged);
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+        PlanLineDto water = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id);
+        water.Months.ShouldBe(planBefore.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id).Months);
+        IReadOnlyList<PlanRentalSharesDto> shares = water.RentalShares.ShouldNotBeNull();
+        shares.Where(m => m.Month < 7).ShouldAllBe(m => m.Shares.Count == 0);
+        shares.Where(m => m.Month >= 7).ShouldAllBe(m => m.Shares.Single() == new RentalUnitShareDto(unit.Id, 30m));
+        commit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        committed.RentalShares.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            r => r.RentalUnitId.Value.ShouldBe(unit.Id),
+            r => r.FromMonth.ShouldBe(7),
+            r => r.Percent.ShouldBe(30m));
     }
 
     [Test]
@@ -750,6 +799,9 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static StageProposalChangeRequest Seasonal(Guid? lineId, int[]? months, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.SeasonalVariation, lineId, Amount: amount, Percent: percent, Months: months);
 
+    private static StageProposalChangeRequest RentalShare(Guid? lineId, Guid? unitId, int? month, decimal? percent) =>
+        new(ProposalChangeKind.RentalShareChange, lineId, month, Percent: percent, RentalUnitId: unitId);
+
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
 
@@ -777,6 +829,14 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
                 PayslipKind: payslip ? Menlo.Lib.Budget.Entities.PayslipKind.Earning : null));
 
     // ---- helpers
+
+    private static async Task<RentalUnitDto> AddRentalUnitAsync(HttpClient client)
+    {
+        HttpResponseMessage created = await client.PostAsJsonAsync(
+            "/api/rental-units", new CreateRentalUnitRequest($"Unit {Guid.NewGuid():N}"), Cancellation);
+        created.EnsureSuccessStatusCode();
+        return (await created.Content.ReadFromJsonAsync<RentalUnitDto>(Json, Cancellation)).ShouldNotBeNull();
+    }
 
     private static string ChangeUrl(int year, Guid proposalId, Guid changeId) =>
         $"/api/budgets/{year}/proposals/{proposalId}/changes/{changeId}";

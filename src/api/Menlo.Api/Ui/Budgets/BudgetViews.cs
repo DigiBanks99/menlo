@@ -107,7 +107,7 @@ internal static class RentalViewAsView
         rental.Year,
         null,
         [],
-        [.. rental.Lines.Select(line => new ViewLineDto(line.LineId, line.Name, line.CategoryId, line.Direction, line.Planned, line.Actual, line.StoredPlanned))],
+        [.. rental.Lines.Select(line => new ViewLineDto(line.LineId, line.Name, line.CategoryId, line.Direction, line.Planned, line.Actual, line.StoredPlanned, line.ProposalId))],
         new ViewTotalsDto(
             [.. rental.Months.Select(month => month.IncomePlanned)],
             [.. rental.Months.Select(month => month.IncomeActual)],

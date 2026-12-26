@@ -750,9 +750,19 @@ public sealed record BudgetAdjustRentalShareFormModel(
     public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/rental-share";
 
     /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="line">The line as the page shows it, previewed with the proposal being worked on.</param>
+    /// <param name="stored">The line as stored, or null for a line new in the proposal.</param>
+    /// <param name="units">The household's rental units.</param>
+    /// <param name="currentMonth">The current month.</param>
+    /// <param name="fromMonth">The month chosen, or null for the first that can change.</param>
+    /// <param name="unitId">The rental unit chosen, or null for the first.</param>
+    /// <param name="percent">The percentage typed, or null for the unit's share in effect.</param>
+    /// <param name="errors">What is wrong with the form.</param>
     public static BudgetAdjustRentalShareFormModel For(
         int year,
-        LineDto line,
+        PlanLineDto line,
+        LineDto? stored,
         IReadOnlyList<RentalUnitDto> units,
         DateOnly currentMonth,
         string? fromMonth = null,
@@ -770,7 +780,7 @@ public sealed record BudgetAdjustRentalShareFormModel(
 
         // Untouched, the form shows the share the first unit carries in the first month offered
         string shown = percent ?? (open.Length > 0 && Guid.TryParse(chosenUnit, out Guid unit)
-            ? InEffect(line, unit, open[0]).ToString(CultureInfo.InvariantCulture)
+            ? InEffect(line, stored, unit, open[0]).ToString(CultureInfo.InvariantCulture)
             : "0");
 
         string? message = units.Count == 0
@@ -788,7 +798,10 @@ public sealed record BudgetAdjustRentalShareFormModel(
             errors ?? FormErrors.None);
     }
 
-    // The unit's share in a month: the latest of its shares starting in or before it, else 0
-    private static decimal InEffect(LineDto line, Guid unitId, int month) =>
-        line.RentalShares?.Where(s => s.RentalUnitId == unitId && s.FromMonth <= month).MaxBy(s => s.FromMonth)?.Percent ?? 0;
+    // The unit's share in a month: the previewed one when a proposal changes the line's shares, else the latest of its
+    // stored shares starting in or before the month, else 0
+    private static decimal InEffect(PlanLineDto line, LineDto? stored, Guid unitId, int month) =>
+        line.RentalShares?.FirstOrDefault(m => m.Month == month) is { } previewed
+            ? previewed.Shares.FirstOrDefault(s => s.RentalUnitId == unitId)?.Percent ?? 0
+            : stored?.RentalShares?.Where(s => s.RentalUnitId == unitId && s.FromMonth <= month).MaxBy(s => s.FromMonth)?.Percent ?? 0;
 }

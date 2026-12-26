@@ -49,6 +49,7 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// nothing is previewed.</param>
     /// <param name="plan">The plan, whose lines name what each staged change is to, or null.</param>
     /// <param name="agent">How the agent stands, or null when it isn't loaded.</param>
+    /// <param name="rentalUnits">The household's rental units, which name who a rental share goes to, or null.</param>
     public static BudgetProposalsModel For(
         int year,
         IReadOnlyList<ProposalDto> proposals,
@@ -57,7 +58,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
         IReadOnlyCollection<Guid>? switchedOn = null,
         IReadOnlyList<PreviewProposalDto>? previewed = null,
         PlanDto? plan = null,
-        AgentStatusDto? agent = null) =>
+        AgentStatusDto? agent = null,
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null) =>
         new(
             [.. proposals.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(p => p.Id)
@@ -67,7 +69,8 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
                     p.Id == workingId,
                     switchedOn?.Contains(p.Id) ?? false,
                     previewed?.FirstOrDefault(v => v.Id == p.Id)?.Conflict,
-                    plan))],
+                    plan,
+                    rentalUnits))],
             BudgetProposalAddFormModel.For(year),
             proposals.Count == 0 ? emptyText : null,
             agent is null ? null : BudgetAgentModel.For(year, agent));
@@ -137,13 +140,15 @@ public sealed record BudgetProposalItem(
     /// <param name="isOn">Whether the member has switched it on.</param>
     /// <param name="conflict">What blocks it in the preview, or null.</param>
     /// <param name="plan">The plan, whose lines name what each change is to, or null.</param>
+    /// <param name="rentalUnits">The household's rental units, which name who a rental share goes to, or null.</param>
     public static BudgetProposalItem For(
         int year,
         ProposalDto proposal,
         bool isWorking = false,
         bool isOn = false,
         ProposalConflictDto? conflict = null,
-        PlanDto? plan = null)
+        PlanDto? plan = null,
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null)
     {
         string url = BudgetProposalsModel.Url(year, proposal.Id);
 
@@ -163,7 +168,7 @@ public sealed record BudgetProposalItem(
             BudgetProposalsModel.SwitchUrl(year, proposal.Id),
             isOn ? $"Switch off {proposal.Name}" : $"Switch on {proposal.Name}",
             conflict is null ? null : BlockedText(year, conflict),
-            [.. (proposal.Changes ?? []).Select(change => BudgetProposalChangeItem.For(year, proposal, change, plan))],
+            [.. (proposal.Changes ?? []).Select(change => BudgetProposalChangeItem.For(year, proposal, change, plan, rentalUnits))],
             BudgetProposalsModel.CommitUrl(year, proposal.Id),
             $"Commit {proposal.Name}",
             $"Commit {proposal.Name}? Its changes go into the plan from this month, and the proposal is deleted.",
@@ -242,9 +247,15 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
     /// <param name="proposal">The proposal holding it.</param>
     /// <param name="change">The change.</param>
     /// <param name="plan">The plan, whose lines name what the change is to, or null.</param>
-    public static BudgetProposalChangeItem For(int year, ProposalDto proposal, ProposalChangeDto change, PlanDto? plan)
+    /// <param name="rentalUnits">The household's rental units, which name who a rental share goes to, or null.</param>
+    public static BudgetProposalChangeItem For(
+        int year,
+        ProposalDto proposal,
+        ProposalChangeDto change,
+        PlanDto? plan,
+        IReadOnlyList<RentalUnitDto>? rentalUnits = null)
     {
-        string text = TextOf(year, proposal, change, plan);
+        string text = TextOf(year, proposal, change, plan, rentalUnits);
 
         return new BudgetProposalChangeItem(
             change.Id,
@@ -253,12 +264,18 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             $"Take out {text} from {proposal.Name}");
     }
 
-    private static string TextOf(int year, ProposalDto proposal, ProposalChangeDto change, PlanDto? plan)
+    private static string TextOf(
+        int year,
+        ProposalDto proposal,
+        ProposalChangeDto change,
+        PlanDto? plan,
+        IReadOnlyList<RentalUnitDto>? rentalUnits)
     {
         string line = change.Line?.Name
             ?? plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Name
             ?? proposal.Changes?.FirstOrDefault(c => c.Line is not null && c.LineId == change.LineId)?.Line?.Name
             ?? "A line";
+        string unit = rentalUnits?.FirstOrDefault(u => u.Id == change.RentalUnitId)?.Name ?? "a rental unit";
         string Month(int? month) => month is >= 1 and <= 12
             ? new DateOnly(year, month.Value, 1).ToString("MMMM", CultureInfo.InvariantCulture)
             : "the start of the year";
@@ -273,6 +290,7 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.SeasonalVariation => $"{line}: {RateText(change)} in {BudgetAdjustSeasonalFormModel.MonthList(change.Months ?? [])} every year",
             ProposalChangeKind.ConditionalChange => $"{line}: {RateText(change)} from its trigger",
             ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
+            ProposalChangeKind.RentalShareChange => $"{line}: {(change.Percent ?? 0).ToString("0.####", CultureInfo.InvariantCulture)}% to {unit} from {Month(change.Month)}",
             _ => $"New line {line}"
         };
     }

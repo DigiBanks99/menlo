@@ -175,6 +175,33 @@ public sealed class RentalViewEndpointTests(PostgresApiFixture fixture) : TestFi
         json.Lines.ShouldAllBe(l => l.StoredPlanned == null);
     }
 
+    [Test]
+    public async Task APreviewedRentalShareMovesTheUnitsShareAndProfit()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        (RentalUnitDto unit, LineDto water, _) = await SetUpAsync(factory, client, year);
+        HttpResponseMessage created = await client.PostAsJsonAsync($"/api/budgets/{year}/proposals", new CreateProposalRequest("Bigger share"), Cancellation);
+        ProposalDto proposal = (await created.Content.ReadFromJsonAsync<ProposalDto>(Json, Cancellation)).ShouldNotBeNull();
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/proposals/{proposal.Id}/changes",
+            new StageProposalChangeRequest(ProposalChangeKind.RentalShareChange, water.Id, 8, Percent: 40m, RentalUnitId: unit.Id),
+            Json,
+            Cancellation)).EnsureSuccessStatusCode();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        RentalViewHandlers handlers = scope.ServiceProvider.GetRequiredService<RentalViewHandlers>();
+
+        RentalViewDto previewed = (await handlers.GetAsync(year, unit.Id, Cancellation, [proposal.Id])).Value;
+
+        previewed.Months[6].ProfitPlanned.ShouldBe(600m);
+        previewed.Months[7].ShouldSatisfyAllConditions(
+            m => m.ExpensesPlanned.ShouldBe(1_200m),
+            m => m.StoredExpensesPlanned.ShouldBe(900m),
+            m => m.ProfitPlanned.ShouldBe(300m),
+            m => m.StoredProfitPlanned.ShouldBe(600m));
+    }
+
     private static async Task ItShouldBeRefused(HttpResponseMessage response, string code)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);

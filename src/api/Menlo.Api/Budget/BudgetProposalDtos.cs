@@ -72,22 +72,24 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// <c>yearlyChange</c> (a rise or fall from a month onwards, every year), <c>seasonalVariation</c> (a rise or fall in the
 /// same months every year),
 /// <c>conditionalChange</c> (from a trigger's month onwards),
-/// <c>payersChange</c> (who pays for a line from a month onwards) or <c>newLine</c>.</param>
+/// <c>payersChange</c> (who pays for a line from a month onwards), <c>rentalShareChange</c> (a rental unit's share of an
+/// expense line from a month onwards) or <c>newLine</c>.</param>
 /// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
 /// proposal. Not for a <c>newLine</c>.</param>
-/// <param name="Month">The month, from 1 to 12, a <c>datedChange</c>, <c>yearlyChange</c> or <c>payersChange</c> starts in or an
-/// <c>eventAmount</c> or <c>override</c> is planned in. A dated change or who-pays change may start before the current month: a commit starts it in the current month.</param>
+/// <param name="Month">The month, from 1 to 12, a <c>datedChange</c>, <c>yearlyChange</c>, <c>payersChange</c> or <c>rentalShareChange</c> starts in or an
+/// <c>eventAmount</c> or <c>override</c> is planned in. A dated change, who-pays change or rental share may start before the current month: a commit starts it in the current month.</param>
 /// <param name="Amount">The amount in rand: a dated change's, an event amount's or an override's, not below zero, or the rise of a
 /// yearly change, a seasonal variation or a conditional change, negative for a fall. Those three give this or
 /// <paramref name="Percent"/>.</param>
 /// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change, such as 10 for
-/// +10%, not below -100.</param>
+/// +10%, not below -100, or a rental share's, from 0 to 100.</param>
 /// <param name="TriggerId">The trigger a <c>conditionalChange</c> follows.</param>
 /// <param name="Line">The new line, for a <c>newLine</c>, as when a line is added to the plan. A payslip line or utility
 /// recovery line can't be proposed.</param>
 /// <param name="Payers">The new payers of a <c>payersChange</c>, with whole percentage shares from 1 to 100 that add up
 /// to 100.</param>
 /// <param name="Months">The months, each from 1 to 12, a <c>seasonalVariation</c> shapes, at least one of them open.</param>
+/// <param name="RentalUnitId">The rental unit a <c>rentalShareChange</c> gives the share to.</param>
 public sealed record StageProposalChangeRequest(
     ProposalChangeKind? Kind,
     Guid? LineId = null,
@@ -97,7 +99,8 @@ public sealed record StageProposalChangeRequest(
     Guid? TriggerId = null,
     AddLineRequest? Line = null,
     IReadOnlyList<PayerDto>? Payers = null,
-    IReadOnlyList<int>? Months = null);
+    IReadOnlyList<int>? Months = null,
+    Guid? RentalUnitId = null);
 
 /// <summary>
 /// A change staged into a proposal. The plan is not changed by it.
@@ -105,14 +108,15 @@ public sealed record StageProposalChangeRequest(
 /// <param name="Id">The change's ID, which takes it out again.</param>
 /// <param name="Kind">What kind of change it is.</param>
 /// <param name="LineId">The line it is to. For a new line this is the new line's own ID, which later changes name.</param>
-/// <param name="Month">The month a dated change, a yearly change or a who-pays change starts in, or an event amount or an override is planned in.</param>
+/// <param name="Month">The month a dated change, a yearly change, a who-pays change or a rental share starts in, or an event amount or an override is planned in.</param>
 /// <param name="Amount">The amount in rand, or the amount a yearly change, a seasonal variation or a conditional change
 /// rises by.</param>
-/// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change.</param>
+/// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change, or a rental share.</param>
 /// <param name="TriggerId">The trigger a conditional change follows.</param>
 /// <param name="Line">The new line, for a new line.</param>
 /// <param name="Payers">The new payers, for a who-pays change.</param>
 /// <param name="Months">The months a seasonal variation shapes, earliest first, or <see langword="null"/> for the other kinds.</param>
+/// <param name="RentalUnitId">The rental unit a rental share belongs to, or <see langword="null"/> for the other kinds.</param>
 public sealed record ProposalChangeDto(
     Guid Id,
     ProposalChangeKind Kind,
@@ -123,7 +127,8 @@ public sealed record ProposalChangeDto(
     Guid? TriggerId,
     ProposedLineDto? Line,
     IReadOnlyList<PayerDto>? Payers = null,
-    IReadOnlyList<int>? Months = null);
+    IReadOnlyList<int>? Months = null,
+    Guid? RentalUnitId = null);
 
 /// <summary>
 /// A new line staged into a proposal, which exists only inside it until it is committed.

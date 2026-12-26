@@ -894,7 +894,23 @@ public sealed class Line : IEntity<LineId>, IAuditable
         _keptRentalShares.Find(kept => kept.RentalUnitId == rentalUnitId && kept.Month == month)?.Percent
         ?? ShareIn(_rentalShares, _triggeredRentalShares, triggerMonths, rentalUnitId, month);
 
-    private static decimal ShareIn(
+    /// <summary>
+    /// Gets each rental unit's share of the line in a month, as <see cref="RentalShareFor"/> does, with these dated
+    /// shares in place of the line's own, as a proposal would leave them.
+    /// </summary>
+    internal IReadOnlyList<RentalUnitShare> RentalSharesIn(int month, IReadOnlyList<RentalShare> dated, IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+    [
+        .. dated.Select(share => share.RentalUnitId)
+            .Concat(KnownUnits())
+            .Distinct()
+            .Select(unit => new RentalUnitShare(
+                unit,
+                _keptRentalShares.Find(kept => kept.RentalUnitId == unit && kept.Month == month)?.Percent
+                    ?? ShareIn(dated, _triggeredRentalShares, triggerMonths, unit, month)))
+            .Where(share => share.Percent != 0m)
+    ];
+
+    internal static decimal ShareIn(
         IEnumerable<RentalShare> dated,
         IEnumerable<TriggeredRentalShare> triggered,
         IReadOnlyDictionary<TriggerId, int> triggerMonths,
@@ -922,7 +938,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// Whether the line's rental units carry 100 percent or less of it in every month from a month to December, with
     /// the shares given.
     /// </summary>
-    private static bool Fits(
+    internal static bool Fits(
         IReadOnlyList<RentalShare> dated,
         IReadOnlyList<TriggeredRentalShare> triggered,
         IReadOnlyDictionary<TriggerId, int> triggerMonths,

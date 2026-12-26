@@ -424,9 +424,10 @@ public sealed class BudgetProposalHandlers(
             ProposalChangeKind.SeasonalVariation => StageSeasonalVariation(budget, id, request),
             ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
             ProposalChangeKind.PayersChange => await StagePayersChangeAsync(budget, id, request, cancellationToken),
+            ProposalChangeKind.RentalShareChange => await StageRentalShareAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange or a newLine.")
+                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange or a newLine.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -577,6 +578,40 @@ public sealed class BudgetProposalHandlers(
             await lines.SignedInAsync(payers, null, cancellationToken));
     }
 
+    private async Task<Result<ProposalChange, BudgetError>> StageRentalShareAsync(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        InvalidProposalChangeError? missing = request switch
+        {
+            { LineId: null } => new InvalidProposalChangeError("A rental share needs a lineId."),
+            { Month: null } => new InvalidProposalChangeError("A rental share needs a month."),
+            { RentalUnitId: null } => new InvalidProposalChangeError("A rental share needs a rentalUnitId."),
+            { Percent: null } => new InvalidProposalChangeError("A rental share needs a percent."),
+            _ => null
+        };
+        if (missing is not null)
+        {
+            return missing;
+        }
+
+        RentalUnitId unitId = new(request.RentalUnitId!.Value);
+        HashSet<RentalUnitId> existing = await context.RentalUnits.AsNoTracking().AnyAsync(unit => unit.Id == unitId, cancellationToken)
+            ? [unitId]
+            : [];
+
+        return budget.StageRentalShare(
+            proposalId,
+            new LineId(request.LineId!.Value),
+            unitId,
+            request.Month!.Value,
+            request.Percent!.Value,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            existing);
+    }
+
     private async Task<Result<ProposalChange, BudgetError>> StageNewLineAsync(
         BudgetAggregate budget,
         ProposalId proposalId,
@@ -652,7 +687,8 @@ public sealed class BudgetProposalHandlers(
         change.Kind == ProposalChangeKind.PayersChange
             ? [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]
             : null,
-        change.Months);
+        change.Months,
+        change.RentalUnitId?.Value);
 
     private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
         change.CategoryId!.Value.Value,

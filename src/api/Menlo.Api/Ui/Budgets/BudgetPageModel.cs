@@ -348,7 +348,7 @@ public sealed record BudgetPageModel(
     /// while the page shows the whole plan.</param>
     /// <param name="who">What the "Who it is for" filter offers: the members who have signed in and the beneficiary tags.</param>
     /// <param name="beneficiaries">Who each line is for, by line ID, which the filter reads; none while it isn't loaded.</param>
-    /// <param name="rentalUnits">The household's rental units, for the Year tools section; none while it isn't loaded.</param>
+    /// <param name="rentalUnits">The household's rental units, for the Year tools and Proposals sections; none while it isn't loaded.</param>
     /// <param name="taxYear">The rental unit's tax-year report, read while the query asks for it.</param>
     /// <param name="payments">The month of payments the query opens under a line, or none.</param>
     /// <param name="foldedTriggers">The triggers year copy folded into the year, for the Triggers section; none when not loaded.</param>
@@ -425,7 +425,7 @@ public sealed record BudgetPageModel(
                     ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty, foldedTriggers)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
-                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan, agent)
+                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan, agent, rentalUnits)
                     : null,
                 section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year, rentalUnits ?? []) : null,
                 section.Key == BudgetRailSection.WhoKey ? whoModel : null))

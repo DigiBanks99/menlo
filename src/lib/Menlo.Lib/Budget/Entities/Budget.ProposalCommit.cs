@@ -17,7 +17,8 @@ public sealed partial class Budget
     /// the later month wins, as the preview shows; an event amount or an override staged in a month that has since been
     /// frozen is left out; a yearly change, a seasonal variation and a conditional change are added beside the line's own,
     /// a yearly change from a month that has since frozen starting in the current month, and a seasonal variation whose
-    /// months have all frozen left out. Every line committed is recalculated from the current month to December and its
+    /// months have all frozen left out; a who-pays change and a rental share start in the current month when they were
+    /// staged earlier. Every line committed is recalculated from the current month to December and its
     /// category is marked set up. Other proposals stay as they are. It is all or nothing:
     /// nothing changes when it is refused.
     /// </summary>
@@ -25,7 +26,8 @@ public sealed partial class Budget
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What was written for each line committed, in the order the proposal first changes it, or why it was
     /// refused: the budget has no such proposal, every month of the year is frozen, or a change no longer fits its
-    /// line, because the line, its category or its trigger has gone or the line's type has changed.</returns>
+    /// line, because the line, its category or its trigger has gone, the line's type has changed or its rental units would
+    /// carry more than all of it.</returns>
     public Result<IReadOnlyList<CommittedLine>, BudgetError> CommitProposal(ProposalId proposalId, DateOnly currentMonth)
     {
         Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
@@ -41,7 +43,7 @@ public sealed partial class Budget
         }
 
         IReadOnlyList<ProposalChange> changes = proposal.Changes;
-        if (CommitProblem(changes) is { } problem)
+        if (CommitProblem(changes, firstOpenMonth) is { } problem)
         {
             return problem;
         }
@@ -100,6 +102,11 @@ public sealed partial class Budget
                     LineFor(change.LineId!.Value).SetPayersFrom(payersFrom, change.Payers);
                     AddDomainEvent(new LinePayersChangedEvent(Id, change.LineId!.Value, payersFrom));
                     break;
+                case ProposalChangeKind.RentalShareChange:
+                    int shareFrom = Math.Max(change.Month!.Value, firstOpenMonth);
+                    LineFor(change.LineId!.Value).SetRentalShare(change.RentalUnitId!.Value, shareFrom, change.Percent!.Value);
+                    AddDomainEvent(new LineRentalShareSetEvent(Id, change.LineId!.Value, change.RentalUnitId.Value, shareFrom, change.Percent.Value));
+                    break;
                 case ProposalChangeKind.ConditionalChange:
                     LineFor(change.LineId!.Value).AddConditionalChange(change.TriggerId!.Value, change.Percent, change.Amount);
                     break;
@@ -121,7 +128,7 @@ public sealed partial class Budget
     }
 
     // What stops a proposal's changes being applied to the plan as it is now, checked before anything changes
-    private BudgetError? CommitProblem(IReadOnlyList<ProposalChange> changes)
+    private BudgetError? CommitProblem(IReadOnlyList<ProposalChange> changes, int firstOpenMonth)
     {
         Dictionary<LineId, LineType> types = changes
             .Where(c => c.Kind == ProposalChangeKind.NewLine)
@@ -156,6 +163,17 @@ public sealed partial class Budget
                     return new NotAnEventLineError(lineId);
                 case ProposalChangeKind.ConditionalChange when !_triggers.Exists(t => t.Id == change.TriggerId):
                     return new TriggerNotFoundError(change.TriggerId!.Value);
+            }
+        }
+
+        // The plan's own shares may have changed since these were staged, or one that made room taken out
+        foreach (IGrouping<LineId, ProposalChange> shares in changes
+            .Where(c => c.Kind == ProposalChangeKind.RentalShareChange)
+            .GroupBy(c => c.LineId!.Value))
+        {
+            if (!ProposedSharesFit(shares.Key, shares, firstOpenMonth, firstOpenMonth))
+            {
+                return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
             }
         }
 

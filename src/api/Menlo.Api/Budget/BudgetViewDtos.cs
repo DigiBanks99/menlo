@@ -122,6 +122,7 @@ public sealed record BudgetViewDto(
 /// unsorted split turns the stand-in off.</param>
 /// <param name="StoredPlanned">While proposals are previewed, what the unit's part of the line plans in the stored plan,
 /// when the preview changes it; otherwise <see langword="null"/>.</param>
+/// <param name="ProposalId">The proposal a new line is staged in, or <see langword="null"/> for a line of the plan.</param>
 public sealed record RentalViewLineDto(
     Guid LineId,
     string Name,
@@ -129,7 +130,8 @@ public sealed record RentalViewLineDto(
     string Direction,
     IReadOnlyList<decimal> Planned,
     IReadOnlyList<decimal?> Actual,
-    IReadOnlyList<decimal>? StoredPlanned = null);
+    IReadOnlyList<decimal>? StoredPlanned = null,
+    Guid? ProposalId = null);
 
 /// <summary>
 /// A rental unit's rental profit in one month, in rand.

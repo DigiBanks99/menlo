@@ -70,6 +70,12 @@ public sealed record PreviewedLine(
     /// payers pay.
     /// </summary>
     public IReadOnlyList<ProposedPayers> Payers { get; init; } = [];
+
+    /// <summary>
+    /// Gets how much of the line each rental unit carries in each of the twelve months, January first, when an applied
+    /// proposal changes the line's rental shares; otherwise it is empty and the stored shares stand.
+    /// </summary>
+    public IReadOnlyList<ProposedRentalShares> RentalShares { get; init; } = [];
 }
 
 /// <summary>
@@ -79,6 +85,20 @@ public sealed record PreviewedLine(
 /// <param name="Payers">The members who pay, with the share each pays.</param>
 /// <param name="IsProposed">Whether an applied proposal changes who pays in this month.</param>
 public sealed record ProposedPayers(int Month, IReadOnlyList<Payer> Payers, bool IsProposed);
+
+/// <summary>
+/// How much of a line its rental units carry in one month of a preview.
+/// </summary>
+/// <param name="Month">The month, from 1 to 12.</param>
+/// <param name="Shares">The rental units that carry some of it, each with its percentage.</param>
+public sealed record ProposedRentalShares(int Month, IReadOnlyList<RentalUnitShare> Shares);
+
+/// <summary>
+/// The percentage of a line a rental unit carries in a month.
+/// </summary>
+/// <param name="RentalUnitId">The rental unit.</param>
+/// <param name="Percent">The percentage, above 0 and at most 100.</param>
+public sealed record RentalUnitShare(RentalUnitId RentalUnitId, decimal Percent);
 
 /// <summary>
 /// One month of a line in a preview. A frozen month keeps what is stored.
