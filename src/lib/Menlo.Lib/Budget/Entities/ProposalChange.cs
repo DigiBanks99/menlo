@@ -6,13 +6,14 @@ using Menlo.Lib.Common.ValueObjects;
 namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
-/// One change staged into a proposal: a dated change, an event line amount, an override of one month, a conditional change,
-/// a who-pays change or a new line. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is
-/// committed. A proposal is only changed through its budget, so a change is only made there.
+/// One change staged into a proposal: a dated change, an event line amount, an override of one month, a
+/// yearly change, a seasonal variation, a conditional change, a who-pays change or a new line. It has the same shape as
+/// the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
 public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 {
     private readonly List<Payer> _payers = [];
+    private List<int>? _months;
 
     /// <summary>
     /// Private constructor for EF Core hydration.
@@ -52,14 +53,19 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public LineId? LineId { get; private set; }
 
     /// <summary>
-    /// Gets the month, from 1 to 12, a dated change or a who-pays change starts in, or an event amount or an
-    /// override is planned in. It is empty for the other kinds.
+    /// Gets the month, from 1 to 12, a dated change, a yearly change or a who-pays change starts in, or an event
+    /// amount or an override is planned in. It is empty for the other kinds.
     /// </summary>
     public int? Month { get; private set; }
 
     /// <summary>
-    /// Gets the amount of a dated change, an event amount or an override, or the amount a conditional change rises by. It is empty
-    /// for a percentage and for a new line.
+    /// Gets the months, each from 1 to 12, a seasonal variation shapes, earliest first. It is empty for the other kinds.
+    /// </summary>
+    public IReadOnlyList<int>? Months => _months?.AsReadOnly();
+
+    /// <summary>
+    /// Gets the amount of a dated change, an event amount or an override, or the amount a yearly change, a seasonal
+    /// variation or a conditional change rises by. It is empty for a percentage and for a new line.
     /// </summary>
     public Money? Amount { get; private set; }
 
@@ -69,8 +75,8 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public TriggerId? TriggerId { get; private set; }
 
     /// <summary>
-    /// Gets the percentage a conditional change rises by, or falls by when negative. It is empty for an amount and for
-    /// the other kinds.
+    /// Gets the percentage a yearly change, a seasonal variation or a conditional change rises by, or falls by when
+    /// negative. It is empty for an amount and for the other kinds.
     /// </summary>
     public decimal? Percent { get; private set; }
 
@@ -197,6 +203,35 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         };
 
     /// <summary>
+    /// Stages a rise or fall from a month onwards, every year. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange YearlyChange(ProposalId proposalId, LineId lineId, int month, decimal? percent, Money? amount) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.YearlyChange)
+        {
+            LineId = lineId,
+            Month = month,
+            Percent = percent,
+            Amount = amount
+        };
+
+    /// <summary>
+    /// Stages a rise or fall in the same months every year. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange SeasonalVariation(
+        ProposalId proposalId,
+        LineId lineId,
+        IEnumerable<int> months,
+        decimal? percent,
+        Money? amount) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.SeasonalVariation)
+        {
+            LineId = lineId,
+            _months = [.. months.Order()],
+            Percent = percent,
+            Amount = amount
+        };
+
+    /// <summary>
     /// Stages a change that starts in a trigger's month. Only the budget calls this, once it has checked its rules.
     /// </summary>
     internal static ProposalChange ConditionalChange(
@@ -257,17 +292,24 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 
     /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
-    /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a conditional change
-    /// from its trigger's month, and a who-pays change from its month. A new line changes no line of the plan, so it has none. A frozen month is never
+    /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a yearly
+    /// change from its month; a seasonal variation in its own months; a conditional change from its trigger's month, and
+    /// a who-pays change from its month. A new line changes no line of the plan, so it has none. A frozen month is never
     /// changed, so it is never among them.
     /// </summary>
     /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
     /// <param name="triggerMonths">The month each trigger of the budget is expected in.</param>
     public IReadOnlyList<int> MonthsChanged(int firstOpenMonth, IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
+        if (_months is not null)
+        {
+            return [.. _months.Where(month => month >= firstOpenMonth)];
+        }
+
         int? from = Kind switch
         {
-            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override or ProposalChangeKind.PayersChange => Month,
+            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override
+                or ProposalChangeKind.YearlyChange or ProposalChangeKind.PayersChange => Month,
             ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
             _ => null
         };
@@ -323,6 +365,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         {
             LineId = lineId,
             Month = Month,
+            _months = _months?.ToList(),
             Amount = Amount,
             TriggerId = triggerId,
             Percent = Percent,

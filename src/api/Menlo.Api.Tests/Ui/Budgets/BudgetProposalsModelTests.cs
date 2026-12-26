@@ -296,7 +296,9 @@ public sealed class BudgetProposalsModelTests
             new(Guid.NewGuid(), ProposalChangeKind.DatedChange, Guid.NewGuid(), 0, null, null, null, null),
             new(Guid.NewGuid(), ProposalChangeKind.NewLine, Guid.NewGuid(), null, null, null, null, gym),
             new(Guid.NewGuid(), ProposalChangeKind.PayersChange, rates, 8, null, null, null, null, [new PayerDto(Guid.NewGuid(), 100)]),
-            new(Guid.NewGuid(), ProposalChangeKind.Override, rates, 3, 9000m, null, null, null)
+            new(Guid.NewGuid(), ProposalChangeKind.Override, rates, 3, 9000m, null, null, null),
+            new(Guid.NewGuid(), ProposalChangeKind.YearlyChange, rates, 7, null, 7m, null, null),
+            new(Guid.NewGuid(), ProposalChangeKind.SeasonalVariation, rates, null, 400m, null, null, null, null, [6, 7, 8])
         ];
 
         BudgetProposalItem item = BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan);
@@ -312,7 +314,9 @@ public sealed class BudgetProposalsModelTests
             "A line: no amount from the start of the year",
             "New line Gym",
             "Rates: who pays changes from August",
-            "Rates: R 9 000.00 in March only"
+            "Rates: R 9 000.00 in March only",
+            "Rates: +7% every year from July",
+            "Rates: +R 400.00 in June, July and August every year"
         ]);
         item.Changes![0].TakeOutLabel.ShouldStartWith("Take out Rates");
         item.Changes[0].TakeOutLabel.ShouldEndWith("from New school");

@@ -569,7 +569,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         ILocator banner = page.GetByTestId("budget-work-banner");
         ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
         ILocator form = page.GetByTestId("budget-plan-form");
-        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        ILocator panel = page.GetByTestId("budget-line-panel");
 
         await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
         await ItShouldShowNoBanner();
@@ -590,11 +590,10 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         await form.GetByTestId("plan-save").ClickAsync();
         await ItShouldStrikeThroughThePlansAmountFromApril();
 
-        await form.GetByTestId("plan-line-adjust").First.ClickAsync();
-        await panel.GetByTestId("adjust-action-yearly").ClickAsync();
-        await panel.GetByTestId("adjust-yearly-value").FillAsync("10");
-        await panel.GetByTestId("adjust-save").ClickAsync();
-        await ItShouldRefuseTheYearlyChange();
+        await form.GetByTestId("plan-line-edit").First.ClickAsync();
+        await panel.GetByTestId("line-name").FillAsync("Municipal rates");
+        await panel.GetByTestId("line-save").ClickAsync();
+        await ItShouldRefuseToRenameTheLine();
         await panel.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
 
         await banner.GetByTestId("budget-work-stop").ClickAsync();
@@ -628,11 +627,10 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
             await Expect(banner).ToBeVisibleAsync();
         }
 
-        async Task ItShouldRefuseTheYearlyChange()
+        async Task ItShouldRefuseToRenameTheLine()
         {
-            await Expect(panel.GetByTestId("budget-adjust-form-error"))
-                .ToContainTextAsync("A yearly change can't go into a proposal. Stop working on New school to save it to the plan.");
-            await Expect(rates.Nth(4)).Not.ToHaveAttributeAsync("data-overridden", "true");
+            await Expect(panel.GetByTestId("budget-line-form-error"))
+                .ToContainTextAsync("Changing a line can't go into a proposal. Stop working on New school to save it to the plan.");
         }
 
         async Task ItShouldShowThePlanAgain()
@@ -732,6 +730,64 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
         void ItShouldNotHaveBrokenTheContentSecurityPolicy() => app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
 
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    public async Task AMemberTriesOutASeasonalVariationInAProposalAndCommitsIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("Winter"), TestContext.Current!.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator adjust = page.GetByTestId("budget-adjust-panel");
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on Winter");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await adjust.GetByTestId("adjust-action-seasonal").ClickAsync();
+        await adjust.GetByLabel("June", new() { Exact = true }).CheckAsync();
+        await adjust.GetByLabel("July", new() { Exact = true }).CheckAsync();
+        await adjust.GetByTestId("adjust-seasonal-kind").SelectOptionAsync("amount");
+        await adjust.GetByTestId("adjust-seasonal-value").FillAsync("400");
+        await adjust.GetByTestId("adjust-save").ClickAsync();
+        await ItShouldPreviewItInItsMonthsAlone();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-commit").ClickAsync();
+        await ItShouldHavePutItInThePlan();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldPreviewItInItsMonthsAlone()
+        {
+            await Expect(page.GetByText("Staged a seasonal variation on Rates in June and July into Winter.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(5).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(5).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0200.00");
+            await Expect(rates.Nth(6).GetByTestId("budget-line-now")).ToContainTextAsync("2\u00a0200.00");
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(2);
+            await app.HtmxIdleAsync();
+        }
+
+        async Task ItShouldHavePutItInThePlan()
+        {
+            await Expect(page.GetByTestId("budget-proposals-empty")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(rates.Nth(5)).ToContainTextAsync("2\u00a0200.00");
+            await Expect(rates.Nth(7)).ToContainTextAsync("1\u00a0800.00");
+        }
     }
 
     [Test]

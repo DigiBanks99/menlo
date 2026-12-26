@@ -269,13 +269,15 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.DatedChange => $"{line}: {Amount(change.Amount)} from {Month(change.Month)}",
             ProposalChangeKind.EventAmount => $"{line}: {Amount(change.Amount)} in {Month(change.Month)}",
             ProposalChangeKind.Override => $"{line}: {Amount(change.Amount)} in {Month(change.Month)} only",
-            ProposalChangeKind.ConditionalChange => $"{line}: {ConditionalText(change)} from its trigger",
+            ProposalChangeKind.YearlyChange => $"{line}: {RateText(change)} every year from {Month(change.Month)}",
+            ProposalChangeKind.SeasonalVariation => $"{line}: {RateText(change)} in {BudgetAdjustSeasonalFormModel.MonthList(change.Months ?? [])} every year",
+            ProposalChangeKind.ConditionalChange => $"{line}: {RateText(change)} from its trigger",
             ProposalChangeKind.PayersChange => $"{line}: who pays changes from {Month(change.Month)}",
             _ => $"New line {line}"
         };
     }
 
-    private static string ConditionalText(ProposalChangeDto change) => change switch
+    private static string RateText(ProposalChangeDto change) => change switch
     {
         { Percent: { } percent } => $"{(percent > 0 ? "+" : string.Empty)}{percent.ToString("0.##", CultureInfo.InvariantCulture)}%",
         { Amount: { } amount } => $"{(amount > 0 ? "+" : "\u2212")}{MoneyFormat.Rand(Math.Abs(amount))}",

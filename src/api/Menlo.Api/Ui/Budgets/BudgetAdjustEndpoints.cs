@@ -17,8 +17,8 @@ namespace Menlo.Api.Ui.Budgets;
 /// <summary>
 /// The budget page's Adjust panel, opened from a line in a category's form: it lists the kinds of change a line takes
 /// and holds each one's form. "From a month onwards" calls the same commit handler as the JSON endpoint, for the one
-/// line. While the member works on a proposal, a change a proposal holds (from a month onwards, only in one month, who
-/// pays from a month, an event amount, a conditional change) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
+/// line. While the member works on a proposal, a change a proposal holds (from a month onwards, only in one month, every
+/// year, in the same months every year, who pays from a month, an event amount, a conditional change) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
 /// the banner.
 /// </summary>
 internal static class BudgetAdjustEndpoints
@@ -748,7 +748,24 @@ internal static class BudgetAdjustEndpoints
 
         if (errors.IsValid && working is not null)
         {
-            errors = FormErrors.None.AddForm(BudgetWork.CantHold("A yearly change", working));
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.YearlyChange, lineId, fromMonth, amount, percent),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Staged(context, $"Staged a yearly change on {line.Name} from {BudgetPlanFormModel.MonthName(year, fromMonth)} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = staged.Error is YearlyChangeMonthFrozenError
+                ? FormErrors.None.Add("fromMonth", staged.Error.Message)
+                : FormErrors.None.AddForm(staged.Error.Message);
         }
         else if (errors.IsValid)
         {
@@ -880,7 +897,24 @@ internal static class BudgetAdjustEndpoints
 
         if (errors.IsValid && working is not null)
         {
-            errors = FormErrors.None.AddForm(BudgetWork.CantHold("A seasonal variation", working));
+            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+                year,
+                working.Id,
+                new StageProposalChangeRequest(ProposalChangeKind.SeasonalVariation, lineId, Amount: amount, Percent: percent, Months: months),
+                cancellationToken);
+            if (staged.IsSuccess)
+            {
+                return Staged(context, $"Staged a seasonal variation on {line.Name} in {BudgetAdjustSeasonalFormModel.MonthList(months)} into {working.Name}.");
+            }
+
+            if (staged.Error is BudgetNotFoundError or ProposalNotFoundError or LineNotFoundError)
+            {
+                return Gone(context, staged.Error);
+            }
+
+            errors = staged.Error is SeasonalVariationMonthsFrozenError
+                ? FormErrors.None.Add("months", staged.Error.Message)
+                : FormErrors.None.AddForm(staged.Error.Message);
         }
         else if (errors.IsValid)
         {

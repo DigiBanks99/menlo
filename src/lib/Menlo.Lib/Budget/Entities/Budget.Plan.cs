@@ -191,24 +191,9 @@ public sealed partial class Budget
         Money? amount,
         DateOnly currentMonth)
     {
-        if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
+        if (YearlyChangeProblem(fromMonth, percent, amount, currentMonth) is { } problem)
         {
-            return new InvalidMonthError(fromMonth);
-        }
-
-        if (BudgetCalendar.StateOf(Year, fromMonth, currentMonth) == BudgetMonthState.Frozen)
-        {
-            return new YearlyChangeMonthFrozenError(fromMonth);
-        }
-
-        if ((percent is null) == (amount is null))
-        {
-            return new InvalidYearlyChangeError("A yearly change is a percentage or an amount, not both and not neither.");
-        }
-
-        if (percent is < -100m)
-        {
-            return new InvalidYearlyChangeError("A yearly change can't take a line below zero, so a percentage can't be below -100.");
+            return problem;
         }
 
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -222,7 +207,7 @@ public sealed partial class Budget
             return new LineIsCalculatedError(lineId);
         }
 
-        YearlyChange yearly = line.AddYearlyChange(fromMonth, percent, amount);
+        YearlyChange yearly = line.AddYearlyChange(YearlyChangeId.NewId(), fromMonth, percent, amount);
         Replan(line, currentMonth);
 
         AddDomainEvent(new LineYearlyChangeAddedEvent(Id, lineId, yearly.Id, fromMonth));
@@ -461,37 +446,9 @@ public sealed partial class Budget
         Money? amount,
         DateOnly currentMonth)
     {
-        foreach (int month in months)
+        if (SeasonalVariationProblem(months, percent, amount, currentMonth) is { } problem)
         {
-            if (month is < 1 or > PlanCalculator.MonthsInYear)
-            {
-                return new InvalidMonthError(month);
-            }
-        }
-
-        if (months.Count == 0)
-        {
-            return new InvalidSeasonalVariationError("A seasonal variation needs at least one month.");
-        }
-
-        if (months.Distinct().Count() != months.Count)
-        {
-            return new InvalidSeasonalVariationError("A seasonal variation can't name the same month twice.");
-        }
-
-        if ((percent is null) == (amount is null))
-        {
-            return new InvalidSeasonalVariationError("A seasonal variation is a percentage or an amount, not both and not neither.");
-        }
-
-        if (percent is < -100m)
-        {
-            return new InvalidSeasonalVariationError("A seasonal variation can't take a line below zero, so a percentage can't be below -100.");
-        }
-
-        if (months.All(month => BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen))
-        {
-            return new SeasonalVariationMonthsFrozenError();
+            return problem;
         }
 
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -511,9 +468,8 @@ public sealed partial class Budget
         }
 
         // The variation can't reach back: months that are frozen now were never shaped by it
-        int firstOpenMonth = Enumerable.Range(1, PlanCalculator.MonthsInYear)
-            .First(month => BudgetCalendar.StateOf(Year, month, currentMonth) != BudgetMonthState.Frozen);
-        SeasonalVariation variation = line.AddSeasonalVariation(months, firstOpenMonth, percent, amount);
+        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
+        SeasonalVariation variation = line.AddSeasonalVariation(SeasonalVariationId.NewId(), months, firstOpenMonth, percent, amount);
         Replan(line, currentMonth);
 
         AddDomainEvent(new LineSeasonalVariationAddedEvent(Id, lineId, variation.Id, variation.Months));
@@ -628,5 +584,70 @@ public sealed partial class Budget
         return Result.Success<IReadOnlyList<Money>, BudgetError>(
             [.. Enumerable.Range(1, PlanCalculator.MonthsInYear)
                 .Select(month => PayslipCalculator.TaxableIncome(PayslipLinesFor(payslip, month, StoredAmount)))]);
+    }
+
+    // Why a yearly change is refused whatever line it is to, in the plan or in a proposal
+    private BudgetError? YearlyChangeProblem(int fromMonth, decimal? percent, Money? amount, DateOnly currentMonth)
+    {
+        if (fromMonth is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(fromMonth);
+        }
+
+        if (BudgetCalendar.StateOf(Year, fromMonth, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new YearlyChangeMonthFrozenError(fromMonth);
+        }
+
+        if ((percent is null) == (amount is null))
+        {
+            return new InvalidYearlyChangeError("A yearly change is a percentage or an amount, not both and not neither.");
+        }
+
+        if (percent is < -100m)
+        {
+            return new InvalidYearlyChangeError("A yearly change can't take a line below zero, so a percentage can't be below -100.");
+        }
+
+        return null;
+    }
+
+    // Why a seasonal variation is refused whatever line it is to, in the plan or in a proposal
+    private BudgetError? SeasonalVariationProblem(IReadOnlyCollection<int> months, decimal? percent, Money? amount, DateOnly currentMonth)
+    {
+        foreach (int month in months)
+        {
+            if (month is < 1 or > PlanCalculator.MonthsInYear)
+            {
+                return new InvalidMonthError(month);
+            }
+        }
+
+        if (months.Count == 0)
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation needs at least one month.");
+        }
+
+        if (months.Distinct().Count() != months.Count)
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation can't name the same month twice.");
+        }
+
+        if ((percent is null) == (amount is null))
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation is a percentage or an amount, not both and not neither.");
+        }
+
+        if (percent is < -100m)
+        {
+            return new InvalidSeasonalVariationError("A seasonal variation can't take a line below zero, so a percentage can't be below -100.");
+        }
+
+        if (months.All(month => BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen))
+        {
+            return new SeasonalVariationMonthsFrozenError();
+        }
+
+        return null;
     }
 }

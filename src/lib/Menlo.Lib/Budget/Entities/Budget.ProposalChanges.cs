@@ -307,6 +307,102 @@ public sealed partial class Budget
     }
 
     /// <summary>
+    /// Stages a yearly change for a line: its amount rises (or falls) by a percentage or an amount from a month to
+    /// December, and again in every year after. Staging another adds it beside the first, as in the plan.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal.</param>
+    /// <param name="fromMonth">The month, from 1 to 12, it starts in. It can't be before the current month. One whose
+    /// month has frozen by commit starts in the first open month.</param>
+    /// <param name="percent">The percentage, not below -100. Give this or <paramref name="amount"/>, not both.</param>
+    /// <param name="amount">The amount, negative for a fall. Give this or <paramref name="percent"/>, not both.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal, or the reasons
+    /// <see cref="AddYearlyChange"/> gives.</returns>
+    public Result<ProposalChange, BudgetError> StageYearlyChange(
+        ProposalId proposalId,
+        LineId lineId,
+        int fromMonth,
+        decimal? percent,
+        Money? amount,
+        DateOnly currentMonth)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (YearlyChangeProblem(fromMonth, percent, amount, currentMonth) is { } problem)
+        {
+            return problem;
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
+        {
+            return new LineIsCalculatedError(lineId);
+        }
+
+        return Stage(proposal, ProposalChange.YearlyChange(proposalId, lineId, fromMonth, percent, amount));
+    }
+
+    /// <summary>
+    /// Stages a seasonal variation for a line: its amount rises (or falls) by a percentage or an amount in the chosen
+    /// months only, the same ones every year. Staging another adds it beside the first, as in the plan.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal. It can't be an event line.</param>
+    /// <param name="months">The months, each from 1 to 12, at least one of them open and none twice.</param>
+    /// <param name="percent">The percentage, not below -100. Give this or <paramref name="amount"/>, not both.</param>
+    /// <param name="amount">The amount, negative for a fall. Give this or <paramref name="percent"/>, not both.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal, or the reasons
+    /// <see cref="AddSeasonalVariation"/> gives.</returns>
+    public Result<ProposalChange, BudgetError> StageSeasonalVariation(
+        ProposalId proposalId,
+        LineId lineId,
+        IReadOnlyCollection<int> months,
+        decimal? percent,
+        Money? amount,
+        DateOnly currentMonth)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (SeasonalVariationProblem(months, percent, amount, currentMonth) is { } problem)
+        {
+            return problem;
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        if (_lines.Find(l => l.Id == lineId)?.Percentage is not null)
+        {
+            return new LineIsCalculatedError(lineId);
+        }
+
+        if (target.Value == LineType.Event)
+        {
+            return new InvalidSeasonalVariationError("An event line plans its own amounts in chosen months, so it has no baseline to vary.");
+        }
+
+        return Stage(proposal, ProposalChange.SeasonalVariation(proposalId, lineId, months, percent, amount));
+    }
+
+    /// <summary>
     /// Stages a new line: it exists only inside the proposal until the proposal is committed, so it can't conflict with
     /// anything. Changes staged afterwards name it by the new change's ID. Payslip lines and utility recovery lines
     /// can't be staged: they are added to the plan.

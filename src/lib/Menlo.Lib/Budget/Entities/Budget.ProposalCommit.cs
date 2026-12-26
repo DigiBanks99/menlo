@@ -15,8 +15,10 @@ public sealed partial class Budget
     /// proposal is deleted with its changes. New lines are added to the plan first, so the changes staged to them land
     /// on them. A dated change staged in an earlier month starts in the current month, and of two that both start there
     /// the later month wins, as the preview shows; an event amount or an override staged in a month that has since been
-    /// frozen is left out; a conditional change is added beside the line's own. Every line committed is recalculated from the current
-    /// month to December and its category is marked set up. Other proposals stay as they are. It is all or nothing:
+    /// frozen is left out; a yearly change, a seasonal variation and a conditional change are added beside the line's own,
+    /// a yearly change from a month that has since frozen starting in the current month, and a seasonal variation whose
+    /// months have all frozen left out. Every line committed is recalculated from the current month to December and its
+    /// category is marked set up. Other proposals stay as they are. It is all or nothing:
     /// nothing changes when it is refused.
     /// </summary>
     /// <param name="proposalId">The proposal to commit.</param>
@@ -78,6 +80,21 @@ public sealed partial class Budget
                 case ProposalChangeKind.Override when change.Month >= firstOpenMonth:
                     LineFor(change.LineId!.Value).SetOverride(change.Month.Value, change.Amount!.Value);
                     break;
+                case ProposalChangeKind.YearlyChange:
+                    LineFor(change.LineId!.Value).AddYearlyChange(
+                        new YearlyChangeId(change.Id.Value),
+                        Math.Max(change.Month!.Value, firstOpenMonth),
+                        change.Percent,
+                        change.Amount);
+                    break;
+                case ProposalChangeKind.SeasonalVariation when change.Months!.Any(month => month >= firstOpenMonth):
+                    LineFor(change.LineId!.Value).AddSeasonalVariation(
+                        new SeasonalVariationId(change.Id.Value),
+                        change.Months!,
+                        firstOpenMonth,
+                        change.Percent,
+                        change.Amount);
+                    break;
                 case ProposalChangeKind.PayersChange:
                     int payersFrom = Math.Max(change.Month!.Value, firstOpenMonth);
                     LineFor(change.LineId!.Value).SetPayersFrom(payersFrom, change.Payers);
@@ -129,9 +146,10 @@ public sealed partial class Budget
             {
                 case var _ when lineType is null:
                     return new LineNotFoundError(lineId);
-                case ProposalChangeKind.DatedChange or ProposalChangeKind.ConditionalChange when _lines.Find(l => l.Id == lineId)?.Percentage is not null:
+                case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
+                    when _lines.Find(l => l.Id == lineId)?.Percentage is not null:
                     return new LineIsCalculatedError(lineId);
-                case ProposalChangeKind.DatedChange when lineType == LineType.Event:
+                case ProposalChangeKind.DatedChange or ProposalChangeKind.SeasonalVariation when lineType == LineType.Event:
                     return new InvalidProposalChangeError(
                         "A line in the proposal is now an event line, so it has no baseline to change. Take the change out first.");
                 case ProposalChangeKind.EventAmount when lineType != LineType.Event:

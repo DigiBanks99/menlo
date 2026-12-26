@@ -179,8 +179,8 @@ public sealed class BudgetProposalWorkModelTests
     [Test]
     public void WhatAProposalCantHoldSaysHowToSaveItToThePlan()
     {
-        string message = BudgetWork.CantHold("A yearly change", Proposal("New school"));
+        string message = BudgetWork.CantHold("Changing a line", Proposal("New school"));
 
-        message.ShouldBe("A yearly change can't go into a proposal. Stop working on New school to save it to the plan.");
+        message.ShouldBe("Changing a line can't go into a proposal. Stop working on New school to save it to the plan.");
     }
 }
