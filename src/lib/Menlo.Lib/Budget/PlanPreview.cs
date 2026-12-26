@@ -120,6 +120,14 @@ public sealed record PreviewedLine(
     /// ID.</summary>
     public IReadOnlyCollection<ConditionalChange> ConditionalChanges { get; init; } = [];
 
+    /// <summary>Gets the triggered who-pays changes the line has in the preview; one a proposal stages has the staged
+    /// change's ID.</summary>
+    public IReadOnlyCollection<TriggeredPayerChange> TriggeredPayerChanges { get; init; } = [];
+
+    /// <summary>Gets the triggered rental shares the line has in the preview; one a proposal stages has the staged change's
+    /// ID.</summary>
+    public IReadOnlyCollection<TriggeredRentalShare> TriggeredRentalShares { get; init; } = [];
+
     /// <summary>
     /// Gets who pays for each of the twelve months, January first, when an applied proposal changes the line or moves a
     /// trigger it follows, or when the line is new, in which case it is who it was staged with; otherwise it is empty and the stored

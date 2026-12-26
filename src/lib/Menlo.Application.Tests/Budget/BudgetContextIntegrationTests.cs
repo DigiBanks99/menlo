@@ -746,6 +746,8 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         budget.AddTriggeredRentalShare(rates.Id, school.Id, flat.Id, 25m, january, units);
         Proposal proposal = budget.CreateProposal("Ideas").Value;
         budget.StageConditionalChange(proposal.Id, rates.Id, school.Id, 5m, null);
+        budget.StageTriggeredPayers(proposal.Id, rates.Id, school.Id, [new Payer(anna.Id, 30), new Payer(ben.Id, 70)], members).IsSuccess.ShouldBeTrue();
+        budget.StageTriggeredRentalShare(proposal.Id, rates.Id, school.Id, flat.Id, 15m, january, units).IsSuccess.ShouldBeTrue();
         await SaveAsync(budget);
 
         BudgetAggregate next = budget.CopyToNextYear([new TriggerChoice(school.Id, true)]).Value;
@@ -757,7 +759,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         ItShouldLoadTheFoldedTriggerWithTheBudget();
         ItShouldLoadTheEffectOnTheLine();
         ItShouldLoadWhatTheLineStartedFrom();
-        ItShouldLoadTheDismissedProposalChange();
+        ItShouldLoadTheDismissedProposalChanges();
         ItShouldStampTheRecords();
         await ItShouldDeleteEveryRecordWithTheBudget();
 
@@ -784,12 +786,18 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
             b => b.UnfoldedRentalShares.ShouldBe(new Dictionary<RentalUnitId, decimal> { [flat.Id] = 10m }),
             b => b.FoldedRentalShares.ShouldBe(new Dictionary<RentalUnitId, decimal> { [flat.Id] = 25m }));
 
-        void ItShouldLoadTheDismissedProposalChange() => stored.FoldedProposalChanges.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
-            c => c.ProposalId.ShouldBe(stored.Proposals.Single().Id),
-            c => c.LineId.ShouldBe(copy.Id),
-            c => c.FoldedTriggerId.ShouldBe(folded.Id),
-            c => c.Percent.ShouldBe(5m),
-            c => c.Position.ShouldBe(1));
+        void ItShouldLoadTheDismissedProposalChanges()
+        {
+            FoldedProposalChange[] dismissed = [.. stored.FoldedProposalChanges.OrderBy(c => c.Position)];
+            dismissed.ShouldAllBe(c => c.ProposalId == stored.Proposals.Single().Id && c.LineId == copy.Id && c.FoldedTriggerId == folded.Id);
+            dismissed.Select(c => (c.Position, c.Kind, c.Percent, c.RentalUnitId)).ShouldBe(
+            [
+                (1, ProposalChangeKind.ConditionalChange, 5m, null),
+                (2, ProposalChangeKind.TriggeredPayers, null, null),
+                (3, ProposalChangeKind.TriggeredRentalShare, 15m, flat.Id)
+            ]);
+            dismissed[1].Payers.ShouldBe([new Payer(anna.Id, 30), new Payer(ben.Id, 70)], ignoreOrder: true);
+        }
 
         void ItShouldStampTheRecords() => folded.ShouldSatisfyAllConditions(
             f => f.CreatedBy.ShouldBe(TestAuditStampFactory.TestUserId),

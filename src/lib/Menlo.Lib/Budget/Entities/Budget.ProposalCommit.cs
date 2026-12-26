@@ -19,7 +19,7 @@ public sealed partial class Budget
     /// frozen is left out; a yearly change, a seasonal variation and a conditional change are added beside the line's own,
     /// a yearly change from a month that has since frozen starting in the current month, and a seasonal variation whose
     /// months have all frozen left out; a who-pays change and a rental share start in the current month when they were
-    /// staged earlier. What the proposal removes goes first, except an amount of a month that has since frozen, then percentages are set and cleared, then come the other changes. Every line committed is recalculated from the current month to December and its
+    /// staged earlier; a triggered who-pays change and a triggered rental share are added after the line's own, and who paid and a unit's share in months that are over stay. What the proposal removes goes first, except an amount of a month that has since frozen, then percentages are set and cleared, then come the other changes. Every line committed is recalculated from the current month to December and its
     /// category is marked set up. Other proposals stay as they are. It is all or nothing:
     /// nothing changes when it is refused.
     /// </summary>
@@ -94,12 +94,22 @@ public sealed partial class Budget
             AddDomainEvent(new LineAddedEvent(Id, added.Id, added.CategoryId, added.Name));
         }
 
+        // What follows a trigger never changes who paid, or a unit's share, in a month that is over
+        IReadOnlyDictionary<TriggerId, int> months = TriggerMonths;
+        void KeepingFrozen(Line line, Action change)
+        {
+            Line.FrozenMonths frozen = line.Freeze(Year, currentMonth, months);
+            change();
+            line.KeepFrozen(frozen, months);
+        }
+
         Line LineFor(LineId lineId) => newLines.GetValueOrDefault(lineId) ?? _lines.Find(l => l.Id == lineId)!;
 
         // Removals next, so the other changes go on top of what is left. A month that has since frozen keeps its amount
         foreach (ProposalChange change in changes.Where(c => c.Removes is { Month: null } || c.Removes?.Month >= firstOpenMonth))
         {
-            LineFor(change.LineId!.Value).Remove(change.Removes!);
+            Line line = LineFor(change.LineId!.Value);
+            KeepingFrozen(line, () => line.Remove(change.Removes!));
         }
 
         // Percentages then, all of them before anything is replanned: a cleared line keeps what it plans now, and the
@@ -162,6 +172,24 @@ public sealed partial class Budget
                     int shareFrom = Math.Max(change.Month!.Value, firstOpenMonth);
                     LineFor(change.LineId!.Value).SetRentalShare(change.RentalUnitId!.Value, shareFrom, change.Percent!.Value);
                     AddDomainEvent(new LineRentalShareSetEvent(Id, change.LineId!.Value, change.RentalUnitId.Value, shareFrom, change.Percent.Value));
+                    break;
+                case ProposalChangeKind.TriggeredPayers:
+                    Line paidFor = LineFor(change.LineId!.Value);
+                    TriggerId startsPayers = newTriggers.GetValueOrDefault(change.TriggerId!.Value, change.TriggerId.Value);
+                    KeepingFrozen(paidFor, () =>
+                    {
+                        TriggeredPayerChange added = paidFor.AddTriggeredPayers(startsPayers, change.Payers.Select(payer => payer with { }));
+                        AddDomainEvent(new LineTriggeredPayersAddedEvent(Id, paidFor.Id, added.Id, startsPayers));
+                    });
+                    break;
+                case ProposalChangeKind.TriggeredRentalShare:
+                    Line shared = LineFor(change.LineId!.Value);
+                    TriggerId startsShare = newTriggers.GetValueOrDefault(change.TriggerId!.Value, change.TriggerId.Value);
+                    KeepingFrozen(shared, () =>
+                    {
+                        TriggeredRentalShare added = shared.AddTriggeredRentalShare(startsShare, change.RentalUnitId!.Value, change.Percent!.Value);
+                        AddDomainEvent(new LineTriggeredRentalShareAddedEvent(Id, shared.Id, added.Id, startsShare));
+                    });
                     break;
                 case ProposalChangeKind.ConditionalChange:
                     TriggerId follows = change.TriggerId!.Value;
@@ -252,9 +280,10 @@ public sealed partial class Budget
         // The plan's own shares may have changed since these were staged, or one that made room taken out
         Dictionary<TriggerId, int> triggerMonths = TriggerMonthsWith(changes, firstOpenMonth);
         bool fits = changes
-            .Where(c => c.Kind == ProposalChangeKind.RentalShareChange)
-            .GroupBy(c => c.LineId!.Value)
-            .All(shares => ProposedSharesFit(shares.Key, shares, firstOpenMonth, firstOpenMonth, triggerMonths));
+            .Where(c => c.Kind is ProposalChangeKind.RentalShareChange or ProposalChangeKind.TriggeredRentalShare)
+            .Select(c => c.LineId!.Value)
+            .Distinct()
+            .All(id => ProposedSharesFit(id, changes.Where(c => c.LineId == id), firstOpenMonth, firstOpenMonth, triggerMonths));
 
         return fits && MovedSharesFit(changes, firstOpenMonth)
             ? null

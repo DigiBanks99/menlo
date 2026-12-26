@@ -296,6 +296,12 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("folded_trigger_id");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
                     b.Property<Guid>("LineId")
                         .HasColumnType("uuid")
                         .HasColumnName("line_id");
@@ -312,6 +318,10 @@ namespace Menlo.Application.Migrations
                     b.Property<Guid>("ProposalId")
                         .HasColumnType("uuid")
                         .HasColumnName("proposal_id");
+
+                    b.Property<Guid?>("RentalUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rental_unit_id");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.FoldedProposalChange.AuditInfo#AuditInfo", b1 =>
                         {
@@ -346,9 +356,12 @@ namespace Menlo.Application.Migrations
                     b.HasIndex("ProposalId")
                         .HasDatabaseName("ix_folded_proposal_changes_proposal_id");
 
+                    b.HasIndex("RentalUnitId")
+                        .HasDatabaseName("ix_folded_proposal_changes_rental_unit_id");
+
                     b.ToTable("folded_proposal_changes", "budget", t =>
                         {
-                            t.HasCheckConstraint("ck_folded_proposal_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)");
+                            t.HasCheckConstraint("ck_folded_proposal_changes_percent_or_amount", "CASE WHEN kind = 'TriggeredPayers' THEN percent IS NULL AND amount IS NULL ELSE (percent IS NULL) <> (amount IS NULL) END");
                         });
                 });
 
@@ -1207,6 +1220,48 @@ namespace Menlo.Application.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_folded_proposal_changes_proposals_proposal_id");
+
+                    b.HasOne("Menlo.Lib.Budget.Entities.RentalUnit", null)
+                        .WithMany()
+                        .HasForeignKey("RentalUnitId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_folded_proposal_changes_rental_units_rental_unit_id");
+
+                    b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
+                        {
+                            b1.Property<Guid>("FoldedProposalChangeId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("folded_proposal_change_id");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("user_id");
+
+                            b1.Property<int>("Percent")
+                                .HasColumnType("integer")
+                                .HasColumnName("percent");
+
+                            b1.HasKey("FoldedProposalChangeId", "UserId")
+                                .HasName("pk_folded_proposal_change_payers");
+
+                            b1.HasIndex("UserId")
+                                .HasDatabaseName("ix_folded_proposal_change_payers_user_id");
+
+                            b1.ToTable("folded_proposal_change_payers", "budget");
+
+                            b1.WithOwner()
+                                .HasForeignKey("FoldedProposalChangeId")
+                                .HasConstraintName("fk_folded_proposal_change_payers_folded_proposal_changes_folde");
+
+                            b1.HasOne("Menlo.Lib.Auth.Entities.User", null)
+                                .WithMany()
+                                .HasForeignKey("UserId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_folded_proposal_change_payers_users_user_id");
+                        });
+
+                    b.Navigation("Payers");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.FoldedTrigger", b =>

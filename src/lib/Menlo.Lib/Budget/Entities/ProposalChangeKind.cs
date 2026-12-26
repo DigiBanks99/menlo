@@ -45,6 +45,12 @@ public enum ProposalChangeKind
     TriggerChange = 12,
 
     /// <summary>That a line no longer has a change the plan holds: an override, an event amount, a yearly change, a
-    /// seasonal variation or a conditional change.</summary>
-    Removal = 13
+    /// seasonal variation, or what follows a trigger.</summary>
+    Removal = 13,
+
+    /// <summary>Who pays for a line from a trigger's month onwards.</summary>
+    TriggeredPayers = 14,
+
+    /// <summary>A rental unit's share of an expense line from a trigger's month onwards.</summary>
+    TriggeredRentalShare = 15
 }

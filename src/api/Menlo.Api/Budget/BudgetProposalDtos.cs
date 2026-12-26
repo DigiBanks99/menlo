@@ -76,7 +76,9 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// <c>payersChange</c> (who pays for a line from a month onwards), <c>rentalShareChange</c> (a rental unit's share of an
 /// expense line from a month onwards), <c>percentageChange</c> (what a line plans as a percentage of another line, or that
 /// it no longer does), <c>newLine</c>, <c>newTrigger</c> (something expected to happen in a month), <c>triggerChange</c>
-/// (another month or name for a trigger) or <c>removal</c> (a line no longer has a change the plan holds).</param>
+/// (another month or name for a trigger), <c>removal</c> (a line no longer has a change the plan holds),
+/// <c>triggeredPayers</c> (who pays for a line from a trigger's month onwards) or <c>triggeredRentalShare</c> (a rental
+/// unit's share of an expense line from a trigger's month onwards).</param>
 /// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
 /// proposal. Not for a <c>newLine</c>, a <c>newTrigger</c> or a <c>triggerChange</c>.</param>
 /// <param name="Month">The month, from 1 to 12, a <c>datedChange</c>, <c>yearlyChange</c>, <c>payersChange</c> or <c>rentalShareChange</c> starts in or an
@@ -87,14 +89,14 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// <paramref name="Percent"/>.</param>
 /// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change, such as 10 for
 /// +10%, not below -100, or a rental share's, from 0 to 100.</param>
-/// <param name="TriggerId">The trigger a <c>conditionalChange</c> follows or a <c>triggerChange</c> is to: a trigger of the
+/// <param name="TriggerId">The trigger a <c>conditionalChange</c>, <c>triggeredPayers</c> or <c>triggeredRentalShare</c> follows or a <c>triggerChange</c> is to: a trigger of the
 /// budget, or the <c>triggerId</c> of a new trigger staged in this proposal.</param>
 /// <param name="Line">The new line, for a <c>newLine</c>, as when a line is added to the plan. A payslip line or utility
 /// recovery line can't be proposed.</param>
-/// <param name="Payers">The new payers of a <c>payersChange</c>, with whole percentage shares from 1 to 100 that add up
+/// <param name="Payers">The new payers of a <c>payersChange</c> or <c>triggeredPayers</c>, with whole percentage shares from 1 to 100 that add up
 /// to 100.</param>
 /// <param name="Months">The months, each from 1 to 12, a <c>seasonalVariation</c> shapes, at least one of them open.</param>
-/// <param name="RentalUnitId">The rental unit a <c>rentalShareChange</c> gives the share to.</param>
+/// <param name="RentalUnitId">The rental unit a <c>rentalShareChange</c> or <c>triggeredRentalShare</c> gives the share to.</param>
 /// <param name="Percentage">What a <c>percentageChange</c> sets: <c>{ rate, baseLineId }</c> to follow a line of the budget or
 /// a new line staged in this proposal, <c>{ rate, basePayslipId }</c> to follow a payslip's gross pay, or <c>null</c> to
 /// clear the line's percentage.</param>
@@ -127,10 +129,10 @@ public sealed record StageProposalChangeRequest(
 /// <param name="Amount">The amount in rand, or the amount a yearly change, a seasonal variation or a conditional change
 /// rises by.</param>
 /// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change, or a rental share.</param>
-/// <param name="TriggerId">The trigger a conditional change follows or a trigger change is to. For a new trigger this is
+/// <param name="TriggerId">The trigger a conditional change, a triggered who-pays change or a triggered rental share follows or a trigger change is to. For a new trigger this is
 /// the new trigger's own ID, which later changes name.</param>
 /// <param name="Line">The new line, for a new line.</param>
-/// <param name="Payers">The new payers, for a who-pays change.</param>
+/// <param name="Payers">The new payers, for a who-pays change, dated or triggered.</param>
 /// <param name="Months">The months a seasonal variation shapes, earliest first, or <see langword="null"/> for the other kinds.</param>
 /// <param name="RentalUnitId">The rental unit a rental share belongs to, or <see langword="null"/> for the other kinds.</param>
 /// <param name="Percentage">What a percentage change sets, or <see langword="null"/> when it clears the line's percentage and

@@ -1,6 +1,10 @@
 using Menlo.Application.Common;
 using Menlo.Application.Common.ValueConverters;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -14,7 +18,8 @@ public sealed class FoldedProposalChangeEntityTypeConfiguration : IEntityTypeCon
     public void Configure(EntityTypeBuilder<FoldedProposalChange> builder)
     {
         builder.ToTable("folded_proposal_changes", "budget", table =>
-            table.HasCheckConstraint("ck_folded_proposal_changes_percent_or_amount", "(percent IS NULL) <> (amount IS NULL)"));
+            table.HasCheckConstraint("ck_folded_proposal_changes_percent_or_amount",
+                "CASE WHEN kind = 'TriggeredPayers' THEN percent IS NULL AND amount IS NULL ELSE (percent IS NULL) <> (amount IS NULL) END"));
 
         builder.HasKey(change => change.Id);
 
@@ -55,6 +60,25 @@ public sealed class FoldedProposalChangeEntityTypeConfiguration : IEntityTypeCon
         builder.Property(change => change.Amount)
             .HasRandAmount()
             .IsRequired(false);
+
+        builder.Property(change => change.Kind)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .IsRequired();
+
+        builder.HasOne<RentalUnit>()
+            .WithMany()
+            .HasForeignKey(change => change.RentalUnitId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.OwnsMany(change => change.Payers, payers =>
+        {
+            payers.ToTable("folded_proposal_change_payers", "budget");
+            payers.WithOwner().HasForeignKey("FoldedProposalChangeId");
+            payers.HasKey("FoldedProposalChangeId", nameof(Payer.UserId)).HasName("pk_folded_proposal_change_payers");
+            payers.Property(payer => payer.Percent).IsRequired();
+            payers.HasOne<User>().WithMany().HasForeignKey(payer => payer.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.HasAuditInfo(change => change.AuditInfo);
     }

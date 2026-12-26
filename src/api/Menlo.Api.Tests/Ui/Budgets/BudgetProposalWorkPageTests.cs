@@ -698,6 +698,25 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
+    public async Task ChangesThatFollowATriggerAreListedWithWhoPaysTheRentalUnitAndTheTrigger()
+    {
+        await using Setup setup = await SetupAsync();
+        (Guid unit, string unitName) = await setup.AddRentalUnitAsync();
+        Guid partner = await setup.AddMemberAsync("Ben");
+        await setup.StageAsync(new StageProposalChangeRequest(ProposalChangeKind.TriggeredPayers, setup.Rates, TriggerId: setup.Trigger, Payers: [new PayerDto(partner, 100)]));
+        await setup.StageAsync(new StageProposalChangeRequest(ProposalChangeKind.TriggeredRentalShare, setup.Rates, Percent: 30m, TriggerId: setup.Trigger, RentalUnitId: unit));
+
+        IHtmlDocument page = await setup.PageAsync("&panel=proposals");
+        HttpResponseMessage row = await setup.Client.HtmxAsync(HttpMethod.Get, BudgetProposalsModel.Url(setup.Year, setup.Proposal));
+
+        foreach (string shown in new[] { page.Body!.TextContent, (await row.DocumentAsync()).Body!.TextContent })
+        {
+            shown.ShouldContain("Rates: Ben 100% once New job happens");
+            shown.ShouldContain($"Rates: 30% to {unitName} once New job happens");
+        }
+    }
+
+    [Test]
     public async Task ARentalShareIsStagedShownInTheUnitsViewAndTheFormStartsFromIt()
     {
         await using Setup setup = await SetupAsync();
@@ -1521,6 +1540,9 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             response.EnsureSuccessStatusCode();
             return (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation))!;
         }
+
+        public async Task StageAsync(StageProposalChangeRequest request) =>
+            (await client.PostAsJsonAsync($"/api/budgets/{year}/proposals/{proposal}/changes", request, Json, Cancellation)).EnsureSuccessStatusCode();
 
         // The stored plan, never previewed
         public async Task<PlanDto> PlanAsync() =>

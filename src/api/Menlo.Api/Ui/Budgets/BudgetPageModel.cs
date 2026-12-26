@@ -352,6 +352,7 @@ public sealed record BudgetPageModel(
     /// <param name="taxYear">The rental unit's tax-year report, read while the query asks for it.</param>
     /// <param name="payments">The month of payments the query opens under a line, or none.</param>
     /// <param name="foldedTriggers">The triggers year copy folded into the year, for the Triggers section; none when not loaded.</param>
+    /// <param name="members">The members who have signed in, for the Proposals section; none while they aren't loaded.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -375,7 +376,8 @@ public sealed record BudgetPageModel(
         IReadOnlyList<RentalUnitDto>? rentalUnits = null,
         RentalTaxYearDto? taxYear = null,
         IReadOnlyList<FoldedTriggerDto>? foldedTriggers = null,
-        BudgetPaymentsModel? payments = null)
+        BudgetPaymentsModel? payments = null,
+        IReadOnlyList<MemberDto>? members = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -425,7 +427,7 @@ public sealed record BudgetPageModel(
                     ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty, foldedTriggers, plan?.Triggers, working?.Id)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
-                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan, agent, rentalUnits)
+                    ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan, agent, rentalUnits, members)
                     : null,
                 section.Key == BudgetRailSection.YearKey ? BudgetYearToolsModel.For(query.Year, rentalUnits ?? []) : null,
                 section.Key == BudgetRailSection.WhoKey ? whoModel : null))

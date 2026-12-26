@@ -206,6 +206,33 @@ public sealed class BudgetProposalsModelTests
     }
 
     [Test]
+    public void AChangeThatFollowsATriggerNamesWhoPaysTheRentalUnitAndTheTrigger()
+    {
+        (Guid bond, Guid job, Guid let) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        MemberDto[] members = [new(Guid.NewGuid(), "Sam"), new(Guid.NewGuid(), "Alex")];
+        RentalUnitDto cottage = new(Guid.NewGuid(), "Cottage");
+        PlanDto plan = new(
+            2026,
+            [new PlanCategoryDto(Guid.NewGuid(), "Home", null, true, [new PlanLineDto(bond, "Bond", LineDirection.Expense, [], 0m)])],
+            Triggers: [new PreviewTriggerDto(new TriggerDto(let, "Moved and renamed", 9, TriggerState.Expected), null, "Cottage let", 8)]);
+        ProposalDto proposal = new(
+            Guid.NewGuid(),
+            "New job",
+            [
+                new(Guid.NewGuid(), ProposalChangeKind.NewTrigger, null, 6, null, null, job, null, Name: "New job"),
+                new(Guid.NewGuid(), ProposalChangeKind.TriggeredPayers, bond, null, null, null, job, null, [new PayerDto(members[0].Id, 60), new PayerDto(members[1].Id, 40)]),
+                new(Guid.NewGuid(), ProposalChangeKind.TriggeredRentalShare, bond, null, null, 30m, let, null, RentalUnitId: cottage.Id)
+            ]);
+
+        BudgetProposalItem.For(2026, proposal, plan: plan, rentalUnits: [cottage], members: members).Changes!.Select(c => c.Text).ShouldBe(
+        [
+            "New trigger New job in June",
+            "Bond: Sam 60%, Alex 40% once New job happens",
+            "Bond: 30% to Cottage once Cottage let happens"
+        ]);
+    }
+
+    [Test]
     public void ARemovalIsListedAsTheChangeThePlanHas()
     {
         Guid rent = Guid.NewGuid();
@@ -215,7 +242,9 @@ public sealed class BudgetProposalsModelTests
             new Dictionary<int, decimal> { [3] = 900m },
             [new YearlyChangeDto(change, rent, 7, 7m, null, [])],
             [new SeasonalVariationDto(change, rent, [6, 7], null, -200m, [])],
-            [new ConditionalChangeDto(change, rent, Guid.NewGuid(), null, 150m, [])]);
+            [new ConditionalChangeDto(change, rent, Guid.NewGuid(), null, 150m, [])],
+            [new TriggeredPayersDto(change, rent, Guid.NewGuid(), [new PayerDto(Guid.NewGuid(), 100)])],
+            [new TriggeredRentalShareDto(change, rent, Guid.NewGuid(), Guid.NewGuid(), 40m)]);
         PlanDto plan = new(2026, [new PlanCategoryDto(Guid.NewGuid(), "Home", null, true,
             [new PlanLineDto(rent, "Rent", LineDirection.Expense, [.. Enumerable.Repeat(0m, 12)], 0m, Stored: stored)])]);
         RemovedChangeDto[] removed =
@@ -224,7 +253,9 @@ public sealed class BudgetProposalsModelTests
             new(ProposalChangeKind.EventAmount, 3),
             new(ProposalChangeKind.YearlyChange, Id: change),
             new(ProposalChangeKind.SeasonalVariation, Id: change),
-            new(ProposalChangeKind.ConditionalChange, Id: change)
+            new(ProposalChangeKind.ConditionalChange, Id: change),
+            new(ProposalChangeKind.TriggeredPayers, Id: change),
+            new(ProposalChangeKind.TriggeredRentalShare, Id: change)
         ];
         ProposalDto proposal = new(
             Guid.NewGuid(),
@@ -237,7 +268,9 @@ public sealed class BudgetProposalsModelTests
             "Rent: removes R 900.00 in March",
             "Rent: removes +7% every year from July",
             "Rent: removes \u2212R 200.00 in June and July every year",
-            "Rent: removes +R 150.00 from its trigger"
+            "Rent: removes +R 150.00 from its trigger",
+            "Rent: removes a member 100% once its trigger happens",
+            "Rent: removes 40% to a rental unit once its trigger happens"
         ]);
         Texts(null).ShouldBe(
         [
@@ -245,7 +278,9 @@ public sealed class BudgetProposalsModelTests
             "A line: removes the amount in March",
             "A line: removes a yearly change",
             "A line: removes a seasonal variation",
-            "A line: removes a change that follows a trigger"
+            "A line: removes a change that follows a trigger",
+            "A line: removes a who-pays change that follows a trigger",
+            "A line: removes a rental share that follows a trigger"
         ]);
 
         string[] Texts(PlanDto? from) =>

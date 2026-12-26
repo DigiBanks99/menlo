@@ -245,9 +245,9 @@ public sealed partial class Budget
             }
         }
 
-        foreach (ProposalChange follower in others.Where(c => c.Kind == ProposalChangeKind.ConditionalChange && c.TriggerId == trigger.Id))
+        foreach (ProposalChange follower in others.Where(c => c.LineId is not null && c.TriggerId == trigger.Id))
         {
-            yield return new Touch(change, follower.LineId!.Value, ProposalChangeAspect.Amounts, between, follower);
+            yield return new Touch(change, follower.LineId!.Value, follower.Aspect, between, follower);
         }
     }
 
@@ -375,8 +375,10 @@ public sealed partial class Budget
         {
             Percentage = percentage,
             Payers = changes.Count > 0 || line.TriggeredPayers.Any(p => triggers.Moved.Contains(p.TriggerId))
-                ? PreviewPayers(line, changes, firstOpenMonth, triggers)
+                ? PreviewPayers(line, line.Payers, changes, firstOpenMonth, triggers)
                 : [],
+            TriggeredPayerChanges = WithTriggeredPayers(line.TriggeredPayerChanges, changes),
+            TriggeredRentalShares = WithTriggeredShares(line.TriggeredRentalShares, changes),
             YearlyChanges = proposed.YearlyChanges,
             SeasonalVariations = proposed.SeasonalVariations,
             ConditionalChanges = proposed.ConditionalChanges,
@@ -412,16 +414,24 @@ public sealed partial class Budget
 
     // Who pays in each month with the who-pays changes on top of the stored splits: a change replaces the dated split
     // starting in its month, a commit starts one staged earlier in the first open month, and a split stands until a
-    // later one. Triggered splits start in their trigger's month and beat a dated one of the same month, as stored. A
+    // later one. Triggered splits, the line's own and the staged ones added after them, start in their trigger's month and
+    // beat a dated one of the same month. A new line has no splits of its own. A
     // month is proposed when a change's split pays in it, or when a moved trigger leaves someone else paying
     private static List<ProposedPayers> PreviewPayers(
-        Line line,
+        Line? line,
+        IReadOnlyList<Payer> original,
         IReadOnlyList<ProposalChange> changes,
         int firstOpenMonth,
         TriggerPlan triggers)
     {
-        List<(Line.PayerStart Start, bool Proposed)> starts = [.. line.PayerStarts(triggers.Months).Select(start => (start, false))];
-        foreach (ProposalChange change in changes.Where(c => c.Aspect == ProposalChangeAspect.Payers).OrderBy(c => c.Month).ThenBy(c => c.Position))
+        HashSet<Guid> staged = [.. changes.Select(c => c.Id.Value)];
+        ILookup<bool, TriggeredPayerChange> triggered = WithTriggeredPayers(line?.TriggeredPayerChanges ?? [], changes).ToLookup(c => staged.Contains(c.Id.Value));
+        List<(Line.PayerStart Start, bool Proposed)> starts =
+        [
+            .. Line.StartsOf(line?.PayerChanges ?? [], triggered[false], triggers.Months).Select(start => (start, false)),
+            .. Line.StartsOf([], triggered[true], triggers.Months).Select(start => (start, true))
+        ];
+        foreach (ProposalChange change in changes.Where(c => c.Kind == ProposalChangeKind.PayersChange).OrderBy(c => c.Month).ThenBy(c => c.Position))
         {
             int from = Math.Max(change.Month!.Value, firstOpenMonth);
             if (from <= PlanCalculator.MonthsInYear)
@@ -434,7 +444,7 @@ public sealed partial class Budget
         List<ProposedPayers> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
-            IReadOnlyList<Payer> stored = line.PayersFor(month, triggers.Stored);
+            IReadOnlyList<Payer> stored = line?.PayersFor(month, triggers.Stored) ?? [.. original.Select(payer => payer with { })];
             if (month < firstOpenMonth)
             {
                 months.Add(new ProposedPayers(month, stored, false));
@@ -448,7 +458,7 @@ public sealed partial class Budget
                 .ThenByDescending(s => s.Start.Sequence)
                 .Select(s => ((Line.PayerStart, bool)?)s)
                 .FirstOrDefault();
-            IReadOnlyList<Payer> payers = latest?.Start.Payers ?? line.Payers;
+            IReadOnlyList<Payer> payers = latest?.Start.Payers ?? original;
             months.Add(new ProposedPayers(month, payers, latest is { Proposed: true } || !payers.ToHashSet().SetEquals(stored)));
         }
 
@@ -470,18 +480,22 @@ public sealed partial class Budget
         }
 
         List<RentalShare> dated = WithShares(line?.RentalShares ?? [], changes, firstOpenMonth);
+        List<TriggeredRentalShare> triggered = WithTriggeredShares(line?.TriggeredRentalShares ?? [], changes);
 
         return
         [
             .. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => new ProposedRentalShares(
                 month,
                 line is not null
-                    ? line.RentalSharesIn(month, dated, month < firstOpenMonth ? triggers.Stored : triggers.Months)
+                    ? month < firstOpenMonth
+                        ? line.RentalSharesIn(month, dated, line.TriggeredRentalShares, triggers.Stored)
+                        : line.RentalSharesIn(month, dated, triggered, triggers.Months)
                     :
                     [
                         .. dated.Select(share => share.RentalUnitId)
+                            .Concat(triggered.Select(share => share.RentalUnitId))
                             .Distinct()
-                            .Select(unit => new RentalUnitShare(unit, Line.ShareIn(dated, [], triggers.Months, unit, month)))
+                            .Select(unit => new RentalUnitShare(unit, Line.ShareIn(dated, month < firstOpenMonth ? [] : triggered, triggers.Months, unit, month)))
                             .Where(share => share.Percent != 0m)
                     ]))
         ];
@@ -539,17 +553,7 @@ public sealed partial class Budget
                 planned is not null));
         }
 
-        // The payers it was staged with pay from January; a who-pays change staged for it replaces them from its month
-        List<ProposedPayers> payers = [];
-        for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
-        {
-            ProposalChange? change = changes
-                .Where(c => c.Aspect == ProposalChangeAspect.Payers && Math.Max(c.Month!.Value, firstOpenMonth) <= month)
-                .OrderByDescending(c => c.Month)
-                .ThenByDescending(c => c.Position)
-                .FirstOrDefault();
-            payers.Add(new ProposedPayers(month, [.. (change ?? newLine).Payers.Select(payer => payer with { })], change is not null));
-        }
+        TriggerPlan triggers = new(triggerMonths, triggerMonths);
 
         return new PreviewedLine(
             id,
@@ -561,11 +565,13 @@ public sealed partial class Budget
             months)
         {
             Percentage = percentage,
-            Payers = payers,
+            Payers = PreviewPayers(null, newLine.Payers, changes, firstOpenMonth, triggers),
+            TriggeredPayerChanges = WithTriggeredPayers([], changes),
+            TriggeredRentalShares = WithTriggeredShares([], changes),
             YearlyChanges = proposed.YearlyChanges,
             SeasonalVariations = proposed.SeasonalVariations,
             ConditionalChanges = proposed.ConditionalChanges,
-            RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, new TriggerPlan(triggerMonths, triggerMonths))
+            RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, triggers)
         };
     }
 

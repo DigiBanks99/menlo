@@ -186,14 +186,14 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 
     /// <summary>
     /// Gets the kind of the plan's change a removal removes: an override or an event amount, named by <see cref="Month"/>,
-    /// or a yearly change, a seasonal variation or a conditional change, named by <see cref="RemovedId"/>. It is empty for
-    /// the other kinds.
+    /// or a yearly change, a seasonal variation or a change that follows a trigger, named by <see cref="RemovedId"/>. It is
+    /// empty for the other kinds.
     /// </summary>
     public ProposalChangeKind? RemovedKind { get; private set; }
 
     /// <summary>
-    /// Gets the ID of the yearly change, seasonal variation or conditional change of the plan a removal removes. It is
-    /// empty for a removal named by its month and for the other kinds.
+    /// Gets the ID of the yearly change, seasonal variation or change that follows a trigger a removal takes out of the
+    /// plan. It is empty for a removal named by its month and for the other kinds.
     /// </summary>
     public Guid? RemovedId { get; private set; }
 
@@ -203,12 +203,12 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public RemovedChange? Removes => RemovedKind is { } kind ? new RemovedChange(kind, Month, RemovedId) : null;
 
     /// <summary>
-    /// Gets what about its line the change changes. Changes to different aspects of a line never clash with each other.
+    /// Gets what about its line the change changes, for a removal what the change it removes does. Changes to different aspects of a line never clash with each other.
     /// </summary>
-    public ProposalChangeAspect Aspect => Kind switch
+    public ProposalChangeAspect Aspect => (RemovedKind ?? Kind) switch
     {
-        ProposalChangeKind.PayersChange => ProposalChangeAspect.Payers,
-        ProposalChangeKind.RentalShareChange => ProposalChangeAspect.RentalShares,
+        ProposalChangeKind.PayersChange or ProposalChangeKind.TriggeredPayers => ProposalChangeAspect.Payers,
+        ProposalChangeKind.RentalShareChange or ProposalChangeKind.TriggeredRentalShare => ProposalChangeAspect.RentalShares,
         _ => ProposalChangeAspect.Amounts
     };
 
@@ -358,6 +358,38 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     }
 
     /// <summary>
+    /// Stages who pays for a line from a trigger's month onwards. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange TriggeredPayers(ProposalId proposalId, LineId lineId, TriggerId triggerId, IEnumerable<Payer> payers)
+    {
+        ProposalChange change = new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.TriggeredPayers)
+        {
+            LineId = lineId,
+            TriggerId = triggerId
+        };
+        change._payers.AddRange(payers);
+        return change;
+    }
+
+    /// <summary>
+    /// Stages a rental unit's share of a line from a trigger's month onwards. Only the budget calls this, once it has
+    /// checked its rules.
+    /// </summary>
+    internal static ProposalChange TriggeredRentalShare(
+        ProposalId proposalId,
+        LineId lineId,
+        TriggerId triggerId,
+        RentalUnitId rentalUnitId,
+        decimal percent) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.TriggeredRentalShare)
+        {
+            LineId = lineId,
+            TriggerId = triggerId,
+            RentalUnitId = rentalUnitId,
+            Percent = percent
+        };
+
+    /// <summary>
     /// Stages a rental unit's share of a line from a month onwards. Only the budget calls this, once it has checked its
     /// rules.
     /// </summary>
@@ -442,7 +474,8 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
             ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override
                 or ProposalChangeKind.YearlyChange or ProposalChangeKind.PayersChange or ProposalChangeKind.RentalShareChange => Month,
             ProposalChangeKind.PercentageChange => firstOpenMonth,
-            ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
+            ProposalChangeKind.ConditionalChange or ProposalChangeKind.TriggeredPayers or ProposalChangeKind.TriggeredRentalShare
+                when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
             _ => null
         };
         if (from is not { } start)

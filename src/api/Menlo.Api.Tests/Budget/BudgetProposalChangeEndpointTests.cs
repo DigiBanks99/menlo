@@ -313,6 +313,8 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     [Arguments(ProposalChangeKind.YearlyChange)]
     [Arguments(ProposalChangeKind.SeasonalVariation)]
     [Arguments(ProposalChangeKind.ConditionalChange)]
+    [Arguments(ProposalChangeKind.TriggeredPayers)]
+    [Arguments(ProposalChangeKind.TriggeredRentalShare)]
     public async Task ARemovalIsStoredPreviewedAndCommittedAndTheStoredPlanKeepsTheChangeUntilThen(ProposalChangeKind kind)
     {
         int year = TestYears.Next();
@@ -339,6 +341,7 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         listed.ShouldBe(staged);
         previewed.Months.ShouldBe(without);
         ((previewed.YearlyChanges?.Count, previewed.SeasonalVariations?.Count, previewed.ConditionalChanges?.Count)).ShouldBe((0, 0, 0));
+        ((previewed.TriggeredPayers?.Count, previewed.TriggeredRentalShares?.Count)).ShouldBe((0, 0));
         after.ShouldBe(before, new PlanComparer());
         committed.StatusCode.ShouldBe(HttpStatusCode.OK, await committed.Content.ReadAsStringAsync(Cancellation));
         (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines).Single(l => l.Id == lineId).Months.ShouldBe(without);
@@ -369,6 +372,8 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
             (Removal(water, new(ProposalChangeKind.YearlyChange, Id: stranger)), HttpStatusCode.NotFound, "Budget.YearlyChangeNotFound"),
             (Removal(water, new(ProposalChangeKind.SeasonalVariation, Id: stranger)), HttpStatusCode.NotFound, "Budget.SeasonalVariationNotFound"),
             (Removal(water, new(ProposalChangeKind.ConditionalChange, Id: stranger)), HttpStatusCode.NotFound, "Budget.ConditionalChangeNotFound"),
+            (Removal(water, new(ProposalChangeKind.TriggeredPayers, Id: stranger)), HttpStatusCode.NotFound, "Budget.TriggerEffectNotFound"),
+            (Removal(water, new(ProposalChangeKind.TriggeredRentalShare, Id: stranger)), HttpStatusCode.NotFound, "Budget.TriggerEffectNotFound"),
             (Removal(stranger, new(ProposalChangeKind.Override, 9)), HttpStatusCode.NotFound, "Budget.LineNotFound")
         ];
 
@@ -650,6 +655,94 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         committed.SeasonalVariations.ShouldHaveSingleItem().Months.ShouldBe([2, 6, 12]);
         committed.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)
             .ShouldBe(water.Months.Skip(12 - committed.PlannedAmounts.Count));
+    }
+
+    [Test]
+    public async Task WhoPaysAndARentalShareThatFollowATriggerAreStoredPreviewedAndCommitted()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        User partner = await OtherMemberAsync(factory);
+        RentalUnitDto unit = await AddRentalUnitAsync(client);
+        PlanDto before = await GetPlanAsync(client, year);
+        PayerDto[] split = [new(s.Member.Id.Value, 60), new(partner.Id.Value, 40)];
+
+        ProposalChangeDto job = await StagedAsync(client, year, s.Proposal.Id, NewTrigger("New job", 7));
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, PaysOnce(s.Water.Id, job.TriggerId, split));
+        string body = await response.Content.ReadAsStringAsync(Cancellation);
+        ProposalChangeDto payers = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalChangeDto share = await StagedAsync(client, year, s.Proposal.Id, ShareOnce(s.Water.Id, s.School.Id, unit.Id, 40m));
+        IReadOnlyList<ProposalChangeDto> listed = (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldNotBeNull();
+        PlanDto after = await GetPlanAsync(client, year);
+        PlanLineDto previewed = (await PreviewedLinesAsync(client, year, s.Proposal.Id)).Single(l => l.Id == s.Water.Id);
+        HttpResponseMessage committed = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        PlanLineDto line = (await GetPlanAsync(client, year)).Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id);
+        TriggerDto added = (await TriggersAsync(client, year)).Single(t => t.Name == "New job");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, body);
+        body.ShouldContain("\"kind\":\"triggeredPayers\"");
+        (payers.LineId, payers.TriggerId, payers.Month).ShouldBe((s.Water.Id, job.TriggerId, null));
+        payers.Payers.ShouldNotBeNull().ShouldBe(split, ignoreOrder: true);
+        (share.Kind, share.LineId, share.TriggerId, share.RentalUnitId, share.Percent)
+            .ShouldBe((ProposalChangeKind.TriggeredRentalShare, s.Water.Id, s.School.Id, unit.Id, 40m));
+        listed.Select(c => c.Id).ShouldBe([job.Id, payers.Id, share.Id]);
+        listed[1].Payers.ShouldNotBeNull().ShouldBe(split, ignoreOrder: true);
+        after.ShouldBe(before, new PlanComparer());
+        previewed.TriggeredPayers.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe(payers.Id);
+        previewed.TriggeredRentalShares.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe(share.Id);
+        previewed.Payers.ShouldNotBeNull().Select(p => (p.Payers.Count, p.Proposed))
+            .ShouldBe([.. Enumerable.Range(1, 12).Select(m => m >= 7 ? (2, true) : (1, false))]);
+        previewed.RentalShares.ShouldNotBeNull().Select(m => m.Shares.SingleOrDefault()?.Percent ?? 0m)
+            .ShouldBe([.. Enumerable.Range(1, 12).Select(m => m >= s.School.ExpectedMonth ? 40m : 0m)]);
+        committed.StatusCode.ShouldBe(HttpStatusCode.OK, await committed.Content.ReadAsStringAsync(Cancellation));
+        TriggeredPayersDto paysOnce = line.TriggeredPayers.ShouldNotBeNull().ShouldHaveSingleItem();
+        paysOnce.TriggerId.ShouldBe(added.Id);
+        paysOnce.Payers.ShouldBe(split, ignoreOrder: true);
+        TriggeredRentalShareDto shareOnce = line.TriggeredRentalShares.ShouldNotBeNull().ShouldHaveSingleItem();
+        (shareOnce.TriggerId, shareOnce.RentalUnitId, shareOnce.Percent).ShouldBe((s.School.Id, unit.Id, 40m));
+    }
+
+    [Test]
+    public async Task ARefusedChangeThatFollowsATriggerIsNeverStaged()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        RentalUnitDto unit = await AddRentalUnitAsync(client);
+        (Guid water, Guid school, Guid stranger) = (s.Water.Id, s.School.Id, Guid.NewGuid());
+        PayerDto[] all = [new(s.Member.Id.Value, 100)];
+
+        (StageProposalChangeRequest Request, HttpStatusCode Status, string Code)[] refusals =
+        [
+            (PaysOnce(null, school, all), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (PaysOnce(water, null, all), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (PaysOnce(water, school, null), HttpStatusCode.BadRequest, "Budget.InvalidPayers"),
+            (PaysOnce(water, school, [new(s.Member.Id.Value, 90)]), HttpStatusCode.BadRequest, "Budget.InvalidPayers"),
+            (PaysOnce(water, school, [new(stranger, 100)]), HttpStatusCode.UnprocessableEntity, "Budget.PayerNotAMember"),
+            (PaysOnce(water, stranger, all), HttpStatusCode.NotFound, "Budget.TriggerNotFound"),
+            (PaysOnce(stranger, school, all), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (ShareOnce(null, school, unit.Id, 40m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (ShareOnce(water, null, unit.Id, 40m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (ShareOnce(water, school, null, 40m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (ShareOnce(water, school, unit.Id, null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (ShareOnce(water, school, unit.Id, 101m), HttpStatusCode.BadRequest, "Budget.InvalidRentalShare"),
+            (ShareOnce(water, school, stranger, 40m), HttpStatusCode.UnprocessableEntity, "RentalUnit.NotFound"),
+            (ShareOnce(water, stranger, unit.Id, 40m), HttpStatusCode.NotFound, "Budget.TriggerNotFound"),
+            (ShareOnce(stranger, school, unit.Id, 40m), HttpStatusCode.NotFound, "Budget.LineNotFound")
+        ];
+
+        foreach ((StageProposalChangeRequest request, HttpStatusCode status, string code) in refusals)
+        {
+            HttpResponseMessage refused = await StageAsync(client, year, s.Proposal.Id, request);
+            string body = await refused.Content.ReadAsStringAsync(Cancellation);
+            refused.StatusCode.ShouldBe(status, body);
+            body.ShouldContain($"\"{code}\"");
+        }
+
+        (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldBeEmpty();
     }
 
     [Test]
@@ -1113,6 +1206,12 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
 
+    private static StageProposalChangeRequest PaysOnce(Guid? lineId, Guid? triggerId, IReadOnlyList<PayerDto>? payers) =>
+        new(ProposalChangeKind.TriggeredPayers, lineId, TriggerId: triggerId, Payers: payers);
+
+    private static StageProposalChangeRequest ShareOnce(Guid? lineId, Guid? triggerId, Guid? unitId, decimal? percent) =>
+        new(ProposalChangeKind.TriggeredRentalShare, lineId, Percent: percent, TriggerId: triggerId, RentalUnitId: unitId);
+
     private static StageProposalChangeRequest Removal(Guid? lineId, RemovedChangeDto? removes) =>
         new(ProposalChangeKind.Removal, lineId, Removes: removes);
 
@@ -1157,6 +1256,11 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
             ProposalChangeKind.EventAmount => (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{s.Service.Id}/event-amounts/9", new EventAmountRequest(1234m), Cancellation), true),
             ProposalChangeKind.YearlyChange => (await client.PostAsJsonAsync($"{water}/yearly-changes", new YearlyChangeRequest(7, 7m, null), Cancellation), false),
             ProposalChangeKind.SeasonalVariation => (await client.PostAsJsonAsync($"{water}/seasonal-variations", new SeasonalVariationRequest([6, 7], null, 50m), Cancellation), false),
+            ProposalChangeKind.TriggeredPayers => (await client.PostAsJsonAsync($"{water}/triggered-payers", new TriggeredPayersRequest(s.School.Id, [new PayerDto(s.Member.Id.Value, 100)]), Cancellation), false),
+            ProposalChangeKind.TriggeredRentalShare => (await client.PostAsJsonAsync(
+                $"{water}/triggered-rental-shares",
+                new TriggeredRentalShareRequest(s.School.Id, (await AddRentalUnitAsync(client)).Id, 40m),
+                Cancellation), false),
             _ => (await client.PostAsJsonAsync($"{water}/conditional-changes", new ConditionalChangeRequest(s.School.Id, 10m, null), Cancellation), false)
         };
         added.EnsureSuccessStatusCode();

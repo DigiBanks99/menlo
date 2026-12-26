@@ -203,12 +203,16 @@ public sealed record PlanLineDto(
 /// <param name="YearlyChanges">The yearly changes.</param>
 /// <param name="SeasonalVariations">The seasonal variations.</param>
 /// <param name="ConditionalChanges">The conditional changes.</param>
+/// <param name="TriggeredPayers">The triggered who-pays changes.</param>
+/// <param name="TriggeredRentalShares">The triggered rental shares.</param>
 public sealed record StoredChangesDto(
     IReadOnlyDictionary<int, decimal> Overrides,
     IReadOnlyDictionary<int, decimal> EventAmounts,
     IReadOnlyList<YearlyChangeDto> YearlyChanges,
     IReadOnlyList<SeasonalVariationDto> SeasonalVariations,
-    IReadOnlyList<ConditionalChangeDto> ConditionalChanges)
+    IReadOnlyList<ConditionalChangeDto> ConditionalChanges,
+    IReadOnlyList<TriggeredPayersDto> TriggeredPayers,
+    IReadOnlyList<TriggeredRentalShareDto> TriggeredRentalShares)
 {
     /// <summary>Whether the stored plan has the change a removal would name.</summary>
     public bool Has(RemovedChangeDto change) => change.Kind switch
@@ -218,6 +222,8 @@ public sealed record StoredChangesDto(
         ProposalChangeKind.YearlyChange => YearlyChanges.Any(y => y.Id == change.Id),
         ProposalChangeKind.SeasonalVariation => SeasonalVariations.Any(v => v.Id == change.Id),
         ProposalChangeKind.ConditionalChange => ConditionalChanges.Any(c => c.Id == change.Id),
+        ProposalChangeKind.TriggeredPayers => TriggeredPayers.Any(p => p.Id == change.Id),
+        ProposalChangeKind.TriggeredRentalShare => TriggeredRentalShares.Any(s => s.Id == change.Id),
         _ => false
     };
 }
