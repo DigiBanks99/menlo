@@ -36,5 +36,11 @@ public enum ProposalChangeKind
     RentalShareChange = 9,
 
     /// <summary>What a line plans as a percentage of another line or of a payslip's gross pay, or that it no longer does.</summary>
-    PercentageChange = 10
+    PercentageChange = 10,
+
+    /// <summary>A trigger that exists only inside the proposal until it is committed.</summary>
+    NewTrigger = 11,
+
+    /// <summary>A trigger of the plan in another month, under another name, or both.</summary>
+    TriggerChange = 12
 }

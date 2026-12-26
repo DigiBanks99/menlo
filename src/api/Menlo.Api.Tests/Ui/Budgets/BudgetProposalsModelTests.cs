@@ -174,6 +174,38 @@ public sealed class BudgetProposalsModelTests
     }
 
     [Test]
+    public void AProposalBlockedByATriggerNamesTheTrigger() =>
+        BudgetProposalItem.BlockedText(2026, new ProposalConflictDto(Guid.NewGuid(), "Raise rates", null, null, [], TriggerId: Guid.NewGuid(), TriggerName: "New job"))
+            .ShouldBe("Blocked: it changes the trigger New job, as Raise rates does. Switch Raise rates off to preview it.");
+
+    [Test]
+    public void ATriggersChangesAreListedFromWhatThePlanHas()
+    {
+        Guid job = Guid.NewGuid();
+        PlanDto plan = new(2026, [], Triggers: [new(new TriggerDto(job, "Best job", 10, TriggerState.Expected), null, "New job", 6)]);
+        static ProposalChangeDto Change(ProposalChangeKind kind, Guid? trigger, int? month, string? name) =>
+            new(Guid.NewGuid(), kind, null, month, null, null, trigger, null, Name: name);
+        ProposalChangeDto[] changes =
+        [
+            Change(ProposalChangeKind.NewTrigger, Guid.NewGuid(), 6, "Bonus"),
+            Change(ProposalChangeKind.TriggerChange, job, 8, null),
+            Change(ProposalChangeKind.TriggerChange, job, null, "Better job"),
+            Change(ProposalChangeKind.TriggerChange, job, 8, "Better job"),
+            Change(ProposalChangeKind.TriggerChange, Guid.NewGuid(), 8, null)
+        ];
+
+        BudgetProposalItem.For(2026, new ProposalDto(Guid.NewGuid(), "New school", changes), plan: plan)
+            .Changes!.Select(c => c.Text).ShouldBe(
+            [
+                "New trigger Bonus in June",
+                "New job: moves from June to August",
+                "New job: renamed to Better job",
+                "New job: moves from June to August, renamed to Better job",
+                "A trigger: moves to August"
+            ]);
+    }
+
+    [Test]
     public void AProposalOffersToBeSwitchedOnUntilItIs()
     {
         ProposalDto proposal = Proposal("New school");

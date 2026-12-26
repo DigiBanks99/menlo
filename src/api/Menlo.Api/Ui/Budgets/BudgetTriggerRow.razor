@@ -1,24 +1,47 @@
 @*
     One trigger in the list: its name, its month and state, and, while it is still expected, buttons to edit it and to
     mark it as happened, or, once it has happened, a "Not happened" button that puts it back. The edit button swaps this row for its form.
+    A trigger a proposal adds says so, and one it moves or renames shows what the plan has struck through.
 *@
 <li class="budget-triggers__item" data-testid="budget-trigger" data-state="@Model.StateLabel.ToLowerInvariant()">
     <span class="budget-triggers__text">
-        <span class="budget-triggers__name" data-testid="budget-trigger-name">@Model.Name</span>
-        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-trigger-month">@Model.MonthName</MnlText>
+        <span class="budget-triggers__name" data-testid="budget-trigger-name">
+            @if (Model.WasName is { } wasName)
+            {
+                <del class="budget-triggers__was" data-testid="budget-trigger-was-name"><span class="mnl-visually-hidden">Was </span>@wasName</del>
+            }
+            @Model.Name
+        </span>
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-trigger-month">
+            @if (Model.WasMonthName is { } wasMonth)
+            {
+                <del class="budget-triggers__was" data-testid="budget-trigger-was-month"><span class="mnl-visually-hidden">Was </span>@wasMonth</del>
+            }
+            @Model.MonthName
+        </MnlText>
+        @if (Model.ProposedLabel is not null)
+        {
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-trigger-proposed">@Model.ProposedLabel</MnlText>
+        }
     </span>
     <MnlBadge Tone="Model.StateTone" Size="MnlSize.Sm" data-testid="budget-trigger-state">@Model.StateLabel</MnlBadge>
-    @if (!Model.IsRealized)
+    @if (Model.CanEdit || Model.CanRealize)
     {
         <span class="budget-triggers__actions">
-            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
-                       aria-label="@Model.EditLabel" title="@Model.EditLabel"
-                       hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
-                       data-testid="budget-trigger-edit" />
-            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Check"
-                       aria-label="@Model.RealizeLabel" title="@Model.RealizeLabel"
-                       hx-post="@Model.RealizeUrl" hx-swap="none"
-                       data-testid="budget-trigger-realize" />
+            @if (Model.CanEdit)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+                           aria-label="@Model.EditLabel" title="@Model.EditLabel"
+                           hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="budget-trigger-edit" />
+            }
+            @if (Model.CanRealize)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Check"
+                           aria-label="@Model.RealizeLabel" title="@Model.RealizeLabel"
+                           hx-post="@Model.RealizeUrl" hx-swap="none"
+                           data-testid="budget-trigger-realize" />
+            }
         </span>
     }
     else if (Model.CanPutBack)

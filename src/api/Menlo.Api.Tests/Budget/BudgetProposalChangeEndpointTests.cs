@@ -247,6 +247,87 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     }
 
     [Test]
+    public async Task ANewTriggerIsStagedAndAChangeFollowsItUntilItIsTakenOut()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        PlanDto before = await GetPlanAsync(client, year);
+
+        ProposalChangeDto job = await StagedAsync(client, year, s.Proposal.Id, NewTrigger(" New job ", 7));
+        ProposalChangeDto follows = await StagedAsync(client, year, s.Proposal.Id, Conditional(s.Water.Id, job.TriggerId, amount: 100m));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        IReadOnlyList<decimal> water = (await PreviewedLinesAsync(client, year, s.Proposal.Id)).Single(l => l.Id == s.Water.Id).Months;
+        PlanDto after = await GetPlanAsync(client, year);
+        HttpResponseMessage takenOut = await client.DeleteAsync(ChangeUrl(year, s.Proposal.Id, job.Id), Cancellation);
+
+        (job.Kind, job.Name, job.Month, job.TriggerId, job.LineId).ShouldBe((ProposalChangeKind.NewTrigger, "New job", 7, job.Id, null));
+        follows.TriggerId.ShouldBe(job.TriggerId);
+        listed.Changes.ShouldNotBeNull().Select(c => (c.Kind, c.Name, c.Month, c.TriggerId)).ShouldBe(
+            [(ProposalChangeKind.NewTrigger, "New job", 7, job.Id), (ProposalChangeKind.ConditionalChange, null, null, job.Id)]);
+        water.ShouldBe([0m, 0m, 0m, 0m, 500m, 500m, 600m, 600m, 600m, 600m, 600m, 600m]);
+        after.ShouldBe(before, new PlanComparer());
+        (await TriggersAsync(client, year)).ShouldBe([s.School]);
+        takenOut.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await StoredChangeCountAsync(factory, year)).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task AMovedTriggerPreviewsInThePlanTheHouseholdsViewAndTheMonthTableAndCommitsAsPreviewed()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        (await client.PostAsJsonAsync(
+            $"/api/budgets/{year}/lines/{s.Water.Id}/conditional-changes",
+            new ConditionalChangeRequest(s.School.Id, null, 100m),
+            Cancellation)).EnsureSuccessStatusCode();
+
+        ProposalChangeDto renamed = await StagedAsync(client, year, s.Proposal.Id, ChangeTrigger(s.School.Id, name: "Big school"));
+        ProposalChangeDto moved = await StagedAsync(client, year, s.Proposal.Id, ChangeTrigger(s.School.Id, month: 10));
+        ProposalChangeDto only = (await ListedAsync(client, year, s.Proposal.Id)).Changes.ShouldNotBeNull().ShouldHaveSingleItem();
+        IReadOnlyList<decimal> water = (await PreviewedLinesAsync(client, year, s.Proposal.Id)).Single(l => l.Id == s.Water.Id).Months;
+        (ViewLineDto Household, MonthLineDto Month) shown = await ViewedAsync(factory, year, 9, s.Water.Id, s.Proposal.Id);
+        TriggerDto stored = (await TriggersAsync(client, year)).Single();
+        HttpResponseMessage committed = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        PlanDto plan = await GetPlanAsync(client, year);
+
+        (renamed.Name, renamed.Month).ShouldBe(("Big school", null));
+        (moved.Kind, moved.Name, moved.Month, moved.TriggerId).ShouldBe((ProposalChangeKind.TriggerChange, null, 10, s.School.Id));
+        only.ShouldBeEquivalentTo(moved);
+        decimal[] expected = [0m, 0m, 0m, 0m, 500m, 500m, 500m, 500m, 500m, 600m, 600m, 600m];
+        water.ShouldBe(expected);
+        shown.Household.Planned.ShouldBe(expected);
+        shown.Month.Planned.ShouldBe(500m);
+        stored.ShouldBe(s.School);
+        committed.StatusCode.ShouldBe(HttpStatusCode.OK, await committed.Content.ReadAsStringAsync(Cancellation));
+        plan.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id).Months.ShouldBe(expected);
+        (await TriggersAsync(client, year)).ShouldBe([s.School with { ExpectedMonth = 10 }]);
+    }
+
+    [Test]
+    public async Task TwoProposalsThatChangeTheSameTriggerClashAndTheConflictNamesIt()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        ProposalDto other = await CreatedAsync(client, year, "Wait a year");
+        await StagedAsync(client, year, s.Proposal.Id, ChangeTrigger(s.School.Id, month: 10));
+        await StagedAsync(client, year, other.Id, ChangeTrigger(s.School.Id, month: 12));
+
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id},{other.Id}", Json, Cancellation)).ShouldNotBeNull();
+        ProposalConflictDto conflict = preview.Proposals.ShouldNotBeNull()[1].Conflict.ShouldNotBeNull();
+
+        (conflict.ProposalId, conflict.TriggerId, conflict.TriggerName).ShouldBe((s.Proposal.Id, s.School.Id, "New school"));
+        (conflict.LineId, conflict.LineName).ShouldBe((null, null));
+        conflict.Months.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task ADismissedProposalTakesItsStoredChangesWithIt()
     {
         int year = TestYears.Next();
@@ -277,6 +358,15 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         [
             (new StageProposalChangeRequest(null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
             (new StageProposalChangeRequest((ProposalChangeKind)99), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (NewTrigger("New job", null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (NewTrigger(" ", 7), HttpStatusCode.BadRequest, "Budget.InvalidTriggerName"),
+            (NewTrigger("New job", 13), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (NewTrigger("New job", 4), HttpStatusCode.UnprocessableEntity, "Budget.TriggerMonthFrozen"),
+            (ChangeTrigger(null, month: 10), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (ChangeTrigger(s.School.Id), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (ChangeTrigger(stranger, month: 10), HttpStatusCode.NotFound, "Budget.TriggerNotFound"),
+            (ChangeTrigger(s.School.Id, month: 4), HttpStatusCode.UnprocessableEntity, "Budget.TriggerMonthFrozen"),
+            (ChangeTrigger(s.School.Id, name: new string('x', 91)), HttpStatusCode.BadRequest, "Budget.InvalidTriggerName"),
             (Dated(null, 6, 900m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
             (Dated(s.Water.Id, null, 900m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
             (Dated(s.Water.Id, 6, null), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
@@ -947,6 +1037,12 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);
 
+    private static StageProposalChangeRequest NewTrigger(string? name, int? month) =>
+        new(ProposalChangeKind.NewTrigger, Month: month, Name: name);
+
+    private static StageProposalChangeRequest ChangeTrigger(Guid? triggerId, int? month = null, string? name = null) =>
+        new(ProposalChangeKind.TriggerChange, Month: month, TriggerId: triggerId, Name: name);
+
     private static StageProposalChangeRequest NewLine(
         Setup s,
         string name,
@@ -995,6 +1091,26 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
     private static async Task<PlanLineDto[]> PreviewedLinesAsync(HttpClient client, int year, Guid proposalId) =>
         [.. (await client.GetFromJsonAsync<PlanDto>($"/api/budgets/{year}/plan?proposals={proposalId}", Json, Cancellation))
             .ShouldNotBeNull().Categories.SelectMany(c => c.Lines)];
+
+    private static async Task<IReadOnlyList<TriggerDto>> TriggersAsync(HttpClient client, int year) =>
+        (await client.GetFromJsonAsync<IReadOnlyList<TriggerDto>>($"/api/budgets/{year}/triggers", Json, Cancellation)).ShouldNotBeNull();
+
+    // A line as the household's view and a month's table show it with a proposal previewed
+    private static async Task<(ViewLineDto Household, MonthLineDto Month)> ViewedAsync(
+        PostgresTestWebApplicationFactory factory,
+        int year,
+        int month,
+        Guid lineId,
+        Guid proposalId)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        BudgetViewDto household = (await scope.ServiceProvider.GetRequiredService<BudgetViewHandlers>()
+            .GetHouseholdAsync(year, Cancellation, [proposalId])).Value;
+        MonthTableDto table = (await scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>()
+            .GetMonthAsync(year, month, Cancellation, [proposalId])).Value;
+
+        return (household.Lines.Single(l => l.LineId == lineId), table.LineTypes.SelectMany(g => g.Lines).Single(l => l.Id == lineId));
+    }
 
     private static string ChangeUrl(int year, Guid proposalId, Guid changeId) =>
         $"/api/budgets/{year}/proposals/{proposalId}/changes/{changeId}";

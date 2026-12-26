@@ -95,38 +95,19 @@ public sealed partial class Budget
         bool moved = expectedMonth is { } to && to != trigger.ExpectedMonth;
 
         // The triggered effects move with the trigger, so the lines' rental units mustn't end up with more than all of a line
-        List<Line> followers = [.. _lines.Where(l => l.TriggeredPayers.Any(p => p.TriggerId == triggerId)
-            || l.TriggeredRentalShares.Any(s => s.TriggerId == triggerId))];
-        Dictionary<TriggerId, int> before = _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
         if (moved)
         {
-            Dictionary<TriggerId, int> after = new(before) { [triggerId] = expectedMonth!.Value };
+            Dictionary<TriggerId, int> after = new(TriggerMonths) { [triggerId] = expectedMonth!.Value };
             int firstOpen = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
-            if (followers.Any(l => !l.RentalSharesFitWhen(after, firstOpen)))
+            if (_lines.Exists(l => l.TriggeredRentalShares.Any(s => s.TriggerId == triggerId) && !l.RentalSharesFitWhen(after, firstOpen)))
             {
                 return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
             }
         }
 
-        List<Line.FrozenMonths> frozen = moved
-            ? [.. followers.Select(l => l.Freeze(Year, currentMonth, before))]
-            : [];
-        if (renamed)
-        {
-            trigger.Rename(trimmed!);
-        }
-
+        ChangeTrigger(trigger, renamed ? trimmed : null, moved ? expectedMonth : null, currentMonth);
         if (moved)
         {
-            trigger.MoveTo(expectedMonth!.Value);
-
-            // The months before the current one keep who paid and each unit's share, wherever the trigger has gone
-            IReadOnlyDictionary<TriggerId, int> movedMonths = TriggerMonths;
-            for (int i = 0; i < followers.Count; i++)
-            {
-                followers[i].KeepFrozen(frozen[i], movedMonths);
-            }
-
             // Moving a trigger is a commit: the lines that follow it are recalculated from the current month
             foreach (Line line in _lines.Where(l => l.ConditionalChanges.Any(c => c.TriggerId == triggerId)))
             {
@@ -134,12 +115,38 @@ public sealed partial class Budget
             }
         }
 
-        if (renamed || moved)
+        return trigger;
+    }
+
+    // Renames or moves a trigger once it is checked, without recalculating the lines that follow it. The months before
+    // the current one keep who paid and each unit's share, wherever the trigger has gone
+    private void ChangeTrigger(Trigger trigger, string? name, int? month, DateOnly currentMonth)
+    {
+        if (name is not null)
         {
-            AddDomainEvent(new TriggerChangedEvent(Id, triggerId, trigger.ExpectedMonth));
+            trigger.Rename(name);
         }
 
-        return trigger;
+        if (month is { } to)
+        {
+            IReadOnlyDictionary<TriggerId, int> before = TriggerMonths;
+            List<(Line Line, Line.FrozenMonths Frozen)> followers =
+            [
+                .. _lines
+                    .Where(l => l.TriggeredPayers.Any(p => p.TriggerId == trigger.Id) || l.TriggeredRentalShares.Any(s => s.TriggerId == trigger.Id))
+                    .Select(l => (l, l.Freeze(Year, currentMonth, before)))
+            ];
+            trigger.MoveTo(to);
+            foreach ((Line line, Line.FrozenMonths frozen) in followers)
+            {
+                line.KeepFrozen(frozen, TriggerMonths);
+            }
+        }
+
+        if (name is not null || month is not null)
+        {
+            AddDomainEvent(new TriggerChangedEvent(Id, trigger.Id, trigger.ExpectedMonth));
+        }
     }
 
     /// <summary>

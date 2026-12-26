@@ -96,15 +96,20 @@ public sealed partial class Budget
     }
 
     // Whether a line, of the plan or new in the proposal, would still have rental units carrying 100 percent or less of
-    // it in every month from a month to December, with a proposal's shares on top
-    private bool ProposedSharesFit(LineId lineId, IEnumerable<ProposalChange> changes, int firstOpenMonth, int fromMonth)
+    // it in every month from a month to December, with a proposal's shares on top and triggers in the months given
+    private bool ProposedSharesFit(
+        LineId lineId,
+        IEnumerable<ProposalChange> changes,
+        int firstOpenMonth,
+        int fromMonth,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
 
         return Line.Fits(
             WithShares(line?.RentalShares ?? [], changes, firstOpenMonth),
             line?.TriggeredRentalShares ?? [],
-            TriggerMonths,
+            triggerMonths,
             fromMonth);
     }
 }

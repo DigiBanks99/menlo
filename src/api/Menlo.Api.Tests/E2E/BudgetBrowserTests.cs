@@ -2528,6 +2528,62 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberWorkingOnAProposalMovesATriggerSeesTheLineFollowAndThePlansMonthAgainAfterStopping()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            TriggerDto job = (await scope.ServiceProvider.GetRequiredService<BudgetTriggerHandlers>()
+                .AddAsync(year, new AddTriggerRequest("New job", 6), cancellation)).Value;
+            (await plan.AddConditionalChangeAsync(year, rates, new ConditionalChangeRequest(job.Id, 10m, null), cancellation)).IsSuccess.ShouldBeTrue();
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("Later start"), cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator amounts = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator trigger = page.GetByTestId("budget-trigger");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on Later start");
+        await app.HtmxIdleAsync();
+        await page.GetByTestId("budget-rail-triggers").ClickAsync();
+
+        await trigger.GetByTestId("budget-trigger-edit").ClickAsync();
+        await page.GetByTestId("budget-trigger-edit-month").SelectOptionAsync("8");
+        await page.GetByTestId("budget-trigger-edit-save").ClickAsync();
+        await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync("Staged New job into Later start.");
+        await Expect(trigger.GetByTestId("budget-trigger-was-month")).ToHaveTextAsync($"Was June {year}");
+        await Expect(trigger.GetByTestId("budget-trigger-month")).ToContainTextAsync($"August {year}");
+        await Expect(amounts.Nth(5).GetByTestId("budget-line-now")).ToHaveCountAsync(1); // June, no longer raised
+        await Expect(amounts.Nth(6).GetByTestId("budget-line-now")).ToHaveCountAsync(1);
+        await Expect(amounts.Nth(7).GetByTestId("budget-line-now")).ToHaveCountAsync(0); // August is raised either way
+        await app.HtmxIdleAsync();
+
+        await trigger.GetByTestId("budget-trigger-realize").ClickAsync();
+        await Expect(page.GetByTestId("mnl-toast").Last).ToContainTextAsync("Marking a trigger records what happened");
+
+        // The panel folds when the pointer leaves it, which swaps the frame, so close it before pressing Stop
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+        await app.HtmxIdleAsync();
+        await page.GetByTestId("budget-work-stop").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToHaveCountAsync(0);
+        await app.HtmxIdleAsync();
+        await page.GetByTestId("budget-rail-triggers").ClickAsync();
+        await Expect(trigger.GetByTestId("budget-trigger-month")).ToHaveTextAsync($"June {year}");
+        await Expect(trigger.GetByTestId("budget-trigger-was-month")).ToHaveCountAsync(0);
+        await Expect(amounts.Nth(5).GetByTestId("budget-line-now")).ToHaveCountAsync(0);
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     public async Task TheConditionalChangeFormIsLegibleOnAPhoneInTheDarkTheme()
     {
         int year = TestYears.Next();

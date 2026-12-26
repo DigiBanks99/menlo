@@ -12,7 +12,34 @@ namespace Menlo.Lib.Budget;
 /// <param name="Proposals">Each proposal switched on, in the order it was switched on, applied or blocked.</param>
 /// <param name="Lines">The lines the applied proposals change: lines of the plan, and the new lines they propose. A line
 /// they don't change isn't in it, and plans what is stored.</param>
-public sealed record PlanPreview(IReadOnlyList<PreviewedProposal> Proposals, IReadOnlyList<PreviewedLine> Lines);
+public sealed record PlanPreview(IReadOnlyList<PreviewedProposal> Proposals, IReadOnlyList<PreviewedLine> Lines)
+{
+    /// <summary>
+    /// Gets the triggers as the applied proposals leave them: the budget's, moved and renamed, and then the proposals'
+    /// new ones.
+    /// </summary>
+    public IReadOnlyList<PreviewedTrigger> Triggers { get; init; } = [];
+}
+
+/// <summary>
+/// A trigger as the preview has it.
+/// </summary>
+/// <param name="Id">The trigger's ID; for a new trigger, the ID the proposal's changes name it by.</param>
+/// <param name="ProposalId">The proposal a new trigger is staged in, or <see langword="null"/> for a trigger of the
+/// budget.</param>
+/// <param name="Name">The trigger's name.</param>
+/// <param name="ExpectedMonth">The month, from 1 to 12, it is expected in.</param>
+/// <param name="State">Whether it is still expected or has happened. A new trigger is expected.</param>
+/// <param name="StoredName">The name the budget has, or <see langword="null"/> for a new trigger.</param>
+/// <param name="StoredMonth">The month the budget has, or <see langword="null"/> for a new trigger.</param>
+public sealed record PreviewedTrigger(
+    TriggerId Id,
+    ProposalId? ProposalId,
+    string Name,
+    int ExpectedMonth,
+    TriggerState State,
+    string? StoredName,
+    int? StoredMonth);
 
 /// <summary>
 /// A proposal switched on in a preview.
@@ -28,23 +55,31 @@ public sealed record PreviewedProposal(ProposalId Id, string Name, ProposalConfl
 
 /// <summary>
 /// Why a proposal is blocked: it changes a line that a proposal switched on before it changes, in at least one of the
-/// same months, or its percentages would make a line follow itself.
+/// same months, or the same trigger, or its percentages would make a line follow itself.
 /// </summary>
 /// <param name="ProposalId">The proposal switched on before it that it clashes with, or <see langword="null"/> when its
 /// percentages already make a loop with the plan's own.</param>
 /// <param name="ProposalName">That proposal's name.</param>
-/// <param name="LineId">The line both change, or the line that would follow itself.</param>
+/// <param name="LineId">The line both change, or the line that would follow itself, or <see langword="null"/> when they
+/// change the same trigger.</param>
 /// <param name="LineName">The line's name.</param>
 /// <param name="Months">The open months, from 1 to 12, both change it in, earliest first; every open month for a
-/// line that would follow itself.</param>
+/// line that would follow itself, and none for a trigger.</param>
 /// <param name="IsLoop">Whether it is blocked because the line would follow itself.</param>
 public sealed record ProposalConflict(
     ProposalId? ProposalId,
     string? ProposalName,
-    LineId LineId,
-    string LineName,
+    LineId? LineId,
+    string? LineName,
     IReadOnlyList<int> Months,
-    bool IsLoop = false);
+    bool IsLoop = false)
+{
+    /// <summary>Gets the trigger both change, or <see langword="null"/> when they clash over a line.</summary>
+    public TriggerId? TriggerId { get; init; }
+
+    /// <summary>Gets the name the budget has for that trigger.</summary>
+    public string? TriggerName { get; init; }
+}
 
 /// <summary>
 /// A line as the preview plans it.
@@ -75,15 +110,15 @@ public sealed record PreviewedLine(
     public Percentage? Percentage { get; init; }
 
     /// <summary>
-    /// Gets who pays for each of the twelve months, January first, when an applied proposal changes who pays for the
-    /// line, or when the line is new, in which case it is who it was staged with; otherwise it is empty and the stored
+    /// Gets who pays for each of the twelve months, January first, when an applied proposal changes the line or moves a
+    /// trigger it follows, or when the line is new, in which case it is who it was staged with; otherwise it is empty and the stored
     /// payers pay.
     /// </summary>
     public IReadOnlyList<ProposedPayers> Payers { get; init; } = [];
 
     /// <summary>
     /// Gets how much of the line each rental unit carries in each of the twelve months, January first, when an applied
-    /// proposal changes the line's rental shares; otherwise it is empty and the stored shares stand.
+    /// proposal changes the line's rental shares or moves a trigger they follow; otherwise it is empty and the stored shares stand.
     /// </summary>
     public IReadOnlyList<ProposedRentalShares> RentalShares { get; init; } = [];
 }

@@ -181,7 +181,7 @@ public static class BudgetProposalEndpoints
             LineNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such line", StatusCodes.Status404NotFound),
             PayslipNotFoundError => BudgetEndpoints.Problem(staged.Error, "The percentage's base isn't in the budget", StatusCodes.Status404NotFound),
             TriggerNotFoundError => BudgetEndpoints.Problem(staged.Error, "The budget has no such trigger", StatusCodes.Status404NotFound),
-            EventAmountMonthFrozenError or OverrideMonthFrozenError or YearlyChangeMonthFrozenError or SeasonalVariationMonthsFrozenError
+            EventAmountMonthFrozenError or TriggerMonthFrozenError or OverrideMonthFrozenError or YearlyChangeMonthFrozenError or SeasonalVariationMonthsFrozenError
                 or RentalShareNotExpenseError or RentalUnitNotFoundError or EventLineCannotFollowError or NetPayCannotFollowError
                 or PercentageCycleError or LineIsCalculatedError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
                 or PayerNotAMemberError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>

@@ -3,6 +3,7 @@ using AngleSharp.Html.Dom;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Integration.Users;
+using Menlo.Api.Ui.Budgets;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -962,6 +963,9 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     [Arguments("add-line")]
     [Arguments("change-line")]
     [Arguments("remove-line")]
+    [Arguments("add-trigger")]
+    [Arguments("change-trigger")]
+    [Arguments("mark-trigger")]
     public async Task EverySaveAfterTheProposalWasDismissedElsewhereIsRefusedOnce(string save)
     {
         await using Setup setup = await SetupAsync();
@@ -993,6 +997,9 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             "remove-event-amount" => (HttpMethod.Delete, setup.AdjustUrl("event-amounts/10", setup.Service), null),
             "add-line" => (HttpMethod.Post, lines, line),
             "change-line" => (HttpMethod.Put, $"{lines}/{setup.Rates}", line),
+            "add-trigger" => (HttpMethod.Post, setup.TriggersUrl, [new("name", "Bonus"), new("month", "9")]),
+            "change-trigger" => (HttpMethod.Put, $"{setup.TriggersUrl}/{setup.Trigger}", [new("name", "Bonus"), new("month", "10")]),
+            "mark-trigger" => (HttpMethod.Post, $"{setup.TriggersUrl}/{setup.Trigger}/realize", null),
             _ => (HttpMethod.Delete, $"{lines}/{setup.Rates}", (KeyValuePair<string, string>[]?)null)
         };
 
@@ -1033,7 +1040,7 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     }
 
     [Test]
-    public async Task AConditionalChangeOnANewTriggerAddsTheTriggerAndStagesTheChange()
+    public async Task AConditionalChangeOnANewTriggerStagesTheTriggerWithTheChangeAndOffersItToTheNextOne()
     {
         await using Setup setup = await SetupAsync();
         await setup.WorkAsync(setup.Proposal);
@@ -1042,14 +1049,216 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             HttpMethod.Post,
             setup.AdjustUrl("conditional"),
             [new("trigger", "new"), new("newName", "Bonus"), new("newMonth", "11"), new("kind", "amount"), new("value", "200")]);
-        IReadOnlyList<TriggerDto> triggers = (await setup.Client.GetFromJsonAsync<IReadOnlyList<TriggerDto>>($"/api/budgets/{setup.Year}/triggers", Cancellation))!;
-        TriggerDto bonus = triggers.Single(t => t.Name == "Bonus");
+        IReadOnlyList<ProposalChangeDto> changes = await setup.ChangesAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, setup.AdjustUrl("conditional", setup.Water))).DocumentAsync();
+        IReadOnlyList<TriggerDto> whileStaged = await setup.TriggersAsync();
+        (await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/proposals/{setup.Proposal}")).EnsureSuccessStatusCode();
 
         Toast(saved).ShouldBe("Staged a change on Rates once Bonus happens into New school.");
-        ProposalChangeDto change = (await setup.ChangesAsync()).ShouldHaveSingleItem();
-        change.TriggerId.ShouldBe(bonus.Id);
-        change.Amount.ShouldBe(200m);
+        changes.Select(c => c.Kind).ShouldBe([ProposalChangeKind.NewTrigger, ProposalChangeKind.ConditionalChange]);
+        changes[0].Name.ShouldBe("Bonus");
+        changes[0].Month.ShouldBe(11);
+        changes[1].TriggerId.ShouldBe(changes[0].TriggerId);
+        changes[1].Amount.ShouldBe(200m);
+        ((IHtmlSelectElement)form.ByTestId("adjust-conditional-trigger")).Options.Select(o => o.TextContent.Trim()).ShouldContain($"Bonus, November {setup.Year}");
+        whileStaged.Select(t => t.Name).ShouldBe(["New job"]);
+        (await setup.TriggersAsync()).Select(t => t.Name).ShouldBe(["New job"]);
         ((await setup.LineAsync(setup.Rates)).ConditionalChanges ?? []).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARefusedChangeOnANewTriggerLeavesNoTriggerAnywhere()
+    {
+        await using Setup setup = await SetupAsync();
+        (await setup.Client.HtmxAsync(HttpMethod.Post, setup.AdjustUrl("percentage"), [new("rate", "10"), new("base", $"line:{setup.Water}")]))
+            .EnsureSuccessStatusCode();
+        await setup.WorkAsync(setup.Proposal);
+
+        // A percentage line takes no change of its own, which the budget says after the new trigger is staged
+        HttpResponseMessage refused = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            setup.AdjustUrl("conditional"),
+            [new("trigger", "new"), new("newName", "Bonus"), new("newMonth", "11"), new("kind", "amount"), new("value", "200")]);
+        IHtmlDocument form = await refused.DocumentAsync();
+        HttpResponseMessage unnamed = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            setup.AdjustUrl("conditional", setup.Water),
+            [new("trigger", "new"), new("newName", new string('x', 91)), new("newMonth", "11"), new("kind", "amount"), new("value", "200")]);
+        IHtmlDocument page = await setup.PageAsync("&panel=triggers");
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        ((IHtmlSelectElement)form.ByTestId("adjust-conditional-trigger")).Value.ShouldBe("new");
+        ((IHtmlSelectElement)form.ByTestId("adjust-conditional-trigger")).Options.Select(o => o.TextContent.Trim()).ShouldNotContain($"Bonus, November {setup.Year}");
+        ((IHtmlInputElement)form.ByTestId("adjust-conditional-new-name")).Value.ShouldBe("Bonus");
+        unnamed.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+        (await setup.TriggersAsync()).Select(t => t.Name).ShouldBe(["New job"]);
+        page.QuerySelectorAll("[data-testid='budget-trigger']").Length.ShouldBe(1);
+    }
+
+    // ---- Triggers ----
+
+    [Test]
+    public async Task AddingATriggerStagesItAndTheListMarksItAsNew()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage added = await setup.Client.HtmxAsync(HttpMethod.Post, setup.TriggersUrl, [new("name", " Bonus "), new("month", "8")]);
+        HttpResponseMessage blank = await setup.Client.HtmxAsync(HttpMethod.Post, setup.TriggersUrl, [new("name", " "), new("month", "8")]);
+        ProposalChangeDto change = (await setup.ChangesAsync()).ShouldHaveSingleItem();
+        IElement bonus = TriggerRow(await setup.PageAsync("&panel=triggers"), "Bonus");
+        IHtmlDocument proposals = await setup.PageAsync("&panel=proposals");
+
+        Toast(added).ShouldBe("Staged Bonus into New school.");
+        Raised(added, "budget-changed").ShouldBeTrue();
+        blank.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        change.Kind.ShouldBe(ProposalChangeKind.NewTrigger);
+        bonus.ByTestId("budget-trigger-proposed").TextContent.Trim().ShouldBe("New in the proposal");
+        bonus.ByTestId("budget-trigger-month").TextContent.Trim().ShouldBe($"August {setup.Year}");
+        bonus.FindByTestId("budget-trigger-edit").ShouldNotBeNull();
+        bonus.FindByTestId("budget-trigger-realize").ShouldBeNull();
+        proposals.ByTestId("budget-proposal-change-text").TextContent.Trim().ShouldBe("New trigger Bonus in August");
+        (await setup.TriggersAsync()).Select(t => t.Name).ShouldBe(["New job"]);
+    }
+
+    [Test]
+    public async Task ATriggerNewInTheProposalIsChangedInPlace()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        await setup.Client.HtmxAsync(HttpMethod.Post, setup.TriggersUrl, [new("name", "Bonus"), new("month", "8")]);
+        string url = $"{setup.TriggersUrl}/{(await setup.ChangesAsync()).Single().TriggerId}";
+
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"{url}/edit")).DocumentAsync();
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "Big bonus"), new("month", "10")]);
+        ProposalChangeDto change = (await setup.ChangesAsync()).ShouldHaveSingleItem();
+
+        ((IHtmlInputElement)form.ByTestId("budget-trigger-edit-name")).Value.ShouldBe("Bonus");
+        Toast(saved).ShouldBe("Staged Big bonus into New school.");
+        change.Kind.ShouldBe(ProposalChangeKind.NewTrigger);
+        change.Name.ShouldBe("Big bonus");
+        change.Month.ShouldBe(10);
+    }
+
+    [Test]
+    public async Task MovingAndRenamingATriggerIsStagedAndTheLineThatFollowsItMovesInTheProposalOnly()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.AddPlanChangeAsync("conditional");
+        PlanDto before = await setup.PlanAsync();
+        await setup.WorkAsync(setup.Proposal);
+        string url = $"{setup.TriggersUrl}/{setup.Trigger}";
+
+        HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "Better job"), new("month", "11")]);
+        ProposalChangeDto change = (await setup.ChangesAsync()).ShouldHaveSingleItem();
+        IHtmlDocument page = await setup.PageAsync("&panel=triggers");
+        IHtmlDocument row = await (await setup.Client.HtmxAsync(HttpMethod.Get, url)).DocumentAsync();
+        IHtmlDocument form = await (await setup.Client.HtmxAsync(HttpMethod.Get, $"{url}/edit")).DocumentAsync();
+        IHtmlDocument proposals = await setup.PageAsync("&panel=proposals");
+
+        Toast(saved).ShouldBe("Staged Better job into New school.");
+        change.Kind.ShouldBe(ProposalChangeKind.TriggerChange);
+        change.TriggerId.ShouldBe(setup.Trigger);
+        change.Month.ShouldBe(11);
+        change.Name.ShouldBe("Better job");
+        foreach (IElement shown in new[] { page.ByTestId("budget-trigger"), row.ByTestId("budget-trigger") })
+        {
+            shown.ByTestId("budget-trigger-was-name").TextContent.ShouldBe("Was New job");
+            shown.ByTestId("budget-trigger-was-month").TextContent.ShouldBe($"Was September {setup.Year}");
+            shown.ByTestId("budget-trigger-month").TextContent.ShouldContain($"November {setup.Year}");
+            shown.FindByTestId("budget-trigger-proposed").ShouldBeNull();
+        }
+
+        ((IHtmlSelectElement)form.ByTestId("budget-trigger-edit-month")).Value.ShouldBe("11");
+        IElement[] amounts = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(amounts[8].ByTestId("budget-line-now").TextContent).ShouldContain("1 000.00");
+        Plain(amounts[8].ByTestId("budget-line-was").TextContent).ShouldContain("1 100.00");
+        amounts[10].FindByTestId("budget-line-now").ShouldBeNull();
+        proposals.ByTestId("budget-proposal-change-text").TextContent.Trim().ShouldBe("New job: moves from September to November, renamed to Better job");
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        TriggerDto stored = (await setup.TriggersAsync()).ShouldHaveSingleItem();
+        (stored.Name, stored.ExpectedMonth).ShouldBe(("New job", 9));
+    }
+
+    [Test]
+    public async Task SettingATriggerBackToWhatThePlanHasTakesItsChangeOut()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        string url = $"{setup.TriggersUrl}/{setup.Trigger}";
+
+        HttpResponseMessage nothing = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "New job"), new("month", "9")]);
+        await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "New job"), new("month", "11")]);
+        ProposalChangeDto moved = (await setup.ChangesAsync()).ShouldHaveSingleItem();
+        HttpResponseMessage back = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "New job"), new("month", "9")]);
+
+        nothing.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        (await nothing.DocumentAsync()).ByTestId("budget-trigger-form-error").TextContent.ShouldContain("Nothing changed, so nothing was staged into New school.");
+        moved.Name.ShouldBeNull();
+        Toast(back).ShouldBe("New job is as the plan has it again.");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ARefusedTriggerChangeStaysInTheFormAndStagesNothing()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        string url = $"{setup.TriggersUrl}/{setup.Trigger}";
+
+        HttpResponseMessage blank = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", " "), new("month", "9")]);
+        HttpResponseMessage frozen = await setup.Client.HtmxAsync(HttpMethod.Put, url, [new("name", "New job"), new("month", "6")]);
+        HttpResponseMessage gone = await setup.Client.HtmxAsync(HttpMethod.Put, $"{setup.TriggersUrl}/{Guid.NewGuid()}", [new("name", "New job"), new("month", "9")]);
+
+        blank.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        frozen.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        gone.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ToastTone(gone).ShouldBe("error");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    [Arguments("realize")]
+    [Arguments("not-happened")]
+    [Arguments("folded")]
+    public async Task MarkingATriggerIsRefusedAndSaysWhy(string mark)
+    {
+        await using Setup setup = await SetupAsync();
+        if (mark == "not-happened")
+        {
+            (await setup.Client.HtmxAsync(HttpMethod.Post, $"{setup.TriggersUrl}/{setup.Trigger}/realize")).EnsureSuccessStatusCode();
+        }
+
+        await setup.WorkAsync(setup.Proposal);
+        IReadOnlyList<TriggerDto> before = await setup.TriggersAsync();
+
+        HttpResponseMessage refused = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            mark == "folded" ? $"{setup.TriggersUrl}/folded/{Guid.NewGuid()}/not-happened" : $"{setup.TriggersUrl}/{setup.Trigger}/{mark}");
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ToastTone(refused).ShouldBe("error");
+        Toast(refused).ShouldBe("Marking a trigger records what happened, so it can't go into a proposal. Stop working on New school first.");
+        Raised(refused, "budget-changed").ShouldBeFalse();
+        (await setup.TriggersAsync()).ShouldBe(before);
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ATriggerNewInASwitchedOnProposalIsListedButNotEditedFromThePlan()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        await setup.Client.HtmxAsync(HttpMethod.Post, setup.TriggersUrl, [new("name", "Bonus"), new("month", "8")]);
+        await setup.Client.HtmxAsync(HttpMethod.Post, BudgetProposalsModel.SwitchUrl(setup.Year, setup.Proposal));
+        await setup.Client.HtmxAsync(HttpMethod.Delete, BudgetProposalsModel.StopWorkUrl(setup.Year));
+
+        IHtmlDocument page = await setup.PageAsync("&panel=triggers");
+
+        page.FindByTestId("budget-work-banner").ShouldBeNull();
+        TriggerRow(page, "Bonus").FindByTestId("budget-trigger-edit").ShouldBeNull();
+        TriggerRow(page, "New job").FindByTestId("budget-trigger-edit").ShouldNotBeNull();
     }
 
     [Test]
@@ -1070,6 +1279,10 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     private static IElement Row(IHtmlDocument page, string name) =>
         page.QuerySelectorAll("[data-testid='budget-proposal']")
             .Single(row => row.ByTestId("budget-proposal-name").TextContent.Trim() == name);
+
+    private static IElement TriggerRow(IHtmlDocument page, string name) =>
+        page.QuerySelectorAll("[data-testid='budget-trigger']")
+            .Single(row => row.ByTestId("budget-trigger-name").TextContent.Trim() == name);
 
     private static IElement LineRow(IHtmlDocument page, string name) =>
         page.QuerySelectorAll("[data-testid='budget-line-row']")
@@ -1229,6 +1442,12 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
                 displayName: name)).Id.Value;
 
         public string AdjustUrl(string kind, Guid? line = null) => $"/budgets/{year}/lines/{line ?? rates}/adjust/{kind}";
+
+        public string TriggersUrl => $"/budgets/{year}/triggers";
+
+        // The plan's triggers, never previewed
+        public async Task<IReadOnlyList<TriggerDto>> TriggersAsync() =>
+            (await client.GetFromJsonAsync<IReadOnlyList<TriggerDto>>($"/api/budgets/{year}/triggers", Json, Cancellation))!;
 
         public async Task<IHtmlDocument> PageAsync(string query = "") =>
             await (await client.GetAsync($"/budgets?year={year}{query}&open=all", Cancellation)).DocumentAsync();

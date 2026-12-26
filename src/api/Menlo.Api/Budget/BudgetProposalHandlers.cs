@@ -330,10 +330,30 @@ public sealed class BudgetProposalHandlers(
     /// <param name="requests">The changes, in order.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>The staged changes, or why the first refused one is refused.</returns>
-    public async Task<Result<IReadOnlyList<ProposalChangeDto>, BudgetError>> StageAllAsync(
+    public Task<Result<IReadOnlyList<ProposalChangeDto>, BudgetError>> StageAllAsync(
         int year,
         Guid proposalId,
         IReadOnlyList<StageProposalChangeRequest> requests,
+        CancellationToken cancellationToken) =>
+        StageAllAsync(
+            year,
+            proposalId,
+            [.. requests.Select(request => (Func<IReadOnlyList<ProposalChangeDto>, StageProposalChangeRequest>)(_ => request))],
+            cancellationToken);
+
+    /// <summary>
+    /// Stages several changes into a proposal as one save, where a change can name something staged before it, such as a
+    /// new trigger: all of them are staged, or, when one is refused, none.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="proposalId">The proposal's ID.</param>
+    /// <param name="requests">The changes, in order, each made from the changes staged before it.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The staged changes, or why the first refused one is refused.</returns>
+    public async Task<Result<IReadOnlyList<ProposalChangeDto>, BudgetError>> StageAllAsync(
+        int year,
+        Guid proposalId,
+        IReadOnlyList<Func<IReadOnlyList<ProposalChangeDto>, StageProposalChangeRequest>> requests,
         CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await FindAsync(year, cancellationToken);
@@ -344,9 +364,9 @@ public sealed class BudgetProposalHandlers(
 
         ProposalId id = new(proposalId);
         List<ProposalChangeDto> staged = [];
-        foreach (StageProposalChangeRequest request in requests)
+        foreach (Func<IReadOnlyList<ProposalChangeDto>, StageProposalChangeRequest> request in requests)
         {
-            Result<ProposalChange, BudgetError> change = await StageOneAsync(budget, id, request, cancellationToken);
+            Result<ProposalChange, BudgetError> change = await StageOneAsync(budget, id, request(staged), cancellationToken);
 
             // Nothing is saved, so the changes staged before this one are dismissed with the request
             if (change.IsFailure)
@@ -427,8 +447,10 @@ public sealed class BudgetProposalHandlers(
             ProposalChangeKind.RentalShareChange => await StageRentalShareAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.PercentageChange => StagePercentage(budget, id, request),
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
+            ProposalChangeKind.NewTrigger => StageNewTrigger(budget, id, request),
+            ProposalChangeKind.TriggerChange => StageTriggerChange(budget, id, request),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange, a percentageChange or a newLine.")
+                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange, a percentageChange, a newLine, a newTrigger or a triggerChange.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -672,6 +694,25 @@ public sealed class BudgetProposalHandlers(
             await lines.ExistingAsync(beneficiary.Value, cancellationToken));
     }
 
+    private Result<ProposalChange, BudgetError> StageNewTrigger(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request) => request.Month is { } month
+            ? budget.StageNewTrigger(proposalId, request.Name, month, BudgetCalendar.CurrentMonth(time.GetUtcNow()))
+            : new InvalidProposalChangeError("A new trigger needs a month.");
+
+    private Result<ProposalChange, BudgetError> StageTriggerChange(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request) => request.TriggerId is { } triggerId
+            ? budget.StageTriggerChange(
+                proposalId,
+                new TriggerId(triggerId),
+                request.Name,
+                request.Month,
+                BudgetCalendar.CurrentMonth(time.GetUtcNow()))
+            : new InvalidProposalChangeError("A trigger change needs a triggerId.");
+
     // What a dated change, an event amount or an override needs that the request left out
     private static InvalidProposalChangeError? Missing(StageProposalChangeRequest request) =>
         request switch
@@ -709,14 +750,15 @@ public sealed class BudgetProposalHandlers(
         change.Month,
         change.Amount?.Amount,
         change.Percent,
-        change.TriggerId?.Value,
+        (change.NewTriggerId ?? change.TriggerId)?.Value,
         change.Kind == ProposalChangeKind.NewLine ? ToProposedLine(change) : null,
         change.Kind == ProposalChangeKind.PayersChange
             ? [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]
             : null,
         change.Months,
         change.RentalUnitId?.Value,
-        BudgetLineHandlers.ToDto(change.Percentage, baseNames));
+        BudgetLineHandlers.ToDto(change.Percentage, baseNames),
+        change.TriggerName);
 
     private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
         change.CategoryId!.Value.Value,

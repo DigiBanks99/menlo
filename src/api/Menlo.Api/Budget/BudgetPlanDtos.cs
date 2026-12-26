@@ -2,6 +2,7 @@ using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using System.Text.Json.Serialization;
 
 namespace Menlo.Api.Budget;
 
@@ -48,10 +49,23 @@ public sealed record PlannedMonthDto(int Month, decimal Amount);
 /// <param name="Categories">Every category, each top-level one followed by its subcategories, by name.</param>
 /// <param name="Proposals">The proposals switched on, in the order they were switched on, each applied or blocked;
 /// <see langword="null"/> when none is switched on.</param>
+/// <param name="Triggers">The triggers as the applied proposals leave them, or as the budget has them when none is
+/// switched on. The budget page reads them; they aren't part of the JSON.</param>
 public sealed record PlanDto(
     int Year,
     IReadOnlyList<PlanCategoryDto> Categories,
-    IReadOnlyList<PreviewProposalDto>? Proposals = null);
+    IReadOnlyList<PreviewProposalDto>? Proposals = null,
+    [property: JsonIgnore] IReadOnlyList<PreviewTriggerDto>? Triggers = null);
+
+/// <summary>
+/// A trigger as the plan or a preview has it.
+/// </summary>
+/// <param name="Trigger">The trigger, with the name and month the applied proposals give it.</param>
+/// <param name="ProposalId">The proposal a new trigger is staged in, or <see langword="null"/> for a trigger of the
+/// budget.</param>
+/// <param name="StoredName">The name the budget has, or <see langword="null"/> for a new trigger.</param>
+/// <param name="StoredMonth">The month the budget has, or <see langword="null"/> for a new trigger.</param>
+public sealed record PreviewTriggerDto(TriggerDto Trigger, Guid? ProposalId, string? StoredName, int? StoredMonth);
 
 /// <summary>
 /// A year's whole budget as the connector reads it: the plan's categories and lines, the triggers, and a version.
@@ -78,23 +92,28 @@ public sealed record PreviewProposalDto(Guid Id, string Name, bool Blocked, Prop
 
 /// <summary>
 /// Why a proposal is blocked: a proposal switched on before it changes the same line in at least one of the same
-/// months, or its percentages would make a line follow itself.
+/// months or the same trigger, or its percentages would make a line follow itself.
 /// </summary>
 /// <param name="ProposalId">The proposal it clashes with, or <see langword="null"/> when its percentages already make a
 /// loop with the plan's own.</param>
 /// <param name="ProposalName">That proposal's name.</param>
-/// <param name="LineId">The line both change, or the line that would follow itself.</param>
-/// <param name="LineName">The line's name.</param>
+/// <param name="LineId">The line both change, or the line that would follow itself; <see langword="null"/> when both
+/// change a trigger.</param>
+/// <param name="LineName">The line's name, or <see langword="null"/> when both change a trigger.</param>
 /// <param name="Months">The months, from 1 to 12, both change it in, earliest first; every open month for a
 /// line that would follow itself.</param>
 /// <param name="Loop">Whether it is blocked because the line would follow itself.</param>
+/// <param name="TriggerId">The trigger both change, or <see langword="null"/> when they clash over a line.</param>
+/// <param name="TriggerName">The name the budget has for that trigger.</param>
 public sealed record ProposalConflictDto(
     Guid? ProposalId,
     string? ProposalName,
-    Guid LineId,
-    string LineName,
+    Guid? LineId,
+    string? LineName,
     IReadOnlyList<int> Months,
-    bool Loop = false);
+    bool Loop = false,
+    Guid? TriggerId = null,
+    string? TriggerName = null);
 
 /// <summary>
 /// A category in the plan.

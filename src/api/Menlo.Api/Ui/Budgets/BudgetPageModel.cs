@@ -422,7 +422,7 @@ public sealed record BudgetPageModel(
                 section.Key == BudgetRailSection.PaymentsKey ? receiptCount ?? new ReceiptCountModel(0) : null,
                 section.Key == BudgetRailSection.ChecklistKey ? BudgetChecklistModel.For(query, plan) : null,
                 section.Key == BudgetRailSection.TriggersKey && triggers is not null
-                    ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty, foldedTriggers)
+                    ? BudgetTriggersModel.For(query.Year, triggers, currentMonth, section.Empty, foldedTriggers, plan?.Triggers, working?.Id)
                     : null,
                 section.Key == BudgetRailSection.ProposalsKey && proposals is not null
                     ? BudgetProposalsModel.For(query.Year, proposals, section.Empty, working?.Id, switchedOn, plan?.Proposals, plan, agent, rentalUnits)
