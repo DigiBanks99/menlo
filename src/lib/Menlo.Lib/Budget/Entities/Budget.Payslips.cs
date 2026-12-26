@@ -202,6 +202,20 @@ public sealed partial class Budget
             return followers;
         }
 
+        // The member picked a payslip, not its net pay line, so the reason names both
+        if (hasPayments)
+        {
+            return new LineInUseError(
+                payslip.NetPayLineId, $"{payslip.Name}{NetPaySuffix} has payments, so the payslip can't be removed.");
+        }
+
+        if (hasFrozenPlannedAmount)
+        {
+            return new LineInUseError(
+                payslip.NetPayLineId,
+                $"{payslip.Name}{NetPaySuffix} has an amount planned in a month that is already frozen, so the payslip can't be removed.");
+        }
+
         UnitResult<BudgetError> netPayRemoved = RemoveLine(payslip.NetPayLineId, hasPayments, hasFrozenPlannedAmount);
         if (netPayRemoved.IsFailure)
         {

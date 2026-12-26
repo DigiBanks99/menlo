@@ -122,6 +122,71 @@ public sealed class BudgetPayslipBrowserTests(PostgresApiFixture fixture, Browse
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    public async Task AMemberAddsAPayslipPutsALineOnItAndRenamesIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        string yearTools = $"/budgets?year={year}&panel=year&open=all";
+        ILocator tools = page.GetByTestId("payslip-tools");
+        ILocator panel = page.GetByTestId("budget-line-panel");
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetHandlers>()
+                .CreateAsync(year, TestContext.Current!.Execution.CancellationToken)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync(yearTools);
+        await tools.GetByTestId("payslip-tools-name-input").FillAsync("Main job");
+        await tools.GetByTestId("payslip-tools-add").ClickAsync();
+        await Expect(tools.GetByTestId("payslip-tools-name")).ToHaveTextAsync("Main job");
+
+        Guid category = await PayslipCategoryAsync(app.Services, year);
+        await page.GotoAsync($"/budgets?year={year}&edit={category}&open=all");
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-add-line").ClickAsync();
+        await panel.GetByTestId("line-name").FillAsync("Salary");
+        await panel.GetByTestId("line-direction").SelectOptionAsync("income");
+        await panel.GetByTestId("line-payslip").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await panel.GetByTestId("line-payslip-kind").SelectOptionAsync("Earning");
+        await panel.GetByTestId("line-save").ClickAsync();
+        await Expect(panel).ToBeHiddenAsync();
+        await page.GetByTestId("budget-plan-form").GetByLabel("Salary (Income)", new() { Exact = true }).FillAsync("30000");
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-save").ClickAsync();
+        await ItShouldShowTheNetPay();
+
+        await page.GotoAsync(yearTools);
+        await tools.GetByTestId("payslip-tools-edit").ClickAsync();
+        await tools.GetByTestId("payslip-tools-edit-name").FillAsync("New job");
+        await tools.GetByTestId("payslip-tools-edit-save").ClickAsync();
+        await Expect(tools.GetByTestId("payslip-tools-name")).ToHaveTextAsync("New job");
+
+        await tools.GetByTestId("payslip-tools-remove").ClickAsync();
+        await ItShouldRefuseToRemoveIt();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldShowTheNetPay() =>
+            await Expect(page.GetByTestId("budget-grid").Locator("tr[data-kind='net']").GetByTestId("budget-payslip-total"))
+                .ToContainTextAsync(MoneyFormat.Rand(300_000m));
+
+        async Task ItShouldRefuseToRemoveIt()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToContainTextAsync("A payslip with lines other than its net pay can't be removed.");
+            await Expect(tools.GetByTestId("payslip-tools-name")).ToHaveTextAsync("New job");
+        }
+    }
+
+    // The category the year's only payslip has its net pay in
+    private static async Task<Guid> PayslipCategoryAsync(IServiceProvider services, int year)
+    {
+        using IServiceScope scope = services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<PayslipHandlers>()
+            .ListAsync(year, TestContext.Current!.Execution.CancellationToken))!.Single().Payslip.NetPay.CategoryId;
+    }
+
     // The id of a member's view, read from their choice in the picker
     private static async Task<string> ViewOfAsync(IPage page, string member)
     {

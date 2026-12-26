@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Auth;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Receipts;
@@ -47,6 +48,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetCopyPages();
         budgets.MapBudgetDeletePages();
         budgets.MapBudgetRentalUnitPages();
+        budgets.MapBudgetPayslipPages();
 
         return app;
     }
@@ -194,8 +196,8 @@ internal static class BudgetsEndpoints
             ? await rentalUnitHandlers.ListAsync(cancellationToken)
             : null;
 
-        // The members, only while the Proposals section is open to name who pays
-        IReadOnlyList<MemberDto>? members = budget is not null && query.Panel == BudgetRailSection.ProposalsKey
+        // The members, only while the Proposals section is open to name who pays, or the Year tools to name payslip owners
+        IReadOnlyList<MemberDto>? members = budget is not null && query.Panel is BudgetRailSection.ProposalsKey or BudgetRailSection.YearKey
             ? who?.Members ?? await memberHandlers.ListAsync(cancellationToken)
             : null;
 
@@ -206,7 +208,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments, members));
+            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments, members, UserSessionClaims.FindUserId(context.User)?.Value));
     }
 
     private static async Task<IResult> Create(HttpContext context, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)
