@@ -1,0 +1,23 @@
+@*
+    One payslip in the list: its name and owner, a button that swaps this row for its rename form, and one that removes
+    it once the browser's question is answered.
+*@
+<li class="budget-payslip-tools__item" data-testid="payslip-tools-item">
+    <div class="budget-payslip-tools__text">
+        <span data-testid="payslip-tools-name">@Model.Name</span>
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="payslip-tools-owner">@Model.Owner</MnlText>
+    </div>
+    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil"
+               aria-label="@Model.EditLabel" title="@Model.EditLabel"
+               hx-get="@Model.EditUrl" hx-target="closest li" hx-swap="outerHTML"
+               data-testid="payslip-tools-edit" />
+    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+               aria-label="@Model.RemoveLabel" title="@Model.RemoveLabel"
+               hx-delete="@Model.RemoveUrl" hx-confirm="@Model.RemoveConfirm" hx-swap="none"
+               data-testid="payslip-tools-remove" />
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPayslipToolsItem Model { get; set; } = null!;
+}

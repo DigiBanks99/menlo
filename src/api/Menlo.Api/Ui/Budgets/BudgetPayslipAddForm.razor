@@ -1,0 +1,35 @@
+@*
+    Adds a payslip to the year: its name, whose it is and where its net pay goes. It answers 422 with this form again,
+    and its errors.
+*@
+<form hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="payslip-tools-add-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="payslip-tools-form-error">@problem</MnlAlert>
+            }
+            <MnlFormField Label="New payslip" For="payslip-add-name" Error="@Model.Errors.For("name")"
+                          Hint="A job or other pay, such as Main job.">
+                <MnlInput Name="name" Id="payslip-add-name" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                          maxlength="90" autocomplete="off" data-testid="payslip-tools-name-input" />
+            </MnlFormField>
+            <MnlFormField Label="Whose it is" For="payslip-add-owner" Error="@Model.Errors.For("ownerId")">
+                <MnlSelect Name="ownerId" Id="payslip-add-owner" Value="@Model.OwnerId" Options="Model.Owners"
+                           Invalid="@Model.Errors.Has("ownerId")" data-testid="payslip-tools-owner-input" />
+            </MnlFormField>
+            <MnlFormField Label="Where net pay goes" For="payslip-add-category" Error="@Model.Errors.For("categoryId")">
+                <MnlSelect Name="categoryId" Id="payslip-add-category" Value="@Model.CategoryId" Options="Model.Categories"
+                           Invalid="@Model.Errors.Has("categoryId")" data-testid="payslip-tools-category-input" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="payslip-tools-add">Add payslip</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPayslipAddFormModel Model { get; set; } = null!;
+}

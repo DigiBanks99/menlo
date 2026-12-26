@@ -1,0 +1,33 @@
+@*
+    Renames a payslip, in place of its row. It answers 422 with this form again, and its errors; Cancel brings
+    the row back.
+*@
+<li class="budget-payslip-tools__item--editing" data-testid="payslip-tools-editing">
+    <form hx-put="@Model.Action" hx-target="closest li" hx-swap="outerHTML" novalidate
+          data-testid="payslip-tools-edit-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="payslip-tools-form-error">@problem</MnlAlert>
+                }
+                <MnlFormField Label="Name" For="@NameId" Error="@Model.Errors.For("name")">
+                    <MnlInput Name="name" Id="@NameId" Value="@Model.Name" Invalid="@Model.Errors.Has("name")"
+                              maxlength="90" autocomplete="off" data-testid="payslip-tools-edit-name" />
+                </MnlFormField>
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" hx-get="@Model.CancelUrl" hx-target="closest li" hx-swap="outerHTML"
+                           data-testid="payslip-tools-edit-cancel">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="payslip-tools-edit-save">Save</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPayslipEditFormModel Model { get; set; } = null!;
+
+    private string NameId => $"payslip-name-{Model.Id}";
+}

@@ -1,0 +1,14 @@
+/* One payslip: its name and owner, then its buttons */
+.budget-payslip-tools__item {
+    display: flex;
+    align-items: center;
+    gap: var(--mnl-space-2);
+    padding-block-end: var(--mnl-space-2);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+}
+
+.budget-payslip-tools__text {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}

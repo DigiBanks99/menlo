@@ -532,9 +532,9 @@ public sealed class BudgetPayslipTests
     }
 
     [Test]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    public void APayslipWhoseNetPayIsInUseIsNotRemoved(bool hasPayments, bool hasFrozenPlannedAmount)
+    [Arguments(true, false, "Main job net pay has payments, so the payslip can't be removed.")]
+    [Arguments(false, true, "Main job net pay has an amount planned in a month that is already frozen, so the payslip can't be removed.")]
+    public void APayslipWhoseNetPayIsInUseIsNotRemoved(bool hasPayments, bool hasFrozenPlannedAmount, string reason)
     {
         BudgetAggregate budget = NewBudget();
         Payslip payslip = budget.AddPayslip("Main job", Wilma, Members(Wilma)).Value;
@@ -545,8 +545,10 @@ public sealed class BudgetPayslipTests
         ItShouldRefuseBecauseTheNetPayIsInUse();
         ItShouldChangeNothing();
 
-        void ItShouldRefuseBecauseTheNetPayIsInUse() => removed.Error.ShouldBeOfType<LineInUseError>()
-            .LineId.ShouldBe(payslip.NetPayLineId);
+        void ItShouldRefuseBecauseTheNetPayIsInUse() => removed.Error.ShouldBeOfType<LineInUseError>().ShouldSatisfyAllConditions(
+            e => e.LineId.ShouldBe(payslip.NetPayLineId),
+            e => e.Code.ShouldBe("Budget.LineInUse"),
+            e => e.Message.ShouldBe(reason));
 
         void ItShouldChangeNothing() => budget.ShouldSatisfyAllConditions(
             b => b.Payslips.ShouldHaveSingleItem(),
