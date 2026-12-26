@@ -206,6 +206,53 @@ public sealed class BudgetProposalsModelTests
     }
 
     [Test]
+    public void ARemovalIsListedAsTheChangeThePlanHas()
+    {
+        Guid rent = Guid.NewGuid();
+        Guid change = Guid.NewGuid();
+        StoredChangesDto stored = new(
+            new Dictionary<int, decimal> { [9] = 4000m },
+            new Dictionary<int, decimal> { [3] = 900m },
+            [new YearlyChangeDto(change, rent, 7, 7m, null, [])],
+            [new SeasonalVariationDto(change, rent, [6, 7], null, -200m, [])],
+            [new ConditionalChangeDto(change, rent, Guid.NewGuid(), null, 150m, [])]);
+        PlanDto plan = new(2026, [new PlanCategoryDto(Guid.NewGuid(), "Home", null, true,
+            [new PlanLineDto(rent, "Rent", LineDirection.Expense, [.. Enumerable.Repeat(0m, 12)], 0m, Stored: stored)])]);
+        RemovedChangeDto[] removed =
+        [
+            new(ProposalChangeKind.Override, 9),
+            new(ProposalChangeKind.EventAmount, 3),
+            new(ProposalChangeKind.YearlyChange, Id: change),
+            new(ProposalChangeKind.SeasonalVariation, Id: change),
+            new(ProposalChangeKind.ConditionalChange, Id: change)
+        ];
+        ProposalDto proposal = new(
+            Guid.NewGuid(),
+            "Cheaper",
+            [.. removed.Select(r => new ProposalChangeDto(Guid.NewGuid(), ProposalChangeKind.Removal, rent, null, null, null, null, null, Removes: r))]);
+
+        Texts(plan).ShouldBe(
+        [
+            "Rent: removes R 4 000.00 in September only",
+            "Rent: removes R 900.00 in March",
+            "Rent: removes +7% every year from July",
+            "Rent: removes \u2212R 200.00 in June and July every year",
+            "Rent: removes +R 150.00 from its trigger"
+        ]);
+        Texts(null).ShouldBe(
+        [
+            "A line: removes the amount in September only",
+            "A line: removes the amount in March",
+            "A line: removes a yearly change",
+            "A line: removes a seasonal variation",
+            "A line: removes a change that follows a trigger"
+        ]);
+
+        string[] Texts(PlanDto? from) =>
+            [.. BudgetProposalItem.For(2026, proposal, plan: from).Changes!.Select(c => c.Text.Replace('\u00A0', ' ').Replace('\u202F', ' '))];
+    }
+
+    [Test]
     public void AProposalOffersToBeSwitchedOnUntilItIs()
     {
         ProposalDto proposal = Proposal("New school");

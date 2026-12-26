@@ -42,5 +42,9 @@ public enum ProposalChangeKind
     NewTrigger = 11,
 
     /// <summary>A trigger of the plan in another month, under another name, or both.</summary>
-    TriggerChange = 12
+    TriggerChange = 12,
+
+    /// <summary>That a line no longer has a change the plan holds: an override, an event amount, a yearly change, a
+    /// seasonal variation or a conditional change.</summary>
+    Removal = 13
 }

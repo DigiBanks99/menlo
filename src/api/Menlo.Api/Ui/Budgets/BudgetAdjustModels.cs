@@ -179,12 +179,17 @@ public sealed record BudgetAdjustOneMonthFormModel(
                 .. open
                     .Select(m => (Month: m, Layer: line.MonthLayers?.FirstOrDefault(l => l.Month == m)))
                     .Where(x => x.Layer?.CalculatedAmount is not null)
-                    .Select(x => new BudgetAdjustOverride(
-                        BudgetPlanFormModel.MonthName(year, x.Month),
-                        MoneyFormat.Rand(line.Months[x.Month - 1]),
-                        MoneyFormat.Rand(x.Layer!.CalculatedAmount!.Value),
-                        RemoveUrl(year, line.Id, x.Month),
-                        $"Remove the override on {BudgetPlanFormModel.MonthName(year, x.Month)}"))
+                    .Select(x =>
+                    {
+                        bool inProposal = BudgetAdjustRemoval.IsInProposal(line, new RemovedChangeDto(ProposalChangeKind.Override, x.Month));
+                        return new BudgetAdjustOverride(
+                            BudgetPlanFormModel.MonthName(year, x.Month),
+                            MoneyFormat.Rand(line.Months[x.Month - 1]),
+                            MoneyFormat.Rand(x.Layer!.CalculatedAmount!.Value),
+                            RemoveUrl(year, line.Id, x.Month),
+                            BudgetAdjustRemoval.Label($"the override on {BudgetPlanFormModel.MonthName(year, x.Month)}", inProposal),
+                            inProposal);
+                    })
             ]);
     }
 }
@@ -195,7 +200,23 @@ public sealed record BudgetAdjustOneMonthFormModel(
 /// <param name="Calculated">What it would plan without the override, such as "2 200.00".</param>
 /// <param name="RemoveUrl">The address that removes the override.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
-public sealed record BudgetAdjustOverride(string MonthName, string Amount, string Calculated, string RemoveUrl, string RemoveLabel);
+/// <param name="InProposal">Whether only the proposal being worked on has it.</param>
+public sealed record BudgetAdjustOverride(string MonthName, string Amount, string Calculated, string RemoveUrl, string RemoveLabel, bool InProposal);
+
+/// <summary>
+/// The changes an Adjust form lists with a button that removes them: which are only in the proposal being worked on,
+/// whose button takes them out of it, and how the button is named.
+/// </summary>
+public static class BudgetAdjustRemoval
+{
+    /// <summary>Whether only the proposal being worked on has the change, and not the plan.</summary>
+    public static bool IsInProposal(PlanLineDto line, RemovedChangeDto change) =>
+        line.ProposalId is not null || line.Stored?.Has(change) == false;
+
+    /// <summary>The remove button's accessible name, such as "Remove the yearly change from July 2026".</summary>
+    public static string Label(string change, bool inProposal) =>
+        inProposal ? $"Take {change} out of the proposal" : $"Remove {change}";
+}
 
 /// <summary>
 /// The "Event amounts" form of an event line: the amount it plans in a month, with the amounts it already has and a way
@@ -248,11 +269,16 @@ public sealed record BudgetAdjustEventAmountsFormModel(
             [
                 .. open
                     .Where(m => line.MonthLayers?.FirstOrDefault(l => l.Month == m)?.Layers.Contains("Event") == true)
-                    .Select(m => new BudgetAdjustEventAmount(
-                        BudgetPlanFormModel.MonthName(year, m),
-                        MoneyFormat.Rand(line.Months[m - 1]),
-                        RemoveUrl(year, line.Id, m),
-                        $"Remove the event amount in {BudgetPlanFormModel.MonthName(year, m)}"))
+                    .Select(m =>
+                    {
+                        bool inProposal = BudgetAdjustRemoval.IsInProposal(line, new RemovedChangeDto(ProposalChangeKind.EventAmount, m));
+                        return new BudgetAdjustEventAmount(
+                            BudgetPlanFormModel.MonthName(year, m),
+                            MoneyFormat.Rand(line.Months[m - 1]),
+                            RemoveUrl(year, line.Id, m),
+                            BudgetAdjustRemoval.Label($"the event amount in {BudgetPlanFormModel.MonthName(year, m)}", inProposal),
+                            inProposal);
+                    })
             ]);
     }
 }
@@ -262,7 +288,8 @@ public sealed record BudgetAdjustEventAmountsFormModel(
 /// <param name="Amount">What the month plans, such as "2 500.00".</param>
 /// <param name="RemoveUrl">The address that removes the amount.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
-public sealed record BudgetAdjustEventAmount(string MonthName, string Amount, string RemoveUrl, string RemoveLabel);
+/// <param name="InProposal">Whether only the proposal being worked on has it.</param>
+public sealed record BudgetAdjustEventAmount(string MonthName, string Amount, string RemoveUrl, string RemoveLabel, bool InProposal);
 
 /// <summary>
 /// The "Every year from a month" form: a yearly change to one line, a percentage or an amount from a month onwards,
@@ -331,7 +358,13 @@ public sealed record BudgetAdjustYearlyFormModel(
                     {
                         string rate = BudgetAdjustRate.Format(c.Percent, c.Amount);
                         string month = BudgetPlanFormModel.MonthName(year, c.FromMonth);
-                        return new BudgetAdjustYearlyChange(month, rate, RemoveUrl(year, line.Id, c.Id), $"Remove the yearly change from {month}");
+                        bool inProposal = BudgetAdjustRemoval.IsInProposal(line, new RemovedChangeDto(ProposalChangeKind.YearlyChange, Id: c.Id));
+                        return new BudgetAdjustYearlyChange(
+                            month,
+                            rate,
+                            RemoveUrl(year, line.Id, c.Id),
+                            BudgetAdjustRemoval.Label($"the yearly change from {month}", inProposal),
+                            inProposal);
                     })
             ]);
     }
@@ -342,7 +375,8 @@ public sealed record BudgetAdjustYearlyFormModel(
 /// <param name="Rate">The change, such as "+10%" or "−R 150.00".</param>
 /// <param name="RemoveUrl">The address that removes the change.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
-public sealed record BudgetAdjustYearlyChange(string MonthName, string Rate, string RemoveUrl, string RemoveLabel);
+/// <param name="InProposal">Whether only the proposal being worked on has it.</param>
+public sealed record BudgetAdjustYearlyChange(string MonthName, string Rate, string RemoveUrl, string RemoveLabel, bool InProposal);
 
 /// <summary>
 /// The rise or fall shared by the yearly change and seasonal variation forms: a percentage or an amount, how it is
@@ -479,11 +513,13 @@ public sealed record BudgetAdjustSeasonalFormModel(
                     .Select(v =>
                     {
                         string named = MonthList(v.Months);
+                        bool inProposal = BudgetAdjustRemoval.IsInProposal(line, new RemovedChangeDto(ProposalChangeKind.SeasonalVariation, Id: v.Id));
                         return new BudgetAdjustSeasonalVariation(
                             named,
                             BudgetAdjustRate.Format(v.Percent, v.Amount),
                             RemoveUrl(year, line.Id, v.Id),
-                            $"Remove the seasonal variation in {named}");
+                            BudgetAdjustRemoval.Label($"the seasonal variation in {named}", inProposal),
+                            inProposal);
                     })
             ]);
     }
@@ -502,7 +538,8 @@ public sealed record BudgetAdjustSeasonalMonth(string Value, string Label, bool 
 /// <param name="Rate">The change, such as "+25%" or "-200.00".</param>
 /// <param name="RemoveUrl">The address that removes the variation.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
-public sealed record BudgetAdjustSeasonalVariation(string MonthNames, string Rate, string RemoveUrl, string RemoveLabel);
+/// <param name="InProposal">Whether only the proposal being worked on has it.</param>
+public sealed record BudgetAdjustSeasonalVariation(string MonthNames, string Rate, string RemoveUrl, string RemoveLabel, bool InProposal);
 
 /// <summary>
 /// The "Once something happens" form: a conditional change to one line, a percentage or an amount that starts in the
@@ -604,6 +641,7 @@ public sealed record BudgetAdjustConditionalFormModel(
                     {
                         TriggerDto? followed = triggers.FirstOrDefault(t => t.Id == c.TriggerId);
                         string name = followed?.Name ?? "a trigger that has gone";
+                        bool inProposal = BudgetAdjustRemoval.IsInProposal(line, new RemovedChangeDto(ProposalChangeKind.ConditionalChange, Id: c.Id));
                         string when = followed is null
                             ? $"once {name} happens"
                             : $"once {name} happens, expected {BudgetPlanFormModel.MonthName(year, followed.ExpectedMonth)}";
@@ -611,7 +649,8 @@ public sealed record BudgetAdjustConditionalFormModel(
                             BudgetAdjustRate.Format(c.Percent, c.Amount),
                             when,
                             RemoveUrl(year, line.Id, c.Id),
-                            $"Remove the change that follows {name}");
+                            BudgetAdjustRemoval.Label($"the change that follows {name}", inProposal),
+                            inProposal);
                     })
             ]);
     }
@@ -622,7 +661,8 @@ public sealed record BudgetAdjustConditionalFormModel(
 /// <param name="When">What it follows, such as "once A new job happens, expected September 2026".</param>
 /// <param name="RemoveUrl">The address that removes the change.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
-public sealed record BudgetAdjustConditionalChange(string Rate, string When, string RemoveUrl, string RemoveLabel);
+/// <param name="InProposal">Whether only the proposal being worked on has it.</param>
+public sealed record BudgetAdjustConditionalChange(string Rate, string When, string RemoveUrl, string RemoveLabel, bool InProposal);
 
 /// <summary>
 /// The "Who pays from a month" form: the payers of one line and their shares from a month to December. Earlier months

@@ -8,7 +8,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// <summary>
 /// One change staged into a proposal: a dated change, an event line amount, an override of one month, a
 /// yearly change, a seasonal variation, a conditional change, a who-pays change, a rental share, a
-/// percentage, a new line, a new trigger or a change of a trigger. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
+/// percentage, a new line, a new trigger, a change of a trigger or the removal of a change the plan has. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
 public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 {
@@ -55,7 +55,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// <summary>
     /// Gets the month, from 1 to 12, a dated change, a yearly change, a who-pays change or a rental share starts
     /// in, or an event amount or an override is planned in, or the month a trigger is expected in, when a trigger change
-    /// moves it. It is empty for the other kinds.
+    /// moves it, or the month of the override or event amount a removal removes. It is empty for the other kinds.
     /// </summary>
     public int? Month { get; private set; }
 
@@ -183,6 +183,24 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
             rate,
             PercentageBaseLineId is { } lineId ? PercentageBase.OfLine(lineId) : PercentageBase.OfPayslip(PercentageBasePayslipId!.Value))
         : null;
+
+    /// <summary>
+    /// Gets the kind of the plan's change a removal removes: an override or an event amount, named by <see cref="Month"/>,
+    /// or a yearly change, a seasonal variation or a conditional change, named by <see cref="RemovedId"/>. It is empty for
+    /// the other kinds.
+    /// </summary>
+    public ProposalChangeKind? RemovedKind { get; private set; }
+
+    /// <summary>
+    /// Gets the ID of the yearly change, seasonal variation or conditional change of the plan a removal removes. It is
+    /// empty for a removal named by its month and for the other kinds.
+    /// </summary>
+    public Guid? RemovedId { get; private set; }
+
+    /// <summary>
+    /// Gets what a removal removes from its line. It is empty for the other kinds.
+    /// </summary>
+    public RemovedChange? Removes => RemovedKind is { } kind ? new RemovedChange(kind, Month, RemovedId) : null;
 
     /// <summary>
     /// Gets what about its line the change changes. Changes to different aspects of a line never clash with each other.
@@ -391,11 +409,24 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         };
 
     /// <summary>
+    /// Stages that a line no longer has one of the plan's changes. Only the budget calls this, once it has checked that
+    /// the plan has it.
+    /// </summary>
+    internal static ProposalChange Removal(ProposalId proposalId, LineId lineId, RemovedChange removes) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.Removal)
+        {
+            LineId = lineId,
+            Month = removes.Month,
+            RemovedKind = removes.Kind,
+            RemovedId = removes.Id
+        };
+
+    /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
     /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a yearly
     /// change from its month; a seasonal variation in its own months; a conditional change from its trigger's month,
     /// a who-pays change or a rental share from its month, and a percentage in every open month. A new line or a new trigger changes no line of the plan, so it
-    /// has none, and what moving a trigger changes depends on the lines that follow it. A frozen month is never changed, so it is never among them.
+    /// has none; what moving a trigger changes depends on the lines that follow it, and what a removal changes on the change it removes, so the budget works those out. A frozen month is never changed, so it is never among them.
     /// </summary>
     /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
     /// <param name="triggerMonths">The month each trigger of the budget is expected in.</param>
@@ -482,6 +513,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// <param name="newId">The ID of the copy, which a new line's copy is known by.</param>
     /// <param name="percentage">The percentage of next year's copy of its base, when it is one.</param>
     /// <param name="month">The month of the copy, or <see langword="null"/> to keep the change's.</param>
+    /// <param name="removedId">Next year's copy of the change a removal names by its ID, when it is one.</param>
     internal ProposalChange CopyToNextYear(
         ProposalId proposalId,
         LineId? lineId,
@@ -489,7 +521,8 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         CategoryId? categoryId,
         ProposalChangeId newId,
         Percentage? percentage = null,
-        int? month = null)
+        int? month = null,
+        Guid? removedId = null)
     {
         ProposalChange copy = new(newId, proposalId, Kind)
         {
@@ -508,7 +541,9 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
             CanBeCut = CanBeCut,
             BeneficiaryKind = BeneficiaryKind,
             BeneficiaryMemberId = BeneficiaryMemberId,
-            BeneficiaryTagId = BeneficiaryTagId
+            BeneficiaryTagId = BeneficiaryTagId,
+            RemovedKind = RemovedKind,
+            RemovedId = removedId
         };
         copy._payers.AddRange(_payers.Select(payer => payer with { }));
         copy.ReplacePercentage(percentage);

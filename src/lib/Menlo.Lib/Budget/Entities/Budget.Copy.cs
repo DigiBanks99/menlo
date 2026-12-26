@@ -180,7 +180,7 @@ public sealed partial class Budget
         {
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
             List<FoldedProposalChange> dismissedByFolding = CarryProposalChanges(
-                next.Id, proposal, proposalCopy, lines, payslips, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories, Passed);
+                next.Id, proposal, proposalCopy, _lines.ToDictionary(l => l.Id), lines, payslips, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories, Passed);
 
             // A proposal that only touched lines dismissed at copy has nothing left to propose. One that only followed
             // triggers that have happened stays, empty, since it is where those changes go back. One that held
@@ -188,7 +188,7 @@ public sealed partial class Budget
             if (proposal.Changes.Count > 0
                 && proposalCopy.Changes.Count == 0
                 && dismissedByFolding.Count == 0
-                && proposal.Changes.All(c => c.Kind != ProposalChangeKind.Override))
+                && proposal.Changes.All(c => (c.RemovedKind ?? c.Kind) != ProposalChangeKind.Override))
             {
                 continue;
             }
@@ -224,6 +224,7 @@ public sealed partial class Budget
         BudgetId budgetId,
         Proposal proposal,
         Proposal copy,
+        IReadOnlyDictionary<LineId, Line> originals,
         IReadOnlyDictionary<LineId, Line> lines,
         IReadOnlyDictionary<PayslipId, PayslipId> payslips,
         IReadOnlyDictionary<TriggerId, TriggerId> triggers,
@@ -274,6 +275,20 @@ public sealed partial class Budget
             // Staged overrides stay behind, as the plan's do
             if (change.Kind == ProposalChangeKind.Override)
             {
+                continue;
+            }
+
+            // A removal names next year's copy of what it removes, and has nothing left to remove when that isn't carried
+            if (change.Removes is { } removes)
+            {
+                LineId removedFrom = change.LineId!.Value;
+                if (lines.TryGetValue(removedFrom, out Line? nextLine)
+                    && originals[removedFrom].RemovedOn(removes, nextLine, triggers) is { } carriedRemoval)
+                {
+                    copy.CarryChange(change.CopyToNextYear(
+                        copy.Id, nextLine.Id, null, null, ProposalChangeId.NewId(), removedId: carriedRemoval.Id));
+                }
+
                 continue;
             }
 

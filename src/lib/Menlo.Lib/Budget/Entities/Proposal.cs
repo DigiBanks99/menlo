@@ -233,6 +233,11 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     internal void TakeOutLine(LineId lineId) => _changes.RemoveAll(c => c.Target == lineId || c.PercentageBaseLineId == lineId);
 
     /// <summary>
+    /// Takes out the removals of changes the plan no longer has. Only the budget calls this.
+    /// </summary>
+    internal void TakeOutRemovals(Func<ProposalChange, bool> spent) => _changes.RemoveAll(c => c.Removes is not null && spent(c));
+
+    /// <summary>
     /// Takes out a new trigger and every change that follows it. Only the budget calls this.
     /// </summary>
     internal void TakeOutTrigger(TriggerId triggerId)

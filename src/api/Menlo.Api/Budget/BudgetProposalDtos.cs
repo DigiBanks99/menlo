@@ -75,8 +75,8 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// <c>conditionalChange</c> (from a trigger's month onwards),
 /// <c>payersChange</c> (who pays for a line from a month onwards), <c>rentalShareChange</c> (a rental unit's share of an
 /// expense line from a month onwards), <c>percentageChange</c> (what a line plans as a percentage of another line, or that
-/// it no longer does), <c>newLine</c>, <c>newTrigger</c> (something expected to happen in a month) or <c>triggerChange</c>
-/// (another month or name for a trigger).</param>
+/// it no longer does), <c>newLine</c>, <c>newTrigger</c> (something expected to happen in a month), <c>triggerChange</c>
+/// (another month or name for a trigger) or <c>removal</c> (a line no longer has a change the plan holds).</param>
 /// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
 /// proposal. Not for a <c>newLine</c>, a <c>newTrigger</c> or a <c>triggerChange</c>.</param>
 /// <param name="Month">The month, from 1 to 12, a <c>datedChange</c>, <c>yearlyChange</c>, <c>payersChange</c> or <c>rentalShareChange</c> starts in or an
@@ -100,6 +100,7 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// clear the line's percentage.</param>
 /// <param name="Name">The name of a <c>newTrigger</c>, at most 90 characters, or the new name of a <c>triggerChange</c>,
 /// which gives this, <paramref name="Month"/> or both.</param>
+/// <param name="Removes">The plan's change a <c>removal</c> takes off the line.</param>
 public sealed record StageProposalChangeRequest(
     ProposalChangeKind? Kind,
     Guid? LineId = null,
@@ -112,7 +113,8 @@ public sealed record StageProposalChangeRequest(
     IReadOnlyList<int>? Months = null,
     Guid? RentalUnitId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null,
-    string? Name = null);
+    string? Name = null,
+    RemovedChangeDto? Removes = null);
 
 /// <summary>
 /// A change staged into a proposal. The plan is not changed by it.
@@ -135,6 +137,7 @@ public sealed record StageProposalChangeRequest(
 /// for the other kinds.</param>
 /// <param name="Name">The name of a new trigger, or the new name a trigger change gives; <see langword="null"/> when it keeps
 /// its name and for the other kinds.</param>
+/// <param name="Removes">The plan's change a removal takes off the line, or <see langword="null"/> for the other kinds.</param>
 public sealed record ProposalChangeDto(
     Guid Id,
     ProposalChangeKind Kind,
@@ -148,7 +151,21 @@ public sealed record ProposalChangeDto(
     IReadOnlyList<int>? Months = null,
     Guid? RentalUnitId = null,
     PercentageDto? Percentage = null,
-    string? Name = null);
+    string? Name = null,
+    RemovedChangeDto? Removes = null);
+
+/// <summary>
+/// The plan's change a removal takes off its line.
+/// </summary>
+/// <param name="Kind">What kind of change it is: <c>override</c>, <c>eventAmount</c>, <c>yearlyChange</c>,
+/// <c>seasonalVariation</c> or <c>conditionalChange</c>.</param>
+/// <param name="Month">The month, from 1 to 12, of an override or an event amount. Not for the other kinds.</param>
+/// <param name="Id">The ID of a yearly change, a seasonal variation or a conditional change. Not for the other
+/// kinds.</param>
+public sealed record RemovedChangeDto(
+    ProposalChangeKind? Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Month = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? Id = null);
 
 /// <summary>
 /// A new line staged into a proposal, which exists only inside it until it is committed.

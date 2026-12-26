@@ -203,7 +203,7 @@ public sealed partial class Budget
     {
         if (change.Kind != ProposalChangeKind.TriggerChange)
         {
-            IReadOnlyList<int> changed = change.MonthsChanged(firstOpenMonth, triggerMonths);
+            IReadOnlyList<int> changed = MonthsChangedBy(change, firstOpenMonth, triggerMonths);
             if (change.LineId is { } lineId && changed.Count > 0)
             {
                 yield return new Touch(change, lineId, change.Aspect, changed);
@@ -343,7 +343,7 @@ public sealed partial class Budget
                 Year,
                 currentMonth,
                 proposed.SeasonalVariations);
-        HashSet<int> changed = [.. changes.Where(c => c.Aspect == ProposalChangeAspect.Amounts).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
+        HashSet<int> changed = [.. changes.Where(c => c.Aspect == ProposalChangeAspect.Amounts).SelectMany(c => MonthsChangedBy(c, firstOpenMonth, triggerMonths))];
 
         List<PreviewedMonth> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
@@ -377,6 +377,9 @@ public sealed partial class Budget
             Payers = changes.Count > 0 || line.TriggeredPayers.Any(p => triggers.Moved.Contains(p.TriggerId))
                 ? PreviewPayers(line, changes, firstOpenMonth, triggers)
                 : [],
+            YearlyChanges = proposed.YearlyChanges,
+            SeasonalVariations = proposed.SeasonalVariations,
+            ConditionalChanges = proposed.ConditionalChanges,
             RentalShares = PreviewRentalShares(line, changes, firstOpenMonth, triggers)
         };
     }
@@ -559,22 +562,33 @@ public sealed partial class Budget
         {
             Percentage = percentage,
             Payers = payers,
+            YearlyChanges = proposed.YearlyChanges,
+            SeasonalVariations = proposed.SeasonalVariations,
+            ConditionalChanges = proposed.ConditionalChanges,
             RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, new TriggerPlan(triggerMonths, triggerMonths))
         };
     }
 
     // The stored layers a proposal changes, with its changes on top and nothing stored touched: a dated change at the
     // month a commit would start it in, replacing one stored there, an event amount or an override replacing the
-    // month's, and a yearly change, a seasonal variation or a conditional change beside the stored ones. A yearly change
-    // and a seasonal variation keep the change's ID, as they do at commit, so both apply them in the same order
-    private static LineLayers WithChanges(LineLayers stored, IEnumerable<ProposalChange> changes, int firstOpenMonth)
+    // month's, and a yearly change, a seasonal variation or a conditional change beside the stored ones. Each of those keeps
+    // the change's ID. What the proposal removes is left out first, except an amount of a month that has since frozen
+    private static LineLayers WithChanges(LineLayers stored, IReadOnlyList<ProposalChange> changes, int firstOpenMonth)
     {
+        HashSet<RemovedChange> removed = [.. changes.Where(c => c.Removes is not null).Select(c => c.Removes!)];
+        bool Kept(ProposalChangeKind kind, Guid id) => !removed.Contains(RemovedChange.WithId(kind, id));
+        bool KeptIn(ProposalChangeKind kind, int month) => month < firstOpenMonth || !removed.Contains(RemovedChange.InMonth(kind, month));
+
         Dictionary<int, DatedChange> dated = stored.Changes.ToDictionary(c => c.Month, c => new DatedChange(c.Month, c.Amount));
-        List<ConditionalChange> conditional = [.. stored.ConditionalChanges];
-        List<YearlyChange> yearly = [.. stored.YearlyChanges];
-        List<SeasonalVariation> seasonal = [.. stored.SeasonalVariations];
-        Dictionary<int, Override> overrides = stored.Overrides.ToDictionary(o => o.Month, o => new Override(o.Month, o.Amount));
-        Dictionary<int, EventAmount>? events = stored.EventAmounts?.ToDictionary(e => e.Month, e => new EventAmount(e.Month, e.Amount));
+        List<ConditionalChange> conditional = [.. stored.ConditionalChanges.Where(c => Kept(ProposalChangeKind.ConditionalChange, c.Id.Value))];
+        List<YearlyChange> yearly = [.. stored.YearlyChanges.Where(y => Kept(ProposalChangeKind.YearlyChange, y.Id.Value))];
+        List<SeasonalVariation> seasonal = [.. stored.SeasonalVariations.Where(v => Kept(ProposalChangeKind.SeasonalVariation, v.Id.Value))];
+        Dictionary<int, Override> overrides = stored.Overrides
+            .Where(o => KeptIn(ProposalChangeKind.Override, o.Month))
+            .ToDictionary(o => o.Month, o => new Override(o.Month, o.Amount));
+        Dictionary<int, EventAmount>? events = stored.EventAmounts?
+            .Where(e => KeptIn(ProposalChangeKind.EventAmount, e.Month))
+            .ToDictionary(e => e.Month, e => new EventAmount(e.Month, e.Amount));
 
         // Two staged before the first open month both start in it, so the later month wins, as it would at commit
         foreach (ProposalChange change in changes.OrderBy(c => c.Month).ThenBy(c => c.Position))
@@ -612,7 +626,7 @@ public sealed partial class Budget
                     break;
                 case ProposalChangeKind.ConditionalChange:
                     conditional.Add(new ConditionalChange(
-                        ConditionalChangeId.NewId(),
+                        new ConditionalChangeId(change.Id.Value),
                         change.TriggerId!.Value,
                         change.Percent,
                         change.Amount));

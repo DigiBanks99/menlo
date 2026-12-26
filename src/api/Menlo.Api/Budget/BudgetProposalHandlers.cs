@@ -449,8 +449,9 @@ public sealed class BudgetProposalHandlers(
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.NewTrigger => StageNewTrigger(budget, id, request),
             ProposalChangeKind.TriggerChange => StageTriggerChange(budget, id, request),
+            ProposalChangeKind.Removal => StageRemoval(budget, id, request),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange, a percentageChange, a newLine, a newTrigger or a triggerChange.")
+                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange, a rentalShareChange, a percentageChange, a newLine, a newTrigger, a triggerChange or a removal.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -713,6 +714,28 @@ public sealed class BudgetProposalHandlers(
                 BudgetCalendar.CurrentMonth(time.GetUtcNow()))
             : new InvalidProposalChangeError("A trigger change needs a triggerId.");
 
+    private Result<ProposalChange, BudgetError> StageRemoval(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (request.LineId is not { } lineId)
+        {
+            return new InvalidProposalChangeError("A removal needs a lineId.");
+        }
+
+        if (request.Removes is not { Kind: { } kind } removes)
+        {
+            return new InvalidProposalChangeError("A removal needs what it removes, with its kind.");
+        }
+
+        return budget.StageRemoval(
+            proposalId,
+            new LineId(lineId),
+            new RemovedChange(kind, removes.Month, removes.Id),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+    }
+
     // What a dated change, an event amount or an override needs that the request left out
     private static InvalidProposalChangeError? Missing(StageProposalChangeRequest request) =>
         request switch
@@ -747,7 +770,7 @@ public sealed class BudgetProposalHandlers(
         change.Id.Value,
         change.Kind,
         change.Target?.Value,
-        change.Month,
+        change.Kind == ProposalChangeKind.Removal ? null : change.Month,
         change.Amount?.Amount,
         change.Percent,
         (change.NewTriggerId ?? change.TriggerId)?.Value,
@@ -758,7 +781,8 @@ public sealed class BudgetProposalHandlers(
         change.Months,
         change.RentalUnitId?.Value,
         BudgetLineHandlers.ToDto(change.Percentage, baseNames),
-        change.TriggerName);
+        change.TriggerName,
+        change.Removes is { } removes ? new RemovedChangeDto(removes.Kind, removes.Month, removes.Id) : null);
 
     private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
         change.CategoryId!.Value.Value,

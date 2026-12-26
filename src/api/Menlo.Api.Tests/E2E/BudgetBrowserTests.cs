@@ -791,6 +791,63 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    public async Task AMemberTriesOutRemovingAYearlyChangeInAProposalAndCommitsIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid line = (await plan.GetAsync(year, cancellation))!.Categories.Single().Lines.Single(l => l.Name == "Rates").Id;
+            (await plan.AddYearlyChangeAsync(year, line, new YearlyChangeRequest(7, 10m, null), cancellation)).IsSuccess.ShouldBeTrue();
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("No rise"), cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        ILocator adjust = page.GetByTestId("budget-adjust-panel");
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on No rise");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await adjust.GetByTestId("adjust-action-yearly").ClickAsync();
+        await adjust.GetByTestId("adjust-yearly-change-remove").ClickAsync();
+        await ItShouldPreviewTheLaterMonthsWithoutTheRise();
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await Expect(page.GetByText("Rates: removes +10% every year from July")).ToBeVisibleAsync();
+        await page.GetByTestId("budget-proposal-commit").ClickAsync();
+        await ItShouldHaveTakenItOutOfThePlan();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldPreviewTheLaterMonthsWithoutTheRise()
+        {
+            await Expect(page.GetByText("Staged removing the yearly change on Rates into No rise.")).ToBeVisibleAsync();
+            await Expect(rates.Nth(6).GetByTestId("budget-line-was")).ToContainTextAsync("1\u00a0980.00");
+            await Expect(rates.Nth(6).GetByTestId("budget-line-now")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(rates.Nth(11).GetByTestId("budget-line-now")).ToContainTextAsync("1\u00a0800.00");
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(6);
+            await app.HtmxIdleAsync();
+        }
+
+        async Task ItShouldHaveTakenItOutOfThePlan()
+        {
+            await Expect(page.GetByTestId("budget-proposals-empty")).ToBeVisibleAsync();
+            await Expect(page.GetByTestId("budget-line-was")).ToHaveCountAsync(0);
+            await Expect(rates.Nth(6)).ToHaveTextAsync(Planned("1\u00a0800.00"));
+        }
+    }
+
+    [Test]
     public async Task AMemberWorkingOnAProposalSeesItsChangeInTheMonthTableWithTheStoredPlanStruckThrough()
     {
         int year = TestYears.Next();

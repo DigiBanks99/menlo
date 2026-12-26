@@ -1151,6 +1151,76 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
+    /// Whether the line has the change a removal names.
+    /// </summary>
+    public bool Has(RemovedChange change) => change.Kind switch
+    {
+        ProposalChangeKind.Override => _overrides.Exists(o => o.Month == change.Month),
+        ProposalChangeKind.EventAmount => _eventAmounts.Exists(e => e.Month == change.Month),
+        ProposalChangeKind.YearlyChange => _yearlyChanges.Exists(y => y.Id.Value == change.Id),
+        ProposalChangeKind.SeasonalVariation => _seasonalVariations.Exists(v => v.Id.Value == change.Id),
+        ProposalChangeKind.ConditionalChange => _conditionalChanges.Exists(c => c.Id.Value == change.Id),
+        _ => false
+    };
+
+    /// <summary>
+    /// Removes the change a committed removal names. Only the budget calls this.
+    /// </summary>
+    internal void Remove(RemovedChange change)
+    {
+        switch (change.Kind)
+        {
+            case ProposalChangeKind.Override:
+                RemoveOverride(change.Month!.Value);
+                break;
+            case ProposalChangeKind.EventAmount:
+                RemoveEventAmount(change.Month!.Value);
+                break;
+            case ProposalChangeKind.YearlyChange:
+                RemoveYearlyChange(new YearlyChangeId(change.Id!.Value));
+                break;
+            case ProposalChangeKind.SeasonalVariation:
+                RemoveSeasonalVariation(new SeasonalVariationId(change.Id!.Value));
+                break;
+            case ProposalChangeKind.ConditionalChange:
+                RemoveConditionalChange(new ConditionalChangeId(change.Id!.Value));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// What a removal of one of this line's changes names on next year's copy of the line, or <see langword="null"/>
+    /// when year copy doesn't carry it: an override never is, and neither is a conditional change whose trigger has
+    /// happened. Copies are in the order of what they copy, so each is found by its place. Only the budget calls this,
+    /// on a copy just made.
+    /// </summary>
+    /// <param name="change">What the removal names on this line.</param>
+    /// <param name="copy">Next year's copy of this line.</param>
+    /// <param name="carriedTriggers">The triggers year copy carries, with next year's copy of each.</param>
+    internal RemovedChange? RemovedOn(RemovedChange change, Line copy, IReadOnlyDictionary<TriggerId, TriggerId> carriedTriggers)
+    {
+        Guid? CopyOf(IEnumerable<Guid> own, IEnumerable<Guid> copies) =>
+            own.Zip(copies).Where(pair => pair.First == change.Id).Select(pair => (Guid?)pair.Second).FirstOrDefault();
+
+        if (change.Kind == ProposalChangeKind.EventAmount)
+        {
+            return copy.Has(change) ? change : null;
+        }
+
+        Guid? id = change.Kind switch
+        {
+            ProposalChangeKind.YearlyChange => CopyOf(_yearlyChanges.Select(y => y.Id.Value), copy._yearlyChanges.Select(y => y.Id.Value)),
+            ProposalChangeKind.SeasonalVariation => CopyOf(_seasonalVariations.Select(v => v.Id.Value), copy._seasonalVariations.Select(v => v.Id.Value)),
+            ProposalChangeKind.ConditionalChange => CopyOf(
+                _conditionalChanges.Where(c => carriedTriggers.ContainsKey(c.TriggerId)).Select(c => c.Id.Value),
+                copy._conditionalChanges.Select(c => c.Id.Value)),
+            _ => null
+        };
+
+        return id is { } copied ? RemovedChange.WithId(change.Kind, copied) : null;
+    }
+
+    /// <summary>
     /// Removes a seasonal variation. Only the budget calls this.
     /// </summary>
     /// <returns>Whether the line had it.</returns>

@@ -864,22 +864,6 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
     // ---- Saves a proposal can't hold are refused ----
 
     [Test]
-    public async Task RemovingAnOverrideWhileWorkingIsRefusedAndTheOverrideStays()
-    {
-        await using Setup setup = await SetupAsync();
-        (await setup.Client.PutAsJsonAsync($"/api/budgets/{setup.Year}/lines/{setup.Rates}/overrides/9", new OverrideRequest(1800m), Cancellation)).EnsureSuccessStatusCode();
-        await setup.WorkAsync(setup.Proposal);
-
-        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, $"/budgets/{setup.Year}/lines/{setup.Rates}/adjust/one-month/9");
-
-        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        ToastTone(removed).ShouldBe("error");
-        Toast(removed).ShouldBe("Removing an override can't go into a proposal. Stop working on New school to save it to the plan.");
-        Raised(removed, "budget-changed").ShouldBeFalse();
-        (await setup.RatesAsync())[8].ShouldBe(1800m);
-    }
-
-    [Test]
     public async Task ChangingALineWhileWorkingIsRefused()
     {
         await using Setup setup = await SetupAsync();
@@ -924,25 +908,81 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         (await setup.ChangesAsync()).ShouldBeEmpty();
     }
 
+    // ---- Removing a change stages the removal, or takes out one only the proposal has ----
+
     [Test]
-    [Arguments("yearly", "Removing a yearly change")]
-    [Arguments("seasonal", "Removing a seasonal variation")]
-    [Arguments("conditional", "Removing a conditional change")]
-    [Arguments("event", "Removing an event amount")]
-    public async Task RemovingAChangeWhileWorkingIsRefusedAndTheChangeStays(string kind, string what)
+    [Arguments("override", "the override on Rates for September")]
+    [Arguments("yearly", "the yearly change on Rates")]
+    [Arguments("seasonal", "the seasonal variation on Rates")]
+    [Arguments("conditional", "the change on Rates that follows a trigger")]
+    [Arguments("event", "the event amount on Service for October")]
+    public async Task RemovingAChangeWhileWorkingStagesTheRemovalAndThePlanKeepsIt(string kind, string what)
     {
         await using Setup setup = await SetupAsync();
         string url = await setup.AddPlanChangeAsync(kind);
         PlanDto before = await setup.PlanAsync();
         await setup.WorkAsync(setup.Proposal);
+        IHtmlDocument listed = await setup.FormAsync(url);
 
         HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, url);
 
         removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        ToastTone(removed).ShouldBe("error");
-        Toast(removed).ShouldBe($"{what} can't go into a proposal. Stop working on New school to save it to the plan.");
-        Raised(removed, "budget-changed").ShouldBeFalse();
+        ToastTone(removed).ShouldNotBe("error");
+        Toast(removed).ShouldNotBeNull().ShouldStartWith($"Staged removing {what}");
+        Raised(removed, "budget-changed").ShouldBeTrue();
+        Raised(removed, "mnl:close-panel").ShouldBeTrue();
+        (await setup.ChangesAsync()).ShouldHaveSingleItem().Kind.ShouldBe(ProposalChangeKind.Removal);
         JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        listed.QuerySelectorAll($"[hx-delete='{url}']").Length.ShouldBe(1);
+        listed.FindByTestId("adjust-in-proposal").ShouldBeNull();
+        (await setup.FormAsync(url)).QuerySelectorAll($"[hx-delete='{url}']").ShouldBeEmpty();
+    }
+
+    [Test]
+    [Arguments("override")]
+    [Arguments("yearly")]
+    [Arguments("seasonal")]
+    [Arguments("conditional")]
+    [Arguments("event")]
+    public async Task RemovingAChangeOnlyTheProposalHasTakesItOut(string kind)
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+        (string form, KeyValuePair<string, string>[] fields) = kind switch
+        {
+            "override" => (setup.AdjustUrl("one-month"), new KeyValuePair<string, string>[] { new("month", "9"), new("amount", "1 500.00") }),
+            "yearly" => (setup.AdjustUrl("yearly"), [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")]),
+            "seasonal" => (setup.AdjustUrl("seasonal"), [new("months", "12"), new("kind", "percent"), new("value", "10")]),
+            "conditional" => (setup.AdjustUrl("conditional"), [new("trigger", setup.Trigger.ToString()), new("kind", "percent"), new("value", "10")]),
+            _ => (setup.AdjustUrl("event-amounts", setup.Service), [new("month", "10"), new("amount", "2 400.00")])
+        };
+        (await setup.Client.HtmxAsync(HttpMethod.Post, form, fields)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Guid staged = (await setup.ChangesAsync()).ShouldHaveSingleItem().Id;
+        string url = kind switch { "override" => $"{form}/9", "event" => $"{form}/10", _ => $"{form}/{staged}" };
+        IHtmlDocument listed = await setup.FormAsync(url);
+
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, url);
+
+        listed.ByTestId("adjust-in-proposal").TextContent.ShouldBe("In the proposal");
+        listed.QuerySelectorAll($"[hx-delete='{url}']").ShouldHaveSingleItem().GetAttribute("aria-label")
+            .ShouldNotBeNull().ShouldEndWith("out of the proposal");
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Toast(removed).ShouldNotBeNull().ShouldEndWith("out of New school.");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
+        (await setup.FormAsync(url)).FindByTestId("adjust-in-proposal").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task RemovingAChangeThatHasGoneWhileWorkingSaysSo()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Delete, setup.AdjustUrl($"yearly/{Guid.NewGuid()}"));
+
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        ToastTone(removed).ShouldBe("error");
+        (await setup.ChangesAsync()).ShouldBeEmpty();
     }
 
     [Test]
@@ -1416,6 +1456,9 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
         {
             switch (kind)
             {
+                case "override":
+                    (await client.PutAsJsonAsync($"/api/budgets/{year}/lines/{rates}/overrides/9", new OverrideRequest(1800m), Cancellation)).EnsureSuccessStatusCode();
+                    return AdjustUrl("one-month/9");
                 case "yearly":
                     HttpResponseMessage yearly = await client.PostAsJsonAsync($"/api/budgets/{year}/lines/{rates}/yearly-changes", new YearlyChangeRequest(9, 10m, null), Cancellation);
                     yearly.EnsureSuccessStatusCode();
@@ -1442,6 +1485,10 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
                 displayName: name)).Id.Value;
 
         public string AdjustUrl(string kind, Guid? line = null) => $"/budgets/{year}/lines/{line ?? rates}/adjust/{kind}";
+
+        // The Adjust form that lists the change a remove address is for
+        public async Task<IHtmlDocument> FormAsync(string removeUrl) =>
+            await (await client.HtmxAsync(HttpMethod.Get, removeUrl[..removeUrl.LastIndexOf('/')])).DocumentAsync();
 
         public string TriggersUrl => $"/budgets/{year}/triggers";
 

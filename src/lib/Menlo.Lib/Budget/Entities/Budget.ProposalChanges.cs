@@ -75,7 +75,8 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Stages an event line's amount in one month. Staging the same line and month again replaces the amount.
+    /// Stages an event line's amount in one month. Staging the same line and month again replaces the amount, and it takes
+    /// the place of a removal staged for that month.
     /// </summary>
     /// <param name="proposalId">The proposal.</param>
     /// <param name="lineId">The line, or a new line staged in the proposal, which must be an event line.</param>
@@ -132,12 +133,15 @@ public sealed partial class Budget
             return existing;
         }
 
+        ReplaceRemoval(proposal, ProposalChangeKind.EventAmount, lineId, month);
+
         return Stage(proposal, ProposalChange.EventAmount(proposalId, lineId, month, amount));
     }
 
     /// <summary>
     /// Stages an override of one month of a line, as <see cref="Override"/> would set it at commit: the month plans the
-    /// amount given and every other month stays as it is. Staging the same line and month again replaces the amount.
+    /// amount given and every other month stays as it is. Staging the same line and month again replaces the amount, and it
+    /// takes the place of a removal staged for that month.
     /// </summary>
     /// <param name="proposalId">The proposal.</param>
     /// <param name="lineId">The line, or a new line staged in the proposal, of any type.</param>
@@ -188,6 +192,8 @@ public sealed partial class Budget
             AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
             return existing;
         }
+
+        ReplaceRemoval(proposal, ProposalChangeKind.Override, lineId, month);
 
         return Stage(proposal, ProposalChange.Override(proposalId, lineId, month, amount));
     }
