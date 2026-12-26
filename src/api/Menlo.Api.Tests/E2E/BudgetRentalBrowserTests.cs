@@ -227,6 +227,54 @@ public sealed class BudgetRentalBrowserTests(PostgresApiFixture fixture, Browser
         }
     }
 
+    [Test]
+    public async Task AMemberStagesAShareOnceSomethingHappensAndTheUnitsViewPreviewsIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        string unit = await RentedHomeAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>()
+                .CreateAsync(year, new CreateProposalRequest("Second tenant"), TestContext.Current!.Execution.CancellationToken))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        ILocator panel = page.GetByTestId("budget-adjust-panel");
+        ILocator rates = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Rates" }).GetByTestId("budget-line-amount");
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+        await page.GetByTestId("budget-proposal-work").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToContainTextAsync("Working on Second tenant");
+        await page.GetByTestId("budget-rail-close").ClickAsync();
+        await Expect(page.GetByTestId("budget-rail-panel")).ToHaveCountAsync(0);
+        await page.GetByTestId("budget-category-edit").First.ClickAsync();
+        await page.GetByTestId("budget-plan-form").GetByTestId("plan-line-adjust").First.ClickAsync();
+        await panel.GetByTestId("adjust-action-triggered-rental-share").ClickAsync();
+        await panel.GetByTestId("adjust-triggered-rental-new-name").FillAsync("Cottage let");
+        await panel.GetByTestId("adjust-triggered-rental-new-month").SelectOptionAsync("9");
+        await panel.GetByTestId("adjust-triggered-rental-unit").SelectOptionAsync(new SelectOptionValue { Label = unit });
+        await panel.GetByTestId("adjust-triggered-rental-percent").FillAsync("50");
+        await panel.GetByTestId("adjust-save").ClickAsync();
+        await Expect(page.GetByText("Staged the rental share of Rates once Cottage let happens into Second tenant.")).ToBeVisibleAsync();
+        await app.HtmxIdleAsync();
+
+        // Rates is R4 000: the unit has 30% of it until September, then half
+        await page.GetByTestId("budget-view-button").ClickAsync();
+        await page.GetByTestId("budget-view-choice").Filter(new() { HasText = unit }).ClickAsync();
+        await Expect(rates.Nth(7)).ToContainTextAsync(MoneyFormat.Rand(1_200m));
+        await Expect(rates.Nth(8)).ToContainTextAsync(MoneyFormat.Rand(2_000m));
+        await app.HtmxIdleAsync();
+
+        await page.GetByTestId("budget-work-stop").ClickAsync();
+        await Expect(page.GetByTestId("budget-work-banner")).ToHaveCountAsync(0);
+        await Expect(rates.Nth(8)).ToContainTextAsync(MoneyFormat.Rand(1_200m));
+        await Expect(rates.Nth(8)).Not.ToContainTextAsync(MoneyFormat.Rand(2_000m));
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
     // A year with Rates at R4 000 a month from March, 30% of it shared with a rental unit that recovers R1 600 a month; returns the unit's name
     private static async Task<string> RentedHomeAsync(IServiceProvider services, int year)
     {

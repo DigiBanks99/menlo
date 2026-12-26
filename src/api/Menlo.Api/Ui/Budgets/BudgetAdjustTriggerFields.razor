@@ -1,0 +1,32 @@
+@*
+    What has to happen before a change starts, in an Adjust form: a trigger of the year, or a new one with its name and
+    the month it is expected in.
+*@
+<MnlFormField Label="Once this happens" For="@($"{Prefix}-trigger")" Error="@Errors.For("trigger")"
+              Hint="The change starts in the month it is expected, and follows it if it moves.">
+    <MnlSelect Name="trigger" Id="@($"{Prefix}-trigger")" Value="@Choice.Trigger" Options="Choice.Triggers"
+               Invalid="@Errors.Has("trigger")" data-testid="@($"{Prefix}-trigger")" />
+</MnlFormField>
+<MnlFormField Label="New trigger's name" For="@($"{Prefix}-new-name")" Error="@Errors.For("newName")"
+              Hint="Only used when you choose to add a new trigger. For example, a new job.">
+    <MnlInput Name="newName" Id="@($"{Prefix}-new-name")" Value="@Choice.NewName" Invalid="@Errors.Has("newName")"
+              maxlength="90" autocomplete="off" data-testid="@($"{Prefix}-new-name")" />
+</MnlFormField>
+<MnlFormField Label="New trigger expected in" For="@($"{Prefix}-new-month")" Error="@Errors.For("newMonth")">
+    <MnlSelect Name="newMonth" Id="@($"{Prefix}-new-month")" Value="@Choice.NewMonth" Options="Choice.Months"
+               Invalid="@Errors.Has("newMonth")" data-testid="@($"{Prefix}-new-month")" />
+</MnlFormField>
+
+@code {
+    /// <summary>What can be picked, and what was.</summary>
+    [Parameter, EditorRequired]
+    public BudgetAdjustTriggerChoice Choice { get; set; } = null!;
+
+    /// <summary>What is wrong with the form.</summary>
+    [Parameter, EditorRequired]
+    public FormErrors Errors { get; set; } = null!;
+
+    /// <summary>What the fields' ids start with.</summary>
+    [Parameter, EditorRequired]
+    public string Prefix { get; set; } = null!;
+}

@@ -55,7 +55,7 @@ public sealed class BudgetAdjustPercentagePageTests(PostgresApiFixture fixture) 
         IHtmlDocument panel = await (await household.Client.HtmxAsync(HttpMethod.Get, household.PanelUrl(household.Giving))).DocumentAsync();
 
         string[] keys = [.. panel.QuerySelectorAll("[data-testid^='adjust-action-']").Select(e => e.GetAttribute("data-testid")!["adjust-action-".Length..])];
-        keys.ShouldBe(["percentage", "one-month", "payers", "rental-share"]);
+        keys.ShouldBe(["percentage", "one-month", "payers", "triggered-payers", "rental-share", "triggered-rental-share"]);
         panel.ByTestId("adjust-action-percentage").TextContent.Trim().ShouldBe("Its percentage");
     }
 

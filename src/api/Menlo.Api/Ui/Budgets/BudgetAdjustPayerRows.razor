@@ -1,0 +1,55 @@
+@*
+    The payers of a line and their shares in an Adjust form: a row for each member, with a way to add and remove rows and
+    the shares' total.
+*@
+<div data-mnl-rows data-testid="adjust-payers">
+    <MnlFormField Label="Who pays" For="adjust-payer" Error="@Errors.For(BudgetAdjustSplit.PayersKey)"
+                  Hint="Members who have signed in, with shares adding to 100%.">
+        <MnlStack Gap="MnlGap.Sm">
+            <div class="budget-adjust-payers__rows" data-mnl-rows-list>
+                @for (int i = 0; i < Split.Shown.Count; i++)
+                {
+                    BudgetLinePayerInput row = Split.Shown[i];
+                    <div class="budget-adjust-payers__row" data-mnl-row data-testid="adjust-payer-row">
+                        <MnlSelect Name="payerId" Id="@(i == 0 ? "adjust-payer" : $"adjust-payer-{i}")" Value="@row.MemberId" Options="Split.Members"
+                                   Placeholder="Choose a member" Invalid="@Errors.Has(BudgetAdjustSplit.PayersKey)"
+                                   aria-label="Member who pays" data-testid="adjust-payer" />
+                        <MnlInput Name="payerPercent" Id="@($"adjust-payer-percent-{i}")" Type="number" Value="@row.Percent"
+                                  Invalid="@Errors.Has(BudgetAdjustSplit.PayersKey)"
+                                  min="1" max="100" step="1" inputmode="numeric" aria-label="Share (%)"
+                                  data-mnl-rows-value data-testid="adjust-payer-percent" />
+                        <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                                   aria-label="Remove this payer" title="Remove this payer" data-mnl-rows-remove />
+                    </div>
+                }
+            </div>
+            <template data-mnl-rows-template>
+                <div class="budget-adjust-payers__row" data-mnl-row data-testid="adjust-payer-row">
+                    <MnlSelect Name="payerId" Id="adjust-payer-added" Value="" Options="Split.Members" Placeholder="Choose a member"
+                               aria-label="Member who pays" data-testid="adjust-payer" />
+                    <MnlInput Name="payerPercent" Id="adjust-payer-percent-added" Type="number" Value="0" min="1" max="100" step="1" inputmode="numeric"
+                              aria-label="Share (%)" data-mnl-rows-value data-testid="adjust-payer-percent" />
+                    <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                               aria-label="Remove this payer" title="Remove this payer" data-mnl-rows-remove />
+                </div>
+            </template>
+            <MnlCluster Justify="MnlJustify.Between">
+                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus"
+                           data-mnl-rows-add data-testid="adjust-payer-add">Add a payer</MnlButton>
+                <output class="budget-adjust-payers__total" data-mnl-rows-total data-target="100" data-suffix="%"
+                        data-on-target="@Split.OnTarget" aria-label="Shares in total"
+                        data-testid="adjust-payers-total">@Split.Total</output>
+            </MnlCluster>
+        </MnlStack>
+    </MnlFormField>
+</div>
+
+@code {
+    /// <summary>Who can pay, and the rows.</summary>
+    [Parameter, EditorRequired]
+    public BudgetAdjustSplit Split { get; set; } = null!;
+
+    /// <summary>What is wrong with the form.</summary>
+    [Parameter, EditorRequired]
+    public FormErrors Errors { get; set; } = null!;
+}

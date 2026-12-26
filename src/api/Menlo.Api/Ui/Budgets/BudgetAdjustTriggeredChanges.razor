@@ -1,0 +1,41 @@
+@*
+    The changes a line already has that follow a trigger, in the Adjust form of their kind: what each does and what it
+    follows, with a button that removes it. Nothing shows for a line without any.
+*@
+@if (Changes.Count > 0)
+{
+    <ul class="budget-adjust-changes" aria-label="@Label" data-testid="@($"{Prefix}-changes")">
+        @foreach (BudgetAdjustTriggeredChange item in Changes)
+        {
+            BudgetAdjustTriggeredChange current = item;
+            <li class="budget-adjust-changes__item" data-testid="@($"{Prefix}-change")">
+                <span>
+                    <span data-testid="@($"{Prefix}-change-rate")">@current.Text</span>
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="@($"{Prefix}-change-trigger")">@current.When</MnlText>
+                    @if (current.InProposal)
+                    {
+                        <MnlBadge Tone="MnlTone.Accent" Size="MnlSize.Sm" data-testid="adjust-in-proposal">In the proposal</MnlBadge>
+                    }
+                </span>
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                           aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                           hx-delete="@current.RemoveUrl" hx-target="this" hx-swap="none"
+                           data-testid="@($"{Prefix}-change-remove")" />
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    /// <summary>The changes, earliest trigger month first.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<BudgetAdjustTriggeredChange> Changes { get; set; } = null!;
+
+    /// <summary>The list's accessible name.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = null!;
+
+    /// <summary>What the test ids start with.</summary>
+    [Parameter, EditorRequired]
+    public string Prefix { get; set; } = null!;
+}

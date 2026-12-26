@@ -293,11 +293,8 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ?? plan?.Categories.SelectMany(c => c.Lines).FirstOrDefault(l => l.Id == change.LineId)?.Name
             ?? proposal.Changes?.FirstOrDefault(c => c.Line is not null && c.LineId == change.LineId)?.Line?.Name
             ?? "A line";
-        string Unit(Guid? id) => rentalUnits?.FirstOrDefault(u => u.Id == id)?.Name ?? "a rental unit";
-        string Share(decimal? percent, Guid? unit) => $"{(percent ?? 0).ToString("0.####", CultureInfo.InvariantCulture)}% to {Unit(unit)}";
-        string Split(IReadOnlyList<PayerDto>? payers) => string.Join(
-            ", ",
-            (payers ?? []).Select(p => $"{members?.FirstOrDefault(m => m.Id == p.UserId)?.DisplayName ?? "a member"} {p.Percent.ToString(CultureInfo.InvariantCulture)}%"));
+        string Share(decimal? percent, Guid? unit) => BudgetEffectText.Share(percent, unit, rentalUnits);
+        string Split(IReadOnlyList<PayerDto>? payers) => BudgetEffectText.Split(payers, members);
 
         // A new trigger by the name the proposal gives it, another by the plan's
         string Once(Guid? triggerId)

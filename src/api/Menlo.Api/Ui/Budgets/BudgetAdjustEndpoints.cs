@@ -19,10 +19,10 @@ namespace Menlo.Api.Ui.Budgets;
 /// and holds each one's form. "From a month onwards" calls the same commit handler as the JSON endpoint, for the one
 /// line. While the member works on a proposal, a change a proposal holds (from a month onwards, only in one month, every
 /// year, in the same months every year, who pays or a rental share from a month,
-/// an event amount, a conditional change) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
+/// an event amount, a conditional change, who pays or a rental share from a trigger's month) is staged into it instead, and one it can't hold is refused, so the plan never changes behind
 /// the banner.
 /// </summary>
-internal static class BudgetAdjustEndpoints
+internal static partial class BudgetAdjustEndpoints
 {
     public static RouteGroupBuilder MapBudgetAdjustPages(this RouteGroupBuilder budgets)
     {
@@ -45,6 +45,12 @@ internal static class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/conditional", ConditionalForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/conditional", Conditional);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/conditional/{changeId:guid}", RemoveConditional);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/triggered-payers", TriggeredPayersForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/triggered-payers", TriggeredPayers);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/triggered-payers/{effectId:guid}", RemoveTriggeredPayers);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/triggered-rental-share", TriggeredRentalShareForm);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/triggered-rental-share", TriggeredRentalShare);
+        budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/triggered-rental-share/{effectId:guid}", RemoveTriggeredRentalShare);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/percentage", PercentageForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/percentage", Percentage);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/percentage", ClearPercentage);
@@ -422,7 +428,7 @@ internal static class BudgetAdjustEndpoints
 
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         string fromText = form["fromMonth"].ToString();
-        IReadOnlyList<BudgetLinePayerInput> rows = BudgetAdjustPayersFormModel.RowsFrom(form);
+        IReadOnlyList<BudgetLinePayerInput> rows = BudgetAdjustSplit.RowsFrom(form);
         FormErrors errors = FormErrors.None;
 
         // The handler refuses a frozen month; here only a value that isn't a month at all is refused
@@ -435,7 +441,7 @@ internal static class BudgetAdjustEndpoints
         (List<PayerDto> payers, string? payersProblem) = BudgetLineInput.PayersOf(rows);
         if (payersProblem is not null)
         {
-            errors = errors.Add(BudgetAdjustPayersFormModel.PayersKey, payersProblem);
+            errors = errors.Add(BudgetAdjustSplit.PayersKey, payersProblem);
         }
 
         if (errors.IsValid && working is not null)
@@ -489,7 +495,7 @@ internal static class BudgetAdjustEndpoints
     private static FormErrors PayersErrors(FormErrors errors, BudgetError error) => error switch
     {
         PayerChangeMonthFrozenError or InvalidMonthError => errors.Add("fromMonth", error.Message),
-        InvalidPayersError or PayerNotAMemberError => errors.Add(BudgetAdjustPayersFormModel.PayersKey, error.Message),
+        InvalidPayersError or PayerNotAMemberError => errors.Add(BudgetAdjustSplit.PayersKey, error.Message),
         _ => errors.AddForm(error.Message)
     };
 
@@ -550,15 +556,7 @@ internal static class BudgetAdjustEndpoints
             errors = errors.Add("fromMonth", "Choose a month from this month to December.");
         }
 
-        if (!Guid.TryParse(unitText, out Guid unitId))
-        {
-            errors = errors.Add("rentalUnitId", "Choose the rental unit.");
-        }
-
-        if (!decimal.TryParse(percentText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal percent) || percent is < 0 or > 100)
-        {
-            errors = errors.Add("percent", "Enter a percentage from 0 to 100. Enter 0 to end the unit's share.");
-        }
+        (Guid unitId, decimal percent, errors) = RentalShareOf(unitText, percentText, errors);
 
         if (errors.IsValid && working is not null)
         {
@@ -605,6 +603,21 @@ internal static class BudgetAdjustEndpoints
 
         return Render.Invalid<BudgetAdjustRentalShareForm>(
             BudgetAdjustRentalShareFormModel.For(year, line, await lineHandlers.GetLineAsync(year, lineId, cancellationToken), await rentalUnitHandlers.ListAsync(cancellationToken), currentMonth, fromText, unitText, percentText, errors));
+    }
+
+    private static (Guid UnitId, decimal Percent, FormErrors Errors) RentalShareOf(string unitText, string percentText, FormErrors errors)
+    {
+        if (!Guid.TryParse(unitText, out Guid unitId))
+        {
+            errors = errors.Add("rentalUnitId", "Choose the rental unit.");
+        }
+
+        if (!decimal.TryParse(percentText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal percent) || percent is < 0 or > 100)
+        {
+            errors = errors.Add("percent", "Enter a percentage from 0 to 100. Enter 0 to end the unit's share.");
+        }
+
+        return (unitId, percent, errors);
     }
 
     // A refused rental share, on the field it is about
@@ -1118,26 +1131,7 @@ internal static class BudgetAdjustEndpoints
         string valueText = form["value"].ToString();
         FormErrors errors = FormErrors.None;
 
-        bool isNew = triggerText == BudgetAdjustConditionalFormModel.NewTrigger;
-        Guid triggerId = Guid.Empty;
-        int newMonth = 0;
-        if (isNew)
-        {
-            if (string.IsNullOrWhiteSpace(newName))
-            {
-                errors = errors.Add("newName", "Name the trigger, such as a new job.");
-            }
-
-            if (!int.TryParse(newMonthText, NumberStyles.None, CultureInfo.InvariantCulture, out newMonth) || newMonth is < 1 or > 12)
-            {
-                errors = errors.Add("newMonth", "Choose the month it is expected in.");
-            }
-        }
-        else if (!Guid.TryParse(triggerText, out triggerId) || triggers.All(t => t.Id != triggerId))
-        {
-            errors = errors.Add("trigger", "Choose what has to happen, or add a new trigger.");
-        }
-
+        (bool isNew, Guid triggerId, int newMonth, errors) = TriggerOf(triggerText, newName, newMonthText, triggers, errors);
         (decimal? percent, decimal? amount, errors) = BudgetAdjustRate.Parse(kind, valueText, errors);
 
         // In a proposal the new trigger is staged with the change that follows it, below
