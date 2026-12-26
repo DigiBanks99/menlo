@@ -6,8 +6,8 @@ using Menlo.Lib.Common.ValueObjects;
 namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
-/// One change staged into a proposal: a dated change, an event line amount, a conditional change, a who-pays change or a new line. It
-/// has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is
+/// One change staged into a proposal: a dated change, an event line amount, an override of one month, a conditional change,
+/// a who-pays change or a new line. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is
 /// committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
 public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
@@ -52,13 +52,13 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public LineId? LineId { get; private set; }
 
     /// <summary>
-    /// Gets the month, from 1 to 12, a dated change or a who-pays change starts in, or an event amount is planned in.
-    /// It is empty for the other kinds.
+    /// Gets the month, from 1 to 12, a dated change or a who-pays change starts in, or an event amount or an
+    /// override is planned in. It is empty for the other kinds.
     /// </summary>
     public int? Month { get; private set; }
 
     /// <summary>
-    /// Gets the amount of a dated change or an event amount, or the amount a conditional change rises by. It is empty
+    /// Gets the amount of a dated change, an event amount or an override, or the amount a conditional change rises by. It is empty
     /// for a percentage and for a new line.
     /// </summary>
     public Money? Amount { get; private set; }
@@ -186,6 +186,17 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         };
 
     /// <summary>
+    /// Stages an override of one month of a line. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange Override(ProposalId proposalId, LineId lineId, int month, Money amount) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.Override)
+        {
+            LineId = lineId,
+            Month = month,
+            Amount = amount
+        };
+
+    /// <summary>
     /// Stages a change that starts in a trigger's month. Only the budget calls this, once it has checked its rules.
     /// </summary>
     internal static ProposalChange ConditionalChange(
@@ -246,7 +257,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 
     /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
-    /// open month when it was staged earlier, as a commit starts it; an event amount in its month; a conditional change
+    /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a conditional change
     /// from its trigger's month, and a who-pays change from its month. A new line changes no line of the plan, so it has none. A frozen month is never
     /// changed, so it is never among them.
     /// </summary>
@@ -256,7 +267,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     {
         int? from = Kind switch
         {
-            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.PayersChange => Month,
+            ProposalChangeKind.DatedChange or ProposalChangeKind.EventAmount or ProposalChangeKind.Override or ProposalChangeKind.PayersChange => Month,
             ProposalChangeKind.ConditionalChange when TriggerId is { } trigger && triggerMonths.TryGetValue(trigger, out int m) => m,
             _ => null
         };
@@ -266,7 +277,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
         }
 
         int first = Math.Max(start, firstOpenMonth);
-        int last = Kind == ProposalChangeKind.EventAmount ? start : PlanCalculator.MonthsInYear;
+        int last = Kind is ProposalChangeKind.EventAmount or ProposalChangeKind.Override ? start : PlanCalculator.MonthsInYear;
 
         return first > last ? [] : [.. Enumerable.Range(first, last - first + 1)];
     }

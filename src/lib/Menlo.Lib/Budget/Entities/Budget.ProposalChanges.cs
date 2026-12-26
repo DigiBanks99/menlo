@@ -136,6 +136,63 @@ public sealed partial class Budget
     }
 
     /// <summary>
+    /// Stages an override of one month of a line, as <see cref="Override"/> would set it at commit: the month plans the
+    /// amount given and every other month stays as it is. Staging the same line and month again replaces the amount.
+    /// </summary>
+    /// <param name="proposalId">The proposal.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal, of any type.</param>
+    /// <param name="month">The month, from 1 to 12. It can't be before the current month.</param>
+    /// <param name="amount">The amount the month plans instead, not below zero.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The staged change, or why it was refused: the budget has no such proposal or line, the month isn't a
+    /// month of the year or is frozen, or the amount is below zero.</returns>
+    public Result<ProposalChange, BudgetError> StageOverride(
+        ProposalId proposalId,
+        LineId lineId,
+        int month,
+        Money amount,
+        DateOnly currentMonth)
+    {
+        Proposal? proposal = _proposals.Find(p => p.Id == proposalId);
+        if (proposal is null)
+        {
+            return new ProposalNotFoundError(proposalId);
+        }
+
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        if (BudgetCalendar.StateOf(Year, month, currentMonth) == BudgetMonthState.Frozen)
+        {
+            return new OverrideMonthFrozenError(month);
+        }
+
+        if (amount.Amount < 0)
+        {
+            return new InvalidOverrideError();
+        }
+
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
+        {
+            return target.Error;
+        }
+
+        ProposalChange? existing = proposal.Changes.FirstOrDefault(c =>
+            c.Kind == ProposalChangeKind.Override && c.LineId == lineId && c.Month == month);
+        if (existing is not null)
+        {
+            existing.ReplaceAmount(amount);
+            AddDomainEvent(new ProposalChangeStagedEvent(Id, proposalId, existing.Id));
+            return existing;
+        }
+
+        return Stage(proposal, ProposalChange.Override(proposalId, lineId, month, amount));
+    }
+
+    /// <summary>
     /// Stages a conditional change: a line's amount rises (or falls) by a percentage or an amount from the month of a
     /// trigger onwards, and moves when the trigger moves.
     /// </summary>
@@ -191,19 +248,18 @@ public sealed partial class Budget
     }
 
     /// <summary>
-    /// Stages who pays for an existing line from a month onwards, as <see cref="SetPayers"/> would change it at commit.
+    /// Stages who pays for a line from a month onwards, as <see cref="SetPayers"/> would change it at commit.
     /// Staging the same line and month again replaces the payers. Unlike committing, an earlier month than the current
     /// one is allowed: a commit starts it in the current month. Planned amounts don't change.
     /// </summary>
     /// <param name="proposalId">The proposal.</param>
-    /// <param name="lineId">The line of the budget. A new line staged in the proposal has its payers when it is
-    /// staged.</param>
+    /// <param name="lineId">The line, or a new line staged in the proposal, whose own payers pay until the month.</param>
     /// <param name="fromMonth">The month, from 1 to 12, the split starts in.</param>
     /// <param name="payers">The new payers, with whole percentage shares from 1 to 100 that add up to 100.</param>
     /// <param name="members">The members, among the payers, who have signed in. The budget can't tell, so the caller
     /// says.</param>
     /// <returns>The staged change, or why it was refused: the budget has no such proposal or line, the month isn't a
-    /// month of the year, the payers are wrong, a payer isn't a member, or the line is a new line of the proposal.</returns>
+    /// month of the year, the payers are wrong, or a payer isn't a member.</returns>
     public Result<ProposalChange, BudgetError> StagePayersChange(
         ProposalId proposalId,
         LineId lineId,
@@ -227,11 +283,10 @@ public sealed partial class Budget
             return new InvalidPayersError(problem);
         }
 
-        if (!_lines.Exists(l => l.Id == lineId))
+        Result<LineType, BudgetError> target = TargetLineType(proposal, lineId);
+        if (target.IsFailure)
         {
-            return proposal.Changes.Any(c => c.NewLineId == lineId)
-                ? new InvalidProposalChangeError("A new line has its payers when it is staged, so there is no who-pays change to stage for it.")
-                : new LineNotFoundError(lineId);
+            return target.Error;
         }
 
         if (payers.FirstOrDefault(payer => !members.Contains(payer.UserId)) is { } stranger)

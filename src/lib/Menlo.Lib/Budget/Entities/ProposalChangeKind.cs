@@ -21,5 +21,8 @@ public enum ProposalChangeKind
     NewLine = 4,
 
     /// <summary>Who pays for a line from a month onwards.</summary>
-    PayersChange = 5
+    PayersChange = 5,
+
+    /// <summary>A line's amount in one month only, on top of what its plan works out.</summary>
+    Override = 6
 }

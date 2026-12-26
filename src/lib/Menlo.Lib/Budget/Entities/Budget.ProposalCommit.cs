@@ -14,8 +14,8 @@ public sealed partial class Budget
     /// Commits a proposal: every change in it is applied to the plan from the current month, as one commit, and the
     /// proposal is deleted with its changes. New lines are added to the plan first, so the changes staged to them land
     /// on them. A dated change staged in an earlier month starts in the current month, and of two that both start there
-    /// the later month wins, as the preview shows; an event amount staged in a month that has since been frozen is left
-    /// out; a conditional change is added beside the line's own. Every line committed is recalculated from the current
+    /// the later month wins, as the preview shows; an event amount or an override staged in a month that has since been
+    /// frozen is left out; a conditional change is added beside the line's own. Every line committed is recalculated from the current
     /// month to December and its category is marked set up. Other proposals stay as they are. It is all or nothing:
     /// nothing changes when it is refused.
     /// </summary>
@@ -74,6 +74,9 @@ public sealed partial class Budget
                     break;
                 case ProposalChangeKind.EventAmount when change.Month >= firstOpenMonth:
                     LineFor(change.LineId!.Value).SetEventAmount(change.Month.Value, change.Amount!.Value);
+                    break;
+                case ProposalChangeKind.Override when change.Month >= firstOpenMonth:
+                    LineFor(change.LineId!.Value).SetOverride(change.Month.Value, change.Amount!.Value);
                     break;
                 case ProposalChangeKind.PayersChange:
                     int payersFrom = Math.Max(change.Month!.Value, firstOpenMonth);

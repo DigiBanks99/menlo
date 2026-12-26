@@ -14,7 +14,7 @@ public sealed partial class Budget
     /// Makes next year's budget from this one. It has the same categories, set up where these are, and the same lines,
     /// each pointing back at the line it came from. A line's baseline is its December baseline here, with every dated
     /// change applied, from January, and all twelve months are planned at it: next year is entirely open. Payslips
-    /// carry with their lines. Proposals carry with their changes. Overrides and actuals stay behind. This budget doesn't change. Whether next year
+    /// carry with their lines. Proposals carry with their changes, except their overrides. Overrides and actuals stay behind. This budget doesn't change. Whether next year
     /// already has a budget is checked where budgets are stored, since one budget can't see the others.
     /// </summary>
     /// <remarks>
@@ -182,8 +182,12 @@ public sealed partial class Budget
                 next.Id, proposal, proposalCopy, lines, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories);
 
             // A proposal that only touched lines dismissed at copy has nothing left to propose. One that only followed
-            // triggers that have happened stays, empty, since it is where those changes go back
-            if (proposal.Changes.Count > 0 && proposalCopy.Changes.Count == 0 && dismissedByFolding.Count == 0)
+            // triggers that have happened stays, empty, since it is where those changes go back. One that held
+            // overrides, which belong to this year alone, stays too
+            if (proposal.Changes.Count > 0
+                && proposalCopy.Changes.Count == 0
+                && dismissedByFolding.Count == 0
+                && proposal.Changes.All(c => c.Kind != ProposalChangeKind.Override))
             {
                 continue;
             }
@@ -236,6 +240,12 @@ public sealed partial class Budget
             {
                 ProposalChangeId id = newLines[change.NewLineId!.Value];
                 copy.CarryChange(change.CopyToNextYear(copy.Id, null, null, categories[change.CategoryId!.Value], id));
+                continue;
+            }
+
+            // Staged overrides stay behind, as the plan's do
+            if (change.Kind == ProposalChangeKind.Override)
+            {
                 continue;
             }
 

@@ -59,18 +59,8 @@ public sealed partial class Budget
             }
         }
 
-        List<ProposalChange> changes = [.. applied.SelectMany(p => p.Changes)];
-        List<PreviewedLine> lines = [];
-        foreach (Line line in _lines)
-        {
-            List<ProposalChange> toLine = [.. changes.Where(c => c.LineId == line.Id)];
-            if (toLine.Count > 0)
-            {
-                lines.Add(PreviewLine(line, toLine, currentMonth, firstOpenMonth, triggerMonths));
-            }
-        }
-
-        lines.AddRange(PreviewFollowers(lines, currentMonth, firstOpenMonth, triggerMonths));
+        ILookup<LineId?, ProposalChange> changes = applied.SelectMany(p => p.Changes).ToLookup(c => c.LineId);
+        List<PreviewedLine> lines = PreviewLines(changes, currentMonth, firstOpenMonth, triggerMonths);
 
         foreach (Proposal proposal in applied)
         {
@@ -83,80 +73,37 @@ public sealed partial class Budget
         return new PlanPreview(previewed, lines);
     }
 
-    // The lines that follow a previewed line, directly or through others, worked out from the previewed amounts in the
-    // order the plan replans them: a percentage line from its base, net pay from its payslip's lines. An override still
-    // wins in its month and a frozen month keeps what is stored, as in a replan. A follower whose plan doesn't change
-    // isn't in the answer
-    private List<PreviewedLine> PreviewFollowers(
-        IReadOnlyList<PreviewedLine> previewed,
+    // The lines the changes name, and then the lines that follow one, directly or through others, whose plan changes.
+    // They are worked out in the order the plan replans them, so a line that follows another reads its previewed amounts
+    private List<PreviewedLine> PreviewLines(
+        ILookup<LineId?, ProposalChange> changes,
         DateOnly currentMonth,
         int firstOpenMonth,
         IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
-        Dictionary<LineId, PreviewedLine> byLine = previewed.Where(l => !l.IsNew).ToDictionary(l => l.Id);
-        List<Line> roots = [.. _lines.Where(l => byLine.ContainsKey(l.Id))];
+        List<Line> changed = [.. _lines.Where(l => changes.Contains(l.Id))];
+        Dictionary<LineId, PreviewedLine> byLine = [];
         List<PreviewedLine> followers = [];
-        if (roots.Count == 0)
-        {
-            return followers;
-        }
 
         Money AmountOf(Line line, int month) =>
             byLine.TryGetValue(line.Id, out PreviewedLine? shown) ? shown.Months[month - 1].Amount : StoredAmount(line, month);
 
-        foreach (Line follower in new PercentageGraph(_lines, _payslips).FollowersInOrder(roots, includeRoots: false))
+        foreach (Line line in new PercentageGraph(_lines, _payslips).FollowersInOrder(changed, includeRoots: true))
         {
-            Payslip? ownNetPay = _payslips.Find(p => p.NetPayLineId == follower.Id);
-            if (ownNetPay is null && follower.Percentage is null)
+            List<ProposalChange> toLine = [.. changes[line.Id]];
+            PreviewedLine shown = PreviewLine(line, toLine, AmountOf, currentMonth, firstOpenMonth, triggerMonths);
+            if (toLine.Count > 0)
             {
-                continue;
+                byLine[line.Id] = shown;
             }
-
-            List<PreviewedMonth> months = [];
-            bool changes = false;
-            for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+            else if (shown.Months.Any(m => m.IsProposed))
             {
-                Money stored = StoredAmount(follower, month);
-                Money? overridden = follower.Overrides.FirstOrDefault(o => o.Month == month)?.Amount;
-                Money amount = stored;
-                Money? calculated = overridden is null ? null : follower.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.CalculatedAmount;
-                if (month >= firstOpenMonth)
-                {
-                    Money worked = ownNetPay is not null
-                        ? PayslipCalculator.NetPay(PayslipLinesFor(ownNetPay, month, AmountOf))
-                        : PayslipCalculator.PercentOf(follower.Percentage!.Rate, BaseAmountFor(follower.Percentage, month, AmountOf));
-                    amount = overridden ?? worked;
-                    calculated = overridden is null ? null : worked;
-                }
-
-                bool changed = amount != stored;
-                changes |= changed;
-                months.Add(new PreviewedMonth(
-                    month,
-                    amount,
-                    stored,
-                    calculated,
-                    PlanCalculator.LayersFor(
-                        follower.Changes,
-                        follower.YearlyChanges,
-                        follower.ConditionalChanges,
-                        triggerMonths,
-                        follower.Overrides,
-                        follower.LineType == LineType.Event ? follower.EventAmounts : null,
-                        month,
-                        follower.SeasonalVariations),
-                    changed));
-            }
-
-            if (changes)
-            {
-                PreviewedLine shown = new(follower.Id, null, follower.CategoryId, follower.Name, follower.Direction, follower.LineType, months);
-                byLine[follower.Id] = shown;
+                byLine[line.Id] = shown;
                 followers.Add(shown);
             }
         }
 
-        return followers;
+        return [.. changed.Select(line => byLine[line.Id]), .. followers];
     }
 
     // The first clash, in the order the proposal's changes were staged, with a proposal applied before it
@@ -194,82 +141,93 @@ public sealed partial class Budget
         return null;
     }
 
+    // A line with the changes to it on top of its stored layers. A line that is worked out, from its percentage or as a
+    // payslip's net pay, plans that in place of its layers, from what amountOf says the lines it follows plan. An
+    // override wins in its month either way, and a frozen month keeps what is stored
     private PreviewedLine PreviewLine(
         Line line,
         IReadOnlyList<ProposalChange> changes,
+        Func<Line, int, Money> amountOf,
         DateOnly currentMonth,
         int firstOpenMonth,
         IReadOnlyDictionary<TriggerId, int> triggerMonths)
     {
-        Money zero = Money.Zero(PlanCalculator.Currency);
-        IReadOnlyCollection<EventAmount>? storedEvents = line.LineType == LineType.Event ? line.EventAmounts : null;
-        LineLayers proposed = WithChanges(
+        LineLayers stored = new(
             line.Changes,
             line.ConditionalChanges,
-            storedEvents,
-            changes,
-            firstOpenMonth);
-        IReadOnlyList<PlannedMonth> open = PlanCalculator.Calculate(
-            proposed.Changes,
-            line.YearlyChanges,
-            proposed.ConditionalChanges,
-            triggerMonths,
-            line.Overrides,
-            proposed.EventAmounts,
-            Year,
-            currentMonth,
-            line.SeasonalVariations);
+            line.LineType == LineType.Event ? line.EventAmounts : null,
+            line.Overrides);
+        LineLayers proposed = WithChanges(stored, changes, firstOpenMonth);
+        IReadOnlyList<PlannedMonth> open = WorkedOut(line, amountOf) is { } workedOut
+            ? PlanWorkedOut(workedOut, proposed.Overrides, firstOpenMonth)
+            : PlanCalculator.Calculate(
+                proposed.Changes,
+                line.YearlyChanges,
+                proposed.ConditionalChanges,
+                triggerMonths,
+                proposed.Overrides,
+                proposed.EventAmounts,
+                Year,
+                currentMonth,
+                line.SeasonalVariations);
         HashSet<int> changed = [.. changes.Where(c => !c.ChangesPayers).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
-        IReadOnlyList<ProposedPayers> payers = PreviewPayers(line, changes, firstOpenMonth, triggerMonths);
 
         List<PreviewedMonth> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
-            PlannedAmount? stored = line.PlannedAmounts.FirstOrDefault(p => p.Month == month);
-            Money storedAmount = stored?.Amount ?? zero;
-            bool overridden = line.Overrides.Any(o => o.Month == month);
-            if (open.FirstOrDefault(p => p.Month == month) is { } planned)
-            {
-                months.Add(new PreviewedMonth(
+            Money storedAmount = StoredAmount(line, month);
+            PlannedMonth? planned = open.FirstOrDefault(p => p.Month == month);
+            LineLayers layers = planned is null ? stored : proposed;
+            Money amount = planned?.Amount ?? storedAmount;
+            Money? beneath = planned?.CalculatedAmount ?? line.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.CalculatedAmount;
+            months.Add(new PreviewedMonth(
+                month,
+                amount,
+                storedAmount,
+                layers.Overrides.Any(o => o.Month == month) ? beneath : null,
+                PlanCalculator.LayersFor(
+                    layers.Changes,
+                    line.YearlyChanges,
+                    layers.ConditionalChanges,
+                    triggerMonths,
+                    layers.Overrides,
+                    layers.EventAmounts,
                     month,
-                    planned.Amount,
-                    storedAmount,
-                    overridden ? planned.CalculatedAmount : null,
-                    PlanCalculator.LayersFor(
-                        proposed.Changes,
-                        line.YearlyChanges,
-                        proposed.ConditionalChanges,
-                        triggerMonths,
-                        line.Overrides,
-                        proposed.EventAmounts,
-                        month,
-                        line.SeasonalVariations),
-                    changed.Contains(month)));
-            }
-            else
-            {
-                months.Add(new PreviewedMonth(
-                    month,
-                    storedAmount,
-                    storedAmount,
-                    overridden ? stored?.CalculatedAmount : null,
-                    PlanCalculator.LayersFor(
-                        line.Changes,
-                        line.YearlyChanges,
-                        line.ConditionalChanges,
-                        triggerMonths,
-                        line.Overrides,
-                        storedEvents,
-                        month,
-                        line.SeasonalVariations),
-                    IsProposed: false));
-            }
+                    line.SeasonalVariations,
+                    percentage: planned is not null && line.Percentage is not null),
+                changed.Contains(month) || amount != storedAmount));
         }
 
         return new PreviewedLine(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, months)
         {
-            Payers = payers
+            Payers = changes.Count > 0 ? PreviewPayers(line, changes, firstOpenMonth, triggerMonths) : []
         };
+    }
+
+    // What a line that isn't typed plans for a month, as a replan works it out: net pay from its payslip's lines, or a
+    // percentage of its base. Nothing for a line that plans its own layers
+    private Func<int, Money>? WorkedOut(Line line, Func<Line, int, Money> amountOf)
+    {
+        if (_payslips.Find(p => p.NetPayLineId == line.Id) is { } ownNetPay)
+        {
+            return month => PayslipCalculator.NetPay(PayslipLinesFor(ownNetPay, month, amountOf));
+        }
+
+        return line.Percentage is { } percentage
+            ? month => PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month, amountOf))
+            : null;
+    }
+
+    private static List<PlannedMonth> PlanWorkedOut(Func<int, Money> workedOut, IReadOnlyCollection<Override> overrides, int firstOpenMonth)
+    {
+        List<PlannedMonth> open = [];
+        for (int month = firstOpenMonth; month <= PlanCalculator.MonthsInYear; month++)
+        {
+            Money calculated = workedOut(month);
+            open.Add(new PlannedMonth(month, overrides.FirstOrDefault(o => o.Month == month)?.Amount ?? calculated, calculated));
+        }
+
+        return open;
     }
 
     // Who pays in each month with the who-pays changes on top of the stored splits: a change replaces the dated split
@@ -325,13 +283,13 @@ public sealed partial class Budget
         LineId id = newLine.NewLineId!.Value;
         LineType lineType = newLine.LineType!.Value;
         List<ProposalChange> changes = [.. proposal.Changes.Where(c => c.LineId == id)];
-        LineLayers proposed = WithChanges([], [], lineType == LineType.Event ? [] : null, changes, firstOpenMonth);
+        LineLayers proposed = WithChanges(new LineLayers([], [], lineType == LineType.Event ? [] : null, []), changes, firstOpenMonth);
         IReadOnlyList<PlannedMonth> open = PlanCalculator.Calculate(
             proposed.Changes,
             [],
             proposed.ConditionalChanges,
             triggerMonths,
-            [],
+            proposed.Overrides,
             proposed.EventAmounts,
             Year,
             currentMonth);
@@ -345,10 +303,10 @@ public sealed partial class Budget
                 month,
                 planned?.Amount ?? zero,
                 zero,
-                null,
+                planned is not null && proposed.Overrides.Any(o => o.Month == month) ? planned.CalculatedAmount : null,
                 planned is null
                     ? []
-                    : PlanCalculator.LayersFor(proposed.Changes, [], proposed.ConditionalChanges, triggerMonths, [], proposed.EventAmounts, month),
+                    : PlanCalculator.LayersFor(proposed.Changes, [], proposed.ConditionalChanges, triggerMonths, proposed.Overrides, proposed.EventAmounts, month),
                 planned is not null));
         }
 
@@ -358,7 +316,7 @@ public sealed partial class Budget
         {
             ProposalChange? change = changes
                 .Where(c => c.ChangesPayers && Math.Max(c.Month!.Value, firstOpenMonth) <= month)
-                .OrderByDescending(c => Math.Max(c.Month!.Value, firstOpenMonth))
+                .OrderByDescending(c => c.Month)
                 .ThenByDescending(c => c.Position)
                 .FirstOrDefault();
             payers.Add(new ProposedPayers(month, [.. (change ?? newLine).Payers.Select(payer => payer with { })], change is not null));
@@ -378,18 +336,14 @@ public sealed partial class Budget
     }
 
     // The stored layers a proposal changes, with its changes on top and nothing stored touched: a dated change at the
-    // month a commit would start it in, replacing one stored there, an event amount replacing the month's, and a
-    // conditional change beside the stored ones
-    private static LineLayers WithChanges(
-        IEnumerable<DatedChange> storedChanges,
-        IEnumerable<ConditionalChange> storedConditional,
-        IEnumerable<EventAmount>? storedEvents,
-        IEnumerable<ProposalChange> changes,
-        int firstOpenMonth)
+    // month a commit would start it in, replacing one stored there, an event amount or an override replacing the
+    // month's, and a conditional change beside the stored ones
+    private static LineLayers WithChanges(LineLayers stored, IEnumerable<ProposalChange> changes, int firstOpenMonth)
     {
-        Dictionary<int, DatedChange> dated = storedChanges.ToDictionary(c => c.Month, c => new DatedChange(c.Month, c.Amount));
-        List<ConditionalChange> conditional = [.. storedConditional];
-        Dictionary<int, EventAmount>? events = storedEvents?.ToDictionary(e => e.Month, e => new EventAmount(e.Month, e.Amount));
+        Dictionary<int, DatedChange> dated = stored.Changes.ToDictionary(c => c.Month, c => new DatedChange(c.Month, c.Amount));
+        List<ConditionalChange> conditional = [.. stored.ConditionalChanges];
+        Dictionary<int, Override> overrides = stored.Overrides.ToDictionary(o => o.Month, o => new Override(o.Month, o.Amount));
+        Dictionary<int, EventAmount>? events = stored.EventAmounts?.ToDictionary(e => e.Month, e => new EventAmount(e.Month, e.Amount));
 
         // Two staged before the first open month both start in it, so the later month wins, as it would at commit
         foreach (ProposalChange change in changes.OrderBy(c => c.Month).ThenBy(c => c.Position))
@@ -407,6 +361,9 @@ public sealed partial class Budget
                 case ProposalChangeKind.EventAmount when events is not null && change.Month >= firstOpenMonth:
                     events[change.Month!.Value] = new EventAmount(change.Month.Value, change.Amount!.Value);
                     break;
+                case ProposalChangeKind.Override when change.Month >= firstOpenMonth:
+                    overrides[change.Month!.Value] = new Override(change.Month.Value, change.Amount!.Value);
+                    break;
                 case ProposalChangeKind.ConditionalChange:
                     conditional.Add(new ConditionalChange(
                         ConditionalChangeId.NewId(),
@@ -417,11 +374,12 @@ public sealed partial class Budget
             }
         }
 
-        return new LineLayers([.. dated.Values], conditional, events?.Values.ToList());
+        return new LineLayers([.. dated.Values], conditional, events?.Values.ToList(), [.. overrides.Values]);
     }
 
     private sealed record LineLayers(
         IReadOnlyCollection<DatedChange> Changes,
         IReadOnlyCollection<ConditionalChange> ConditionalChanges,
-        IReadOnlyCollection<EventAmount>? EventAmounts);
+        IReadOnlyCollection<EventAmount>? EventAmounts,
+        IReadOnlyCollection<Override> Overrides);
 }

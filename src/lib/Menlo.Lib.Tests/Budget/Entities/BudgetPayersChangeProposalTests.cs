@@ -113,7 +113,7 @@ public sealed class BudgetPayersChangeProposalTests
     }
 
     [Test]
-    public void ANewLineInTheProposalHasItsPayersWhenItIsStaged()
+    public void AWhoPaysChangeToANewLineOfTheSameProposalIsStaged()
     {
         Fixture f = NewFixture();
         ProposalChange gym = f.Budget.StageNewLine(
@@ -123,7 +123,10 @@ public sealed class BudgetPayersChangeProposalTests
             Tags).Value;
 
         f.Budget.StagePayersChange(f.Proposal.Id, gym.NewLineId!.Value, 6, [new Payer(Ben, 100)], Members)
-            .Error.ShouldBeOfType<InvalidProposalChangeError>();
+            .Value.LineId.ShouldBe(gym.NewLineId);
+        Proposal other = f.Budget.CreateProposal("Other").Value;
+        f.Budget.StagePayersChange(other.Id, gym.NewLineId!.Value, 6, [new Payer(Ben, 100)], Members)
+            .Error.ShouldBeOfType<LineNotFoundError>();
     }
 
     // ---- preview

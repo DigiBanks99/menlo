@@ -677,9 +677,18 @@ public sealed record BudgetAdjustPayersFormModel(
     }
 
     /// <summary>The form for a line, with what was typed and what was wrong with it.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="line">The line as the page shows it, previewed with the proposal being worked on.</param>
+    /// <param name="stored">The line as stored, or null for a line new in the proposal.</param>
+    /// <param name="members">The members who can pay.</param>
+    /// <param name="currentMonth">The current month.</param>
+    /// <param name="fromMonth">The month chosen, or null for the first that can change.</param>
+    /// <param name="rows">The payer rows typed, or null for the split in effect.</param>
+    /// <param name="errors">What is wrong with the form.</param>
     public static BudgetAdjustPayersFormModel For(
         int year,
-        LineDto line,
+        PlanLineDto line,
+        LineDto? stored,
         IReadOnlyList<MemberDto> members,
         DateOnly currentMonth,
         string? fromMonth = null,
@@ -691,7 +700,7 @@ public sealed record BudgetAdjustPayersFormModel(
             ? fromMonth
             : open.Length > 0 ? open[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
         IReadOnlyList<BudgetLinePayerInput> shown = rows
-            ?? [.. InEffect(line, open.Length > 0 ? open[0] : 1).Select(p => new BudgetLinePayerInput(p.UserId.ToString(), p.Percent.ToString(CultureInfo.InvariantCulture)))];
+            ?? [.. InEffect(line, stored, open.Length > 0 ? open[0] : 1).Select(p => new BudgetLinePayerInput(p.UserId.ToString(), p.Percent.ToString(CultureInfo.InvariantCulture)))];
 
         return new BudgetAdjustPayersFormModel(
             FormUrl(year, line.Id),
@@ -703,9 +712,13 @@ public sealed record BudgetAdjustPayersFormModel(
             errors ?? FormErrors.None);
     }
 
-    // The split in effect in a month: the latest change starting in or before it, else the line's own
-    private static IReadOnlyList<PayerDto> InEffect(LineDto line, int month) =>
-        line.PayerChanges?.Where(c => c.FromMonth <= month).MaxBy(c => c.FromMonth)?.Payers ?? line.Payers;
+    // The split in effect in a month: the previewed one when a proposal changes who pays or stages the line, else the
+    // latest stored change starting in or before the month, else the line's own
+    private static IReadOnlyList<PayerDto> InEffect(PlanLineDto line, LineDto? stored, int month) =>
+        line.Payers?.FirstOrDefault(p => p.Month == month)?.Payers
+        ?? stored?.PayerChanges?.Where(c => c.FromMonth <= month).MaxBy(c => c.FromMonth)?.Payers
+        ?? stored?.Payers
+        ?? [];
 
     private static int Share(BudgetLinePayerInput row) =>
         int.TryParse(row.Percent, NumberStyles.None, CultureInfo.InvariantCulture, out int percent) ? percent : 0;
