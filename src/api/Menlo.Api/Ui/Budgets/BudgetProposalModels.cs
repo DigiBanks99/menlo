@@ -176,7 +176,8 @@ public sealed record BudgetProposalItem(
     }
 
     /// <summary>
-    /// Why a proposal is blocked: the proposal switched on before it, the line and the months they both change, or the
+    /// Why a proposal is blocked: the proposal switched on before it, the line and the months they both change, the trigger
+    /// they both change, or the
     /// line that would follow itself.
     /// </summary>
     public static string BlockedText(int year, ProposalConflictDto conflict) => conflict switch
@@ -185,6 +186,8 @@ public sealed record BudgetProposalItem(
             $"Blocked: {conflict.LineName} would follow itself. Take its percentage out, or change what it follows.",
         { Loop: true } =>
             $"Blocked: with {conflict.ProposalName}, {conflict.LineName} would follow itself. Switch {conflict.ProposalName} off to preview it.",
+        { TriggerName: { } trigger } =>
+            $"Blocked: it changes the trigger {trigger}, as {conflict.ProposalName} does. Switch {conflict.ProposalName} off to preview it.",
         _ => $"Blocked: it changes {conflict.LineName} in {MonthsText(year, conflict.Months)}, as {conflict.ProposalName} does. "
             + $"Switch {conflict.ProposalName} off to preview it."
     };
@@ -301,7 +304,24 @@ public sealed record BudgetProposalChangeItem(Guid Id, string Text, string TakeO
             ProposalChangeKind.PercentageChange => change.Percentage is { } percentage
                 ? $"{line}: {BudgetPercentageText.Of(percentage)}"
                 : $"{line}: no longer a percentage",
+            ProposalChangeKind.NewTrigger => $"New trigger {change.Name} in {Month(change.Month)}",
+            ProposalChangeKind.TriggerChange => TriggerText(change, plan, Month),
             _ => $"New line {line}"
+        };
+    }
+
+    // The trigger by the plan's name, moved from the plan's month, renamed, or both
+    private static string TriggerText(ProposalChangeDto change, PlanDto? plan, Func<int?, string> month)
+    {
+        PreviewTriggerDto? stored = plan?.Triggers?.FirstOrDefault(t => t.Trigger.Id == change.TriggerId);
+        string from = stored?.StoredMonth is { } was ? $" from {month(was)}" : string.Empty;
+        string moved = $"moves{from} to {month(change.Month)}";
+
+        return $"{stored?.StoredName ?? "A trigger"}: " + change switch
+        {
+            { Month: null } => $"renamed to {change.Name}",
+            { Name: null } => moved,
+            _ => $"{moved}, renamed to {change.Name}"
         };
     }
 

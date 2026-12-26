@@ -898,6 +898,11 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("trigger_id");
 
+                    b.Property<string>("TriggerName")
+                        .HasMaxLength(90)
+                        .HasColumnType("character varying(90)")
+                        .HasColumnName("trigger_name");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.ProposalChange.AuditInfo#AuditInfo", b1 =>
                         {
                             b1.IsRequired();
@@ -939,9 +944,6 @@ namespace Menlo.Application.Migrations
 
                     b.HasIndex("RentalUnitId")
                         .HasDatabaseName("ix_proposal_changes_rental_unit_id");
-
-                    b.HasIndex("TriggerId")
-                        .HasDatabaseName("ix_proposal_changes_trigger_id");
 
                     b.ToTable("proposal_changes", "budget", t =>
                         {
@@ -2247,12 +2249,6 @@ namespace Menlo.Application.Migrations
                         .HasForeignKey("RentalUnitId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .HasConstraintName("fk_proposal_changes_rental_units_rental_unit_id");
-
-                    b.HasOne("Menlo.Lib.Budget.Entities.Trigger", null)
-                        .WithMany()
-                        .HasForeignKey("TriggerId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .HasConstraintName("fk_proposal_changes_triggers_trigger_id");
 
                     b.OwnsMany("Menlo.Lib.Budget.ValueObjects.Payer", "Payers", b1 =>
                         {

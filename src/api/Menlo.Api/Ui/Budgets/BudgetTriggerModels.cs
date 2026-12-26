@@ -33,18 +33,27 @@ public sealed record BudgetTriggersModel(
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <param name="emptyText">What the list says while there are no triggers.</param>
     /// <param name="folded">The triggers year copy folded into the year; none when the budget folded nothing.</param>
+    /// <param name="previewed">The triggers as the page's plan has them, with the previewed proposals' new and moved ones;
+    /// <see langword="null"/> lists <paramref name="triggers"/>.</param>
+    /// <param name="workingId">The proposal the member is working on, or <see langword="null"/>.</param>
     public static BudgetTriggersModel For(
         int year,
         IReadOnlyList<TriggerDto> triggers,
         DateOnly currentMonth,
         string emptyText,
-        IReadOnlyList<FoldedTriggerDto>? folded = null) =>
-        new(
-            [.. triggers.OrderBy(t => t.ExpectedMonth).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(t => BudgetTriggerItem.For(year, t, currentMonth))],
+        IReadOnlyList<FoldedTriggerDto>? folded = null,
+        IReadOnlyList<PreviewTriggerDto>? previewed = null,
+        Guid? workingId = null)
+    {
+        PreviewTriggerDto[] shown = [.. previewed ?? triggers.Select(BudgetTriggerItem.AsStored)];
+
+        return new BudgetTriggersModel(
+            [.. shown.OrderBy(t => t.Trigger.ExpectedMonth).ThenBy(t => t.Trigger.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(t => BudgetTriggerItem.For(year, t, currentMonth, workingId))],
             BudgetTriggerAddFormModel.For(year, currentMonth),
-            triggers.Count == 0 ? emptyText : null,
+            shown.Length == 0 ? emptyText : null,
             [.. (folded ?? []).Select(f => BudgetTriggerItem.ForFolded(year, f, currentMonth))]);
+    }
 
     /// <summary>The address that puts a folded trigger back.</summary>
     public static string FoldedNotHappenedUrl(int year, Guid foldedTriggerId) => $"{BaseUrl(year)}/folded/{foldedTriggerId}/not-happened";
@@ -58,7 +67,6 @@ public sealed record BudgetTriggersModel(
 /// <param name="MonthName">The month it is expected in, such as "September 2026".</param>
 /// <param name="StateLabel">"Expected", "Overdue" (expected in a month that has passed) or "Happened".</param>
 /// <param name="StateTone">The tone of the state's badge.</param>
-/// <param name="IsRealized">Whether it has happened. A trigger that has happened has only the "Not happened" button.</param>
 /// <param name="CanPutBack">Whether the trigger can be put back: it has happened and its year still has an open month.</param>
 /// <param name="EditUrl">The address of its edit form.</param>
 /// <param name="RealizeUrl">The address that marks it as happened.</param>
@@ -66,24 +74,47 @@ public sealed record BudgetTriggersModel(
 /// <param name="EditLabel">The edit button's accessible name.</param>
 /// <param name="RealizeLabel">The "happened" button's accessible name.</param>
 /// <param name="NotHappenedLabel">The "Not happened" button's accessible name.</param>
+/// <param name="CanEdit">Whether it can be edited: it is still expected, and it is the plan's or new in the proposal the
+/// member is working on.</param>
+/// <param name="CanRealize">Whether it can be marked as happened: it is still expected, and it is the plan's.</param>
+/// <param name="ProposedLabel">"New in the proposal" for a trigger that exists only in a proposal; otherwise null.</param>
+/// <param name="WasName">The name the plan has when a proposal renames it, or null.</param>
+/// <param name="WasMonthName">The month the plan has when a proposal moves it, or null.</param>
 public sealed record BudgetTriggerItem(
     Guid Id,
     string Name,
     string MonthName,
     string StateLabel,
     MnlTone StateTone,
-    bool IsRealized,
     bool CanPutBack,
     string EditUrl,
     string RealizeUrl,
     string NotHappenedUrl,
     string EditLabel,
     string RealizeLabel,
-    string NotHappenedLabel)
+    string NotHappenedLabel,
+    bool CanEdit = false,
+    bool CanRealize = false,
+    string? ProposedLabel = null,
+    string? WasName = null,
+    string? WasMonthName = null)
 {
-    /// <summary>The list row for a trigger.</summary>
-    public static BudgetTriggerItem For(int year, TriggerDto trigger, DateOnly currentMonth)
+    /// <summary>A trigger of the plan that no proposal changes.</summary>
+    public static PreviewTriggerDto AsStored(TriggerDto trigger) => new(trigger, null, trigger.Name, trigger.ExpectedMonth);
+
+    /// <summary>The list row for a trigger of the plan.</summary>
+    public static BudgetTriggerItem For(int year, TriggerDto trigger, DateOnly currentMonth) =>
+        For(year, AsStored(trigger), currentMonth, workingId: null);
+
+    /// <summary>The list row for a trigger as the previewed proposals leave it.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="previewed">The trigger.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="workingId">The proposal the member is working on, or <see langword="null"/>.</param>
+    public static BudgetTriggerItem For(int year, PreviewTriggerDto previewed, DateOnly currentMonth, Guid? workingId)
     {
+        TriggerDto trigger = previewed.Trigger;
+        bool isNew = previewed.ProposalId is not null;
         bool realized = trigger.State == TriggerState.Realized;
         bool overdue = !realized && BudgetCalendar.StateOf(year, trigger.ExpectedMonth, currentMonth) == BudgetMonthState.Frozen;
         string url = BudgetTriggersModel.Url(year, trigger.Id);
@@ -94,14 +125,18 @@ public sealed record BudgetTriggerItem(
             BudgetPlanFormModel.MonthName(year, trigger.ExpectedMonth),
             realized ? "Happened" : overdue ? "Overdue" : "Expected",
             realized ? MnlTone.Success : overdue ? MnlTone.Warning : MnlTone.Info,
-            realized,
             realized && BudgetCalendar.FirstOpenMonth(year, currentMonth) <= 12,
             $"{url}/edit",
             $"{url}/realize",
             $"{url}/not-happened",
             $"Edit {trigger.Name}",
             $"Mark {trigger.Name} as happened",
-            "Not happened");
+            "Not happened",
+            !realized && (!isNew || previewed.ProposalId == workingId),
+            !realized && !isNew,
+            isNew ? "New in the proposal" : null,
+            previewed.StoredName is { } name && name != trigger.Name ? name : null,
+            previewed.StoredMonth is { } month && month != trigger.ExpectedMonth ? BudgetPlanFormModel.MonthName(year, month) : null);
     }
 
     /// <summary>The list row for a trigger the budget folded in as happened: it can only be put back.</summary>
@@ -112,7 +147,6 @@ public sealed record BudgetTriggerItem(
             BudgetPlanFormModel.MonthName(year, folded.ExpectedMonth),
             "Happened",
             MnlTone.Success,
-            true,
             BudgetCalendar.FirstOpenMonth(year, currentMonth) <= 12,
             string.Empty,
             string.Empty,

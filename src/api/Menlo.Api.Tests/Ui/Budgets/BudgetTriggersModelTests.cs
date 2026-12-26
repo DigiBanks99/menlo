@@ -36,7 +36,8 @@ public sealed class BudgetTriggersModelTests
             i => i.StateLabel.ShouldBe("Expected"),
             i => i.StateTone.ShouldBe(MnlTone.Info),
             i => i.MonthName.ShouldBe("September 2026"),
-            i => i.IsRealized.ShouldBeFalse(),
+            i => i.CanEdit.ShouldBeTrue(),
+            i => i.CanRealize.ShouldBeTrue(),
             i => i.EditLabel.ShouldBe("Edit New school"),
             i => i.RealizeLabel.ShouldBe("Mark New school as happened"),
             i => i.EditUrl.ShouldBe($"/budgets/2026/triggers/{item.Id}/edit"),
@@ -54,7 +55,8 @@ public sealed class BudgetTriggersModelTests
 
         item.StateLabel.ShouldBe("Overdue");
         item.StateTone.ShouldBe(MnlTone.Warning);
-        item.IsRealized.ShouldBeFalse();
+        item.CanEdit.ShouldBeTrue();
+        item.CanRealize.ShouldBeTrue();
     }
 
     [Test]
@@ -64,7 +66,8 @@ public sealed class BudgetTriggersModelTests
 
         item.StateLabel.ShouldBe("Happened");
         item.StateTone.ShouldBe(MnlTone.Success);
-        item.IsRealized.ShouldBeTrue();
+        item.CanEdit.ShouldBeFalse();
+        item.CanRealize.ShouldBeFalse();
     }
 
     [Test]

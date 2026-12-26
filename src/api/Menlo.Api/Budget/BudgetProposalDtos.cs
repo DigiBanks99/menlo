@@ -75,17 +75,20 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// <c>conditionalChange</c> (from a trigger's month onwards),
 /// <c>payersChange</c> (who pays for a line from a month onwards), <c>rentalShareChange</c> (a rental unit's share of an
 /// expense line from a month onwards), <c>percentageChange</c> (what a line plans as a percentage of another line, or that
-/// it no longer does) or <c>newLine</c>.</param>
+/// it no longer does), <c>newLine</c>, <c>newTrigger</c> (something expected to happen in a month) or <c>triggerChange</c>
+/// (another month or name for a trigger).</param>
 /// <param name="LineId">The line the change is to: a line of the budget, or the ID of a new line staged in this
-/// proposal. Not for a <c>newLine</c>.</param>
+/// proposal. Not for a <c>newLine</c>, a <c>newTrigger</c> or a <c>triggerChange</c>.</param>
 /// <param name="Month">The month, from 1 to 12, a <c>datedChange</c>, <c>yearlyChange</c>, <c>payersChange</c> or <c>rentalShareChange</c> starts in or an
-/// <c>eventAmount</c> or <c>override</c> is planned in. A dated change, who-pays change or rental share may start before the current month: a commit starts it in the current month.</param>
+/// <c>eventAmount</c> or <c>override</c> is planned in. A dated change, who-pays change or rental share may start before the current month: a commit starts it in the current month.
+/// For a <c>newTrigger</c> or a <c>triggerChange</c> it is the month the trigger is expected in, which can't be before the current month.</param>
 /// <param name="Amount">The amount in rand: a dated change's, an event amount's or an override's, not below zero, or the rise of a
 /// yearly change, a seasonal variation or a conditional change, negative for a fall. Those three give this or
 /// <paramref name="Percent"/>.</param>
 /// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change, such as 10 for
 /// +10%, not below -100, or a rental share's, from 0 to 100.</param>
-/// <param name="TriggerId">The trigger a <c>conditionalChange</c> follows.</param>
+/// <param name="TriggerId">The trigger a <c>conditionalChange</c> follows or a <c>triggerChange</c> is to: a trigger of the
+/// budget, or the <c>triggerId</c> of a new trigger staged in this proposal.</param>
 /// <param name="Line">The new line, for a <c>newLine</c>, as when a line is added to the plan. A payslip line or utility
 /// recovery line can't be proposed.</param>
 /// <param name="Payers">The new payers of a <c>payersChange</c>, with whole percentage shares from 1 to 100 that add up
@@ -95,6 +98,8 @@ public sealed record SuggestionResultDto(SuggestionOutcome Outcome, ProposalDto?
 /// <param name="Percentage">What a <c>percentageChange</c> sets: <c>{ rate, baseLineId }</c> to follow a line of the budget or
 /// a new line staged in this proposal, <c>{ rate, basePayslipId }</c> to follow a payslip's gross pay, or <c>null</c> to
 /// clear the line's percentage.</param>
+/// <param name="Name">The name of a <c>newTrigger</c>, at most 90 characters, or the new name of a <c>triggerChange</c>,
+/// which gives this, <paramref name="Month"/> or both.</param>
 public sealed record StageProposalChangeRequest(
     ProposalChangeKind? Kind,
     Guid? LineId = null,
@@ -106,7 +111,8 @@ public sealed record StageProposalChangeRequest(
     IReadOnlyList<PayerDto>? Payers = null,
     IReadOnlyList<int>? Months = null,
     Guid? RentalUnitId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null,
+    string? Name = null);
 
 /// <summary>
 /// A change staged into a proposal. The plan is not changed by it.
@@ -114,17 +120,21 @@ public sealed record StageProposalChangeRequest(
 /// <param name="Id">The change's ID, which takes it out again.</param>
 /// <param name="Kind">What kind of change it is.</param>
 /// <param name="LineId">The line it is to. For a new line this is the new line's own ID, which later changes name.</param>
-/// <param name="Month">The month a dated change, a yearly change, a who-pays change or a rental share starts in, or an event amount or an override is planned in.</param>
+/// <param name="Month">The month a dated change, a yearly change, a who-pays change or a rental share starts in, or an event amount or an override is planned in,
+/// or the month a new or changed trigger is expected in.</param>
 /// <param name="Amount">The amount in rand, or the amount a yearly change, a seasonal variation or a conditional change
 /// rises by.</param>
 /// <param name="Percent">The percentage of a yearly change, a seasonal variation or a conditional change, or a rental share.</param>
-/// <param name="TriggerId">The trigger a conditional change follows.</param>
+/// <param name="TriggerId">The trigger a conditional change follows or a trigger change is to. For a new trigger this is
+/// the new trigger's own ID, which later changes name.</param>
 /// <param name="Line">The new line, for a new line.</param>
 /// <param name="Payers">The new payers, for a who-pays change.</param>
 /// <param name="Months">The months a seasonal variation shapes, earliest first, or <see langword="null"/> for the other kinds.</param>
 /// <param name="RentalUnitId">The rental unit a rental share belongs to, or <see langword="null"/> for the other kinds.</param>
 /// <param name="Percentage">What a percentage change sets, or <see langword="null"/> when it clears the line's percentage and
 /// for the other kinds.</param>
+/// <param name="Name">The name of a new trigger, or the new name a trigger change gives; <see langword="null"/> when it keeps
+/// its name and for the other kinds.</param>
 public sealed record ProposalChangeDto(
     Guid Id,
     ProposalChangeKind Kind,
@@ -137,7 +147,8 @@ public sealed record ProposalChangeDto(
     IReadOnlyList<PayerDto>? Payers = null,
     IReadOnlyList<int>? Months = null,
     Guid? RentalUnitId = null,
-    PercentageDto? Percentage = null);
+    PercentageDto? Percentage = null,
+    string? Name = null);
 
 /// <summary>
 /// A new line staged into a proposal, which exists only inside it until it is committed.

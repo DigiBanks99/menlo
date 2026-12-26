@@ -1098,7 +1098,10 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         return new PlanDto(
             budget.Year,
             categories,
-            preview?.Proposals.Select(ToDto).ToList());
+            preview?.Proposals.Select(ToDto).ToList(),
+            preview is null
+                ? [.. budget.Triggers.Select(ToDto)]
+                : [.. preview.Triggers.Select(ToDto)]);
     }
 
     /// <summary>
@@ -1164,11 +1167,25 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             ? new ProposalConflictDto(
                 conflict.ProposalId?.Value,
                 conflict.ProposalName,
-                conflict.LineId.Value,
+                conflict.LineId?.Value,
                 conflict.LineName,
                 conflict.Months,
-                conflict.IsLoop)
+                conflict.IsLoop,
+                conflict.TriggerId?.Value,
+                conflict.TriggerName)
             : null);
+
+    private static PreviewTriggerDto ToDto(Trigger trigger) => new(
+        new TriggerDto(trigger.Id.Value, trigger.Name, trigger.ExpectedMonth, trigger.State),
+        null,
+        trigger.Name,
+        trigger.ExpectedMonth);
+
+    private static PreviewTriggerDto ToDto(PreviewedTrigger trigger) => new(
+        new TriggerDto(trigger.Id.Value, trigger.Name, trigger.ExpectedMonth, trigger.State),
+        trigger.ProposalId?.Value,
+        trigger.StoredName,
+        trigger.StoredMonth);
 
     private static PlanCategoryDto ToDto(
         Category category,

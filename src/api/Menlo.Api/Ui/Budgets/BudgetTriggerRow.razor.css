@@ -19,3 +19,10 @@
     display: flex;
     gap: var(--mnl-space-1);
 }
+
+/* What the plan has, for a trigger a proposal moves or renames */
+.budget-triggers__was {
+    display: block;
+    color: var(--mnl-subtext);
+    text-decoration: line-through;
+}

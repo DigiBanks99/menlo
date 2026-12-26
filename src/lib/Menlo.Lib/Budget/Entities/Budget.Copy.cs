@@ -83,11 +83,12 @@ public sealed partial class Budget
             happened[choice.TriggerId] = choice.Realized;
         }
 
+        bool Passed(int month) => currentMonth is { } now && BudgetCalendar.StateOf(Year, month, now) == BudgetMonthState.Frozen;
+
         Dictionary<TriggerId, (TriggerId Id, int Month)> carried = [];
         foreach (Trigger trigger in _triggers.Where(t => !happened[t.Id]))
         {
-            bool passed = currentMonth is { } now && BudgetCalendar.StateOf(Year, trigger.ExpectedMonth, now) == BudgetMonthState.Frozen;
-            Trigger copy = trigger.CopyToNextYear(next.Id, passed ? 1 : trigger.ExpectedMonth);
+            Trigger copy = trigger.CopyToNextYear(next.Id, Passed(trigger.ExpectedMonth) ? 1 : trigger.ExpectedMonth);
             next._triggers.Add(copy);
             carried[trigger.Id] = (copy.Id, copy.ExpectedMonth);
         }
@@ -179,7 +180,7 @@ public sealed partial class Budget
         {
             Proposal proposalCopy = proposal.CopyToNextYear(next.Id);
             List<FoldedProposalChange> dismissedByFolding = CarryProposalChanges(
-                next.Id, proposal, proposalCopy, lines, payslips, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories);
+                next.Id, proposal, proposalCopy, lines, payslips, carried.ToDictionary(c => c.Key, c => c.Value.Id), folded, categories, Passed);
 
             // A proposal that only touched lines dismissed at copy has nothing left to propose. One that only followed
             // triggers that have happened stays, empty, since it is where those changes go back. One that held
@@ -227,9 +228,16 @@ public sealed partial class Budget
         IReadOnlyDictionary<PayslipId, PayslipId> payslips,
         IReadOnlyDictionary<TriggerId, TriggerId> triggers,
         IReadOnlyDictionary<TriggerId, FoldedTriggerId> folded,
-        IReadOnlyDictionary<CategoryId, CategoryId> categories)
+        IReadOnlyDictionary<CategoryId, CategoryId> categories,
+        Func<int, bool> passed)
     {
         List<FoldedProposalChange> dismissed = [];
+
+        // A new trigger's copy is known by its new change ID, as a new line's is
+        Dictionary<TriggerId, ProposalChangeId> newTriggers = proposal.Changes
+            .Where(change => change.NewTriggerId is not null)
+            .ToDictionary(change => change.NewTriggerId!.Value, _ => ProposalChangeId.NewId());
+
         // A new line's copy is known by its new change ID, so changes to it are re-pointed once every one has its ID
         Dictionary<LineId, ProposalChangeId> newLines = proposal.Changes
             .Where(change => change.NewLineId is not null)
@@ -241,6 +249,25 @@ public sealed partial class Budget
             {
                 ProposalChangeId id = newLines[change.NewLineId!.Value];
                 copy.CarryChange(change.CopyToNextYear(copy.Id, null, null, categories[change.CategoryId!.Value], id));
+                continue;
+            }
+
+            // A month that has passed becomes January, as for the plan's own triggers. A change of a trigger that has
+            // happened has no trigger left to change
+            if (change.Kind is ProposalChangeKind.NewTrigger or ProposalChangeKind.TriggerChange)
+            {
+                TriggerId? changed = change.TriggerId is { } own && triggers.TryGetValue(own, out TriggerId copied) ? copied : null;
+                if (change.Kind == ProposalChangeKind.NewTrigger || changed is not null)
+                {
+                    copy.CarryChange(change.CopyToNextYear(
+                        copy.Id,
+                        null,
+                        changed,
+                        null,
+                        change.NewTriggerId is { } newTrigger ? newTriggers[newTrigger] : ProposalChangeId.NewId(),
+                        month: change.Month is { } month && passed(month) ? 1 : null));
+                }
+
                 continue;
             }
 
@@ -277,7 +304,15 @@ public sealed partial class Budget
             TriggerId? carriedTrigger = null;
             if (change.TriggerId is { } trigger)
             {
-                if (!triggers.TryGetValue(trigger, out TriggerId nextTrigger))
+                if (newTriggers.TryGetValue(trigger, out ProposalChangeId stagedTrigger))
+                {
+                    carriedTrigger = new TriggerId(stagedTrigger.Value);
+                }
+                else if (triggers.TryGetValue(trigger, out TriggerId nextTrigger))
+                {
+                    carriedTrigger = nextTrigger;
+                }
+                else
                 {
                     if (carriedLine is { } dismissedTarget && folded.TryGetValue(trigger, out FoldedTriggerId foldedTrigger))
                     {
@@ -286,8 +321,6 @@ public sealed partial class Budget
 
                     continue;
                 }
-
-                carriedTrigger = nextTrigger;
             }
 
             if (carriedLine is { } carriedTarget)

@@ -8,7 +8,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// <summary>
 /// One change staged into a proposal: a dated change, an event line amount, an override of one month, a
 /// yearly change, a seasonal variation, a conditional change, a who-pays change, a rental share, a
-/// percentage or a new line. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
+/// percentage, a new line, a new trigger or a change of a trigger. It has the same shape as the change it becomes in the plan, and does nothing to the plan until its proposal is committed. A proposal is only changed through its budget, so a change is only made there.
 /// </summary>
 public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 {
@@ -48,13 +48,14 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
 
     /// <summary>
     /// Gets the line the change is to: a line of the budget, or a new line staged in the same proposal. It is empty
-    /// for a new line, which is the line other changes name.
+    /// for a new line, which is the line other changes name, and for a change to no line, such as a trigger's.
     /// </summary>
     public LineId? LineId { get; private set; }
 
     /// <summary>
     /// Gets the month, from 1 to 12, a dated change, a yearly change, a who-pays change or a rental share starts
-    /// in, or an event amount or an override is planned in. It is empty for the other kinds.
+    /// in, or an event amount or an override is planned in, or the month a trigger is expected in, when a trigger change
+    /// moves it. It is empty for the other kinds.
     /// </summary>
     public int? Month { get; private set; }
 
@@ -70,9 +71,22 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     public Money? Amount { get; private set; }
 
     /// <summary>
-    /// Gets the trigger a conditional change follows. It is empty for the other kinds.
+    /// Gets the trigger a conditional change follows, a trigger of the budget or a new one staged in the same proposal,
+    /// or the budget's trigger a trigger change is to. It is empty for the other kinds.
     /// </summary>
     public TriggerId? TriggerId { get; private set; }
+
+    /// <summary>
+    /// Gets a new trigger's name, or the name a trigger change gives, when it renames the trigger. It is empty for the
+    /// other kinds.
+    /// </summary>
+    public string? TriggerName { get; private set; }
+
+    /// <summary>
+    /// Gets the trigger ID other changes in the proposal use to name a new trigger: the change's own ID. It is empty for
+    /// the other kinds.
+    /// </summary>
+    public TriggerId? NewTriggerId => Kind == ProposalChangeKind.NewTrigger ? new TriggerId(Id.Value) : null;
 
     /// <summary>
     /// Gets the percentage a yearly change, a seasonal variation or a conditional change rises by, or falls by when
@@ -181,7 +195,7 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     };
 
     /// <summary>
-    /// Gets the line the change is about: a line it names, or the new line it is.
+    /// Gets the line the change is about: a line it names, or the new line it is. It is empty for a trigger's.
     /// </summary>
     public LineId? Target => NewLineId ?? LineId;
 
@@ -355,11 +369,33 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     }
 
     /// <summary>
+    /// Stages a trigger that is still expected. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static ProposalChange NewTrigger(ProposalId proposalId, string name, int month) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.NewTrigger)
+        {
+            TriggerName = name,
+            Month = month
+        };
+
+    /// <summary>
+    /// Stages another month, another name or both for a trigger of the budget. Only the budget calls this, once it has
+    /// checked its rules.
+    /// </summary>
+    internal static ProposalChange TriggerChange(ProposalId proposalId, TriggerId triggerId, string? name, int? month) =>
+        new(ProposalChangeId.NewId(), proposalId, ProposalChangeKind.TriggerChange)
+        {
+            TriggerId = triggerId,
+            TriggerName = name,
+            Month = month
+        };
+
+    /// <summary>
     /// The open months the change changes its line in, earliest first: a dated change from its month, or the first
     /// open month when it was staged earlier, as a commit starts it; an event amount or an override in its month; a yearly
     /// change from its month; a seasonal variation in its own months; a conditional change from its trigger's month,
-    /// a who-pays change or a rental share from its month, and a percentage in every open month. A new line changes no line of the plan, so it has none. A frozen month is never
-    /// changed, so it is never among them.
+    /// a who-pays change or a rental share from its month, and a percentage in every open month. A new line or a new trigger changes no line of the plan, so it
+    /// has none, and what moving a trigger changes depends on the lines that follow it. A frozen month is never changed, so it is never among them.
     /// </summary>
     /// <param name="firstOpenMonth">The first open month, from <see cref="BudgetCalendar.FirstOpenMonth"/>.</param>
     /// <param name="triggerMonths">The month each trigger of the budget is expected in.</param>
@@ -407,6 +443,15 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     internal void ReplacePercent(decimal percent) => Percent = percent;
 
     /// <summary>
+    /// Replaces the name and month of a new trigger or a trigger change. Only the budget calls this.
+    /// </summary>
+    internal void ReplaceTrigger(string? name, int? month)
+    {
+        TriggerName = name;
+        Month = month;
+    }
+
+    /// <summary>
     /// Replaces the percentage of a line, or clears it. Only the budget calls this.
     /// </summary>
     internal void ReplacePercentage(Percentage? percentage)
@@ -436,21 +481,24 @@ public sealed class ProposalChange : IEntity<ProposalChangeId>, IAuditable
     /// <param name="categoryId">Next year's copy of the category a new line sits in, when it is one.</param>
     /// <param name="newId">The ID of the copy, which a new line's copy is known by.</param>
     /// <param name="percentage">The percentage of next year's copy of its base, when it is one.</param>
+    /// <param name="month">The month of the copy, or <see langword="null"/> to keep the change's.</param>
     internal ProposalChange CopyToNextYear(
         ProposalId proposalId,
         LineId? lineId,
         TriggerId? triggerId,
         CategoryId? categoryId,
         ProposalChangeId newId,
-        Percentage? percentage = null)
+        Percentage? percentage = null,
+        int? month = null)
     {
         ProposalChange copy = new(newId, proposalId, Kind)
         {
             LineId = lineId,
-            Month = Month,
+            Month = month ?? Month,
             _months = _months?.ToList(),
             Amount = Amount,
             TriggerId = triggerId,
+            TriggerName = TriggerName,
             Percent = Percent,
             RentalUnitId = RentalUnitId,
             CategoryId = categoryId,

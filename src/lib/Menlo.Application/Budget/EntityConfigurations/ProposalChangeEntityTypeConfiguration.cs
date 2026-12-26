@@ -65,13 +65,13 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
             .HasRandAmount()
             .IsRequired(false);
 
+        // A trigger of the budget, or a new trigger staged in the same proposal, so no foreign key, as for the line above
         builder.Property(change => change.TriggerId)
             .IsRequired(false);
 
-        builder.HasOne<Trigger>()
-            .WithMany()
-            .HasForeignKey(change => change.TriggerId)
-            .OnDelete(DeleteBehavior.NoAction);
+        builder.Property(change => change.TriggerName)
+            .HasMaxLength(Trigger.MaxNameLength)
+            .IsRequired(false);
 
         builder.Property(change => change.Percent)
             .HasPrecision(PercentPrecision, PercentScale)
@@ -170,6 +170,7 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
 
         builder.Ignore(change => change.Beneficiary);
         builder.Ignore(change => change.NewLineId);
+        builder.Ignore(change => change.NewTriggerId);
         builder.Ignore(change => change.Target);
         builder.Ignore(change => change.Aspect);
         builder.Ignore(change => change.Percentage);

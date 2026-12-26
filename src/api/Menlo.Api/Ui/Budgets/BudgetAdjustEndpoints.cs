@@ -1049,7 +1049,6 @@ internal static class BudgetAdjustEndpoints
         HttpContext context,
         [FromServices] BudgetPlanHandlers planHandlers,
         [FromServices] BudgetProposalHandlers proposalHandlers,
-        [FromServices] BudgetTriggerHandlers triggerHandlers,
         [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -1059,7 +1058,7 @@ internal static class BudgetAdjustEndpoints
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
         }
 
-        IReadOnlyList<TriggerDto> triggers = await triggerHandlers.ListAsync(year, cancellationToken) ?? [];
+        IReadOnlyList<TriggerDto> triggers = TriggersOf(plan);
         return Render.Fragment<BudgetAdjustConditionalForm>(
             BudgetAdjustConditionalFormModel.For(year, line, triggers, BudgetCalendar.CurrentMonth(time.GetUtcNow())));
     }
@@ -1086,7 +1085,7 @@ internal static class BudgetAdjustEndpoints
             return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
         }
 
-        IReadOnlyList<TriggerDto> triggers = await triggerHandlers.ListAsync(year, cancellationToken) ?? [];
+        IReadOnlyList<TriggerDto> triggers = TriggersOf(plan);
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         string triggerText = form["trigger"].ToString();
         string newName = form["newName"].ToString();
@@ -1095,7 +1094,6 @@ internal static class BudgetAdjustEndpoints
         string valueText = form["value"].ToString();
         FormErrors errors = FormErrors.None;
 
-        // A new trigger is made only once everything else is fine, so a refused change leaves none behind
         bool isNew = triggerText == BudgetAdjustConditionalFormModel.NewTrigger;
         Guid triggerId = Guid.Empty;
         int newMonth = 0;
@@ -1118,7 +1116,8 @@ internal static class BudgetAdjustEndpoints
 
         (decimal? percent, decimal? amount, errors) = BudgetAdjustRate.Parse(kind, valueText, errors);
 
-        if (errors.IsValid && isNew)
+        // In a proposal the new trigger is staged with the change that follows it, below
+        if (errors.IsValid && isNew && working is null)
         {
             Result<TriggerDto, BudgetError> trigger = await triggerHandlers.AddAsync(
                 year,
@@ -1130,21 +1129,26 @@ internal static class BudgetAdjustEndpoints
             }
             else
             {
-                errors = trigger.Error switch
-                {
-                    InvalidTriggerNameError => errors.Add("newName", trigger.Error.Message),
-                    TriggerMonthFrozenError or InvalidMonthError => errors.Add("newMonth", trigger.Error.Message),
-                    _ => errors.AddForm(trigger.Error.Message)
-                };
+                errors = ConditionalErrorsFor(trigger.Error);
             }
         }
 
         if (errors.IsValid && working is not null)
         {
-            Result<ProposalChangeDto, BudgetError> staged = await proposalHandlers.StageAsync(
+            StageProposalChangeRequest Following(Guid? trigger) =>
+                new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: trigger);
+
+            // One save holds both, so a refused change leaves no trigger behind
+            Result<IReadOnlyList<ProposalChangeDto>, BudgetError> staged = await proposalHandlers.StageAllAsync(
                 year,
                 working.Id,
-                new StageProposalChangeRequest(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId),
+                isNew
+                    ?
+                    [
+                        _ => new StageProposalChangeRequest(ProposalChangeKind.NewTrigger, Month: newMonth, Name: newName),
+                        earlier => Following(earlier[0].TriggerId)
+                    ]
+                    : [_ => Following(triggerId)],
                 cancellationToken);
             if (staged.IsSuccess)
             {
@@ -1157,9 +1161,7 @@ internal static class BudgetAdjustEndpoints
                 return Gone(context, staged.Error);
             }
 
-            errors = staged.Error is TriggerNotFoundError
-                ? FormErrors.None.Add("trigger", staged.Error.Message)
-                : FormErrors.None.AddForm(staged.Error.Message);
+            errors = ConditionalErrorsFor(staged.Error);
         }
         else if (errors.IsValid)
         {
@@ -1178,12 +1180,10 @@ internal static class BudgetAdjustEndpoints
                     .NoContent(context);
             }
 
-            errors = added.Error is TriggerNotFoundError
-                ? FormErrors.None.Add("trigger", added.Error.Message)
-                : FormErrors.None.AddForm(added.Error.Message);
+            errors = ConditionalErrorsFor(added.Error);
         }
 
-        // A trigger made for a change that was then refused stays on offer, picked, so nothing is made twice
+        // A trigger made in the plan for a change that was then refused stays on offer, picked, so nothing is made twice
         IReadOnlyList<TriggerDto> current = isNew && triggerId != Guid.Empty
             ? await triggerHandlers.ListAsync(year, cancellationToken) ?? triggers
             : triggers;
@@ -1192,6 +1192,17 @@ internal static class BudgetAdjustEndpoints
         return Render.Invalid<BudgetAdjustConditionalForm>(
             BudgetAdjustConditionalFormModel.For(year, line, current, currentMonth, picked, newName, newMonthText, kind, valueText, errors));
     }
+
+    private static FormErrors ConditionalErrorsFor(BudgetError error) => error switch
+    {
+        TriggerNotFoundError => FormErrors.None.Add("trigger", error.Message),
+        InvalidTriggerNameError => FormErrors.None.Add("newName", error.Message),
+        TriggerMonthFrozenError or InvalidMonthError => FormErrors.None.Add("newMonth", error.Message),
+        _ => FormErrors.None.AddForm(error.Message)
+    };
+
+    // The triggers as the page shows them: with those new or moved in the proposal being worked on
+    private static IReadOnlyList<TriggerDto> TriggersOf(PlanDto? plan) => [.. (plan?.Triggers ?? []).Select(t => t.Trigger)];
 
     private static async Task<IResult> RemoveConditional(
         int year,

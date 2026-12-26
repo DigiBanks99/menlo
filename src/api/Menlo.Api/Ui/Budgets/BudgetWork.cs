@@ -162,6 +162,11 @@ internal static class BudgetWork
     public static string CantHold(string what, ProposalDto proposal) =>
         $"{what} can't go into a proposal. Stop working on {proposal.Name} to save it to the plan.";
 
+    /// <summary>Why a trigger can't be marked as happened, or as not happened, while a proposal is being worked on.</summary>
+    /// <param name="proposal">The proposal being worked on.</param>
+    public static string CantMark(ProposalDto proposal) =>
+        $"Marking a trigger records what happened, so it can't go into a proposal. Stop working on {proposal.Name} first.";
+
     // Without session middleware, as in a test host that leaves it out, nothing is kept
     private static ISession? SessionOf(HttpContext context) => context.Features.Get<ISessionFeature>()?.Session;
 

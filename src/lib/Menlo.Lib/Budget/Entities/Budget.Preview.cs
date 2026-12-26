@@ -14,7 +14,8 @@ public sealed partial class Budget
     /// <summary>
     /// Previews the plan with proposals switched on, in the order given. Each proposal is applied unless it conflicts
     /// with one applied before it: both change the same line in at least one of the same open months, a conditional
-    /// change counting from its trigger's month; or their percentages would together make a line follow itself. A conflicting proposal is blocked, naming the proposal and the line it
+    /// change counting from its trigger's month and moving a trigger changing the lines that follow it between its two
+    /// months; both change the same trigger; or their percentages would together make a line follow itself. A conflicting proposal is blocked, naming the proposal and the line it
     /// clashes with, and its changes are left out. A dated change staged before the first open month starts in it, as
     /// a commit would start it. Frozen months keep what is stored, and so do the lines no applied proposal changes.
     /// </summary>
@@ -45,13 +46,11 @@ public sealed partial class Budget
     internal Result<PlanPreview, BudgetError> Preview(IReadOnlyList<Proposal> switchedOn, DateOnly currentMonth)
     {
         int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
-        Dictionary<TriggerId, int> triggerMonths = _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth);
-
         List<PreviewedProposal> previewed = [];
         List<Proposal> applied = [];
         foreach (Proposal proposal in switchedOn)
         {
-            ProposalConflict? conflict = FindConflict(proposal, applied, firstOpenMonth, triggerMonths);
+            ProposalConflict? conflict = FindConflict(proposal, applied, firstOpenMonth);
             previewed.Add(new PreviewedProposal(proposal.Id, proposal.Name, conflict));
             if (conflict is null)
             {
@@ -60,22 +59,49 @@ public sealed partial class Budget
         }
 
         ILookup<LineId?, ProposalChange> changes = applied.SelectMany(p => p.Changes).ToLookup(c => c.LineId);
-        List<PreviewedLine> lines = PreviewLines(applied, changes, currentMonth, firstOpenMonth, triggerMonths);
+        List<PreviewedLine> lines = PreviewLines(applied, changes, currentMonth, firstOpenMonth);
 
-        return new PlanPreview(previewed, lines);
+        return new PlanPreview(previewed, lines) { Triggers = PreviewTriggers(applied, firstOpenMonth) };
     }
 
-    // The lines the changes name, then the lines that follow one, directly or through others, whose plan changes, and
+    private List<PreviewedTrigger> PreviewTriggers(IReadOnlyList<Proposal> applied, int firstOpenMonth)
+    {
+        List<ProposalChange> changes = [.. applied.SelectMany(p => p.Changes)];
+        Dictionary<TriggerId, int> months = TriggerMonthsWith(changes, firstOpenMonth);
+
+        return
+        [
+            .. _triggers.Select(trigger => new PreviewedTrigger(
+                trigger.Id,
+                null,
+                changes.Find(c => c.Kind == ProposalChangeKind.TriggerChange && c.TriggerId == trigger.Id)?.TriggerName ?? trigger.Name,
+                months[trigger.Id],
+                trigger.State,
+                trigger.Name,
+                trigger.ExpectedMonth)),
+            .. changes.Where(c => c.Kind == ProposalChangeKind.NewTrigger).Select(change => new PreviewedTrigger(
+                change.NewTriggerId!.Value,
+                change.ProposalId,
+                change.TriggerName!,
+                months.GetValueOrDefault(change.NewTriggerId.Value, change.Month!.Value),
+                TriggerState.Expected,
+                null,
+                null))
+        ];
+    }
+
+    // The lines the changes name or whose trigger they move, then the lines that follow one, directly or through others, whose plan changes, and
     // then the proposals' new lines. They are worked out in the order the plan replans them, with the proposals'
     // percentages in place of the stored ones, so a line that follows another reads its previewed amounts
     private List<PreviewedLine> PreviewLines(
         IReadOnlyList<Proposal> applied,
         ILookup<LineId?, ProposalChange> changes,
         DateOnly currentMonth,
-        int firstOpenMonth,
-        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+        int firstOpenMonth)
     {
-        List<Line> changed = [.. _lines.Where(l => changes.Contains(l.Id))];
+        TriggerPlan triggers = new(TriggerMonths, TriggerMonthsWith(applied.SelectMany(p => p.Changes), firstOpenMonth));
+        List<Line> changed = [.. _lines.Where(l => changes.Contains(l.Id) || triggers.Moved.Any(l.HasEffectsOf))];
+        HashSet<LineId> changedIds = [.. changed.Select(l => l.Id)];
         Dictionary<LineId, PreviewedLine> byLine = [];
         List<PreviewedLine> followers = [];
         List<(Proposal Proposal, ProposalChange Change)> newLines =
@@ -94,13 +120,13 @@ public sealed partial class Budget
             if (_lines.Find(l => l.Id == lineId) is not { } line)
             {
                 (Proposal proposal, ProposalChange newLine) = newLines.First(l => l.Change.NewLineId == lineId);
-                byLine[lineId] = PreviewNewLine(proposal, newLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggerMonths);
+                byLine[lineId] = PreviewNewLine(proposal, newLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggers.Months);
                 continue;
             }
 
             List<ProposalChange> toLine = [.. changes[line.Id]];
-            PreviewedLine shown = PreviewLine(line, toLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggerMonths);
-            if (toLine.Count > 0)
+            PreviewedLine shown = PreviewLine(line, toLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggers);
+            if (changedIds.Contains(line.Id))
             {
                 byLine[line.Id] = shown;
             }
@@ -123,35 +149,120 @@ public sealed partial class Budget
     private ProposalConflict? FindConflict(
         Proposal proposal,
         IReadOnlyList<Proposal> applied,
-        int firstOpenMonth,
-        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+        int firstOpenMonth)
     {
-        foreach (ProposalChange change in proposal.Changes.Where(c => c.Kind != ProposalChangeKind.NewLine))
-        {
-            IReadOnlyList<int> months = change.MonthsChanged(firstOpenMonth, triggerMonths);
-            if (months.Count == 0)
-            {
-                continue;
-            }
+        // Every change is read with the triggers where all of the proposals together put them
+        Dictionary<TriggerId, int> triggerMonths = TriggerMonthsWith(applied.Append(proposal).SelectMany(p => p.Changes), firstOpenMonth);
+        List<Touch> TouchesOf(Proposal one, ProposalChange change, IEnumerable<Proposal> others) =>
+        [
+            .. Touches(change, others.Where(p => p != one).SelectMany(p => p.Changes), firstOpenMonth, triggerMonths)
+        ];
 
+        foreach (ProposalChange change in proposal.Changes)
+        {
+            List<Touch> touches = TouchesOf(proposal, change, applied);
             foreach (Proposal other in applied)
             {
-                List<int> shared =
-                [
-                    .. other.Changes
-                        .Where(c => c.LineId == change.LineId && c.Kind != ProposalChangeKind.NewLine && c.Aspect == change.Aspect)
-                        .SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))
-                        .Intersect(months)
-                        .Order()
-                ];
-                if (shared.Count > 0 && _lines.Find(l => l.Id == change.LineId) is { } line)
+                if (change.Kind == ProposalChangeKind.TriggerChange
+                    && other.Changes.Any(c => c.Kind == ProposalChangeKind.TriggerChange && c.TriggerId == change.TriggerId)
+                    && _triggers.Find(t => t.Id == change.TriggerId) is { } trigger)
                 {
-                    return new ProposalConflict(other.Id, other.Name, line.Id, line.Name, shared);
+                    return new ProposalConflict(other.Id, other.Name, null, null, []) { TriggerId = trigger.Id, TriggerName = trigger.Name };
+                }
+
+                List<Touch> theirs = [.. other.Changes.SelectMany(c => TouchesOf(other, c, applied))];
+                foreach (Touch touch in touches)
+                {
+                    List<int> shared =
+                    [
+                        .. theirs
+                            .Where(t => t.LineId == touch.LineId && t.Aspect == touch.Aspect && t.Change != touch.Through && t.Through != touch.Change)
+                            .SelectMany(t => t.Months)
+                            .Intersect(touch.Months)
+                            .Order()
+                    ];
+                    if (shared.Count > 0 && _lines.Find(l => l.Id == touch.LineId) is { } line)
+                    {
+                        return new ProposalConflict(other.Id, other.Name, line.Id, line.Name, shared);
+                    }
                 }
             }
         }
 
         return FindLoop(proposal, applied, firstOpenMonth);
+    }
+
+    // The lines a change touches, with the aspect and the months. Moving a trigger touches every line that follows it, in
+    // the open months between where it was and where it goes, also a line that follows it through a change another
+    // proposal stages. That change and the move work together, so they never clash with each other
+    private IEnumerable<Touch> Touches(
+        ProposalChange change,
+        IEnumerable<ProposalChange> others,
+        int firstOpenMonth,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        if (change.Kind != ProposalChangeKind.TriggerChange)
+        {
+            IReadOnlyList<int> changed = change.MonthsChanged(firstOpenMonth, triggerMonths);
+            if (change.LineId is { } lineId && changed.Count > 0)
+            {
+                yield return new Touch(change, lineId, change.Aspect, changed);
+            }
+
+            yield break;
+        }
+
+        if (_triggers.Find(t => t.Id == change.TriggerId) is not { } trigger)
+        {
+            yield break;
+        }
+
+        int to = triggerMonths[trigger.Id];
+        List<int> between =
+        [
+            .. Enumerable.Range(Math.Min(trigger.ExpectedMonth, to), Math.Abs(trigger.ExpectedMonth - to)).Where(month => month >= firstOpenMonth)
+        ];
+        if (between.Count == 0)
+        {
+            yield break;
+        }
+
+        foreach (Line line in _lines)
+        {
+            if (line.ConditionalChanges.Any(c => c.TriggerId == trigger.Id))
+            {
+                yield return new Touch(change, line.Id, ProposalChangeAspect.Amounts, between);
+            }
+
+            if (line.TriggeredPayers.Any(p => p.TriggerId == trigger.Id))
+            {
+                yield return new Touch(change, line.Id, ProposalChangeAspect.Payers, between);
+            }
+
+            if (line.TriggeredRentalShares.Any(s => s.TriggerId == trigger.Id))
+            {
+                yield return new Touch(change, line.Id, ProposalChangeAspect.RentalShares, between);
+            }
+        }
+
+        foreach (ProposalChange follower in others.Where(c => c.Kind == ProposalChangeKind.ConditionalChange && c.TriggerId == trigger.Id))
+        {
+            yield return new Touch(change, follower.LineId!.Value, ProposalChangeAspect.Amounts, between, follower);
+        }
+    }
+
+    // One line a change touches; through the other proposal's change that makes the line follow a moved trigger, if any
+    private sealed record Touch(
+        ProposalChange Change,
+        LineId LineId,
+        ProposalChangeAspect Aspect,
+        IReadOnlyList<int> Months,
+        ProposalChange? Through = null);
+
+    // The month each trigger is expected in, as stored and in the preview. A month that is over keeps the stored one
+    private sealed record TriggerPlan(IReadOnlyDictionary<TriggerId, int> Stored, IReadOnlyDictionary<TriggerId, int> Months)
+    {
+        public IReadOnlyList<TriggerId> Moved { get; } = [.. Stored.Where(t => Months[t.Key] != t.Value).Select(t => t.Key)];
     }
 
     // The line that would follow itself with the proposal's percentages on top of the plan and the proposals applied
@@ -206,8 +317,9 @@ public sealed partial class Budget
         Func<LineId, int, Money> amountOf,
         DateOnly currentMonth,
         int firstOpenMonth,
-        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+        TriggerPlan triggers)
     {
+        IReadOnlyDictionary<TriggerId, int> triggerMonths = triggers.Months;
         LineLayers stored = new(
             line.Changes,
             line.ConditionalChanges,
@@ -250,7 +362,7 @@ public sealed partial class Budget
                     layers.Changes,
                     layers.YearlyChanges,
                     layers.ConditionalChanges,
-                    triggerMonths,
+                    planned is null ? triggers.Stored : triggerMonths,
                     layers.Overrides,
                     layers.EventAmounts,
                     month,
@@ -262,8 +374,10 @@ public sealed partial class Budget
         return new PreviewedLine(line.Id, null, line.CategoryId, line.Name, line.Direction, line.LineType, months)
         {
             Percentage = percentage,
-            Payers = changes.Count > 0 ? PreviewPayers(line, changes, firstOpenMonth, triggerMonths) : [],
-            RentalShares = PreviewRentalShares(line, changes, firstOpenMonth, triggerMonths)
+            Payers = changes.Count > 0 || line.TriggeredPayers.Any(p => triggers.Moved.Contains(p.TriggerId))
+                ? PreviewPayers(line, changes, firstOpenMonth, triggers)
+                : [],
+            RentalShares = PreviewRentalShares(line, changes, firstOpenMonth, triggers)
         };
     }
 
@@ -295,14 +409,15 @@ public sealed partial class Budget
 
     // Who pays in each month with the who-pays changes on top of the stored splits: a change replaces the dated split
     // starting in its month, a commit starts one staged earlier in the first open month, and a split stands until a
-    // later one. Triggered splits start in their trigger's month and beat a dated one of the same month, as stored
+    // later one. Triggered splits start in their trigger's month and beat a dated one of the same month, as stored. A
+    // month is proposed when a change's split pays in it, or when a moved trigger leaves someone else paying
     private static List<ProposedPayers> PreviewPayers(
         Line line,
         IReadOnlyList<ProposalChange> changes,
         int firstOpenMonth,
-        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+        TriggerPlan triggers)
     {
-        List<(Line.PayerStart Start, bool Proposed)> starts = [.. line.PayerStarts(triggerMonths).Select(start => (start, false))];
+        List<(Line.PayerStart Start, bool Proposed)> starts = [.. line.PayerStarts(triggers.Months).Select(start => (start, false))];
         foreach (ProposalChange change in changes.Where(c => c.Aspect == ProposalChangeAspect.Payers).OrderBy(c => c.Month).ThenBy(c => c.Position))
         {
             int from = Math.Max(change.Month!.Value, firstOpenMonth);
@@ -316,9 +431,10 @@ public sealed partial class Budget
         List<ProposedPayers> months = [];
         for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
         {
-            if (line.KeptPayers.Any(k => k.Month == month))
+            IReadOnlyList<Payer> stored = line.PayersFor(month, triggers.Stored);
+            if (month < firstOpenMonth)
             {
-                months.Add(new ProposedPayers(month, line.PayersFor(month, triggerMonths), false));
+                months.Add(new ProposedPayers(month, stored, false));
                 continue;
             }
 
@@ -329,21 +445,23 @@ public sealed partial class Budget
                 .ThenByDescending(s => s.Start.Sequence)
                 .Select(s => ((Line.PayerStart, bool)?)s)
                 .FirstOrDefault();
-            months.Add(new ProposedPayers(month, latest?.Start.Payers ?? line.Payers, latest?.Proposed ?? false));
+            IReadOnlyList<Payer> payers = latest?.Start.Payers ?? line.Payers;
+            months.Add(new ProposedPayers(month, payers, latest is { Proposed: true } || !payers.ToHashSet().SetEquals(stored)));
         }
 
         return months;
     }
 
     // How much of a line, of the plan or new, each rental unit carries in each month with the rental shares staged for it
-    // on top of its own. Nothing when none is staged, so the stored shares stand
+    // on top of its own. Nothing when none is staged and no trigger they follow moves, so the stored shares stand
     private static List<ProposedRentalShares> PreviewRentalShares(
         Line? line,
         IReadOnlyList<ProposalChange> changes,
         int firstOpenMonth,
-        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+        TriggerPlan triggers)
     {
-        if (!changes.Any(c => c.Aspect == ProposalChangeAspect.RentalShares))
+        if (!changes.Any(c => c.Aspect == ProposalChangeAspect.RentalShares)
+            && line?.TriggeredRentalShares.Any(s => triggers.Moved.Contains(s.TriggerId)) != true)
         {
             return [];
         }
@@ -355,12 +473,12 @@ public sealed partial class Budget
             .. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => new ProposedRentalShares(
                 month,
                 line is not null
-                    ? line.RentalSharesIn(month, dated, triggerMonths)
+                    ? line.RentalSharesIn(month, dated, month < firstOpenMonth ? triggers.Stored : triggers.Months)
                     :
                     [
                         .. dated.Select(share => share.RentalUnitId)
                             .Distinct()
-                            .Select(unit => new RentalUnitShare(unit, Line.ShareIn(dated, [], triggerMonths, unit, month)))
+                            .Select(unit => new RentalUnitShare(unit, Line.ShareIn(dated, [], triggers.Months, unit, month)))
                             .Where(share => share.Percent != 0m)
                     ]))
         ];
@@ -441,7 +559,7 @@ public sealed partial class Budget
         {
             Percentage = percentage,
             Payers = payers,
-            RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, triggerMonths)
+            RentalShares = PreviewRentalShares(null, changes, firstOpenMonth, new TriggerPlan(triggerMonths, triggerMonths))
         };
     }
 

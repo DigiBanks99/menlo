@@ -198,7 +198,8 @@ public sealed partial class Budget
     /// </summary>
     /// <param name="proposalId">The proposal.</param>
     /// <param name="lineId">The line, or a new line staged in the proposal.</param>
-    /// <param name="triggerId">The trigger whose month it starts in.</param>
+    /// <param name="triggerId">The trigger whose month it starts in: one of the budget, or a new one staged in the
+    /// proposal.</param>
     /// <param name="percent">The percentage, such as 10 for +10%, not below -100. Give this or
     /// <paramref name="amount"/>, not both.</param>
     /// <param name="amount">The amount in rand the line rises by, or falls by when negative. Give this or
@@ -239,7 +240,7 @@ public sealed partial class Budget
             return new LineIsCalculatedError(lineId);
         }
 
-        if (!_triggers.Exists(t => t.Id == triggerId))
+        if (!_triggers.Exists(t => t.Id == triggerId) && !proposal.Changes.Any(c => c.NewTriggerId == triggerId))
         {
             return new TriggerNotFoundError(triggerId);
         }
@@ -416,7 +417,7 @@ public sealed partial class Budget
     /// <param name="rentalUnits">The rental units, among those the share names, that exist.</param>
     /// <returns>The staged change, or why it was refused: the budget has no such proposal, or the reasons
     /// <see cref="SetRentalShare"/> gives, other than a frozen month. The line's rental units are added up with the
-    /// proposal's other rental shares counted.</returns>
+    /// proposal's other rental shares and the triggers it moves counted.</returns>
     public Result<ProposalChange, BudgetError> StageRentalShare(
         ProposalId proposalId,
         LineId lineId,
@@ -467,7 +468,7 @@ public sealed partial class Budget
             && c.Month == fromMonth);
         int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
         IEnumerable<ProposalChange> shares = proposal.Changes.Where(c => c.LineId == lineId && c != existing).Append(change);
-        if (!ProposedSharesFit(lineId, shares, firstOpenMonth, Math.Max(fromMonth, firstOpenMonth)))
+        if (!ProposedSharesFit(lineId, shares, firstOpenMonth, Math.Max(fromMonth, firstOpenMonth), TriggerMonthsWith(proposal.Changes, firstOpenMonth)))
         {
             return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
         }
@@ -571,7 +572,8 @@ public sealed partial class Budget
 
     /// <summary>
     /// Takes a change out of a proposal: it leaves the proposal and nothing else. Taking out a new line also takes out
-    /// the changes staged to it, which have nothing left to change, and the percentages that follow it.
+    /// the changes staged to it, which have nothing left to change, and the percentages that follow it. Taking out a new
+    /// trigger also takes out the changes that follow it.
     /// </summary>
     /// <param name="proposalId">The proposal.</param>
     /// <param name="proposalChangeId">The change.</param>
@@ -594,6 +596,10 @@ public sealed partial class Budget
         if (change.NewLineId is { } newLineId)
         {
             proposal.TakeOutLine(newLineId);
+        }
+        else if (change.NewTriggerId is { } newTriggerId)
+        {
+            proposal.TakeOutTrigger(newTriggerId);
         }
         else
         {

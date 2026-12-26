@@ -233,6 +233,15 @@ public sealed class Proposal : IEntity<ProposalId>, IAuditable
     internal void TakeOutLine(LineId lineId) => _changes.RemoveAll(c => c.Target == lineId || c.PercentageBaseLineId == lineId);
 
     /// <summary>
+    /// Takes out a new trigger and every change that follows it. Only the budget calls this.
+    /// </summary>
+    internal void TakeOutTrigger(TriggerId triggerId)
+    {
+        _changes.RemoveAll(c => c.NewTriggerId == triggerId || c.TriggerId == triggerId);
+        MarkWorkedOn();
+    }
+
+    /// <summary>
     /// Takes out every percentage that follows a payslip's gross pay, because the payslip has gone. Only the budget
     /// calls this.
     /// </summary>

@@ -12,7 +12,8 @@ public sealed partial class Budget
 {
     /// <summary>
     /// Commits a proposal: every change in it is applied to the plan from the current month, as one commit, and the
-    /// proposal is deleted with its changes. New lines are added to the plan first, so the changes staged to them land
+    /// proposal is deleted with its changes. New triggers are added and triggers moved and renamed first, one whose month
+    /// has since frozen in the current month. New lines are added to the plan next, so the changes staged to them land
     /// on them. A dated change staged in an earlier month starts in the current month, and of two that both start there
     /// the later month wins, as the preview shows; an event amount or an override staged in a month that has since been
     /// frozen is left out; a yearly change, a seasonal variation and a conditional change are added beside the line's own,
@@ -48,7 +49,34 @@ public sealed partial class Budget
             return problem;
         }
 
-        // New lines first, so the changes that name them have a line to land on
+        // Triggers first, so the changes that follow them have their month. The lines that follow a moved one are
+        // recalculated with the rest
+        Dictionary<TriggerId, TriggerId> newTriggers = [];
+        HashSet<TriggerId> movedTriggers = [];
+        foreach (ProposalChange change in changes)
+        {
+            if (change.Kind == ProposalChangeKind.NewTrigger)
+            {
+                Trigger added = Trigger.Create(Id, change.TriggerName!, Math.Max(change.Month!.Value, firstOpenMonth));
+                _triggers.Add(added);
+                newTriggers[change.NewTriggerId!.Value] = added.Id;
+                AddDomainEvent(new TriggerAddedEvent(Id, added.Id, added.ExpectedMonth));
+            }
+            else if (change.Kind == ProposalChangeKind.TriggerChange)
+            {
+                Trigger trigger = _triggers.Single(t => t.Id == change.TriggerId);
+                int? month = change.Month is { } staged && Math.Max(staged, firstOpenMonth) != trigger.ExpectedMonth
+                    ? Math.Max(staged, firstOpenMonth)
+                    : null;
+                ChangeTrigger(trigger, change.TriggerName == trigger.Name ? null : change.TriggerName, month, currentMonth);
+                if (month is not null)
+                {
+                    movedTriggers.Add(trigger.Id);
+                }
+            }
+        }
+
+        // New lines next, so the changes that name them have a line to land on
         Dictionary<LineId, Line> newLines = [];
         foreach (ProposalChange newLine in changes.Where(c => c.Kind == ProposalChangeKind.NewLine))
         {
@@ -130,15 +158,18 @@ public sealed partial class Budget
                     AddDomainEvent(new LineRentalShareSetEvent(Id, change.LineId!.Value, change.RentalUnitId.Value, shareFrom, change.Percent.Value));
                     break;
                 case ProposalChangeKind.ConditionalChange:
-                    LineFor(change.LineId!.Value).AddConditionalChange(change.TriggerId!.Value, change.Percent, change.Amount);
+                    TriggerId follows = change.TriggerId!.Value;
+                    LineFor(change.LineId!.Value).AddConditionalChange(newTriggers.GetValueOrDefault(follows, follows), change.Percent, change.Amount);
                     break;
             }
         }
 
-        // Each line is replanned after the lines it follows, and the lines that follow a changed one with it
-        List<Line> changed = [.. changes.Select(c => c.Target!.Value).Distinct().Select(LineFor)];
+        // Each line is replanned after the lines it follows, and the lines that follow a changed line or a moved trigger
+        // with it
+        List<Line> changed = [.. changes.Where(c => c.Target is not null).Select(c => c.Target!.Value).Distinct().Select(LineFor)];
+        IEnumerable<Line> moved = _lines.Where(l => l.ConditionalChanges.Any(c => movedTriggers.Contains(c.TriggerId)));
         Dictionary<LineId, IReadOnlyList<PlannedAmount>> written = [];
-        foreach (LineId lineId in Graph().FollowersInOrder([.. changed.Select(l => l.Id)], includeRoots: true))
+        foreach (LineId lineId in Graph().FollowersInOrder([.. changed.Concat(moved).Select(l => l.Id).Distinct()], includeRoots: true))
         {
             written[lineId] = ReplanOne(LineFor(lineId), currentMonth);
         }
@@ -166,8 +197,20 @@ public sealed partial class Budget
         // What a proposal types on a line it gives a percentage to is kept beneath it, as in the plan
         HashSet<LineId> percentages = [.. changes.Where(c => c.Kind == ProposalChangeKind.PercentageChange).Select(c => c.LineId!.Value)];
 
+        HashSet<TriggerId> triggers = [.. _triggers.Select(t => t.Id), .. changes.Where(c => c.NewTriggerId is not null).Select(c => c.NewTriggerId!.Value)];
+
         foreach (ProposalChange change in changes)
         {
+            if (change.TriggerId is { } triggerId && !triggers.Contains(triggerId))
+            {
+                return new TriggerNotFoundError(triggerId);
+            }
+
+            if (change.Kind is ProposalChangeKind.NewTrigger or ProposalChangeKind.TriggerChange)
+            {
+                continue;
+            }
+
             if (change.Kind == ProposalChangeKind.NewLine)
             {
                 if (!_categories.Exists(c => c.Id == change.CategoryId))
@@ -196,22 +239,18 @@ public sealed partial class Budget
                         "A line in the proposal is now an event line, so it has no baseline to change. Take the change out first.");
                 case ProposalChangeKind.EventAmount when lineType != LineType.Event:
                     return new NotAnEventLineError(lineId);
-                case ProposalChangeKind.ConditionalChange when !_triggers.Exists(t => t.Id == change.TriggerId):
-                    return new TriggerNotFoundError(change.TriggerId!.Value);
             }
         }
 
         // The plan's own shares may have changed since these were staged, or one that made room taken out
-        foreach (IGrouping<LineId, ProposalChange> shares in changes
+        Dictionary<TriggerId, int> triggerMonths = TriggerMonthsWith(changes, firstOpenMonth);
+        bool fits = changes
             .Where(c => c.Kind == ProposalChangeKind.RentalShareChange)
-            .GroupBy(c => c.LineId!.Value))
-        {
-            if (!ProposedSharesFit(shares.Key, shares, firstOpenMonth, firstOpenMonth))
-            {
-                return new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
-            }
-        }
+            .GroupBy(c => c.LineId!.Value)
+            .All(shares => ProposedSharesFit(shares.Key, shares, firstOpenMonth, firstOpenMonth, triggerMonths));
 
-        return null;
+        return fits && MovedSharesFit(changes, firstOpenMonth)
+            ? null
+            : new InvalidRentalShareError("A line's rental shares can't add up to more than 100 percent in any month.");
     }
 }
