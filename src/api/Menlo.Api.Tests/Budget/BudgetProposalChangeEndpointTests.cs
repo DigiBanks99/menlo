@@ -296,6 +296,20 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
             (Override(s.Water.Id, 13, 100m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
             (Override(s.Water.Id, 9, -5m), HttpStatusCode.BadRequest, "Budget.InvalidOverride"),
             (Override(stranger, 9, 100m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (Yearly(null, 9, percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Yearly(s.Water.Id, null, percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Yearly(s.Water.Id, 13, percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (Yearly(s.Water.Id, 4, percent: 10m), HttpStatusCode.UnprocessableEntity, "Budget.YearlyChangeMonthFrozen"),
+            (Yearly(s.Water.Id, 9), HttpStatusCode.BadRequest, "Budget.InvalidYearlyChange"),
+            (Yearly(s.Water.Id, 9, percent: 10m, amount: 50m), HttpStatusCode.BadRequest, "Budget.InvalidYearlyChange"),
+            (Yearly(stranger, 9, percent: 10m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
+            (Seasonal(null, [9], percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidProposalChange"),
+            (Seasonal(s.Water.Id, null, percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidSeasonalVariation"),
+            (Seasonal(s.Water.Id, [9, 9], percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidSeasonalVariation"),
+            (Seasonal(s.Water.Id, [0], percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidMonth"),
+            (Seasonal(s.Water.Id, [1, 4], percent: 10m), HttpStatusCode.UnprocessableEntity, "Budget.SeasonalVariationMonthsFrozen"),
+            (Seasonal(s.Service.Id, [9], percent: 10m), HttpStatusCode.BadRequest, "Budget.InvalidSeasonalVariation"),
+            (Seasonal(stranger, [9], percent: 10m), HttpStatusCode.NotFound, "Budget.LineNotFound"),
             (Conditional(s.Water.Id, s.School.Id), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
             (Conditional(s.Water.Id, s.School.Id, percent: 10m, amount: 50m), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
             (Conditional(s.Water.Id, s.School.Id, percent: -101m), HttpStatusCode.BadRequest, "Budget.InvalidConditionalChange"),
@@ -416,6 +430,49 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
         water.MonthLayers.ShouldNotBeNull()[8].CalculatedAmount.ShouldBe(500m);
         commit.StatusCode.ShouldBe(HttpStatusCode.OK);
         committed.Overrides.ShouldHaveSingleItem().ShouldSatisfyAllConditions(o => o.Month.ShouldBe(9), o => o.Amount.Amount.ShouldBe(900m));
+        committed.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)
+            .ShouldBe(water.Months.Skip(12 - committed.PlannedAmounts.Count));
+    }
+
+    [Test]
+    public async Task AYearlyChangeAndASeasonalVariationAreStagedPreviewedAndCommitted()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup s = await SetUpAsync(factory, client, year);
+        PlanDto planBefore = await GetPlanAsync(client, year);
+
+        HttpResponseMessage response = await StageAsync(client, year, s.Proposal.Id, Yearly(s.Water.Id, 9, percent: 10m));
+        ProposalChangeDto yearly = (await response.Content.ReadFromJsonAsync<ProposalChangeDto>(Json, Cancellation)).ShouldNotBeNull();
+        ProposalChangeDto seasonal = await StagedAsync(client, year, s.Proposal.Id, Seasonal(s.Water.Id, [12, 2, 6], amount: 40m));
+        ProposalDto listed = await ListedAsync(client, year, s.Proposal.Id);
+        PlanDto planAfter = await GetPlanAsync(client, year);
+        PlanDto preview = (await client.GetFromJsonAsync<PlanDto>(
+            $"/api/budgets/{year}/plan?proposals={s.Proposal.Id}", Json, Cancellation)).ShouldNotBeNull();
+        HttpResponseMessage commit = await client.PostAsync($"/api/budgets/{year}/proposals/{s.Proposal.Id}/commit", null, Cancellation);
+        Line committed = await StoredLineAsync(factory, year, s.Water.Id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        yearly.ShouldSatisfyAllConditions(
+            c => c.Kind.ShouldBe(ProposalChangeKind.YearlyChange),
+            c => c.Month.ShouldBe(9),
+            c => c.Percent.ShouldBe(10m),
+            c => c.Amount.ShouldBeNull(),
+            c => c.Months.ShouldBeNull());
+        listed.Changes.ShouldNotBeNull().Count.ShouldBe(2);
+        listed.Changes[0].ShouldBe(yearly);
+        listed.Changes[1].ShouldSatisfyAllConditions(
+            c => c.Id.ShouldBe(seasonal.Id),
+            c => c.Kind.ShouldBe(ProposalChangeKind.SeasonalVariation),
+            c => c.Months.ShouldBe([2, 6, 12]),
+            c => c.Amount.ShouldBe(40m));
+        planAfter.ShouldBe(planBefore, new PlanComparer());
+        PlanLineDto water = preview.Categories.SelectMany(c => c.Lines).Single(l => l.Id == s.Water.Id);
+        water.Months.ShouldBe([0m, 0m, 0m, 0m, 500m, 540m, 500m, 500m, 550m, 550m, 550m, 590m]);
+        commit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        committed.YearlyChanges.ShouldHaveSingleItem().FromMonth.ShouldBe(9);
+        committed.SeasonalVariations.ShouldHaveSingleItem().Months.ShouldBe([2, 6, 12]);
         committed.PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)
             .ShouldBe(water.Months.Skip(12 - committed.PlannedAmounts.Count));
     }
@@ -686,6 +743,12 @@ public sealed class BudgetProposalChangeEndpointTests(PostgresApiFixture fixture
 
     private static StageProposalChangeRequest Override(Guid? lineId, int? month, decimal? amount) =>
         new(ProposalChangeKind.Override, lineId, month, amount);
+
+    private static StageProposalChangeRequest Yearly(Guid? lineId, int? month, decimal? percent = null, decimal? amount = null) =>
+        new(ProposalChangeKind.YearlyChange, lineId, month, amount, percent);
+
+    private static StageProposalChangeRequest Seasonal(Guid? lineId, int[]? months, decimal? percent = null, decimal? amount = null) =>
+        new(ProposalChangeKind.SeasonalVariation, lineId, Amount: amount, Percent: percent, Months: months);
 
     private static StageProposalChangeRequest Conditional(Guid? lineId, Guid? triggerId, decimal? percent = null, decimal? amount = null) =>
         new(ProposalChangeKind.ConditionalChange, lineId, Amount: amount, Percent: percent, TriggerId: triggerId);

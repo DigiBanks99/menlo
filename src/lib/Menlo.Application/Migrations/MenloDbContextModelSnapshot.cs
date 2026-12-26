@@ -860,6 +860,10 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("month");
 
+                    b.PrimitiveCollection<int[]>("Months")
+                        .HasColumnType("integer[]")
+                        .HasColumnName("months");
+
                     b.Property<decimal?>("Percent")
                         .HasPrecision(9, 4)
                         .HasColumnType("numeric(9,4)")
@@ -918,6 +922,8 @@ namespace Menlo.Application.Migrations
 
                     b.ToTable("proposal_changes", "budget", t =>
                         {
+                            t.HasCheckConstraint("ck_proposal_changes_has_months", "months IS NULL OR cardinality(months) > 0");
+
                             t.HasCheckConstraint("ck_proposal_changes_month", "month IS NULL OR month BETWEEN 1 AND 12");
 
                             t.HasCheckConstraint("ck_proposal_changes_percent_or_amount", "percent IS NULL OR amount IS NULL");

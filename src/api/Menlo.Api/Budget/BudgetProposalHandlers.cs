@@ -420,11 +420,13 @@ public sealed class BudgetProposalHandlers(
             ProposalChangeKind.DatedChange => StageDatedChange(budget, id, request),
             ProposalChangeKind.EventAmount => StageEventAmount(budget, id, request),
             ProposalChangeKind.Override => StageOverride(budget, id, request),
+            ProposalChangeKind.YearlyChange => StageYearlyChange(budget, id, request),
+            ProposalChangeKind.SeasonalVariation => StageSeasonalVariation(budget, id, request),
             ProposalChangeKind.ConditionalChange => StageConditionalChange(budget, id, request),
             ProposalChangeKind.PayersChange => await StagePayersChangeAsync(budget, id, request, cancellationToken),
             ProposalChangeKind.NewLine => await StageNewLineAsync(budget, id, request, cancellationToken),
             _ => new InvalidProposalChangeError(
-                "A change is a datedChange, an eventAmount, an override, a conditionalChange, a payersChange or a newLine.")
+                "A change is a datedChange, an eventAmount, an override, a yearlyChange, a seasonalVariation, a conditionalChange, a payersChange or a newLine.")
         };
 
     private Task<BudgetAggregate?> FindAsync(int year, CancellationToken cancellationToken) =>
@@ -480,6 +482,49 @@ public sealed class BudgetProposalHandlers(
             new LineId(request.LineId!.Value),
             request.Month!.Value,
             Rand(request.Amount!.Value),
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+    }
+
+    private Result<ProposalChange, BudgetError> StageYearlyChange(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (request.LineId is not { } lineId)
+        {
+            return new InvalidProposalChangeError("A yearly change needs a lineId.");
+        }
+
+        if (request.Month is not { } month)
+        {
+            return new InvalidProposalChangeError("A yearly change needs a month.");
+        }
+
+        return budget.StageYearlyChange(
+            proposalId,
+            new LineId(lineId),
+            month,
+            request.Percent,
+            request.Amount is { } amount ? Rand(amount) : null,
+            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+    }
+
+    private Result<ProposalChange, BudgetError> StageSeasonalVariation(
+        BudgetAggregate budget,
+        ProposalId proposalId,
+        StageProposalChangeRequest request)
+    {
+        if (request.LineId is not { } lineId)
+        {
+            return new InvalidProposalChangeError("A seasonal variation needs a lineId.");
+        }
+
+        return budget.StageSeasonalVariation(
+            proposalId,
+            new LineId(lineId),
+            request.Months ?? [],
+            request.Percent,
+            request.Amount is { } amount ? Rand(amount) : null,
             BudgetCalendar.CurrentMonth(time.GetUtcNow()));
     }
 
@@ -606,7 +651,8 @@ public sealed class BudgetProposalHandlers(
         change.Kind == ProposalChangeKind.NewLine ? ToProposedLine(change) : null,
         change.Kind == ProposalChangeKind.PayersChange
             ? [.. change.Payers.Select(payer => new PayerDto(payer.UserId.Value, payer.Percent))]
-            : null);
+            : null,
+        change.Months);
 
     private static ProposedLineDto ToProposedLine(ProposalChange change) => new(
         change.CategoryId!.Value.Value,

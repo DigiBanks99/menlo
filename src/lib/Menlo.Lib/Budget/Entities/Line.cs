@@ -1107,9 +1107,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <summary>
     /// Adds a yearly change. Only the budget calls this, once it has checked its rules.
     /// </summary>
-    internal YearlyChange AddYearlyChange(int fromMonth, decimal? percent, Money? amount)
+    internal YearlyChange AddYearlyChange(YearlyChangeId id, int fromMonth, decimal? percent, Money? amount)
     {
-        YearlyChange yearly = new(YearlyChangeId.NewId(), fromMonth, percent, amount);
+        YearlyChange yearly = new(id, fromMonth, percent, amount);
         _yearlyChanges.Add(yearly);
         return yearly;
     }
@@ -1117,9 +1117,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <summary>
     /// Adds a seasonal variation. Only the budget calls this, once it has checked its rules.
     /// </summary>
-    internal SeasonalVariation AddSeasonalVariation(IEnumerable<int> months, int appliesFromMonth, decimal? percent, Money? amount)
+    internal SeasonalVariation AddSeasonalVariation(SeasonalVariationId id, IEnumerable<int> months, int appliesFromMonth, decimal? percent, Money? amount)
     {
-        SeasonalVariation variation = new(SeasonalVariationId.NewId(), [.. months], appliesFromMonth, percent, amount);
+        SeasonalVariation variation = new(id, [.. months], appliesFromMonth, percent, amount);
         _seasonalVariations.Add(variation);
         return variation;
     }

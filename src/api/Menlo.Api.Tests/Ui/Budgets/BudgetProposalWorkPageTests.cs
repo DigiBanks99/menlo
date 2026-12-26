@@ -643,35 +643,60 @@ public sealed class BudgetProposalWorkPageTests(PostgresApiFixture fixture) : Te
             .ShouldBe([ProposalChangeKind.NewLine, ProposalChangeKind.PayersChange, ProposalChangeKind.Override]);
     }
 
-    // ---- Saves a proposal can't hold are refused ----
-
     [Test]
-    [Arguments("yearly", "A yearly change")]
-    [Arguments("seasonal", "A seasonal variation")]
-    public async Task ASaveAProposalCantHoldIsRefusedAndThePlanStaysAsItIs(string kind, string what)
+    [Arguments("yearly", ProposalChangeKind.YearlyChange)]
+    [Arguments("seasonal", ProposalChangeKind.SeasonalVariation)]
+    public async Task AChangeThatComesBackEveryYearIsStagedAndShowsInItsMonths(string kind, ProposalChangeKind staged)
     {
         await using Setup setup = await SetupAsync();
-        PlanLineDto before = await setup.LineAsync(setup.Rates);
+        PlanDto before = await setup.PlanAsync();
         await setup.WorkAsync(setup.Proposal);
-        KeyValuePair<string, string>[] form = kind switch
-        {
-            "yearly" => [new("fromMonth", "9"), new("kind", "percent"), new("value", "10")],
-            _ => [new("months", "12"), new("kind", "percent"), new("value", "10")]
-        };
+        bool yearly = kind == "yearly";
+        KeyValuePair<string, string>[] form = yearly
+            ? [new("fromMonth", "11"), new("kind", "percent"), new("value", "10")]
+            : [new("months", "11"), new("months", "12"), new("months", "2"), new("kind", "amount"), new("value", "100.00")];
 
         HttpResponseMessage saved = await setup.Client.HtmxAsync(HttpMethod.Post, setup.AdjustUrl(kind), form);
-        IHtmlDocument page = await saved.DocumentAsync();
-        PlanLineDto after = await setup.LineAsync(setup.Rates);
+        IHtmlDocument page = await setup.PageAsync("&panel=proposals");
 
-        saved.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
-        page.ByTestId("budget-adjust-form-error").TextContent
-            .ShouldContain($"{what} can't go into a proposal. Stop working on New school to save it to the plan.");
-        after.Months.ShouldBe(before.Months);
-        (after.YearlyChanges ?? []).ShouldBeEmpty();
-        (after.SeasonalVariations ?? []).ShouldBeEmpty();
-        (after.MonthLayers ?? []).ShouldAllBe(month => month.CalculatedAmount == null);
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Toast(saved).ShouldBe(yearly
+            ? $"Staged a yearly change on Rates from November {setup.Year} into New school."
+            : "Staged a seasonal variation on Rates in February, November and December into New school.");
+        Raised(saved, "budget-changed").ShouldBeTrue();
+        (await setup.ChangesAsync()).ShouldHaveSingleItem().Kind.ShouldBe(staged);
+        JsonSerializer.Serialize(await setup.PlanAsync()).ShouldBe(JsonSerializer.Serialize(before));
+        IElement[] amounts = [.. LineRow(page, "Rates").QuerySelectorAll("[data-testid='budget-line-amount']")];
+        Plain(amounts[10].ByTestId("budget-line-now").TextContent).ShouldContain("1 100.00");
+        Plain(amounts[11].ByTestId("budget-line-now").TextContent).ShouldContain("1 100.00");
+        amounts.Take(10).ShouldAllBe(cell => cell.FindByTestId("budget-line-was") == null);
+        Plain(page.ByTestId("budget-proposal-change-text").TextContent).ShouldContain(yearly
+            ? "Rates: +10% every year from November"
+            : "Rates: +R 100.00 in February, November and December every year");
+    }
+
+    [Test]
+    [Arguments("yearly", "3", "fromMonth", "error-adjust-yearly-month")]
+    [Arguments("seasonal", "3", "months", "error-adjust-seasonal-months")]
+    public async Task ARefusedChangeEveryYearStaysInTheFormAndStagesNothing(string kind, string month, string field, string error)
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.WorkAsync(setup.Proposal);
+
+        HttpResponseMessage frozen = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl(kind), [new(field, month), new("kind", "percent"), new("value", "10")]);
+        HttpResponseMessage tooLow = await setup.Client.HtmxAsync(
+            HttpMethod.Post, setup.AdjustUrl(kind), [new(field, "9"), new("kind", "percent"), new("value", "-150")]);
+        IHtmlDocument form = await frozen.DocumentAsync();
+
+        frozen.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        tooLow.StatusCode.ShouldBe(HttpStatusCode.UnprocessableContent);
+        form.ByTestId(error).TextContent.ShouldNotBeNullOrWhiteSpace();
+        ((IHtmlInputElement)form.ByTestId($"adjust-{kind}-value")).Value.ShouldBe("10");
         (await setup.ChangesAsync()).ShouldBeEmpty();
     }
+
+    // ---- Saves a proposal can't hold are refused ----
 
     [Test]
     public async Task RemovingAnOverrideWhileWorkingIsRefusedAndTheOverrideStays()

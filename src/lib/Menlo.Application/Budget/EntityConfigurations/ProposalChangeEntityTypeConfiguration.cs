@@ -24,6 +24,7 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
         {
             table.HasCheckConstraint("ck_proposal_changes_percent_or_amount", "percent IS NULL OR amount IS NULL");
             table.HasCheckConstraint("ck_proposal_changes_month", "month IS NULL OR month BETWEEN 1 AND 12");
+            table.HasCheckConstraint("ck_proposal_changes_has_months", "months IS NULL OR cardinality(months) > 0");
         });
 
         builder.HasKey(change => change.Id);
@@ -46,6 +47,10 @@ public sealed class ProposalChangeEntityTypeConfiguration : IEntityTypeConfigura
             .IsRequired(false);
 
         builder.Property(change => change.Month)
+            .IsRequired(false);
+
+        builder.Property(change => change.Months)
+            .HasField("_months")
             .IsRequired(false);
 
         builder.Property(change => change.Amount)

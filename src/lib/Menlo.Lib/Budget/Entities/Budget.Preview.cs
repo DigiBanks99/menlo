@@ -156,20 +156,22 @@ public sealed partial class Budget
             line.Changes,
             line.ConditionalChanges,
             line.LineType == LineType.Event ? line.EventAmounts : null,
-            line.Overrides);
+            line.Overrides,
+            line.YearlyChanges,
+            line.SeasonalVariations);
         LineLayers proposed = WithChanges(stored, changes, firstOpenMonth);
         IReadOnlyList<PlannedMonth> open = WorkedOut(line, amountOf) is { } workedOut
             ? PlanWorkedOut(workedOut, proposed.Overrides, firstOpenMonth)
             : PlanCalculator.Calculate(
                 proposed.Changes,
-                line.YearlyChanges,
+                proposed.YearlyChanges,
                 proposed.ConditionalChanges,
                 triggerMonths,
                 proposed.Overrides,
                 proposed.EventAmounts,
                 Year,
                 currentMonth,
-                line.SeasonalVariations);
+                proposed.SeasonalVariations);
         HashSet<int> changed = [.. changes.Where(c => !c.ChangesPayers).SelectMany(c => c.MonthsChanged(firstOpenMonth, triggerMonths))];
 
         List<PreviewedMonth> months = [];
@@ -187,13 +189,13 @@ public sealed partial class Budget
                 layers.Overrides.Any(o => o.Month == month) ? beneath : null,
                 PlanCalculator.LayersFor(
                     layers.Changes,
-                    line.YearlyChanges,
+                    layers.YearlyChanges,
                     layers.ConditionalChanges,
                     triggerMonths,
                     layers.Overrides,
                     layers.EventAmounts,
                     month,
-                    line.SeasonalVariations,
+                    layers.SeasonalVariations,
                     percentage: planned is not null && line.Percentage is not null),
                 changed.Contains(month) || amount != storedAmount));
         }
@@ -283,16 +285,17 @@ public sealed partial class Budget
         LineId id = newLine.NewLineId!.Value;
         LineType lineType = newLine.LineType!.Value;
         List<ProposalChange> changes = [.. proposal.Changes.Where(c => c.LineId == id)];
-        LineLayers proposed = WithChanges(new LineLayers([], [], lineType == LineType.Event ? [] : null, []), changes, firstOpenMonth);
+        LineLayers proposed = WithChanges(new LineLayers([], [], lineType == LineType.Event ? [] : null, [], [], []), changes, firstOpenMonth);
         IReadOnlyList<PlannedMonth> open = PlanCalculator.Calculate(
             proposed.Changes,
-            [],
+            proposed.YearlyChanges,
             proposed.ConditionalChanges,
             triggerMonths,
             proposed.Overrides,
             proposed.EventAmounts,
             Year,
-            currentMonth);
+            currentMonth,
+            proposed.SeasonalVariations);
 
         // A new line is all proposal: every open month is new, and a frozen month plans nothing
         List<PreviewedMonth> months = [];
@@ -306,7 +309,15 @@ public sealed partial class Budget
                 planned is not null && proposed.Overrides.Any(o => o.Month == month) ? planned.CalculatedAmount : null,
                 planned is null
                     ? []
-                    : PlanCalculator.LayersFor(proposed.Changes, [], proposed.ConditionalChanges, triggerMonths, proposed.Overrides, proposed.EventAmounts, month),
+                    : PlanCalculator.LayersFor(
+                        proposed.Changes,
+                        proposed.YearlyChanges,
+                        proposed.ConditionalChanges,
+                        triggerMonths,
+                        proposed.Overrides,
+                        proposed.EventAmounts,
+                        month,
+                        proposed.SeasonalVariations),
                 planned is not null));
         }
 
@@ -337,11 +348,14 @@ public sealed partial class Budget
 
     // The stored layers a proposal changes, with its changes on top and nothing stored touched: a dated change at the
     // month a commit would start it in, replacing one stored there, an event amount or an override replacing the
-    // month's, and a conditional change beside the stored ones
+    // month's, and a yearly change, a seasonal variation or a conditional change beside the stored ones. A yearly change
+    // and a seasonal variation keep the change's ID, as they do at commit, so both apply them in the same order
     private static LineLayers WithChanges(LineLayers stored, IEnumerable<ProposalChange> changes, int firstOpenMonth)
     {
         Dictionary<int, DatedChange> dated = stored.Changes.ToDictionary(c => c.Month, c => new DatedChange(c.Month, c.Amount));
         List<ConditionalChange> conditional = [.. stored.ConditionalChanges];
+        List<YearlyChange> yearly = [.. stored.YearlyChanges];
+        List<SeasonalVariation> seasonal = [.. stored.SeasonalVariations];
         Dictionary<int, Override> overrides = stored.Overrides.ToDictionary(o => o.Month, o => new Override(o.Month, o.Amount));
         Dictionary<int, EventAmount>? events = stored.EventAmounts?.ToDictionary(e => e.Month, e => new EventAmount(e.Month, e.Amount));
 
@@ -364,6 +378,21 @@ public sealed partial class Budget
                 case ProposalChangeKind.Override when change.Month >= firstOpenMonth:
                     overrides[change.Month!.Value] = new Override(change.Month.Value, change.Amount!.Value);
                     break;
+                case ProposalChangeKind.YearlyChange:
+                    yearly.Add(new YearlyChange(
+                        new YearlyChangeId(change.Id.Value),
+                        Math.Max(change.Month!.Value, firstOpenMonth),
+                        change.Percent,
+                        change.Amount));
+                    break;
+                case ProposalChangeKind.SeasonalVariation when change.Months!.Any(month => month >= firstOpenMonth):
+                    seasonal.Add(new SeasonalVariation(
+                        new SeasonalVariationId(change.Id.Value),
+                        change.Months!,
+                        firstOpenMonth,
+                        change.Percent,
+                        change.Amount));
+                    break;
                 case ProposalChangeKind.ConditionalChange:
                     conditional.Add(new ConditionalChange(
                         ConditionalChangeId.NewId(),
@@ -374,12 +403,14 @@ public sealed partial class Budget
             }
         }
 
-        return new LineLayers([.. dated.Values], conditional, events?.Values.ToList(), [.. overrides.Values]);
+        return new LineLayers([.. dated.Values], conditional, events?.Values.ToList(), [.. overrides.Values], yearly, seasonal);
     }
 
     private sealed record LineLayers(
         IReadOnlyCollection<DatedChange> Changes,
         IReadOnlyCollection<ConditionalChange> ConditionalChanges,
         IReadOnlyCollection<EventAmount>? EventAmounts,
-        IReadOnlyCollection<Override> Overrides);
+        IReadOnlyCollection<Override> Overrides,
+        IReadOnlyCollection<YearlyChange> YearlyChanges,
+        IReadOnlyCollection<SeasonalVariation> SeasonalVariations);
 }

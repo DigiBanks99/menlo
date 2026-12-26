@@ -24,5 +24,11 @@ public enum ProposalChangeKind
     PayersChange = 5,
 
     /// <summary>A line's amount in one month only, on top of what its plan works out.</summary>
-    Override = 6
+    Override = 6,
+
+    /// <summary>A rise or fall in a line's amount from a month onwards, planned again every year.</summary>
+    YearlyChange = 7,
+
+    /// <summary>A rise or fall in a line's amount in chosen months only, the same ones every year.</summary>
+    SeasonalVariation = 8
 }
