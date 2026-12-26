@@ -247,7 +247,7 @@ Fixtures that start a container are shared with `[ClassDataSource<T>(Shared = Sh
 | `PostgresApiFixture` | Api | Migrated database (or `MENLO_TEST_POSTGRES`) and `CreateFactory` for a signed-in host |
 | `UserApiFixture` | Api | Migrated database, `Services` for seeding, `CreateFactory(userId, email, …)` for a signed-in host |
 | `UserPersistenceFixture` | Api | Migrated database, `Services` and `Clock`, with no web host |
-| `PersistenceFixture` | Application | Migrated database, `Services` and `Clock` |
+| `PersistenceFixture` | Application | Migrated database, `Services` and `Clock`. It holds one budget per year, so a test takes its years from `TakeYears()` |
 | `InterceptorPersistenceFixture` | Application | Unmigrated database, a host with interceptors, the connection string and `Clock` |
 
 TUnit runs tests in parallel, including tests in the same class. Each fixture's classes also carry `[NotInParallel("<fixture group>")]`, so tests that share a fixture run one at a time, as they did under xUnit. Keep that attribute when you add a class to a fixture group. In tests without a shared fixture, give each test its own state.

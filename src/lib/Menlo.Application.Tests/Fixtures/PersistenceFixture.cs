@@ -17,6 +17,8 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
         .Build();
 
+    private int _nextYear = 3000;
+
     /// <summary>The Entra tenant the app under test signs people in from.</summary>
     public const string TenantId = "test-tenant-id";
 
@@ -24,6 +26,14 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
 
     /// <summary>The app's clock. It stands still unless a test moves it.</summary>
     public FakeTimeProvider Clock { get; } = new(TestClock.Start);
+
+    /// <summary>
+    /// Takes budget years no other test gets. The test session shares this database, and it holds one budget per year, so
+    /// every test that saves a budget, or needs a year with none, takes its years from here.
+    /// </summary>
+    /// <param name="count">How many years in a row to take: more than one for a test that copies a budget to next year.</param>
+    /// <returns>The first of the years.</returns>
+    public int TakeYears(int count = 1) => Interlocked.Add(ref _nextYear, count) - count;
 
     public async Task InitializeAsync()
     {
@@ -36,7 +46,8 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
 
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ConnectionStrings:menlo"] = $"{_container.GetConnectionString()};SSL Mode=Disable",
+            // The error detail names the row a failed save clashed with, and the rows here are only test data
+            ["ConnectionStrings:menlo"] = $"{_container.GetConnectionString()};SSL Mode=Disable;Include Error Detail=true",
             ["AzureAd:TenantId"] = TenantId
         });
 

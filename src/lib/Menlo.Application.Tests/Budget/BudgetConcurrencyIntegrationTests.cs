@@ -22,13 +22,7 @@ namespace Menlo.Application.Tests.Budget;
 [NotInParallel("Persistence")]
 public sealed class BudgetConcurrencyIntegrationTests(PersistenceFixture fixture)
 {
-    // The database is shared by the whole test session and holds one budget per year, so each test takes years no
-    // other test uses
-    private static int _lastYear = Random.Shared.Next(6000, 9000);
-
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
-
-    private static int UnusedYear() => Interlocked.Increment(ref _lastYear);
 
     [Test]
     public async Task TwoCategoriesWithTheSameNameAreAddedAtOnce()
@@ -75,7 +69,7 @@ public sealed class BudgetConcurrencyIntegrationTests(PersistenceFixture fixture
     [Test]
     public async Task ACategoryIsMovedUnderAnotherWhileASubcategoryIsAddedToIt()
     {
-        int year = UnusedYear();
+        int year = fixture.TakeYears();
         BudgetAggregate seed = BudgetAggregate.Create(year).Value;
         Category home = seed.AddCategory("Home", parentId: null).Value;
         Category school = seed.AddCategory("School", parentId: null).Value;
@@ -101,7 +95,7 @@ public sealed class BudgetConcurrencyIntegrationTests(PersistenceFixture fixture
     public async Task ALineIsChangedWhileTheBudgetChangesUnderIt()
     {
         User wilma = await SaveUserAsync();
-        int year = UnusedYear();
+        int year = fixture.TakeYears();
         BudgetAggregate seed = BudgetAggregate.Create(year).Value;
         Category water = seed.AddCategory("Water", parentId: null).Value;
         Line line = seed.AddLine(
@@ -204,7 +198,7 @@ public sealed class BudgetConcurrencyIntegrationTests(PersistenceFixture fixture
 
     private async Task<int> SavedBudgetAsync()
     {
-        int year = UnusedYear();
+        int year = fixture.TakeYears();
         await SaveAsync(BudgetAggregate.Create(year).Value);
         return year;
     }
