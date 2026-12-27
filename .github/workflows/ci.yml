@@ -20,6 +20,7 @@ jobs:
       backend: ${{ steps.changes.outputs.backend }}
       format: ${{ steps.changes.outputs.format }}
       hooks: ${{ steps.changes.outputs.hooks }}
+      offsite: ${{ steps.changes.outputs.offsite }}
       docs: ${{ steps.changes.outputs.docs }}
       image: ${{ steps.changes.outputs.image }}
     steps:
@@ -71,6 +72,13 @@ jobs:
             echo "hooks=true" >> "$GITHUB_OUTPUT"
           else
             echo "hooks=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Off-VM backup script detection
+          if echo "$CHANGED_FILES" | grep -qE '^(deployment/offsite-backup\.sh|deployment/tests/|\.github/workflows/ci\.yml)'; then
+            echo "offsite=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "offsite=false" >> "$GITHUB_OUTPUT"
           fi
 
           # Docs detection
@@ -132,6 +140,23 @@ jobs:
 
       - name: Test git-guard
         run: bash .github/hooks/tests/git-guard.tests.sh
+
+  offsite-backup-tests:
+    name: Off-VM Backup - Tests
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.offsite == 'true'
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Keep the image in step with db-offsite in cd.yml
+      - name: Test offsite-backup.sh
+        run: docker run --rm -v "$PWD/deployment:/deployment:ro" --entrypoint sh restic/restic:0.18.1 /deployment/tests/offsite-backup.tests.sh
 
   backend-tests:
     name: Backend - Build and Test (${{ matrix.shard }})
@@ -432,7 +457,7 @@ jobs:
     # Keep the job name in sync with the ruleset, and keep `if: always()` so path-filtered skips still report.
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [detect-changes, backend-format, hook-tests, backend-tests, backend-coverage, backend-security, docs-validation, container-image]
+    needs: [detect-changes, backend-format, hook-tests, offsite-backup-tests, backend-tests, backend-coverage, backend-security, docs-validation, container-image]
     if: always()
 
     steps:
