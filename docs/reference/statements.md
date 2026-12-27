@@ -79,7 +79,7 @@ Anything else in the table, such as a line with no date or an amount of zero, is
 
 A merchant is known by its `MerchantKey`: the description in lower case, without digits and punctuation. The payment's member is the statement's, and its note is the description unless the member changes it.
 
-The lines offered are those that take payments, so a salary goes on its payslip's net pay line. A row dated in a year with no budget says so and waits until there is one.
+The lines offered are those that take payments, so a salary goes on its payslip's net pay line. A row dated in a year with no budget says so and waits until there is one. Above the list the page says which years have no budget, or a budget with no lines that suit the rows, and links to them.
 
 **Rows imported before** are set aside as `AlreadyImported` when a statement is uploaded, or when its days are set. They are counted, not listed. Rows are alike when their date, direction, amount and merchant agree. They are compared with the member's other statements of the same layout whose days overlap: if one of those holds two alike and this one holds three, one is offered. Discarding a statement offers the rows it had set aside on others again, unless another statement still holds them. A row stays decided when its payment is removed.
 

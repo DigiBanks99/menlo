@@ -108,6 +108,19 @@ public static class StatementsPresentation
         _ => $"{Number(count)} rows still need you and stay here."
     };
 
+    /// <summary>Why rows of a year have nowhere to go: it has no budget, or a budget with nothing that suits them.</summary>
+    public static string BudgetGap(int year, bool hasBudget, bool isIncome, int count)
+    {
+        string rows = count == 1 ? "1 row has" : $"{Number(count)} rows have";
+
+        return hasBudget
+            ? $"Your {Number(year)} budget has no {(isIncome ? "income" : "expense")} lines yet, so {rows} nowhere to go. Add the lines you need, then come back."
+            : $"There is no {Number(year)} budget yet, so {rows} nowhere to go. Create it, then come back.";
+    }
+
+    /// <summary>The link to a year's budget.</summary>
+    public static string OpenBudget(int year) => $"Open the {Number(year)} budget";
+
     /// <summary>A category that is picked because no line of it fits.</summary>
     public static string Unsorted(string category) => $"{category} (unsorted)";
 

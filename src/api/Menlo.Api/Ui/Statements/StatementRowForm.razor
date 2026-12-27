@@ -28,6 +28,10 @@
                                        hx-trigger="change" hx-vals='{"changed":"kind"}' data-testid="statement-row-kind" @attributes="Refresh" />
                         </MnlFormField>
                     }
+                    @if (Model.HasNowhereToGo)
+                    {
+                        <MnlAlert Tone="MnlTone.Warning" data-testid="statement-row-nowhere">This year's budget has no lines this can go on yet. Add one to the budget first.</MnlAlert>
+                    }
                     @for (int index = 0; index < Model.Splits.Count; index++)
                     {
                         int position = index;

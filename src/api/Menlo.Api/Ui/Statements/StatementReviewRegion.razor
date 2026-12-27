@@ -46,8 +46,15 @@
     {
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-done">@done</MnlText>
     }
+    @foreach (StatementBudgetGap gap in Model.BudgetGaps)
+    {
+        <MnlAlert Tone="MnlTone.Warning" data-testid="statement-budget-gap">
+            @($"{gap.Text} ")<a href="@gap.Url" data-testid="statement-budget-link">@gap.Link</a>
+        </MnlAlert>
+    }
     @if (Model.Bar is { } bar)
     {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-guide">@StatementPageModel.Guide</MnlText>
         <StatementBar Model="bar" />
     }
 

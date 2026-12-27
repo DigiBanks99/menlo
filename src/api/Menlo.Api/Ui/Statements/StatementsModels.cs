@@ -38,6 +38,9 @@ public static class StatementsUrls
 
     /// <summary>Where a row that couldn't be read is marked as seen.</summary>
     public static string RowSeen(Guid id, int position) => $"{Row(id, position)}/seen";
+
+    /// <summary>A year's budget, where the lines its rows go on are added.</summary>
+    public static string Budget(int year) => $"/budgets?year={year.ToString(CultureInfo.InvariantCulture)}";
 }
 
 /// <summary>

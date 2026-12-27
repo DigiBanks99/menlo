@@ -178,6 +178,14 @@ public sealed record StatementBarModel(string Version, string Token, string Conf
 public sealed record StatementRowSavedModel(StatementRowModel Row, StatementBarModel Bar);
 
 /// <summary>
+/// A year's budget that rows of a statement can't go on yet.
+/// </summary>
+/// <param name="Text">What is missing.</param>
+/// <param name="Link">What the link says.</param>
+/// <param name="Url">The budget's address.</param>
+public sealed record StatementBudgetGap(string Text, string Link, string Url);
+
+/// <summary>
 /// A statement's page.
 /// </summary>
 /// <param name="Url">The page's address.</param>
@@ -188,6 +196,7 @@ public sealed record StatementRowSavedModel(StatementRowModel Row, StatementBarM
 /// <param name="Unread">How many rows couldn't be read, in words, or null when all were.</param>
 /// <param name="HasGaps">Whether a balance somewhere doesn't follow from the row before.</param>
 /// <param name="Problem">Why a confirm was refused, or null.</param>
+/// <param name="BudgetGaps">The budgets with nowhere to put some of the rows still to decide.</param>
 /// <param name="Bar">What confirming does, or null when there is nothing to confirm yet or any more.</param>
 /// <param name="Done">What was decided so far, in words, or null for nothing.</param>
 /// <param name="IsFinished">Whether every row is decided.</param>
@@ -205,6 +214,7 @@ public sealed record StatementPageModel(
     string? Unread,
     bool HasGaps,
     string? Problem,
+    IReadOnlyList<StatementBudgetGap> BudgetGaps,
     StatementBarModel? Bar,
     string? Done,
     bool IsFinished,
@@ -216,6 +226,9 @@ public sealed record StatementPageModel(
 {
     /// <summary>The question Discard asks before it goes ahead.</summary>
     public const string DiscardConfirm = "Discard this statement? Its rows are deleted for good.";
+
+    /// <summary>What to do with the rows.</summary>
+    public const string Guide = "For each row, choose the line it belongs to, or press Not a payment. Then confirm the rows that are ready. The rest stay here for later.";
 
     /// <summary>What a gap means.</summary>
     public const string GapMessage = "Some balances don't follow from the row before. A row may be missing there.";
@@ -297,6 +310,9 @@ public sealed record StatementRowFormModel(
 
     /// <summary>The lines and categories that suit the kind.</summary>
     public IReadOnlyList<MnlOption> Options => OptionsOf(Targets, Kind);
+
+    /// <summary>Whether the year's budget has nothing the payment can go on.</summary>
+    public bool HasNowhereToGo => Options.Count == 0;
 
     /// <summary>The ids of the form's controls start with this, so two open forms never share one.</summary>
     public string IdOf(string field) => $"{Row.Id}-{field}";

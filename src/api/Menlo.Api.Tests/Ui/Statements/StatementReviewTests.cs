@@ -342,11 +342,35 @@ public sealed class StatementReviewTests(PostgresApiFixture fixture) : TestFixtu
         await home.ConfirmAsync(url);
 
         waiting.ByTestId("statement-row-problem").TextContent.ShouldBe($"{home.Year} has no budget yet. This row waits until it has one.");
+        waiting.ByTestId("statement-budget-gap").TextContent.ShouldContain($"There is no {home.Year} budget yet, so 2 rows have nowhere to go.");
         waiting.FindByTestId("statement-row-line").ShouldBeNull();
         waiting.FindByTestId("statement-confirm").ShouldBeNull();
         left.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await home.PaymentsAsync(home.Groceries)).Count.ShouldBe(1);
         (await home.PageAsync(url)).FindByTestId("statement-finished").ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task ABudgetWithNoLinesSaysWhyThereIsNothingToChoose()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture, withBudget: false);
+        await home.PostAsync<BudgetDto>("/api/budgets", new CreateBudgetRequest(home.Year));
+        string url = await home.UploadAsync(home.Cheque()
+            .Row("02 Mar", "Corner Shop", "250.00")
+            .Row("03 Mar", "Bus Stop", "30.00")
+            .Row("04 Mar", "Acme Pay", "9,000.00Cr"));
+
+        IHtmlDocument page = await home.PageAsync(url);
+        IHtmlDocument form = await (await home.Client.HtmxAsync(HttpMethod.Get, $"{url}/rows/1/form")).DocumentAsync();
+
+        page.QuerySelectorAll("[data-testid='statement-budget-gap']").Select(gap => gap.TextContent.Trim()).ShouldBe(
+        [
+            $"Your {home.Year} budget has no expense lines yet, so 2 rows have nowhere to go. Add the lines you need, then come back. Open the {home.Year} budget",
+            $"Your {home.Year} budget has no income lines yet, so 1 row has nowhere to go. Add the lines you need, then come back. Open the {home.Year} budget"
+        ]);
+        page.QuerySelector("[data-testid='statement-budget-link']")!.GetAttribute("href").ShouldBe($"/budgets?year={home.Year}");
+        page.ByTestId("statement-guide").TextContent.ShouldContain("choose the line it belongs to");
+        form.FindByTestId("statement-row-nowhere").ShouldNotBeNull();
     }
 
     [Test]
