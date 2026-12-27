@@ -57,5 +57,7 @@
     <PackageVersion Include="TUnit.Core" Version="1.95.10" />
     <PackageVersion Include="TUnit.Engine" Version="1.95.10" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- Transitive pin (via Aspire.Hosting): versions before 18.1.2 are vulnerable, GHSA-r5w3-c3gf-w53h -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>
