@@ -1,0 +1,32 @@
+@*
+    Asks for the first and last day a statement covers, when they couldn't be read from it. Saving loads the page again
+    with a date on every row.
+*@
+<form method="post" action="@Model.Action" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="statement-period-form">
+    <MnlFormLayout>
+        <Title>
+            <MnlHeading Level="2" Size="MnlTextSize.Lg">Which days does this statement cover?</MnlHeading>
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Menlo couldn't find them, so it doesn't know the year of each row.</MnlText>
+        </Title>
+        <ChildContent>
+            <MnlGrid Columns="MnlGridColumns.Two">
+                <MnlFormField Label="First day" For="@StatementPeriodFormModel.FirstDayField" Error="@Model.Errors.For(StatementPeriodFormModel.FirstDayField)" Required="true">
+                    <MnlInput Name="@StatementPeriodFormModel.FirstDayField" Type="date" Value="@Model.FirstDay" Required="true"
+                              Invalid="@Model.Errors.Has(StatementPeriodFormModel.FirstDayField)" data-testid="statement-first-day" />
+                </MnlFormField>
+                <MnlFormField Label="Last day" For="@StatementPeriodFormModel.LastDayField" Error="@Model.Errors.For(StatementPeriodFormModel.LastDayField)" Required="true">
+                    <MnlInput Name="@StatementPeriodFormModel.LastDayField" Type="date" Value="@Model.LastDay" Required="true"
+                              Invalid="@Model.Errors.Has(StatementPeriodFormModel.LastDayField)" data-testid="statement-last-day" />
+                </MnlFormField>
+            </MnlGrid>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" data-testid="statement-period-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementPeriodFormModel Model { get; set; } = null!;
+}

@@ -29,6 +29,7 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | `IUserContext`      | `Users`                                                             |
 | `IBudgetContext`    | `Budgets` (each loads with its categories and lines, which change only through it), `RentalUnits`, `BeneficiaryTags` |
 | `IReceiptContext`   | `Receipts`, `ReceiptPhotos`                                         |
+| `IStatementContext` | `Statements` (a statement's rows are included when needed, and change only through it) |
 
 ### Schemas
 
@@ -36,13 +37,13 @@ Each bounded context gets its own schema:
 
 - `shared`: users, shared by every context
 - `budget`: budgeting
-- `financial`: receipts
+- `financial`: receipts and statements
 
 The tables, keys and indexes are in each context's entity configurations (`src/lib/Menlo.Application/<Context>/EntityConfigurations/`) and the migrations.
 
 ## Column conventions
 
-- **Money** is stored two ways. Budget money (payments, and planned amounts) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
+- **Money** is stored two ways. Budget money (payments, planned amounts, and the amounts and balances of statement rows) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
 - **Timestamps** are `DateTimeOffset` values in UTC.
 - **IDs** are `uuid`, through the value converters.
 

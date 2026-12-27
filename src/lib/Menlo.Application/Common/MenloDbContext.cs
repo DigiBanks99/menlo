@@ -2,6 +2,7 @@ using Menlo.Application.Auth;
 using Menlo.Application.Budget;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Application.Receipts;
+using Menlo.Application.Statements;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
@@ -9,6 +10,8 @@ using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Lib.Receipts.ValueObjects;
+using Menlo.Lib.Statements.Entities;
+using Menlo.Lib.Statements.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using System.Linq.Expressions;
@@ -17,11 +20,12 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Application.Common;
 
 public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
-    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext
+    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext, IStatementContext
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<ReceiptPhoto> ReceiptPhotos => Set<ReceiptPhoto>();
+    public DbSet<Statement> Statements => Set<Statement>();
 
     public DbSet<BudgetAggregate> Budgets => Set<BudgetAggregate>();
     public DbSet<BeneficiaryTag> BeneficiaryTags => Set<BeneficiaryTag>();
@@ -63,6 +67,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<ReceiptId>()
             .HaveConversion<ReceiptIdValueConverter>();
+
+        configurationBuilder
+            .Properties<StatementId>()
+            .HaveConversion<StatementIdValueConverter>();
 
         configurationBuilder
             .Properties<CategoryId>()

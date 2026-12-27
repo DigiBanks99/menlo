@@ -987,6 +987,7 @@
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.22.0, )",
           "OpenTelemetry.Instrumentation.Http": "[1.22.0, )",
           "OpenTelemetry.Instrumentation.Runtime": "[1.22.0, )",
+          "PdfPig": "[0.1.16, )",
           "Scalar.AspNetCore": "[2.21.0, )"
         }
       },
@@ -1287,6 +1288,12 @@
         "dependencies": {
           "OpenTelemetry.Api": "[1.22.0, 2.0.0)"
         }
+      },
+      "PdfPig": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.16, )",
+        "resolved": "0.1.16",
+        "contentHash": "qQcbsNMYVY+K5ELptax2S8thNMk0+rSQq3H/KdYj3LLcko8yTCz8y5KIvsKxIyAuTN0ZYNnfsZkM+0EvxTwHVA=="
       },
       "Scalar.AspNetCore": {
         "type": "CentralTransitive",

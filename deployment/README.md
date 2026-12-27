@@ -138,6 +138,8 @@ sudo chmod 440 /etc/sudoers.d/ghrunner-cloudflared
 | `POSTGRES_USER` | `menlo` | Database user | ✅ |
 | `POSTGRES_PASSWORD` | `secure_password_here` | Database password | ✅ |
 | `MENLO_AI_API_KEY` | the `llama-server` `--api-key` | Key for the host's llama.cpp server; CD fails early without it | ✅ |
+| `STATEMENT_PASSWORD_1` | a statement PDF password | Opens one member's FNB statements when they are uploaded; without any password a locked statement is refused | - |
+| `STATEMENT_PASSWORD_2` | a statement PDF password | The same, for a second member | - |
 
 **Add these variables to your GitHub repository:**
 

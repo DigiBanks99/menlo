@@ -1172,6 +1172,125 @@ namespace Menlo.Application.Migrations
                     b.ToTable("receipt_photos", "financial");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.Statement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("FirstDay")
+                        .HasColumnType("date")
+                        .HasColumnName("first_day");
+
+                    b.Property<DateOnly?>("LastDay")
+                        .HasColumnType("date")
+                        .HasColumnName("last_day");
+
+                    b.Property<string>("Layout")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("layout");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_id");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Statements.Entities.Statement.AuditInfo#AuditInfo", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<DateTimeOffset?>("CreatedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at");
+
+                            b1.Property<Guid?>("CreatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("created_by");
+
+                            b1.Property<DateTimeOffset?>("ModifiedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("modified_at");
+
+                            b1.Property<Guid?>("ModifiedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("modified_by");
+                        });
+
+                    b.HasKey("Id")
+                        .HasName("pk_statements");
+
+                    b.HasIndex("UploadedAt")
+                        .HasDatabaseName("ix_statements_uploaded_at");
+
+                    b.ToTable("statements", "financial");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.StatementRow", b =>
+                {
+                    b.Property<Guid>("StatementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("statement_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal?>("BalanceAfter")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("balance_after");
+
+                    b.Property<bool?>("BalanceFollows")
+                        .HasColumnType("boolean")
+                        .HasColumnName("balance_follows");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<int?>("Day")
+                        .HasColumnType("integer")
+                        .HasColumnName("day");
+
+                    b.Property<string>("Direction")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("direction");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_read");
+
+                    b.Property<int?>("Month")
+                        .HasColumnType("integer")
+                        .HasColumnName("month");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.HasKey("StatementId", "Position")
+                        .HasName("pk_statement_rows");
+
+                    b.ToTable("statement_rows", "financial");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Category", b =>
                 {
                     b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
@@ -2371,6 +2490,16 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_receipt_photos_receipts_receipt_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.StatementRow", b =>
+                {
+                    b.HasOne("Menlo.Lib.Statements.Entities.Statement", null)
+                        .WithMany("Rows")
+                        .HasForeignKey("StatementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_statement_rows_statements_statement_id");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Budget", b =>
                 {
                     b.Navigation("Categories");
@@ -2403,6 +2532,11 @@ namespace Menlo.Application.Migrations
             modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>
                 {
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.Statement", b =>
+                {
+                    b.Navigation("Rows");
                 });
 #pragma warning restore 612, 618
         }

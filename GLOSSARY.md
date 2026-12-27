@@ -232,6 +232,14 @@ _Avoid_: Skip, zero payment
 One to three photos of a payment, such as a till slip, which the agent reads into a payment's details and splits for a household member to check. It is not a payment until it's saved, and it is deleted, photos and all, once it's saved as a payment or discarded.
 _Avoid_: Slip, scan, draft payment
 
+**Statement**:
+What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It changes nothing in the budget, and it is deleted for good, rows and all, when it is discarded.
+_Avoid_: Bank import, transaction file
+
+**Statement row**:
+One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only.
+_Avoid_: Transaction, entry, payment
+
 **Variance**:
 The difference between the actual and the planned amount for a budget line in a month.
 _Avoid_: Over-budget amount, delta

@@ -10,6 +10,7 @@ using Menlo.Api.ForwardedHeaders;
 using Menlo.Api.Mcp;
 using Menlo.Api.OpenApi;
 using Menlo.Api.Receipts;
+using Menlo.Api.Statements;
 using Menlo.Api.Ui;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Application.Common;
@@ -32,6 +33,7 @@ builder
     .AddMenloOpenApi()
     .AddMenloBudget()
     .AddMenloReceipts()
+    .AddMenloStatements()
     .AddMenloRentalUnits()
     .AddMenloApplication();
 

@@ -7,6 +7,7 @@ using Menlo.Api.Ui.Home;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Api.Ui.SignIn;
+using Menlo.Api.Ui.Statements;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -56,6 +57,7 @@ internal static class UiEndpoints
         ui.MapAnalyticsPage();
         ui.MapBudgetPage();
         ui.MapReceiptPages();
+        ui.MapStatementPages();
 
         if (DesignEndpoints.IsEnabled(app))
         {

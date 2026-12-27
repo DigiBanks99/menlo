@@ -26,6 +26,7 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="Scalar.AspNetCore" />
   </ItemGroup>
 
