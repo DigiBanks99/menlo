@@ -32,7 +32,7 @@ flowchart LR
 | `IChatService` → `ChatService`               | Scoped    | Text prompts                                                                                   |
 | `IVisionService` → `VisionService`           | Scoped    | Image prompts                                                                                  |
 | `IModelGate` → `ModelGate`                   | Singleton | The gate every model call goes through                                                         |
-| `IModelProbe` → `ModelProbe`                 | Singleton | Asks llama-server for `/models` with a 3 s patience, to tell whether the model is there        |
+| `IModelProbe` → `ModelProbe`                 | Singleton | Asks llama-server for `/models` with the key and a 3 s patience; logs why when it is offline   |
 | `IReceiptReader` → `ReceiptReader`           | Scoped    | Reads a slip's photos into a `ReceiptReading`                                                  |
 | `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 | `ProposalAgent`                              | Scoped    | The budget agent's candidates: an agent over the chat client with the proposal tools           |
