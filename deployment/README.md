@@ -321,7 +321,9 @@ Check the restore by starting the API and signing in. To keep the current databa
 
 ### Off-VM Backups
 
-The `db-offsite` service copies the dumps off the VM into a private Cloudflare R2 bucket, using [`restic`](https://restic.net/). `restic` encrypts before it uploads, so the bucket only holds ciphertext, and it uploads only what changed. About an hour after a deploy, and then every 24 hours, it uploads `/backups`, then applies retention: the last 7 daily, 4 weekly and 6 monthly snapshots. On Sundays it also prunes the repository and reads back 5% of the stored data to check it. A failed upload is logged and retried at the next run, and the container shows `unhealthy` until one succeeds.
+The `db-offsite` service copies the dumps off the VM into a private Cloudflare R2 bucket, using [`restic`](https://restic.net/). `restic` encrypts before it uploads, so the bucket only holds ciphertext, and it uploads only what changed. About an hour after a deploy, and then every 24 hours, it uploads `/backups`, then applies retention: every snapshot from the last 35 days, and one a month for 6 months. A run with no new dump adds no snapshot. On Sundays it also prunes the repository and reads back 5% of the stored data to check it.
+
+A run fails when the upload or the check fails, when there is no dump, or when the newest dump is over 48 hours old. The log says why, the run is retried after an hour, and the container shows `unhealthy` until one succeeds. After a deploy the container starts as healthy, until its first run.
 
 > **Keep the `RESTIC_PASSWORD` in a password manager as well as in GitHub.** Without it nothing in the bucket can be read, and it cannot be recovered.
 
@@ -339,7 +341,7 @@ Set up once, in the Cloudflare dashboard with your own login:
 
 1. Create a private bucket, in the EU jurisdiction unless a South African location is offered. The location cannot be changed afterwards.
 2. Create an R2 API token limited to that bucket, with object read and write.
-3. Optional: add bucket lock rules with a 30-day retention on the `data/` and `snapshots/` prefixes, so a leaked token cannot delete recent backups. Do not lock `locks/`, which `restic` writes and deletes on every run. A forget or prune that touches a locked object is logged as a warning and retried at the next run.
+3. Add bucket lock rules with a 30-day retention on the `data/` and `snapshots/` prefixes, so a leaked token cannot delete or overwrite recent backups. Do not lock `locks/`, which `restic` writes and deletes on every run. The 35-day retention in `offsite-backup.sh` must stay longer than the lock: `restic` keeps retrying a delete that the bucket refuses. The cleanup is stopped after 10 minutes and logged as a warning.
 
 Check it:
 
@@ -349,6 +351,8 @@ Check it:
 <runtime> exec menlo-db-offsite restic snapshots
 <runtime> exec menlo-db-offsite restic check
 ```
+
+A container stopped in the middle of a run leaves a `restic` lock behind, and these commands then say the repository is already locked. The next run clears it. To clear it by hand, run `<runtime> exec menlo-db-offsite restic unlock`, which removes only leftover locks.
 
 ### Restore on a New VM
 
