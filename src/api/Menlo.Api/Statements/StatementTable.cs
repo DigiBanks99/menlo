@@ -9,7 +9,8 @@ namespace Menlo.Api.Statements;
 /// <summary>
 /// Reads a statement's table of transactions by where the words sit on the page. The headings give the layout and the
 /// columns, and an amount belongs to the column its right edge is nearest to. Every line of the table becomes a row or
-/// an unread row; only headings, page numbers, and the balances and totals the layout names are left out.
+/// an unread row; only headings, page numbers, the balances and totals the layout names, and a
+/// credit card's card numbers and foreign amounts are left out.
 /// </summary>
 /// <param name="Layout">The kind of account.</param>
 /// <param name="Rows">The rows, in statement order.</param>
@@ -38,7 +39,7 @@ internal sealed partial record StatementTable(StatementLayout Layout, IReadOnlyL
     [GeneratedRegex(@"^(?<whole>\d{1,3}(?:,\d{3})+|\d+)\.(?<cents>\d{2})(?<mark>cr|dr)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Number();
 
-    [GeneratedRegex(@"^(?:opening|closing)\s+balance\b|^balance\s+(?:brought|carried)\s+forward\b|^turnover\b|^(?:sub\s*-?\s*)?totals?\b|^page\s+\d+\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:opening|closing)\s+balance\b|^balance\s+(?:brought|carried)\s+forward\b|^turnover\b|^(?:sub\s*-?\s*)?totals?\b|^page\s+\d+\b|^card\s+(?:no|number|total)\b|^foreign\s+amount\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Furniture();
 
     [GeneratedRegex(@"^closing\s+balance\b|^turnover\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -216,12 +217,12 @@ internal sealed partial record StatementTable(StatementLayout Layout, IReadOnlyL
 
     // On a cheque account the amount is the figure before the balance, and a figure after the balance is a charge that
     // gets its own row later. On a credit card the amount is the last figure, under Straight
-    // Facility. One that is marked, or under Budget Facility, isn't a plain purchase
+    // Facility. One under Budget Facility isn't a plain purchase
     private static (Figure Amount, Figure? Balance)? FindAmount(List<Figure> figures, Columns columns)
     {
         if (columns.Layout == StatementLayout.CreditCard)
         {
-            return figures is [.., { Mark: Mark.None } last] && columns.IsFirstNearest(last.Right) ? (last, null) : null;
+            return figures is [.., { Mark: not Mark.Debit } last] && columns.IsFirstNearest(last.Right) ? (last, null) : null;
         }
 
         int balance = figures.FindIndex(figure => columns.IsSecondNearest(figure.Right));

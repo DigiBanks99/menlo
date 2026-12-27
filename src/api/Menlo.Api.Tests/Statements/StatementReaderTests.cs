@@ -74,23 +74,28 @@ public sealed class StatementReaderTests
     public void ACreditCardStatementIsRead()
     {
         StatementReading reading = Read(TestStatement.Card()
+            .Text("Card No. 485442*1234")
             .Row("18 Nov", "Corner Shop", "250.00")
+            .Text("Foreign Amount: 1 012.50")
             .Row("19 Nov", "Garden Centre 0123456789", "1 499.90")
             .Row("20 Nov", "Unit 12", "345.00")
             .Row("21 Nov", "Total Garage", "12,345.00")
             .Row("30 Nov", "Interest", "15.25")
             .Row("30 Nov", "Card Fee", "60.00")
-            .Row("01 Dec", "Something Marked", "500.00Cr")
+            .Text("Card Total 14 515.15")
+            .Row("30 Nov", "Interest On Credit Balance", "0.05Cr")
+            .Row("01 Dec", "Payment From Unit 7", "15 000.00Cr")
+            .Row("01 Dec", "Marked As Owed", "10.00Dr")
             .Row("02 Dec", "On The Budget Facility", null, "900.00")
             .NewPage()
             .Row("03 Dec", "Bakery", "20.00"));
 
         ItShouldKnowTheLayout();
-        ItShouldReadEveryPurchaseAndNotGuessAtTheRest();
+        ItShouldReadMoneyInAndOutAndNotGuessAtTheRest();
 
         void ItShouldKnowTheLayout() => reading.Layout.ShouldBe(StatementLayout.CreditCard);
 
-        void ItShouldReadEveryPurchaseAndNotGuessAtTheRest() => reading.Rows.Select(Show).ShouldBe(
+        void ItShouldReadMoneyInAndOutAndNotGuessAtTheRest() => reading.Rows.Select(Show).ShouldBe(
         [
             "18/11 Corner Shop -250.00",
             "19/11 Garden Centre 0123456789 -1499.90",
@@ -98,7 +103,9 @@ public sealed class StatementReaderTests
             "21/11 Total Garage -12345.00",
             "30/11 Interest -15.25",
             "30/11 Card Fee -60.00",
-            "? 01 Dec Something Marked 500.00Cr",
+            "30/11 Interest On Credit Balance +0.05",
+            "01/12 Payment From Unit 7 +15000.00",
+            "? 01 Dec Marked As Owed 10.00Dr",
             "? 02 Dec On The Budget Facility 900.00",
             "03/12 Bakery -20.00"
         ]);
