@@ -149,6 +149,12 @@
           "OpenTelemetry.Api": "[1.22.0, 2.0.0)"
         }
       },
+      "PdfPig": {
+        "type": "Direct",
+        "requested": "[0.1.16, )",
+        "resolved": "0.1.16",
+        "contentHash": "qQcbsNMYVY+K5ELptax2S8thNMk0+rSQq3H/KdYj3LLcko8yTCz8y5KIvsKxIyAuTN0ZYNnfsZkM+0EvxTwHVA=="
+      },
       "Scalar.AspNetCore": {
         "type": "Direct",
         "requested": "[2.21.0, )",

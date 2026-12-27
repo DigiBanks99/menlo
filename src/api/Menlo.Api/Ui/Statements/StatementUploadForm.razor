@@ -1,0 +1,31 @@
+@using Menlo.Api.Statements
+@*
+    Upload a statement: the PDF and whose account it is. It posts as multipart form data and either goes to the
+    statement's page, or swaps itself for the form again with why the file was refused (422).
+*@
+<form class="statement-upload" method="post" enctype="multipart/form-data"
+      action="@Model.Action" hx-post="@Model.Action" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="statement-upload-form">
+    <MnlFormLayout>
+        <ChildContent>
+            <MnlFormField Label="Statement PDF" For="@StatementUpload.PdfField" Error="@Model.Errors.For(StatementUpload.PdfField)" Hint="@Model.Hint">
+                <input id="@StatementUpload.PdfField" class="statement-upload__input" type="file" name="@StatementUpload.PdfField" accept="application/pdf,.pdf"
+                       aria-invalid="@(Model.Errors.Has(StatementUpload.PdfField) ? "true" : null)"
+                       aria-describedby="@(Model.Errors.Has(StatementUpload.PdfField) ? $"{StatementUpload.PdfField}-error" : null)"
+                       data-testid="statement-file" />
+            </MnlFormField>
+            <MnlFormField Label="Whose statement is it?" For="@StatementUpload.MemberField" Error="@Model.Errors.For(StatementUpload.MemberField)">
+                <MnlSelect Name="@StatementUpload.MemberField" Value="@Model.MemberId" Options="Model.Members" Placeholder="Choose a member"
+                           Invalid="@Model.Errors.Has(StatementUpload.MemberField)" data-testid="statement-member" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" data-testid="statement-upload">Upload</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementUploadFormModel Model { get; set; } = null!;
+}

@@ -1,0 +1,41 @@
+@*
+    Statements: upload one, and open any that was uploaded, newest first.
+*@
+<AppPage Page="Page" Title="Statements">
+    <MnlStack Gap="MnlGap.Lg" data-testid="statements-page">
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlEyebrow Tone="MnlTextTone.Subtle">Payments</MnlEyebrow>
+            <MnlHeading Level="1" data-testid="statements-title">Statements</MnlHeading>
+        </MnlStack>
+
+        <MnlCard>
+            <StatementUploadForm Model="Model.Form" />
+        </MnlCard>
+
+        @if (Model.Statements.Count == 0)
+        {
+            <MnlEmptyState Title="No statements" Message="Upload one to see its rows here." Bordered="true" data-testid="statements-empty" />
+        }
+        else
+        {
+            <MnlStack Gap="MnlGap.Sm" data-testid="statement-list">
+                @foreach (StatementListItemModel statement in Model.Statements)
+                {
+                    StatementListItemModel item = statement;
+                    <MnlListItem Href="@item.Url" data-testid="statement-item">
+                        <MnlText Weight="MnlWeight.Semibold">@item.Title</MnlText>
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@item.Details</MnlText>
+                    </MnlListItem>
+                }
+            </MnlStack>
+        }
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public StatementsPageModel Model { get; set; } = null!;
+}

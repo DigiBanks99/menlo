@@ -1,0 +1,78 @@
+@*
+    A statement: whose it is, the days it covers and every row in statement order. A row that couldn't be read shows as
+    it was printed, and a balance that doesn't follow from the row before is marked. The table scrolls sideways on its own.
+*@
+<AppPage Page="Page" Title="Statement">
+    <MnlStack Gap="MnlGap.Lg" data-testid="statement-page">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlEyebrow Tone="MnlTextTone.Subtle">@Model.Layout</MnlEyebrow>
+                <MnlHeading Level="1" data-testid="statement-title">@Model.Member</MnlHeading>
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-period">@Model.Period</MnlText>
+            </MnlStack>
+            <MnlCluster Gap="MnlGap.Sm">
+                <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                           hx-post="@Model.DiscardUrl" hx-confirm="@StatementPageModel.DiscardConfirm" hx-swap="none"
+                           data-testid="statement-discard">Discard</MnlButton>
+                <MnlButton Href="@StatementsUrls.Path" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="statement-close">Close</MnlButton>
+            </MnlCluster>
+        </MnlCluster>
+
+        @if (Model.PeriodForm is { } periodForm)
+        {
+            <MnlCard>
+                <StatementPeriodForm Model="periodForm" />
+            </MnlCard>
+        }
+        @if (Model.Unread is { } unread)
+        {
+            <MnlAlert Tone="MnlTone.Warning" data-testid="statement-unread">@unread</MnlAlert>
+        }
+        @if (Model.HasGaps)
+        {
+            <MnlAlert Tone="MnlTone.Warning" data-testid="statement-gaps">@StatementPageModel.GapMessage</MnlAlert>
+        }
+
+        <div class="statement-table" role="region" aria-label="Rows" tabindex="0">
+            <table class="statement-table__table" data-testid="statement-rows">
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Description</th>
+                        <th scope="col" class="statement-table__amount">Money in</th>
+                        <th scope="col" class="statement-table__amount">Money out</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (StatementRowModel row in Model.Rows)
+                    {
+                        <tr data-unread="@(row.IsUnread ? "true" : null)" data-testid="statement-row">
+                            <td class="statement-table__date">@row.Date</td>
+                            <td class="statement-table__description">
+                                <span>@($"{row.Description} ")</span>
+                                @if (row.IsUnread)
+                                {
+                                    <MnlBadge Tone="MnlTone.Warning" Size="MnlSize.Sm" data-testid="statement-row-unread">Couldn't read</MnlBadge>
+                                }
+                                @if (row.HasGap)
+                                {
+                                    <MnlBadge Tone="MnlTone.Warning" Size="MnlSize.Sm" data-testid="statement-row-gap">Balance doesn't follow</MnlBadge>
+                                }
+                            </td>
+                            <td class="statement-table__amount">@row.MoneyIn</td>
+                            <td class="statement-table__amount">@row.MoneyOut</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public StatementPageModel Model { get; set; } = null!;
+}
