@@ -64,10 +64,14 @@ We will replace the custom GitHub Actions dependency management workflow with Gi
 
 ### Configuration Strategy
 
-- **Update Schedule**: Weekly updates on Sundays at 02:00 UTC to match current schedule
+- **Update Schedule**: Weekly on Wednesdays at 06:00 South African time, the morning after .NET patches ship on Patch Tuesday. GitHub Actions update monthly
+- **Ecosystems**: NuGet packages, the .NET SDK in `global.json`, the .NET images in the `Dockerfile` and GitHub Actions. The SDK and images share one PR, because the image build reads `global.json`
+- **Image Pinning**: The .NET images are pinned by digest, so a rebuilt image opens a PR
+- **Cooldown**: New releases wait 3 days, except the .NET SDK, images and servicing packages
+- **Aspire**: `Aspire.*` is ignored and updated with `aspire update`
 - **Version Policy**: Exclude major version updates to maintain stability
 - **Grouping**: Group minor and patch updates by ecosystem to reduce PR volume
-- **Security Updates**: Enable automatic security updates for immediate vulnerability patching
+- **Security Updates**: Dependabot alerts and security updates are enabled in the repository settings, and bypass the schedule and cooldown
 - **PR Limits**: Allow up to 10 open PRs per ecosystem to prevent overwhelming maintainers
 
 ## Implementation Plan

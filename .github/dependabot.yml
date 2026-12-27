@@ -1,15 +1,36 @@
 version: 2
+
+# The SDK in global.json and the images in the Dockerfile move in one PR: the image build
+# reads global.json, so an SDK image older than the pinned SDK would fail it
+multi-ecosystem-groups:
+  dotnet-platform:
+    schedule:
+      interval: "weekly"
+      day: "wednesday"
+      time: "06:00"
+      timezone: "Africa/Johannesburg"
+
 updates:
   # .NET Dependencies
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "sunday"
-      time: "02:00"
-    # Wait before proposing fresh releases (security updates bypass cooldown)
+      # .NET patches ship on the second Tuesday of the month, in the South African evening
+      day: "wednesday"
+      time: "06:00"
+      timezone: "Africa/Johannesburg"
+    # Wait before proposing fresh releases (security updates bypass cooldown),
+    # except for the packages that ship with the monthly .NET patches
     cooldown:
       default-days: 3
+      exclude:
+        - "dotnet-ef"
+        - "Microsoft.AspNetCore.*"
+        - "Microsoft.Bcl.*"
+        - "Microsoft.EntityFrameworkCore*"
+        - "Microsoft.Extensions.*"
+        - "System.*"
     # Group minor and patch updates to reduce PR noise
     groups:
       dotnet-minor-patch:
@@ -23,6 +44,28 @@ updates:
         update-types: ["version-update:semver-major"]
       # Aspire packages must move with the AppHost SDK version, which Dependabot can't update; use `aspire update`
       - dependency-name: "Aspire.*"
+
+  # .NET SDK version in global.json
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "dotnet-platform"
+    cooldown:
+      default-days: 0
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # .NET images in the Dockerfile, pinned by digest so a rebuilt image opens a PR
+  - package-ecosystem: "docker"
+    directory: "/"
+    patterns: ["*"]
+    multi-ecosystem-group: "dotnet-platform"
+    cooldown:
+      default-days: 0
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # GitHub Actions Dependencies
   - package-ecosystem: "github-actions"
