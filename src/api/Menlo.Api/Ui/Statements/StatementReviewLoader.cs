@@ -54,6 +54,7 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
             StatementsPresentation.UnreadRows(statement.Rows.Count(row => row is { IsRead: false, IsDecided: false })),
             statement.Rows.Any(row => row is { BalanceFollows: false, IsDecided: false }),
             refused?.Message,
+            BudgetGaps(review, words),
             statement.HasPeriod && !statement.IsFinished ? Bar(review) : null,
             StatementsPresentation.Decided(
                 decided.Count(row => row.Decision == StatementRowDecision.Payment),
@@ -163,6 +164,20 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
         StatementsUrls.Confirm(review.Statement.Id.Value),
         StatementsPresentation.Confirm(review.ToRecord, review.ToMatch, review.ToLeaveOut),
         StatementsPresentation.Left(review.Rows.Count(row => !row.Row.IsDecided && !row.IsReady)));
+
+    // One message for each year, however many rows wait for it
+    private static IReadOnlyList<StatementBudgetGap> BudgetGaps(StatementReview review, Words words) =>
+    [
+        .. review.Rows
+            .Where(row => row is { IsReady: false, Row: { IsDecided: false, Date: not null }, Choice: StatementRowChoice.Payment payment }
+                          && StatementRowFormModel.OptionsOf(words.Targets(row.Row.Date.Value.Year), payment.Kind.ToString()).Count == 0)
+            .GroupBy(row => (row.Row.Date!.Value.Year, row.HasBudget, IsIncome: row.HasBudget && ((StatementRowChoice.Payment)row.Choice!).Kind == PaymentKind.IncomePayment))
+            .OrderBy(rows => rows.Key)
+            .Select(rows => new StatementBudgetGap(
+                StatementsPresentation.BudgetGap(rows.Key.Year, rows.Key.HasBudget, rows.Key.IsIncome, rows.Count()),
+                StatementsPresentation.OpenBudget(rows.Key.Year),
+                StatementsUrls.Budget(rows.Key.Year)))
+    ];
 
     private static StatementRowModel Row(StatementReview review, StatementRowReview reviewed, Words words, string? problem)
     {
