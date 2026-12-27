@@ -85,15 +85,31 @@ internal sealed class TestStatement
 
     private void Headings()
     {
+        if (!_isCheque)
+        {
+            CardHeadings();
+            return;
+        }
+
         _pdf.WriteAt(DateLeft, _y, "Date");
         _pdf.WriteAt(DescriptionLeft, _y, "Description");
         _pdf.WriteEndingAt(AmountRight, _y, "Amount");
-        if (_isCheque)
-        {
-            _pdf.WriteEndingAt(BalanceRight, _y, "Balance");
-            _pdf.WriteEndingAt(ChargeRight, _y, "Charges");
-        }
+        _pdf.WriteEndingAt(BalanceRight, _y, "Balance");
+        _pdf.WriteEndingAt(ChargeRight, _y, "Charges");
+        _y -= LineHeight;
+    }
 
+    // Stacked over two lines, with the middle one halfway between them
+    private void CardHeadings()
+    {
+        _pdf.WriteAt(DateLeft, _y, "Tran");
+        _pdf.WriteEndingAt(AmountRight, _y, "Straight");
+        _pdf.WriteEndingAt(BalanceRight, _y, "Budget");
+        _pdf.WriteAt(DescriptionLeft, _y - (LineHeight / 2), "Transaction Details");
+        _y -= LineHeight;
+        _pdf.WriteAt(DateLeft, _y, "Date");
+        _pdf.WriteEndingAt(AmountRight, _y, "Facility");
+        _pdf.WriteEndingAt(BalanceRight, _y, "Facility");
         _y -= LineHeight;
     }
 

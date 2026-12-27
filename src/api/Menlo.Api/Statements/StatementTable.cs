@@ -22,13 +22,17 @@ internal sealed partial record StatementTable(StatementLayout Layout, IReadOnlyL
     // Lines no further apart than this many times the text size are one block, however far apart the rows are
     private const double BlockGapShare = 2.2;
 
+    // Headings stacked over each other take up at most this many times the text size
+    private const double HeadingHeightShare = 4;
+
     // Rows may sit this much further apart than usual and still be one table
     private const double PitchSlack = 1.3;
 
     private static readonly HashSet<string> HeadingWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "transaction", "transactions", "posting", "purchase", "date", "description", "details", "amount", "balance",
-        "accrued", "bank", "charge", "charges", "fees", "in", "rand", "r", "zar"
+        "accrued", "bank", "charge", "charges", "fees", "in", "rand", "r", "zar",
+        "tran", "straight", "budget", "facility"
     };
 
     [GeneratedRegex(@"^(?<whole>\d{1,3}(?:,\d{3})+|\d+)\.(?<cents>\d{2})(?<mark>cr|dr)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -56,41 +60,50 @@ internal sealed partial record StatementTable(StatementLayout Layout, IReadOnlyL
         foreach (StatementPage page in pages)
         {
             int start = 0;
-            int heading = FindHeading(page, 0);
+            Heading? heading = FindHeading(page.Lines, 0);
             while (true)
             {
-                int end = heading < 0 ? page.Lines.Count : heading;
                 if (columns is not null)
                 {
-                    rows.AddRange(ReadBlock(page.Lines, start, end, afterHeading: start > 0, columns));
+                    rows.AddRange(ReadBlock(page.Lines, start, heading?.FirstLine ?? page.Lines.Count, afterHeading: start > 0, columns));
                 }
 
-                if (heading < 0)
+                if (heading is null)
                 {
                     break;
                 }
 
-                columns = Columns.From(page.Lines[heading])!;
-                layout ??= columns.BalanceRight is null ? StatementLayout.CreditCard : StatementLayout.ChequeAccount;
-                start = heading + 1;
-                heading = FindHeading(page, start);
+                columns = heading.Columns;
+                layout ??= columns.Layout;
+                start = heading.LastLine + 1;
+                heading = FindHeading(page.Lines, start);
             }
         }
 
         return layout is { } known ? new StatementTable(known, rows) : null;
     }
 
-    private static int FindHeading(StatementPage page, int from)
+    // A cheque account's headings are on one line. A credit card's are stacked, such as Tran over Date, so they are
+    // looked for in the fewest lines above each line that hold them all
+    private static Heading? FindHeading(IReadOnlyList<StatementLine> lines, int from)
     {
-        for (int index = from; index < page.Lines.Count; index++)
+        for (int last = from; last < lines.Count; last++)
         {
-            if (Columns.From(page.Lines[index]) is not null)
+            if (Columns.OfChequeAccount(lines[last].Words) is { } cheque)
             {
-                return index;
+                return new Heading(last, last, cheque);
+            }
+
+            for (int first = last; first >= from && lines[first].Baseline - lines[last].Baseline <= HeadingHeightShare * lines[last].FontSize; first--)
+            {
+                if (Columns.OfCreditCard([.. lines.Skip(first).Take(last - first + 1).SelectMany(line => line.Words)]) is { } card)
+                {
+                    return new Heading(first, last, card);
+                }
             }
         }
 
-        return -1;
+        return null;
     }
 
     // The table runs from its heading, or its first dated line on a page that doesn't repeat the heading, to its last
@@ -202,15 +215,16 @@ internal sealed partial record StatementTable(StatementLayout Layout, IReadOnlyL
     }
 
     // On a cheque account the amount is the figure before the balance, and a figure after the balance is a charge that
-    // gets its own row later. On a credit card the amount is the last figure, and a marked one isn't a plain purchase
+    // gets its own row later. On a credit card the amount is the last figure, under Straight
+    // Facility. One that is marked, or under Budget Facility, isn't a plain purchase
     private static (Figure Amount, Figure? Balance)? FindAmount(List<Figure> figures, Columns columns)
     {
-        if (columns.BalanceRight is null)
+        if (columns.Layout == StatementLayout.CreditCard)
         {
-            return figures is [.., { Mark: Mark.None } last] ? (last, null) : null;
+            return figures is [.., { Mark: Mark.None } last] && columns.IsFirstNearest(last.Right) ? (last, null) : null;
         }
 
-        int balance = figures.FindIndex(figure => columns.IsBalance(figure.Right));
+        int balance = figures.FindIndex(figure => columns.IsSecondNearest(figure.Right));
         return balance > 0 ? (figures[balance - 1], figures[balance]) : null;
     }
 
@@ -313,34 +327,52 @@ internal sealed partial record StatementTable(StatementLayout Layout, IReadOnlyL
 
     private sealed record Taken(MonthAndDay Day, int Length);
 
-    // The right edges of the headings over the figures
-    private sealed record Columns(double AmountRight, double? BalanceRight, double? ChargeRight)
+    private sealed record Heading(int FirstLine, int LastLine, Columns Columns);
+
+    // The right edges of the headings over the figures: Amount, Balance and perhaps charges on a cheque account,
+    // Straight Facility and Budget Facility on a credit card
+    private sealed record Columns(StatementLayout Layout, double First, double Second, double? Third)
     {
-        public static Columns? From(StatementLine line)
-        {
-            IReadOnlyList<StatementWord> words = line.Words;
-            if (Find(words, "date") is null
-                || (Find(words, "description") ?? Find(words, "details") ?? Find(words, "transaction")) is null
-                || Find(words, "amount") is not { } amount)
-            {
-                return null;
-            }
+        public static Columns? OfChequeAccount(IReadOnlyList<StatementWord> words) =>
+            Find(words, "date") is not null
+            && (Find(words, "description") ?? Find(words, "details") ?? Find(words, "transaction")) is not null
+            && Find(words, "amount") is { } amount
+            && Find(words, "balance") is { } balance
+            && balance.Left >= amount.Right
+                ? new Columns(StatementLayout.ChequeAccount, amount.Right, balance.Right, words[^1] == balance ? null : words[^1].Right)
+                : null;
 
-            StatementWord? balance = Find(words, "balance");
-            return balance is null || balance.Left < amount.Right
-                ? new Columns(amount.Right, null, null)
-                : new Columns(amount.Right, balance.Right, words[^1] == balance ? null : words[^1].Right);
+        public static Columns? OfCreditCard(IReadOnlyList<StatementWord> words) =>
+            Find(words, "date") is not null
+            && Find(words, "details") is not null
+            && Find(words, "straight") is { } straight
+            && Find(words, "budget") is { } budget
+            && Find(words, "facility") is not null
+            && budget.Left >= straight.Right
+                ? new Columns(StatementLayout.CreditCard, WithFacility(words, straight), WithFacility(words, budget), null)
+                : null;
+
+        /// <summary>Whether a figure with this right edge is in the first column.</summary>
+        public bool IsFirstNearest(double right) => Math.Abs(right - First) < Math.Abs(right - Second);
+
+        /// <summary>Whether a figure with this right edge is in the second column.</summary>
+        public bool IsSecondNearest(double right)
+        {
+            double distance = Math.Abs(right - Second);
+            return distance <= Math.Abs(right - First) && (Third is not { } third || distance <= Math.Abs(right - third));
         }
 
-        /// <summary>Whether a figure with this right edge is under Balance.</summary>
-        public bool IsBalance(double right)
-        {
-            double distance = Math.Abs(right - BalanceRight!.Value);
-            return distance <= Math.Abs(right - AmountRight)
-                && (ChargeRight is not { } charge || distance <= Math.Abs(right - charge));
-        }
+        // Facility sits under Straight and under Budget, and may reach further right
+        private static double WithFacility(IReadOnlyList<StatementWord> words, StatementWord over) => words
+            .Where(word => Is(word, "facility") && word.Left < over.Right && word.Right > over.Left)
+            .Select(word => word.Right)
+            .Append(over.Right)
+            .Max();
 
         private static StatementWord? Find(IReadOnlyList<StatementWord> words, string heading) =>
-            words.FirstOrDefault(word => word.Text.Trim('(', ')', ':', '*').Equals(heading, StringComparison.OrdinalIgnoreCase));
+            words.FirstOrDefault(word => Is(word, heading));
+
+        private static bool Is(StatementWord word, string heading) =>
+            word.Text.Trim('(', ')', ':', '*').Equals(heading, StringComparison.OrdinalIgnoreCase);
     }
 }

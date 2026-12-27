@@ -80,14 +80,17 @@ public sealed class StatementReaderTests
             .Row("21 Nov", "Total Garage", "12,345.00")
             .Row("30 Nov", "Interest", "15.25")
             .Row("30 Nov", "Card Fee", "60.00")
-            .Row("01 Dec", "Something Marked", "500.00Cr"));
+            .Row("01 Dec", "Something Marked", "500.00Cr")
+            .Row("02 Dec", "On The Budget Facility", null, "900.00")
+            .NewPage()
+            .Row("03 Dec", "Bakery", "20.00"));
 
         ItShouldKnowTheLayout();
-        ItShouldReadEveryPurchaseAndNotGuessAtAMarkedAmount();
+        ItShouldReadEveryPurchaseAndNotGuessAtTheRest();
 
         void ItShouldKnowTheLayout() => reading.Layout.ShouldBe(StatementLayout.CreditCard);
 
-        void ItShouldReadEveryPurchaseAndNotGuessAtAMarkedAmount() => reading.Rows.Select(Show).ShouldBe(
+        void ItShouldReadEveryPurchaseAndNotGuessAtTheRest() => reading.Rows.Select(Show).ShouldBe(
         [
             "18/11 Corner Shop -250.00",
             "19/11 Garden Centre 0123456789 -1499.90",
@@ -95,7 +98,9 @@ public sealed class StatementReaderTests
             "21/11 Total Garage -12345.00",
             "30/11 Interest -15.25",
             "30/11 Card Fee -60.00",
-            "? 01 Dec Something Marked 500.00Cr"
+            "? 01 Dec Something Marked 500.00Cr",
+            "? 02 Dec On The Budget Facility 900.00",
+            "03/12 Bakery -20.00"
         ]);
     }
 

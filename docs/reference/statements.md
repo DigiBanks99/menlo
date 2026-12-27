@@ -43,15 +43,18 @@ dotnet user-secrets set "Menlo:Statements:Passwords:0" "<password>" --project sr
 
 `StatementPdf` opens the PDF with PdfPig and groups the words of each page into lines, with their positions. `StatementTable` turns the lines into rows, and `StatementPeriodFinder` finds the days covered.
 
-**The layout** comes from the table's headings, on one line. Both layouts need Date, Description (or Details, or Transaction) and Amount. With Balance to the right of Amount it is a cheque account, otherwise a credit card.
+**The layout** comes from the table's headings:
+
+- A cheque account has Date, Description (or Details, or Transaction), Amount and Balance on one line.
+- A credit card has Tran Date, Transaction Details, Straight Facility and Budget Facility, stacked over more than one line.
 
 **The table** runs from its headings to its last dated line. On a page that doesn't repeat the headings it starts at the first dated line. Lines that sit right against the table belong to it. Every line in it becomes a row or an unread row, except repeated headings, page numbers, opening and closing balances, balances brought or carried forward, turnover and totals.
 
 **A row** starts with a day and month:
 
-- Figures belong to the column whose heading ends nearest to where they end. On a cheque account the amount is the figure before the balance, and a figure after the balance is left out: it is a charge that gets its own row later. On a credit card the amount is the last figure.
+- Figures belong to the column whose heading ends nearest to where they end. On a cheque account the amount is the figure before the balance, and a figure after the balance is left out: it is a charge that gets its own row later. On a credit card the amount is the last figure, under Straight Facility.
 - An amount may have a comma or a space between thousands. A space counts only when it is narrow, so a number at the end of a description stays in the description.
-- On a cheque account `Cr` after an amount marks money in, and a balance without `Cr` is overdrawn. On a credit card an amount with a mark makes an unread row.
+- On a cheque account `Cr` after an amount marks money in, and a balance without `Cr` is overdrawn. On a credit card an amount with a mark, or under Budget Facility, makes an unread row.
 - The date is the day of the purchase when it is printed after the posting date or after a masked card number. Otherwise it is the posting date.
 
 Anything else in the table, such as a line with no date or an amount of zero, is an unread row: its text, with no date or amount.
