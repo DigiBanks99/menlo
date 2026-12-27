@@ -12,15 +12,17 @@ internal static class StatementHosts
     public static readonly string[] Passwords = ["not-this-one", TestStatement.Password];
 
     /// <summary>
-    /// Creates the host with no statements in the database (tests that use statements run one at a time).
+    /// Creates the host with no statements or receipts in the database: the pages count them together, so tests that use
+    /// either run one at a time. A test that puts statements there first keeps them.
     /// </summary>
-    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null)
+    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false)
     {
-        using (NpgsqlConnection connection = new(fixture.ConnectionString))
+        if (!keepStatements)
         {
+            using NpgsqlConnection connection = new(fixture.ConnectionString);
             connection.Open();
             using NpgsqlCommand truncate = connection.CreateCommand();
-            truncate.CommandText = "TRUNCATE financial.statements CASCADE";
+            truncate.CommandText = "TRUNCATE financial.statements, financial.receipts CASCADE";
             truncate.ExecuteNonQuery();
         }
 

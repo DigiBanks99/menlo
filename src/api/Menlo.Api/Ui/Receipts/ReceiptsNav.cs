@@ -1,4 +1,5 @@
 using Menlo.Api.Receipts;
+using Menlo.Api.Statements;
 using Menlo.Api.Ui.Shared;
 using Menlo.Ui.Layouts;
 using Microsoft.AspNetCore.Components;
@@ -6,7 +7,7 @@ using Microsoft.AspNetCore.Components;
 namespace Menlo.Api.Ui.Receipts;
 
 /// <summary>
-/// The count of receipts waiting to be checked, on every page that has the navigation. An endpoint filter counts them
+/// The count of receipts and statements waiting to be checked, on every page that has the navigation. An endpoint filter counts them
 /// before the page is built, because a page's context is built without waiting on anything.
 /// </summary>
 internal static class ReceiptsNav
@@ -21,7 +22,7 @@ internal static class ReceiptsNav
         new Dictionary<string, object> { ["sse-swap"] = "count" };
 
     /// <summary>
-    /// Counts the receipts waiting for a page request, while the budget is on, and keeps the count for the page. The count is
+    /// Counts the receipts and statements waiting for a page request, while the budget is on, and keeps the count for the page. The count is
     /// left out, not an error, when it can't be had: the navigation is still worth showing.
     /// </summary>
     public static async ValueTask<object?> CountAsync(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
@@ -34,13 +35,16 @@ internal static class ReceiptsNav
             try
             {
                 ReceiptHandlers handlers = context.RequestServices.GetRequiredService<ReceiptHandlers>();
-                context.Items[CountItem] = await handlers.CountWaitingToBeCheckedAsync(context.RequestAborted);
+                StatementHandlers statements = context.RequestServices.GetRequiredService<StatementHandlers>();
+                context.Items[CountItem] = new ReceiptCountModel(
+                    await handlers.CountWaitingToBeCheckedAsync(context.RequestAborted),
+                    await statements.CountWaitingAsync(context.RequestAborted));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 context.RequestServices.GetRequiredService<ILoggerFactory>()
                     .CreateLogger(typeof(ReceiptsNav).FullName!)
-                    .LogWarning(ex, "Counting the receipts waiting to be checked failed. The navigation shows no count.");
+                    .LogWarning(ex, "Counting the receipts and statements waiting to be checked failed. The navigation shows no count.");
             }
         }
 
@@ -49,7 +53,7 @@ internal static class ReceiptsNav
 
     /// <summary>The count the filter kept for this request, or zero.</summary>
     public static ReceiptCountModel CountOf(HttpContext context) =>
-        new(context.Items.TryGetValue(CountItem, out object? count) && count is int waiting ? waiting : 0);
+        context.Items.TryGetValue(CountItem, out object? count) && count is ReceiptCountModel waiting ? waiting : new ReceiptCountModel(0);
 
     /// <summary>The Budgets navigation item, with the count in a badge that stays up to date.</summary>
     public static MnlNavItem WithCount(MnlNavItem budgets, ReceiptCountModel count) =>

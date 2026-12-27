@@ -1,7 +1,8 @@
 @*
-    The count of receipts waiting to be checked, as a badge holds it: the number, with what it counts said for people
-    who can't see the badge. It is empty while there are none, and the badge hides itself then. The navigation, the
-    side rail and the receipts page each put this in a badge that listens for the "count" event.
+    The count of receipts and statements waiting to be checked, as a badge holds it: the number, with what it counts said for people
+    who can't see the badge. It is empty while there are none, and the badge hides itself then. The navigation and
+    the side rail each put this in a badge that listens for the "count" event, and the receipts page, which counts receipts
+    alone, in one that listens for "receipt-count".
 *@
 @if (Model.Count > 0)
 {

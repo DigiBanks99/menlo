@@ -32,12 +32,15 @@ public sealed class ReceiptsPresentationTests
     public void HowManyPhotosAReceiptHolds(int count, string expected) => ReceiptsPresentation.Photos(count).ShouldBe(expected);
 
     [Test]
-    [Arguments(0, "", "receipts waiting to be checked")]
-    [Arguments(1, "1", "receipt waiting to be checked")]
-    [Arguments(12, "12", "receipts waiting to be checked")]
-    public void TheCountHidesWhenThereAreNone(int count, string text, string label)
+    [Arguments(0, 0, "", "receipts waiting to be checked")]
+    [Arguments(1, 0, "1", "receipt waiting to be checked")]
+    [Arguments(12, 0, "12", "receipts waiting to be checked")]
+    [Arguments(0, 1, "1", "statement waiting to be checked")]
+    [Arguments(0, 2, "2", "statements waiting to be checked")]
+    [Arguments(1, 2, "3", "receipts and statements waiting to be checked")]
+    public void TheCountHidesWhenThereAreNone(int receipts, int statements, string text, string label)
     {
-        ReceiptCountModel model = new(count);
+        ReceiptCountModel model = new(receipts, statements);
 
         model.Text.ShouldBe(text);
         model.Label.ShouldBe(label);

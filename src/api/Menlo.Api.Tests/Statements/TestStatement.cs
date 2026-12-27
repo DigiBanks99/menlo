@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Menlo.Api.Tests.Statements;
 
 /// <summary>
@@ -19,6 +21,7 @@ internal sealed class TestStatement
     private readonly TestPdf _pdf = new();
     private readonly bool _isCheque;
     private double _y = Top;
+    private decimal? _balance;
 
     private TestStatement(bool isCheque, string? period)
     {
@@ -45,8 +48,22 @@ internal sealed class TestStatement
         .Row("28 Nov", "Smudged ####", null, null)
         .Row("01 Dec", "Monthly Fee", "99.00", "14,000.00Cr");
 
+    /// <summary>Gives each row that comes without a balance the one that follows from the row before it.</summary>
+    public TestStatement StartingAt(decimal balance)
+    {
+        _balance = balance;
+        return this;
+    }
+
     public TestStatement Row(string date, string description, string? amount, string? balance = null, string? charge = null)
     {
+        if (_balance is { } before && amount is not null && balance is null)
+        {
+            decimal moved = decimal.Parse(amount.Replace("Cr", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture);
+            _balance = amount.EndsWith("Cr", StringComparison.Ordinal) ? before + moved : before - moved;
+            balance = _balance.Value.ToString("#,##0.00", CultureInfo.InvariantCulture) + "Cr";
+        }
+
         _pdf.WriteAt(DateLeft, _y, date);
         _pdf.WriteAt(DescriptionLeft, _y, description);
         Ending(AmountRight, amount);

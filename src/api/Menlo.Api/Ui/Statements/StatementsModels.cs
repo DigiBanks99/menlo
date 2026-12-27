@@ -1,11 +1,9 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Statements;
 using Menlo.Api.Ui.Shared;
-using Menlo.Lib.Statements.Entities;
-using Menlo.Lib.Statements.Enums;
 using Menlo.Lib.Statements.Errors;
 using Menlo.Ui.Components;
-using Menlo.Ui.Utilities;
+using System.Globalization;
 
 namespace Menlo.Api.Ui.Statements;
 
@@ -17,6 +15,9 @@ public static class StatementsUrls
     /// <summary>The list, and where the upload form posts.</summary>
     public const string Path = "/statements";
 
+    /// <summary>The list, closing back to a budget view.</summary>
+    public static string List(string budgetView) => $"{Path}?view={Uri.EscapeDataString(budgetView)}";
+
     /// <summary>A statement's page.</summary>
     public static string Statement(Guid id) => $"{Path}/{id}";
 
@@ -25,6 +26,18 @@ public static class StatementsUrls
 
     /// <summary>Where Discard sends its request.</summary>
     public static string Discard(Guid id) => $"{Path}/{id}/discard";
+
+    /// <summary>Where Confirm sends its request.</summary>
+    public static string Confirm(Guid id) => $"{Path}/{id}/confirm";
+
+    /// <summary>One row, where a choice is saved.</summary>
+    public static string Row(Guid id, int position) => $"{Path}/{id}/rows/{position.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>The form that changes a row, and where it asks for itself again.</summary>
+    public static string RowForm(Guid id, int position) => $"{Row(id, position)}/form";
+
+    /// <summary>Where a row that couldn't be read is marked as seen.</summary>
+    public static string RowSeen(Guid id, int position) => $"{Row(id, position)}/seen";
 }
 
 /// <summary>
@@ -64,18 +77,27 @@ public sealed record StatementUploadFormModel(IReadOnlyList<MnlOption> Members, 
 /// <param name="Url">Its page.</param>
 /// <param name="Title">Whose it is and the kind of account.</param>
 /// <param name="Details">The days it covers, its rows and when it was uploaded.</param>
-public sealed record StatementListItemModel(string Url, string Title, string Details)
+/// <param name="Waiting">How many rows still have to be decided, in words, or null when it is finished.</param>
+public sealed record StatementListItemModel(string Url, string Title, string Details, string? Waiting)
 {
     public static StatementListItemModel From(StatementSummary statement, IReadOnlyList<MemberDto> members) => new(
         StatementsUrls.Statement(statement.Id),
-        $"{StatementPageModel.MemberName(members, statement.MemberId)} · {StatementsPresentation.Layout(statement.Layout)}",
-        $"{StatementsPresentation.Period(statement.FirstDay, statement.LastDay)} · {StatementsPresentation.Rows(statement.Rows)} · Uploaded {StatementsPresentation.Uploaded(statement.UploadedAt)}");
+        $"{StatementsPresentation.Member(members, statement.MemberId)} · {StatementsPresentation.Layout(statement.Layout)}",
+        $"{StatementsPresentation.Period(statement.FirstDay, statement.LastDay)} · {StatementsPresentation.Rows(statement.Rows)} · Uploaded {StatementsPresentation.Uploaded(statement.UploadedAt)}",
+        statement.IsFinished ? null : StatementsPresentation.RowsToDecide(statement.Undecided));
+
+    /// <summary>The statements that still have rows to decide, as the budget's side rail lists them.</summary>
+    public static IReadOnlyList<StatementListItemModel> WaitingFrom(IReadOnlyList<StatementSummary> statements, IReadOnlyList<MemberDto> members) =>
+        [.. statements.Where(statement => !statement.IsFinished).Select(statement => From(statement, members))];
 }
 
 /// <summary>
 /// The statements page: the upload form and the statements, newest first.
 /// </summary>
-public sealed record StatementsPageModel(StatementUploadFormModel Form, IReadOnlyList<StatementListItemModel> Statements);
+/// <param name="Form">The upload form.</param>
+/// <param name="Statements">The statements.</param>
+/// <param name="CloseUrl">The address Close goes back to.</param>
+public sealed record StatementsPageModel(StatementUploadFormModel Form, IReadOnlyList<StatementListItemModel> Statements, string CloseUrl);
 
 /// <summary>
 /// The form that asks for the days a statement covers.
@@ -91,75 +113,4 @@ public sealed record StatementPeriodFormModel(string Action, string? FirstDay, s
 
     /// <summary>The form field for the last day.</summary>
     public const string LastDayField = "lastDay";
-}
-
-/// <summary>
-/// One row of the statement's table.
-/// </summary>
-/// <param name="Date">The date, or empty for an unread row.</param>
-/// <param name="Description">The description or, for an unread row, the line as printed.</param>
-/// <param name="MoneyIn">The amount, when money came in.</param>
-/// <param name="MoneyOut">The amount, when money went out.</param>
-/// <param name="IsUnread">Whether the row couldn't be read.</param>
-/// <param name="HasGap">Whether its balance doesn't follow from the row before.</param>
-public sealed record StatementRowModel(string Date, string Description, string MoneyIn, string MoneyOut, bool IsUnread, bool HasGap)
-{
-    public static StatementRowModel From(StatementRow row)
-    {
-        string amount = row.Amount is { } money ? MoneyFormat.Rand(money.Amount) : string.Empty;
-
-        return new StatementRowModel(
-            StatementsPresentation.RowDate(row),
-            row.Text.Length > 0 ? row.Text : "No description",
-            row.Direction == StatementDirection.MoneyIn ? amount : string.Empty,
-            row.Direction == StatementDirection.MoneyOut ? amount : string.Empty,
-            !row.IsRead,
-            row.BalanceFollows == false);
-    }
-}
-
-/// <summary>
-/// A statement's page.
-/// </summary>
-/// <param name="Member">Whose account it is.</param>
-/// <param name="Layout">The kind of account.</param>
-/// <param name="Period">The days it covers.</param>
-/// <param name="PeriodForm">The form that asks for those days, or null when they are known.</param>
-/// <param name="Unread">How many rows couldn't be read, in words, or null when all were.</param>
-/// <param name="HasGaps">Whether a balance somewhere doesn't follow from the row before.</param>
-/// <param name="Rows">The rows, in statement order.</param>
-/// <param name="DiscardUrl">Where Discard sends its request.</param>
-public sealed record StatementPageModel(
-    string Member,
-    string Layout,
-    string Period,
-    StatementPeriodFormModel? PeriodForm,
-    string? Unread,
-    bool HasGaps,
-    IReadOnlyList<StatementRowModel> Rows,
-    string DiscardUrl)
-{
-    /// <summary>The question Discard asks before it goes ahead.</summary>
-    public const string DiscardConfirm = "Discard this statement? Its rows are deleted for good.";
-
-    /// <summary>What a gap means.</summary>
-    public const string GapMessage = "Some balances don't follow from the row before. A row may be missing there.";
-
-    public static StatementPageModel From(Statement statement, IReadOnlyList<MemberDto> members)
-    {
-        Guid id = statement.Id.Value;
-
-        return new StatementPageModel(
-            MemberName(members, statement.MemberId.Value),
-            StatementsPresentation.Layout(statement.Layout),
-            StatementsPresentation.Period(statement.FirstDay, statement.LastDay),
-            statement.HasPeriod ? null : new StatementPeriodFormModel(StatementsUrls.Period(id), null, null, FormErrors.None),
-            StatementsPresentation.UnreadRows(statement.Rows.Count(row => !row.IsRead)),
-            statement.Rows.Any(row => row.BalanceFollows == false),
-            [.. statement.Rows.Select(StatementRowModel.From)],
-            StatementsUrls.Discard(id));
-    }
-
-    internal static string MemberName(IReadOnlyList<MemberDto> members, Guid id) =>
-        members.FirstOrDefault(member => member.Id == id)?.DisplayName ?? "Unknown member";
 }

@@ -1,0 +1,10 @@
+@*
+    What a saved choice answers with: the row as it is now, and the bar to replace the one on the page.
+*@
+<StatementRowItem Model="Model.Row" />
+<StatementBar Model="Model.Bar" />
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementRowSavedModel Model { get; set; } = null!;
+}

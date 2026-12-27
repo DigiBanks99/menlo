@@ -57,6 +57,10 @@ The database can refuse a row before it reaches the version check, so `BudgetCon
 
 A naming rule that ignores case is backed by a unique index on `lower(name)`, made in SQL by its migration, since EF Core can't model an expression index.
 
+## Concurrent changes to a statement
+
+A statement's `version` is a number the domain raises with every change to it or its rows, and it is the row's concurrency token. `StatementConflicts.IsConflict` counts a `DbUpdateConcurrencyException` on a statement, and two rows given the same payment (the unique index `ix_statement_rows_payment_id`), as a lost race. `StatementHandlers` answers one with `StatementChangedError`, and nothing is saved.
+
 ## Auditing and soft delete
 
 Two `SaveChangesInterceptor`s apply the domain contracts from [Domain Abstractions](domain-abstractions-api.md) on every save, so feature code never sets audit or delete fields itself.

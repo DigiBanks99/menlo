@@ -1,18 +1,23 @@
 # Statements
 
-A statement is one member's FNB cheque account or credit card statement, uploaded as a PDF and read into rows (see the [glossary](../../GLOSSARY.md)). Uploading one changes nothing in the budget. The reader, handlers and options are in `src/api/Menlo.Api/Statements/`, the pages in `src/api/Menlo.Api/Ui/Statements/`, and the aggregate is `Menlo.Lib.Statements.Entities.Statement`.
+A statement is one member's FNB cheque account or credit card statement, uploaded as a PDF and read into rows (see the [glossary](../../GLOSSARY.md)). Its rows become payments only when a member confirms them. The reader, handlers and options are in `src/api/Menlo.Api/Statements/`, the pages in `src/api/Menlo.Api/Ui/Statements/`, and the aggregate is `Menlo.Lib.Statements.Entities.Statement`.
 
 ## The pages
 
-Every signed-in member can use every page. They answer `404` while `Features:Budget` is off. No navigation link leads to them: open `/statements` by its address.
+Every signed-in member can use every page. They answer `404` while `Features:Budget` is off. The budget rail's Payments section links to them: it has **Import a statement** and the statements that still have rows to decide. The Budgets navigation count adds those statements to the receipts waiting.
 
 | Address                                                     | Does                                                                                                   |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `GET /statements`                                           | Shows the upload form and the statements, newest first.                                                |
 | `POST /statements` (`multipart/form-data`: `statement`, `memberId`) | Reads the PDF, saves its rows and goes to the statement's page. Answers `422` with the form when it is refused. |
-| `GET /statements/{id}`                                      | Shows the member, the account, the days covered and every row in statement order. An unknown statement goes to the list with a message. |
+| `GET /statements/{id}?show=`                                | The review: the member, the account, the days covered, and the rows still to decide with what each is proposed to be. `show` picks the rows that need a member (`attention`) or the decided ones (`decided`) instead. An unknown statement goes to the list with a message. |
 | `POST /statements/{id}/period` (`firstDay`, `lastDay`)      | Sets the days covered when they couldn't be read. Answers `422` with the form when they make no sense. |
-| `POST /statements/{id}/discard`                             | Deletes the statement and its rows for good, and goes to the list.                                     |
+| `GET /statements/{id}/rows/{position}`                      | One row of the review.                                                                                 |
+| `GET /statements/{id}/rows/{position}/form`                 | The row's form: what it is, its kind, splits, match and note. `POST` answers with the form after a change to it, and saves nothing. |
+| `POST /statements/{id}/rows/{position}`                     | Saves what the member chose for a row, and answers with the row. `422` when the choice breaks a payment rule. |
+| `POST /statements/{id}/rows/{position}/seen`                | Marks an unread row as seen.                                                                           |
+| `POST /statements/{id}/confirm`                             | Records every row that is ready, in one save.                                                          |
+| `POST /statements/{id}/discard`                             | Deletes the statement and its rows for good, and goes to the list. Refused once a row is confirmed.    |
 
 An upload is refused, and leaves nothing behind, when:
 
@@ -63,6 +68,29 @@ Anything else in the table, such as a line with no date or an amount of zero, is
 
 **The balance** on a cheque account is checked row by row (`StatementRow`). When it moves by the row's amount, the way it moved decides whether money came in or went out. When it doesn't, or the `Cr` mark says otherwise, the row is marked "Balance doesn't follow": a row may be missing there.
 
+## Reviewing the rows
+
+`StatementReviewer` works out what each undecided row is every time the statement is shown. A member's saved choice stands. Otherwise the first of these that fits is proposed:
+
+1. **Same as a payment typed in by hand** (one saved from a receipt counts): the same amount and direction, at most 3 days apart, whichever member it is on, and not linked to another row. A payment stands for one row, and the closest pair goes first. When several payments fit, all are shown, closest date first, and none is picked.
+2. **Not a payment, between your own accounts**: a row of another account of the household (another member's, or the other layout) has the same amount in the other direction, at most 3 days apart.
+3. **Same as last time**: what the latest confirmed row of the merchant in the same direction was, "Not a payment" included, or else the latest payment noted with the merchant's name in the row's year or the year before. A line is followed to its copy in the row's year, and an unsorted category to the one with the same name and parent. A choice with several splits leaves the line empty, because its amounts won't fit.
+4. **A payment with no line yet**: money out is an expense payment, money in is an income payment on a cheque account and a refund on a credit card.
+
+A merchant is known by its `MerchantKey`: the description in lower case, without digits and punctuation. The payment's member is the statement's, and its note is the description unless the member changes it.
+
+The lines offered are those that take payments, so a salary goes on its payslip's net pay line. A row dated in a year with no budget says so and waits until there is one.
+
+**Rows imported before** are set aside as `AlreadyImported` when a statement is uploaded, or when its days are set. They are counted, not listed. Rows are alike when their date, direction, amount and merchant agree. They are compared with the member's other statements of the same layout whose days overlap: if one of those holds two alike and this one holds three, one is offered. Discarding a statement offers the rows it had set aside on others again, unless another statement still holds them. A row stays decided when its payment is removed.
+
+## Confirming
+
+**Confirm** says what it will do, such as "Record 41 payments, match 3, leave out 2", and does it in one save through the rules of a typed payment (`PaymentHandlers`). When a row breaks a rule nothing is recorded, and the row says why. The possible-duplicate check is skipped, because the review has shown the matches. A match changes nothing on the typed payment: only the row keeps the link.
+
+Rows with no line stay, and the statement is finished when no row is undecided. An unread row is decided once a member marks it as seen.
+
+A `Statement` has a version that moves with every change. A save carries the version its page was showing, and Confirm a token of what each row was going to become, so a member who acts on a list that has changed is told so, nothing is saved, and the list loads again.
+
 ## Storage
 
-`IStatementContext` holds the statements in `financial.statements` and their rows in `financial.statement_rows`, keyed by the statement and the row's position. A statement isn't soft-deleted: discarding it removes both. See [Persistence](persistence.md).
+`IStatementContext` holds the statements in `financial.statements`, their rows in `financial.statement_rows`, keyed by the statement and the row's position, and the splits chosen for a row in `financial.statement_row_splits`. A row keeps the ID of the payment it became or matched, and one payment can be on one row only. A statement isn't soft-deleted: discarding it removes both. See [Persistence](persistence.md).

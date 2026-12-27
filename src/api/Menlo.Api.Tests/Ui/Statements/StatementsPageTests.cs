@@ -16,7 +16,7 @@ namespace Menlo.Api.Tests.Ui.Statements;
 /// The statements pages against a real PostgreSQL database, with made-up statements.
 /// </summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
-[NotInParallel("Statements")]
+[NotInParallel(["Receipts", "Statements"])]
 public sealed class StatementsPageTests(PostgresApiFixture fixture) : TestFixture
 {
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
@@ -56,10 +56,16 @@ public sealed class StatementsPageTests(PostgresApiFixture fixture) : TestFixtur
         return JsonDocument.Parse(response.Headers.GetValues("HX-Location").Single()).RootElement.GetProperty("path").GetString()!;
     }
 
+    // Each row's date, description, amount and badges
     private static string[][] CellsOf(IHtmlDocument page) =>
     [
-        .. page.QuerySelectorAll("[data-testid='statement-row']")
-            .Select(row => row.QuerySelectorAll("td").Select(cell => string.Join(' ', cell.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToArray())
+        .. page.QuerySelectorAll("[data-testid='statement-row']").Select(row => (string[])
+        [
+            row.QuerySelector(".statement-row__date")!.TextContent,
+            row.QuerySelector(".statement-row__description")!.TextContent.Trim(),
+            row.QuerySelector(".statement-row__amount")!.TextContent.Replace('\u00a0', ' '),
+            string.Join(", ", row.QuerySelectorAll(".statement-row__what .mnl-badge").Select(badge => badge.TextContent.Trim()))
+        ])
     ];
 
     [Test]
@@ -86,10 +92,10 @@ public sealed class StatementsPageTests(PostgresApiFixture fixture) : TestFixtur
 
         void ItShouldShowEveryRowInOrder() => CellsOf(page).ShouldBe(
         [
-            ["18 Nov 2026", "Corner Shop", "", "R 250.00"],
-            ["25 Nov 2026", "Pay From Acme Widgets", "R 12 500.00", ""],
-            ["", "28 Nov Smudged #### Couldn't read", "", ""],
-            ["1 Dec 2026", "Monthly Fee Balance doesn't follow", "", "R 99.00"]
+            ["18 Nov 2026", "Corner Shop", "R 250.00", ""],
+            ["25 Nov 2026", "Pay From Acme Widgets", "R 12 500.00", "Money in"],
+            ["", "28 Nov Smudged ####", "", "Couldn't read"],
+            ["1 Dec 2026", "Monthly Fee", "R 99.00", "Balance doesn't follow"]
         ]);
 
         void ItShouldCountTheUnreadRowAndMarkTheGap()

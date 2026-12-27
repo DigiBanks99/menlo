@@ -1,5 +1,6 @@
 using Menlo.Api.Features;
 using Menlo.Api.Receipts;
+using Menlo.Api.Statements;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Http.Features;
@@ -10,9 +11,10 @@ namespace Menlo.Api.Ui.Receipts;
 
 /// <summary>
 /// The server-sent events stream that keeps open pages up to date: <c>GET /api/receipts/events</c>. It sends HTML
-/// fragments, so the same components that render a page render what is pushed, as two events: <c>receipts</c>, the
-/// receipts list, and <c>count</c>, how many are waiting to be checked. It sends both when it opens (a reconnect after a
-/// dropped connection catches up that way) and again each time receipts change. Between changes it sends a comment
+/// fragments, so the same components that render a page render what is pushed, as three events: <c>receipts</c>, the
+/// receipts list, <c>receipt-count</c>, how many receipts are waiting to be checked, and <c>count</c>, how many receipts
+/// and statements are. It sends them when it opens (a reconnect after a
+/// dropped connection catches up that way) and again each time either changes. Between changes it sends a comment
 /// every <see cref="HeartbeatKey"/> (30 seconds by default), so Cloudflare doesn't drop an idle connection.
 /// </summary>
 internal static class ReceiptEventsEndpoint
@@ -35,7 +37,7 @@ internal static class ReceiptEventsEndpoint
         return api;
     }
 
-    private static async Task Stream(HttpContext context, [FromServices] ReceiptEvents events, [FromServices] ReceiptHandlers handlers, [FromServices] IConfiguration configuration)
+    private static async Task Stream(HttpContext context, [FromServices] ReceiptEvents events, [FromServices] ReceiptHandlers handlers, [FromServices] StatementHandlers statements, [FromServices] IConfiguration configuration)
     {
         TimeSpan heartbeat = configuration.GetValue(HeartbeatKey, DefaultHeartbeat);
         CancellationToken cancellationToken = context.RequestAborted;
@@ -52,13 +54,13 @@ internal static class ReceiptEventsEndpoint
 
         try
         {
-            await SendStateAsync(context, handlers, cancellationToken);
+            await SendStateAsync(context, handlers, statements, cancellationToken);
 
             while (!cancellationToken.IsCancellationRequested)
             {
                 if (await subscription.WaitAsync(heartbeat, cancellationToken))
                 {
-                    await SendStateAsync(context, handlers, cancellationToken);
+                    await SendStateAsync(context, handlers, statements, cancellationToken);
                 }
                 else
                 {
@@ -72,15 +74,16 @@ internal static class ReceiptEventsEndpoint
         }
     }
 
-    private static async Task SendStateAsync(HttpContext context, ReceiptHandlers handlers, CancellationToken cancellationToken)
+    private static async Task SendStateAsync(HttpContext context, ReceiptHandlers handlers, StatementHandlers statements, CancellationToken cancellationToken)
     {
         IReadOnlyList<ReceiptSummaryDto> receipts = await handlers.ListAllAsync(cancellationToken);
 
         string list = await RenderAsync<ReceiptList>(context, new ReceiptListModel(
             [.. receipts.Select(ReceiptRowModel.From)]));
-        string count = await RenderAsync<ReceiptCount>(context, new ReceiptCountModel(receipts.Count));
+        string receiptCount = await RenderAsync<ReceiptCount>(context, new ReceiptCountModel(receipts.Count));
+        string count = await RenderAsync<ReceiptCount>(context, new ReceiptCountModel(receipts.Count, await statements.CountWaitingAsync(cancellationToken)));
 
-        await WriteAsync(context.Response, Event("receipts", list) + Event("count", count), cancellationToken);
+        await WriteAsync(context.Response, Event("receipts", list) + Event("receipt-count", receiptCount) + Event("count", count), cancellationToken);
     }
 
     // Each line of the data is a field of its own, as the format asks

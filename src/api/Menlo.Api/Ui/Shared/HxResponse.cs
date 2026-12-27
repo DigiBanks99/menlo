@@ -71,6 +71,9 @@ internal static class UiEvents
 {
     /// <summary>A budget's categories changed: the budget page's frame reloads.</summary>
     public const string BudgetChanged = "budget-changed";
+
+    /// <summary>A statement's rows changed as a whole: the statement's page reloads its review.</summary>
+    public const string StatementChanged = "statement-changed";
 }
 
 /// <summary>

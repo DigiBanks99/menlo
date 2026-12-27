@@ -1,0 +1,23 @@
+@*
+    What Confirm does with the rows that are ready, and what stays after it. A saved row brings a new one with it, so the
+    button always says what it will do. It holds the version of the statement that is shown, which every save sends back.
+*@
+<div id="statement-bar" class="statement-bar" hx-swap-oob="@(Model.IsOutOfBand ? "true" : null)" data-testid="statement-bar">
+    <input type="hidden" id="@StatementRegion.VersionId" name="version" value="@Model.Version" />
+    @if (Model.ConfirmLabel is { } label)
+    {
+        <form @attributes="StatementRegion.Confirm(Model.ConfirmUrl)">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="statement-confirm">@label</MnlButton>
+        </form>
+    }
+    @if (Model.Left is { } left)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-left">@left</MnlText>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementBarModel Model { get; set; } = null!;
+}

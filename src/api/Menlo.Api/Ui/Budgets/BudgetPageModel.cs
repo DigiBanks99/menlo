@@ -1,6 +1,7 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
+using Menlo.Api.Ui.Statements;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Components;
@@ -332,7 +333,7 @@ public sealed record BudgetPageModel(
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <param name="categories">The budget's top-level categories, each with its subcategories; empty when the year has no budget.</param>
     /// <param name="receipts">The receipts waiting to be checked, for the Payments section; none when it isn't loaded.</param>
-    /// <param name="receiptCount">How many receipts are waiting, for the Payments icon.</param>
+    /// <param name="receiptCount">How many receipts and statements are waiting, for the Payments icon.</param>
     /// <param name="plan">The year's plan: each category's lines and what they plan each month, previewed with the
     /// proposal being worked on; none when the year has no budget.</param>
     /// <param name="triggers">The year's triggers, for the Triggers section; none when it isn't loaded or the year has no budget.</param>
@@ -354,6 +355,7 @@ public sealed record BudgetPageModel(
     /// <param name="foldedTriggers">The triggers year copy folded into the year, for the Triggers section; none when not loaded.</param>
     /// <param name="members">The members who have signed in, for the Proposals and Year tools sections; none while they aren't loaded.</param>
     /// <param name="me">The member using the page, who a new payslip starts out for.</param>
+    /// <param name="statements">The statements with rows to decide, for the Payments section; none when it isn't loaded.</param>
     public static BudgetPageModel Create(
         BudgetQuery query,
         bool exists,
@@ -379,7 +381,8 @@ public sealed record BudgetPageModel(
         IReadOnlyList<FoldedTriggerDto>? foldedTriggers = null,
         BudgetPaymentsModel? payments = null,
         IReadOnlyList<MemberDto>? members = null,
-        Guid? me = null)
+        Guid? me = null,
+        IReadOnlyList<StatementListItemModel>? statements = null)
     {
         categories ??= [];
         switchedOn ??= [];
@@ -421,7 +424,7 @@ public sealed record BudgetPageModel(
                 query.Toggle(section.Key),
                 section.Key == query.Panel,
                 section.Key == BudgetRailSection.PaymentsKey
-                    ? ReceiptRailModel.For(query.Year, query.Url(), receipts ?? new ReceiptListModel([]))
+                    ? ReceiptRailModel.For(query.Year, query.Url(), receipts ?? new ReceiptListModel([]), statements ?? [])
                     : null,
                 section.Key == BudgetRailSection.PaymentsKey ? receiptCount ?? new ReceiptCountModel(0) : null,
                 section.Key == BudgetRailSection.ChecklistKey ? BudgetChecklistModel.For(query, plan) : null,

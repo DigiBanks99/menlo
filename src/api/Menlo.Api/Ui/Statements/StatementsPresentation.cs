@@ -1,3 +1,4 @@
+using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Statements.Entities;
 using Menlo.Lib.Statements.Enums;
@@ -12,6 +13,10 @@ namespace Menlo.Api.Ui.Statements;
 public static class StatementsPresentation
 {
     private const string FullDate = "d MMM yyyy";
+
+    /// <summary>A member's name.</summary>
+    public static string Member(IReadOnlyList<MemberDto> members, Guid id) =>
+        members.FirstOrDefault(member => member.Id == id)?.DisplayName ?? "Unknown member";
 
     /// <summary>The kind of account.</summary>
     public static string Layout(StatementLayout layout) => layout switch
@@ -39,6 +44,76 @@ public static class StatementsPresentation
         _ => $"Menlo couldn't read {count.ToString(CultureInfo.InvariantCulture)} rows. They show below as they were printed."
     };
 
+    /// <summary>How many rows still have to be decided.</summary>
+    public static string RowsToDecide(int count) => $"{Rows(count)} to decide";
+
+    /// <summary>
+    /// What confirming does: "Record 41 payments, match 3, leave out 2". Null when it would do nothing.
+    /// </summary>
+    public static string? Confirm(int payments, int matches, int leftOut)
+    {
+        List<string> parts = [];
+        if (payments > 0)
+        {
+            parts.Add($"record {Number(payments)} {(payments == 1 ? "payment" : "payments")}");
+        }
+
+        if (matches > 0)
+        {
+            parts.Add($"match {Number(matches)}");
+        }
+
+        if (leftOut > 0)
+        {
+            parts.Add($"leave out {Number(leftOut)}");
+        }
+
+        return parts.Count == 0 ? null : Capitalise(string.Join(", ", parts));
+    }
+
+    /// <summary>
+    /// What was decided: "41 payments recorded, 3 matched, 2 left out, 12 imported before". Null for nothing.
+    /// </summary>
+    public static string? Decided(int payments, int matches, int leftOut, int imported = 0)
+    {
+        List<string> parts = [];
+        if (payments > 0)
+        {
+            parts.Add($"{Number(payments)} {(payments == 1 ? "payment" : "payments")} recorded");
+        }
+
+        if (matches > 0)
+        {
+            parts.Add($"{Number(matches)} matched");
+        }
+
+        if (leftOut > 0)
+        {
+            parts.Add($"{Number(leftOut)} left out");
+        }
+
+        if (imported > 0)
+        {
+            parts.Add($"{Number(imported)} imported before");
+        }
+
+        return parts.Count == 0 ? null : $"{string.Join(", ", parts)}.";
+    }
+
+    /// <summary>What confirming leaves to decide, or null for nothing.</summary>
+    public static string? Left(int count) => count switch
+    {
+        0 => null,
+        1 => "1 row still needs you and stays here.",
+        _ => $"{Number(count)} rows still need you and stay here."
+    };
+
+    /// <summary>A category that is picked because no line of it fits.</summary>
+    public static string Unsorted(string category) => $"{category} (unsorted)";
+
+    /// <summary>A day without its year, for something close to the row: "18 Nov".</summary>
+    public static string ShortDate(DateOnly date) => date.ToString("d MMM", CultureInfo.InvariantCulture);
+
     /// <summary>A row's date, or its day and month while its year isn't known. Empty for an unread row.</summary>
     public static string RowDate(StatementRow row)
     {
@@ -52,6 +127,10 @@ public static class StatementsPresentation
             ? printed.ToString("d MMM", CultureInfo.InvariantCulture)
             : string.Empty;
     }
+
+    private static string Number(int count) => count.ToString(CultureInfo.InvariantCulture);
+
+    private static string Capitalise(string text) => $"{char.ToUpperInvariant(text[0])}{text[1..]}";
 
     private static string Date(DateOnly date) => date.ToString(FullDate, CultureInfo.InvariantCulture);
 }

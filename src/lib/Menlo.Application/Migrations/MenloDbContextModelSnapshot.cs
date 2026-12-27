@@ -1204,6 +1204,11 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Statements.Entities.Statement.AuditInfo#AuditInfo", b1 =>
                         {
                             b1.IsRequired();
@@ -1258,6 +1263,11 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("balance_follows");
 
+                    b.Property<string>("Chosen")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("chosen");
+
                     b.Property<DateOnly?>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
@@ -1265,6 +1275,12 @@ namespace Menlo.Application.Migrations
                     b.Property<int?>("Day")
                         .HasColumnType("integer")
                         .HasColumnName("day");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("decision");
 
                     b.Property<string>("Direction")
                         .HasMaxLength(20)
@@ -1275,9 +1291,28 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_read");
 
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Merchant")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("merchant_key");
+
                     b.Property<int?>("Month")
                         .HasColumnType("integer")
                         .HasColumnName("month");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
 
                     b.Property<string>("Text")
                         .IsRequired()
@@ -1288,7 +1323,47 @@ namespace Menlo.Application.Migrations
                     b.HasKey("StatementId", "Position")
                         .HasName("pk_statement_rows");
 
+                    b.HasIndex("Merchant")
+                        .HasDatabaseName("ix_statement_rows_merchant_key");
+
+                    b.HasIndex("PaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_statement_rows_payment_id");
+
                     b.ToTable("statement_rows", "financial");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.StatementRowSplit", b =>
+                {
+                    b.Property<Guid>("StatementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("statement_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer")
+                        .HasColumnName("ordinal");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<Guid?>("LineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("line_id");
+
+                    b.HasKey("StatementId", "Position", "Ordinal")
+                        .HasName("pk_statement_row_splits");
+
+                    b.ToTable("statement_row_splits", "financial");
                 });
 
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Category", b =>
@@ -2500,6 +2575,16 @@ namespace Menlo.Application.Migrations
                         .HasConstraintName("fk_statement_rows_statements_statement_id");
                 });
 
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.StatementRowSplit", b =>
+                {
+                    b.HasOne("Menlo.Lib.Statements.Entities.StatementRow", null)
+                        .WithMany("Splits")
+                        .HasForeignKey("StatementId", "Position")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_statement_row_splits_statement_rows_statement_id_position");
+                });
+
             modelBuilder.Entity("Menlo.Lib.Budget.Entities.Budget", b =>
                 {
                     b.Navigation("Categories");
@@ -2537,6 +2622,11 @@ namespace Menlo.Application.Migrations
             modelBuilder.Entity("Menlo.Lib.Statements.Entities.Statement", b =>
                 {
                     b.Navigation("Rows");
+                });
+
+            modelBuilder.Entity("Menlo.Lib.Statements.Entities.StatementRow", b =>
+                {
+                    b.Navigation("Splits");
                 });
 #pragma warning restore 612, 618
         }

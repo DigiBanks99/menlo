@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.Enums;
 using Menlo.Lib.Common.ValueObjects;
@@ -46,11 +47,26 @@ public sealed class Statement : IAggregateRoot<StatementId>, IAuditable
     /// <summary>Gets the last day it covers, or null until that is known.</summary>
     public DateOnly? LastDay { get; private set; }
 
+    /// <summary>
+    /// Gets a number that goes up with every change, so a save made against rows someone else has since changed can be
+    /// refused.
+    /// </summary>
+    public int Version { get; private set; }
+
     /// <summary>Gets whether the days it covers are known, and so its rows have dates.</summary>
     public bool HasPeriod => FirstDay is not null && LastDay is not null;
 
     /// <summary>Gets the rows, in statement order. Not loaded unless asked for.</summary>
     public IReadOnlyList<StatementRow> Rows => _rows.AsReadOnly();
+
+    /// <summary>Gets whether every row is decided. Needs the rows loaded.</summary>
+    public bool IsFinished => _rows.TrueForAll(row => row.IsDecided);
+
+    /// <summary>
+    /// Gets whether it can still be discarded: until a row is confirmed. From then on its rows are the record that stops
+    /// the same money from being recorded twice. Needs the rows loaded.
+    /// </summary>
+    public bool CanBeDiscarded => !_rows.Exists(row => row.IsConfirmed);
 
     // IAuditable
     private AuditInfo _audit;
@@ -139,6 +155,108 @@ public sealed class Statement : IAggregateRoot<StatementId>, IAuditable
         FirstDay = period.FirstDay;
         LastDay = period.LastDay;
         _rows.ForEach(row => row.DateIn(period));
+        Version++;
         return UnitResult.Success<StatementError>();
+    }
+
+    /// <summary>
+    /// Sets aside the rows other statements already hold, counting rows that are alike: when the other statements hold
+    /// two and this one three, one is left to review. Rows that are confirmed stay as they are, and a row set aside
+    /// before is offered again when nothing holds it any more. Needs the rows loaded.
+    /// </summary>
+    /// <param name="heldElsewhere">How many rows of each kind the other statements hold.</param>
+    public void SetAsideImported(IReadOnlyDictionary<AlikeRows, int> heldElsewhere)
+    {
+        foreach (IGrouping<AlikeRows, StatementRow> alike in _rows.Where(row => row.Alike is not null).GroupBy(row => row.Alike!))
+        {
+            int held = heldElsewhere.GetValueOrDefault(alike.Key);
+
+            // The rows the member has already looked at are the last to be set aside
+            foreach ((int index, StatementRow row) in alike.Where(row => !row.IsConfirmed).OrderBy(row => row.Choice is not null).Index())
+            {
+                row.SetAside(index < held);
+            }
+        }
+
+        Version++;
+    }
+
+    /// <summary>
+    /// Offers rows that were set aside again, once the statement that held them is gone. As many stay set aside as other
+    /// statements still offer or have confirmed. Needs the rows loaded.
+    /// </summary>
+    /// <param name="countedElsewhere">How many of each row the other statements hold that aren't set aside there.</param>
+    public void OfferAgain(IReadOnlyDictionary<AlikeRows, int> countedElsewhere)
+    {
+        List<StatementRow> again =
+        [
+            .. _rows
+                .Where(row => row.Decision == StatementRowDecision.AlreadyImported)
+                .GroupBy(row => row.Alike!)
+                .SelectMany(alike => alike.Skip(countedElsewhere.GetValueOrDefault(alike.Key)))
+        ];
+        if (again.Count == 0)
+        {
+            return;
+        }
+
+        again.ForEach(row => row.SetAside(false));
+        Version++;
+    }
+
+    /// <summary>
+    /// Keeps what the member chose for a row, until they confirm. Needs the rows loaded.
+    /// </summary>
+    /// <param name="position">The row's place on the statement.</param>
+    /// <param name="choice">What the member chose.</param>
+    public UnitResult<StatementError> Choose(int position, StatementRowChoice choice) =>
+        Change(position, row => row.Choose(choice));
+
+    /// <summary>
+    /// Marks a row that couldn't be read as seen, which decides it. Needs the rows loaded.
+    /// </summary>
+    /// <param name="position">The row's place on the statement.</param>
+    public UnitResult<StatementError> MarkSeen(int position) => Change(position, row => row.MarkSeen());
+
+    /// <summary>
+    /// Confirms a row as a payment that was recorded for it. Needs the rows loaded.
+    /// </summary>
+    /// <param name="position">The row's place on the statement.</param>
+    /// <param name="payment">What was recorded.</param>
+    /// <param name="paymentId">The payment.</param>
+    public UnitResult<StatementError> ConfirmPayment(int position, StatementRowChoice.Payment payment, PaymentId paymentId) =>
+        Change(position, row => row.Confirm(StatementRowDecision.Payment, payment, paymentId));
+
+    /// <summary>
+    /// Confirms a row as the same money as a payment typed in by hand. The row keeps what that payment is on, so the next
+    /// row from the same merchant can follow it. Needs the rows loaded.
+    /// </summary>
+    /// <param name="position">The row's place on the statement.</param>
+    /// <param name="payment">What the payment is.</param>
+    /// <param name="paymentId">The payment.</param>
+    public UnitResult<StatementError> ConfirmMatch(int position, StatementRowChoice.Payment payment, PaymentId paymentId) =>
+        Change(position, row => row.Confirm(StatementRowDecision.Matched, payment, paymentId));
+
+    /// <summary>
+    /// Confirms that a row isn't a payment, so it stays out of the budget. Needs the rows loaded.
+    /// </summary>
+    /// <param name="position">The row's place on the statement.</param>
+    public UnitResult<StatementError> ConfirmNotAPayment(int position) =>
+        Change(position, row => row.Confirm(StatementRowDecision.NotAPayment, null, null));
+
+    private UnitResult<StatementError> Change(int position, Func<StatementRow, UnitResult<StatementError>> change)
+    {
+        if (_rows.Find(row => row.Position == position) is not { } row)
+        {
+            return new StatementRowNotFoundError(position);
+        }
+
+        UnitResult<StatementError> changed = change(row);
+        if (changed.IsSuccess)
+        {
+            Version++;
+        }
+
+        return changed;
     }
 }

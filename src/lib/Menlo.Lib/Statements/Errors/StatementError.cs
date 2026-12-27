@@ -67,3 +67,36 @@ public sealed class StatementPeriodMissesDayError(MonthAndDay day)
     /// <summary>Gets the day that doesn't exist near the period.</summary>
     public MonthAndDay Day { get; } = day;
 }
+
+/// <summary>Error indicating a statement has no row at a place.</summary>
+/// <param name="position">The place asked for.</param>
+public sealed class StatementRowNotFoundError(int position)
+    : StatementError("Statement.RowNotFound", "That row isn't on this statement.")
+{
+    /// <summary>Gets the place asked for.</summary>
+    public int Position { get; } = position;
+}
+
+/// <summary>Error indicating a row has nothing left to decide, or can't be decided that way.</summary>
+public sealed class StatementRowDecidedError()
+    : StatementError("Statement.RowDecided", "That row is already decided.");
+
+/// <summary>Error indicating a kind of payment moves money the other way than the row does.</summary>
+public sealed class StatementRowKindError()
+    : StatementError("Statement.RowKind", "That kind doesn't fit the way the money went.");
+
+/// <summary>Error indicating rows can't be decided until the days the statement covers are known.</summary>
+public sealed class StatementHasNoDaysError()
+    : StatementError("Statement.HasNoDays", "Say which days the statement covers first.");
+
+/// <summary>Error indicating someone else changed the statement, or what its rows stand for, since it was shown.</summary>
+public sealed class StatementChangedError()
+    : StatementError("Statement.Changed", "This statement has changed since you opened it. Nothing was saved. Here is how it stands now.");
+
+/// <summary>Error indicating a payment can't stand for a row: it was removed, changed, or matched with another row.</summary>
+public sealed class StatementMatchGoneError()
+    : StatementError("Statement.MatchGone", "That payment can't be matched with this row any more.");
+
+/// <summary>Error indicating a statement can't be discarded, because some of its rows are confirmed.</summary>
+public sealed class StatementConfirmedError()
+    : StatementError("Statement.Confirmed", "Some rows of this statement are confirmed, so it can't be discarded.");

@@ -1,0 +1,12 @@
+/* Stays in reach while a long statement scrolls */
+.statement-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mnl-space-3);
+    padding-block: var(--mnl-space-2);
+    background: var(--mnl-bg);
+}

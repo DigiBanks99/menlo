@@ -34,7 +34,7 @@ public sealed record PageContext(
 
     /// <summary>
     /// The app's primary navigation. The Budget item shows only while <see cref="BudgetFeatureFlag"/> is on, with the
-    /// count of receipts waiting to be checked and the count of the agent's open suggestions.
+    /// count of receipts and statements waiting to be checked and the count of the agent's open suggestions.
     /// </summary>
     public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration, ReceiptCountModel? receipts = null, int suggestions = 0) =>
         configuration.GetValue<bool>(BudgetFeatureFlag)

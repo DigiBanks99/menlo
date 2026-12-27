@@ -1,6 +1,7 @@
+@using Menlo.Api.Ui.Statements
 @*
-    The side rail's Payments section: Take a photo of a slip, the receipts waiting to be checked with their status, and
-    a link to All receipts.
+    The side rail's Payments section: Take a photo of a slip, the receipts waiting to be checked with their status, a link
+    to All receipts, the statements with rows to decide, and Import a statement.
 *@
 <MnlStack Gap="MnlGap.Md" data-testid="receipts-rail">
     <ReceiptUploadForm Model="Model.Upload" />
@@ -10,6 +11,22 @@
     </MnlStack>
     <MnlButton Href="@Model.AllReceiptsUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Receipt"
                data-testid="all-receipts">All receipts</MnlButton>
+    @if (Model.Statements.Count > 0)
+    {
+        <MnlStack Gap="MnlGap.Sm" data-testid="rail-statements">
+            <MnlEyebrow Tone="MnlTextTone.Subtle">Statements to review</MnlEyebrow>
+            @foreach (StatementListItemModel statement in Model.Statements)
+            {
+                StatementListItemModel item = statement;
+                <MnlListItem Href="@item.Url" data-testid="rail-statement">
+                    <MnlText Size="MnlTextSize.Sm" Weight="MnlWeight.Semibold">@item.Title</MnlText>
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@item.Waiting</MnlText>
+                </MnlListItem>
+            }
+        </MnlStack>
+    }
+    <MnlButton Href="@Model.ImportUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Wallet"
+               data-testid="import-statement">Import a statement</MnlButton>
 </MnlStack>
 
 @code {
