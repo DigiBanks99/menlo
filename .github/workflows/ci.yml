@@ -54,7 +54,7 @@ jobs:
           echo "$CHANGED_FILES"
 
           # Backend detection (src/ui holds the UI library, which the API hosts)
-          if echo "$CHANGED_FILES" | grep -qE '^(src/api/|src/lib/|src/ui/|Menlo\.slnx|Directory\.Build\.props|Directory\.Packages\.props|scripts/ci/|\.github/workflows/ci\.yml|\.github/workflows/cd\.yml)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(src/api/|src/lib/|src/ui/|Menlo\.slnx|Directory\.Build\.props|Directory\.Packages\.props|global\.json|scripts/ci/|\.github/workflows/ci\.yml|\.github/workflows/cd\.yml)'; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
           else
             echo "backend=false" >> "$GITHUB_OUTPUT"
@@ -89,7 +89,7 @@ jobs:
           fi
 
           # Container image detection (the image holds the API and the UI it serves)
-          if echo "$CHANGED_FILES" | grep -qE '^(src/api/|src/lib/|src/ui/|Menlo\.slnx|Directory\.Build\.props|Directory\.Packages\.props|Dockerfile|\.dockerignore|\.github/workflows/ci\.yml|\.github/workflows/cd\.yml)'; then
+          if echo "$CHANGED_FILES" | grep -qE '^(src/api/|src/lib/|src/ui/|Menlo\.slnx|Directory\.Build\.props|Directory\.Packages\.props|global\.json|Dockerfile|\.dockerignore|\.github/workflows/ci\.yml|\.github/workflows/cd\.yml)'; then
             echo "image=true" >> "$GITHUB_OUTPUT"
           else
             echo "image=false" >> "$GITHUB_OUTPUT"
