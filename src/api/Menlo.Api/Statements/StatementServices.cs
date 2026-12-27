@@ -9,7 +9,9 @@ public static class StatementServices
     {
         builder.Services.AddOptions<StatementOptions>().Bind(builder.Configuration.GetSection(StatementOptions.SectionName));
         builder.Services.AddSingleton<StatementReader>();
+        builder.Services.AddScoped<StatementReviewer>();
         builder.Services.AddScoped<StatementHandlers>();
+        builder.Services.AddScoped<Menlo.Api.Ui.Statements.StatementReviewLoader>();
         return builder;
     }
 }

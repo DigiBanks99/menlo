@@ -1,0 +1,72 @@
+@*
+    One row of a statement: what it says and what it will be. A row that has no line yet offers the lines, the payments it
+    could be the same as and "Not a payment" right there. Anything else is changed through its form.
+*@
+<li id="@Model.Id" class="statement-row" data-unread="@(Model.IsUnread ? "true" : null)" data-testid="statement-row">
+    <div class="statement-row__what">
+        <span class="statement-row__date">@Model.Date</span>
+        <span class="statement-row__description">@($"{Model.Description} ")</span>
+        @if (Model.IsMoneyIn)
+        {
+            <MnlBadge Tone="MnlTone.Success" Size="MnlSize.Sm" data-testid="statement-row-in">Money in</MnlBadge>
+        }
+        @if (Model.IsUnread)
+        {
+            <MnlBadge Tone="MnlTone.Warning" Size="MnlSize.Sm" data-testid="statement-row-unread">Couldn't read</MnlBadge>
+        }
+        @if (Model.HasGap)
+        {
+            <MnlBadge Tone="MnlTone.Warning" Size="MnlSize.Sm" data-testid="statement-row-gap">Balance doesn't follow</MnlBadge>
+        }
+        <span class="statement-row__amount">@Model.Amount</span>
+    </div>
+
+    @if (Model.Problem is { } problem)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Error" role="alert" data-testid="statement-row-problem">@problem</MnlText>
+    }
+
+    <div class="statement-row__choice">
+        @if (Model.Outcome is { } outcome)
+        {
+            <div class="statement-row__outcome">
+                <span data-testid="statement-row-outcome">@($"{outcome} ")</span>
+                @if (Model.Why is { } why)
+                {
+                    <MnlTag data-testid="statement-row-why">@why</MnlTag>
+                }
+            </div>
+        }
+        @if (Model.Lines.Count > 0)
+        {
+            <MnlSelect Name="@StatementRowFormModel.TargetField" Id="@($"{Model.Id}-line")" Class="statement-row__line" Options="Model.Lines"
+                       Placeholder="Choose a line" aria-label="@($"Line for {Model.Description}")" hx-trigger="change" hx-vals="@StatementRowModel.PickValues"
+                       data-testid="statement-row-line" @attributes="StatementRegion.Send(Model.Id, Model.SaveUrl)" />
+        }
+        @foreach (StatementQuickChoice choice in Model.QuickChoices)
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" hx-vals="@choice.Values" data-testid="statement-row-quick"
+                       @attributes="StatementRegion.Send(Model.Id, Model.SaveUrl)">@choice.Label</MnlButton>
+        }
+        @if (Model.SeenUrl is { } seen)
+        {
+            <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Check" data-testid="statement-row-seen"
+                       @attributes="StatementRegion.Send(Model.Id, seen)">Mark as seen</MnlButton>
+        }
+        @if (Model.ChangeUrl is { } change)
+        {
+            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" aria-label="@($"Change {Model.Description}")" data-testid="statement-row-change"
+                       @attributes="StatementRegion.Load(Model.Id, change)">Change</MnlButton>
+        }
+    </div>
+
+    @if (Model.Note is { } note)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-row-note">@($"Note: {note}")</MnlText>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementRowModel Model { get; set; } = null!;
+}

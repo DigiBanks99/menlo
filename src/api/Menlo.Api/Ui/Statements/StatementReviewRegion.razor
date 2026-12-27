@@ -1,0 +1,74 @@
+@*
+    A statement under review. Each row shows what it will be, and the bar says what Confirm does with the rows that are
+    ready. The whole region loads itself again when a confirm, or someone else, changed the statement.
+*@
+<div id="@StatementRegion.Id" class="statement-review" data-testid="statement-page" @attributes="StatementRegion.Reload(Model.Url)">
+    <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlEyebrow Tone="MnlTextTone.Subtle">@Model.Layout</MnlEyebrow>
+            <MnlHeading Level="1" data-testid="statement-title">@Model.Member</MnlHeading>
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-period">@Model.Period</MnlText>
+        </MnlStack>
+        <MnlCluster Gap="MnlGap.Sm">
+            @if (Model.DiscardUrl is { } discard)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash"
+                           hx-post="@discard" hx-confirm="@StatementPageModel.DiscardConfirm" hx-swap="none"
+                           data-testid="statement-discard">Discard</MnlButton>
+            }
+            <MnlButton Href="@StatementsUrls.Path" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="statement-close">Close</MnlButton>
+        </MnlCluster>
+    </MnlCluster>
+
+    @if (Model.PeriodForm is { } periodForm)
+    {
+        <MnlCard>
+            <StatementPeriodForm Model="periodForm" />
+        </MnlCard>
+    }
+    @if (Model.Problem is { } problem)
+    {
+        <MnlAlert Tone="MnlTone.Error" data-testid="statement-problem">@problem</MnlAlert>
+    }
+    @if (Model.Unread is { } unread)
+    {
+        <MnlAlert Tone="MnlTone.Warning" data-testid="statement-unread">@unread</MnlAlert>
+    }
+    @if (Model.HasGaps)
+    {
+        <MnlAlert Tone="MnlTone.Warning" data-testid="statement-gaps">@StatementPageModel.GapMessage</MnlAlert>
+    }
+    @if (Model.IsFinished)
+    {
+        <MnlAlert Tone="MnlTone.Success" data-testid="statement-finished">@StatementPageModel.FinishedMessage</MnlAlert>
+    }
+    @if (Model.Done is { } done)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-done">@done</MnlText>
+    }
+    @if (Model.Bar is { } bar)
+    {
+        <StatementBar Model="bar" />
+    }
+
+    <MnlSegmented Label="Rows to show" Segments="Model.Filters" Value="@Model.Show" data-testid="statement-filter" @attributes="StatementRegion.GoTo()" />
+
+    @if (Model.Rows.Count == 0)
+    {
+        <MnlEmptyState Title="@Model.Empty" Bordered="true" data-testid="statement-empty" />
+    }
+    else
+    {
+        <ol class="statement-review__rows" data-testid="statement-rows">
+            @foreach (StatementRowModel row in Model.Rows)
+            {
+                <StatementRowItem Model="row" />
+            }
+        </ol>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementPageModel Model { get; set; } = null!;
+}

@@ -1,6 +1,7 @@
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Shared;
+using Menlo.Api.Ui.Statements;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Ui.Components;
 using System.Globalization;
@@ -29,16 +30,28 @@ public sealed record ReceiptsQuery(string? View)
 }
 
 /// <summary>
-/// The receipts waiting to be checked, as the navigation counts them.
+/// The payments waiting for a member, as the navigation counts them: receipts to check, and statements with rows to
+/// decide.
 /// </summary>
-/// <param name="Count">How many there are.</param>
-public sealed record ReceiptCountModel(int Count)
+/// <param name="Receipts">How many receipts there are.</param>
+/// <param name="Statements">How many statements there are.</param>
+public sealed record ReceiptCountModel(int Receipts, int Statements = 0)
 {
+    /// <summary>How many there are together.</summary>
+    public int Count => Receipts + Statements;
+
     /// <summary>The count as the badge shows it. Empty while there are none, which hides the badge.</summary>
     public string Text => Count > 0 ? Count.ToString(CultureInfo.InvariantCulture) : string.Empty;
 
     /// <summary>What the count counts, for people who can't see the badge.</summary>
-    public string Label => Count == 1 ? "receipt waiting to be checked" : "receipts waiting to be checked";
+    public string Label => (Receipts, Statements) switch
+    {
+        (1, 0) => "receipt waiting to be checked",
+        (_, 0) => "receipts waiting to be checked",
+        (0, 1) => "statement waiting to be checked",
+        (0, _) => "statements waiting to be checked",
+        _ => "receipts and statements waiting to be checked"
+    };
 }
 
 /// <summary>
@@ -133,13 +146,22 @@ public sealed record ReceiptUploadFormModel(string Action, string BudgetView, st
 /// <param name="Upload">The form that sends a photo.</param>
 /// <param name="List">The receipts waiting to be checked.</param>
 /// <param name="AllReceiptsUrl">The address of the receipts page, which Close brings back to this budget view.</param>
-public sealed record ReceiptRailModel(ReceiptUploadFormModel Upload, ReceiptListModel List, string AllReceiptsUrl)
+/// <param name="Statements">The statements with rows to decide.</param>
+/// <param name="ImportUrl">The address of the statements page, which Close brings back to this budget view.</param>
+public sealed record ReceiptRailModel(
+    ReceiptUploadFormModel Upload,
+    ReceiptListModel List,
+    string AllReceiptsUrl,
+    IReadOnlyList<StatementListItemModel> Statements,
+    string ImportUrl)
 {
-    /// <summary>The section for a year's budget view, with the receipts waiting.</summary>
-    public static ReceiptRailModel For(int year, string budgetView, ReceiptListModel list) => new(
+    /// <summary>The section for a year's budget view, with the receipts and statements waiting.</summary>
+    public static ReceiptRailModel For(int year, string budgetView, ReceiptListModel list, IReadOnlyList<StatementListItemModel> statements) => new(
         ReceiptUploadFormModel.Blank(year, budgetView),
         list,
-        ReceiptsQuery.Url(budgetView));
+        ReceiptsQuery.Url(budgetView),
+        statements,
+        StatementsUrls.List(budgetView));
 }
 
 /// <summary>

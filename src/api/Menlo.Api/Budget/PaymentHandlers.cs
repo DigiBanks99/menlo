@@ -33,6 +33,43 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
         CancellationToken cancellationToken,
         bool save = true)
     {
+        Result<Payment, Error> recorded = await CreateAsync(year, request, cancellationToken);
+        if (recorded.IsFailure)
+        {
+            return recorded.Error;
+        }
+
+        if (!request.SaveAnyway && await PossibleDuplicateAsync(recorded.Value, cancellationToken) is { } duplicate)
+        {
+            return duplicate;
+        }
+
+        context.Payments.Add(recorded.Value);
+        if (save)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return ToDto(recorded.Value);
+    }
+
+    /// <summary>
+    /// Says whether a payment could be recorded on a year's budget, without recording it. A possible duplicate is not
+    /// looked for.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="request">The payment.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Nothing when it could be, or why <see cref="RecordAsync"/> would refuse it.</returns>
+    public async Task<UnitResult<Error>> CheckAsync(int year, RecordPaymentRequest request, CancellationToken cancellationToken)
+    {
+        Result<Payment, Error> created = await CreateAsync(year, request, cancellationToken);
+
+        return created.IsFailure ? created.Error : UnitResult.Success<Error>();
+    }
+
+    private async Task<Result<Payment, Error>> CreateAsync(int year, RecordPaymentRequest request, CancellationToken cancellationToken)
+    {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
         if (budget is null)
         {
@@ -53,23 +90,8 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
         }
 
         Result<Payment, PaymentError> recorded = Payment.Record(budget, given.Value);
-        if (recorded.IsFailure)
-        {
-            return recorded.Error;
-        }
 
-        if (!request.SaveAnyway && await PossibleDuplicateAsync(recorded.Value, cancellationToken) is { } duplicate)
-        {
-            return duplicate;
-        }
-
-        context.Payments.Add(recorded.Value);
-        if (save)
-        {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-
-        return ToDto(recorded.Value);
+        return recorded.IsFailure ? recorded.Error : recorded.Value;
     }
 
     /// <summary>

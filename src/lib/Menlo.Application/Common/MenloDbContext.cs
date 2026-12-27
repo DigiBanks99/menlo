@@ -73,6 +73,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<StatementIdValueConverter>();
 
         configurationBuilder
+            .Properties<MerchantKey>()
+            .HaveConversion<MerchantKeyValueConverter>();
+
+        configurationBuilder
             .Properties<CategoryId>()
             .HaveConversion<CategoryIdValueConverter>();
 

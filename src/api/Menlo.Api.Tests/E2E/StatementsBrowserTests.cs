@@ -10,7 +10,7 @@ namespace Menlo.Api.Tests.E2E;
 /// Uploading a made-up statement in a real browser, seeing its rows, and discarding it.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
-[NotInParallel("Statements")]
+[NotInParallel(["Receipts", "Statements"])]
 [Category("E2E")]
 public sealed class StatementsBrowserTests(PostgresApiFixture fixture, BrowserFixture browser) : TestFixture
 {
@@ -58,6 +58,60 @@ public sealed class StatementsBrowserTests(PostgresApiFixture fixture, BrowserFi
         {
             await Expect(page).ToHaveURLAsync(new Regex("/statements$"));
             await Expect(page.GetByTestId("statements-empty")).ToBeVisibleAsync();
+        }
+    }
+
+    [Test]
+    public async Task AMemberCorrectsALineConfirmsAndSeesTheActualsChange()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        await home.TypeInAsync(home.Transport, new DateOnly(home.Year, 2, 10), 40m, "corner shop");
+        await home.UploadAsync(home.Cheque()
+            .Row("02 Mar", "Corner Shop 12", "250.00")
+            .Row("03 Mar", "Bakery", "60.00")
+            .Row("04 Mar", "Own Savings", "500.00"));
+        await using AppSession app = await browser.StartAsync(StatementHosts.Create(fixture, keepStatements: true));
+        IPage page = app.Page;
+        ILocator rows = page.GetByTestId("statement-row");
+        ILocator navBadge = page.GetByTestId("mnl-nav-badge-/budgets");
+
+        await page.GotoAsync($"/budgets?year={home.Year}&panel=payments");
+        await Expect(navBadge).ToContainTextAsync("1");
+        await page.GetByTestId("rail-statement").ClickAsync();
+        await app.HtmxIdleAsync();
+        await Expect(rows.Nth(0).GetByTestId("statement-row-outcome")).ToContainTextAsync("Travel · Transport");
+        await Expect(page.GetByTestId("statement-confirm")).ToContainTextAsync("Record 1 payment");
+
+        await CorrectTheFirstRowsLineAsync();
+        await PickALineAndLeaveARowOutOneRightAfterTheOtherAsync();
+        await page.GetByTestId("statement-confirm").ClickAsync();
+        await Expect(page.GetByTestId("statement-finished")).ToBeVisibleAsync();
+        await Expect(navBadge).ToBeHiddenAsync();
+        await app.HtmxIdleAsync();
+
+        await page.GotoAsync($"/budgets?year={home.Year}&open=all&pay={home.Groceries}-3");
+        await Expect(page.GetByTestId("budget-payments")).ToContainTextAsync("Corner Shop 12");
+        await Expect(page.Locator(".budget-grid").GetByText("310").First).ToBeVisibleAsync();
+
+        app.CspViolations.ShouldBeEmpty();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task CorrectTheFirstRowsLineAsync()
+        {
+            await rows.Nth(0).GetByTestId("statement-row-change").ClickAsync();
+            ILocator form = page.GetByTestId("statement-row-form");
+            await form.GetByTestId("statement-row-split-target").SelectOptionAsync($"line:{home.Groceries}");
+            await form.GetByTestId("statement-row-save").ClickAsync();
+            await Expect(rows.Nth(0).GetByTestId("statement-row-outcome")).ToContainTextAsync("Food · Groceries");
+        }
+
+        // The second save waits for the first, and goes out with the version that one left behind
+        async Task PickALineAndLeaveARowOutOneRightAfterTheOtherAsync()
+        {
+            await rows.Nth(1).GetByTestId("statement-row-line").SelectOptionAsync($"line:{home.Groceries}");
+            await rows.Nth(2).GetByTestId("statement-row-quick").ClickAsync();
+            await Expect(page.GetByTestId("statement-confirm")).ToContainTextAsync("Record 2 payments, leave out 1");
+            await Expect(page.GetByTestId("statement-left")).ToHaveCountAsync(0);
         }
     }
 }

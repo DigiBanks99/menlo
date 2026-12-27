@@ -1,0 +1,16 @@
+.statement-review {
+    display: grid;
+    gap: var(--mnl-space-4);
+    min-inline-size: 0;
+}
+
+/* One frame around the rows, with a line between them */
+.statement-review__rows {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: var(--mnl-border-width) solid var(--mnl-border);
+    border-radius: var(--mnl-radius-md);
+    background: var(--mnl-surface);
+    list-style: none;
+}

@@ -234,7 +234,7 @@ public sealed class ReceiptsPageTests(PostgresApiFixture fixture) : TestFixture
         void ItShouldListenForStatusChangesAndTheCount()
         {
             document.ByTestId("receipt-list-region").GetAttribute("sse-swap").ShouldBe("receipts");
-            document.ByTestId("receipts-page-count").GetAttribute("sse-swap").ShouldBe("count");
+            document.ByTestId("receipts-page-count").GetAttribute("sse-swap").ShouldBe("receipt-count");
         }
     }
 

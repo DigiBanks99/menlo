@@ -34,7 +34,14 @@ public sealed class StatementEntityTypeConfiguration : IEntityTypeConfiguration<
 
         builder.Property(s => s.LastDay);
 
+        // Every change to a statement or its rows moves it, so of two saves on the same version one is refused
+        builder.Property(s => s.Version)
+            .IsConcurrencyToken()
+            .IsRequired();
+
         builder.Ignore(s => s.HasPeriod);
+        builder.Ignore(s => s.IsFinished);
+        builder.Ignore(s => s.CanBeDiscarded);
 
         builder.HasMany(s => s.Rows)
             .WithOne()

@@ -3,9 +3,11 @@ using Menlo.Api.Auth;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Receipts;
+using Menlo.Api.Statements;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
+using Menlo.Api.Ui.Statements;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
@@ -62,6 +64,7 @@ internal static class BudgetsEndpoints
         [FromServices] BudgetProposalHandlers proposalHandlers,
         [FromServices] BudgetAgentHandlers agentHandlers,
         [FromServices] ReceiptHandlers receiptHandlers,
+        [FromServices] StatementHandlers statementHandlers,
         [FromServices] BudgetViewHandlers viewHandlers,
         [FromServices] BudgetLineHandlers lineHandlers,
         [FromServices] MemberHandlers memberHandlers,
@@ -87,6 +90,11 @@ internal static class BudgetsEndpoints
         // The receipts are listed only while the Payments section is open to show them
         ReceiptListModel? receipts = query.Panel == BudgetRailSection.PaymentsKey
             ? ReceiptListModel.From(await receiptHandlers.ListAllAsync(cancellationToken))
+            : null;
+
+        // And the statements with rows to decide
+        IReadOnlyList<StatementListItemModel>? statements = query.Panel == BudgetRailSection.PaymentsKey
+            ? StatementListItemModel.WaitingFrom(await statementHandlers.ListAsync(cancellationToken), await memberHandlers.ListAsync(cancellationToken))
             : null;
 
         // Likewise the triggers, only while the Triggers section is open
@@ -209,7 +217,7 @@ internal static class BudgetsEndpoints
 
         return Render.Page<BudgetPage>(
             context,
-            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments, members, UserSessionClaims.FindUserId(context.User)?.Value));
+            BudgetPageModel.Create(query, budget is not null, currentMonth, budget?.Categories, receipts, ReceiptsNav.CountOf(context), plan, triggers, proposals, agent, working, state.On, state.FormPlan, month, household, view, rentalViews, who, beneficiaries, rentalUnits, taxYear, foldedTriggers, payments, members, UserSessionClaims.FindUserId(context.User)?.Value, statements));
     }
 
     private static async Task<IResult> Create(HttpContext context, [FromServices] BudgetHandlers handlers, CancellationToken cancellationToken)

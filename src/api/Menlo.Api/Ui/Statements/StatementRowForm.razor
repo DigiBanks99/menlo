@@ -1,0 +1,75 @@
+@*
+    Changes a row of a statement, in the row's place: whether it is a payment, the same as one that was typed in, or not a
+    payment, and a payment's kind, note, line and splits. Saving keeps the choice until the statement is confirmed.
+*@
+<li id="@Model.Row.Id" class="statement-row-form" data-testid="statement-row-form">
+    <form @attributes="StatementRegion.Send(Model.Row.Id, Model.Row.SaveUrl)" novalidate>
+        <input type="hidden" name="@StatementRowFormModel.EditingField" value="true" />
+        <MnlFormLayout>
+            <Title>
+                <MnlHeading Level="2" Size="MnlTextSize.Md">@Model.Row.Description</MnlHeading>
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@($"{Model.Row.Date} · {Model.Row.Amount}")</MnlText>
+            </Title>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="statement-row-form-error">@problem</MnlAlert>
+                }
+                <MnlFormField Label="What is it?" For="@Model.IdOf(StatementRowFormModel.WhatField)" Error="@Model.Errors.For(StatementRowFormModel.WhatField)">
+                    <MnlSelect Name="@StatementRowFormModel.WhatField" Id="@Model.IdOf(StatementRowFormModel.WhatField)" Value="@Model.What" Options="Model.Whats"
+                               hx-trigger="change" hx-vals='{"changed":"what"}' data-testid="statement-row-what" @attributes="Refresh" />
+                </MnlFormField>
+                @if (Model.IsPayment)
+                {
+                    @if (Model.Row.IsMoneyIn)
+                    {
+                        <MnlFormField Label="Kind" For="@Model.IdOf(StatementRowFormModel.KindField)">
+                            <MnlSelect Name="@StatementRowFormModel.KindField" Id="@Model.IdOf(StatementRowFormModel.KindField)" Value="@Model.Kind" Options="StatementRowFormModel.Kinds"
+                                       hx-trigger="change" hx-vals='{"changed":"kind"}' data-testid="statement-row-kind" @attributes="Refresh" />
+                        </MnlFormField>
+                    }
+                    @for (int index = 0; index < Model.Splits.Count; index++)
+                    {
+                        int position = index;
+                        string target = $"{StatementRowFormModel.TargetField}-{position}";
+                        string amount = $"{StatementRowFormModel.AmountField}-{position}";
+                        <div class="statement-row-form__split" data-testid="statement-row-split">
+                            <MnlFormField Label="@(Model.IsSplit ? $"Split {position + 1}" : "Line or category")" For="@Model.IdOf(target)" Error="@Model.Errors.For(target)">
+                                <MnlSelect Name="@StatementRowFormModel.TargetField" Id="@Model.IdOf(target)" Value="@Model.Splits[position].Target" Options="Model.Options"
+                                           Placeholder="Choose a line or category" Invalid="@Model.Errors.Has(target)" data-testid="statement-row-split-target" />
+                            </MnlFormField>
+                            @if (Model.IsSplit)
+                            {
+                                <MnlFormField Label="Split amount" For="@Model.IdOf(amount)" Error="@Model.Errors.For(amount)">
+                                    <MnlAmountInput Name="@StatementRowFormModel.AmountField" Id="@Model.IdOf(amount)" Text="@Model.Splits[position].Amount"
+                                                    Invalid="@Model.Errors.Has(amount)" data-testid="statement-row-split-amount" />
+                                </MnlFormField>
+                                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash" aria-label="Remove split" title="Remove split"
+                                           hx-vals="@($$"""{"changed":"remove-split-{{position}}"}""")" data-testid="statement-row-split-remove" @attributes="Refresh" />
+                            }
+                        </div>
+                    }
+                    <div>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
+                                   hx-vals='{"changed":"add-split"}' data-testid="statement-row-add-split" @attributes="Refresh">Add a split</MnlButton>
+                    </div>
+                    <MnlFormField Label="Note" For="@Model.IdOf(StatementRowFormModel.NoteField)" Error="@Model.Errors.For(StatementRowFormModel.NoteField)">
+                        <MnlInput Name="@StatementRowFormModel.NoteField" Id="@Model.IdOf(StatementRowFormModel.NoteField)" Value="@Model.Note" maxlength="500" autocomplete="off"
+                                  Invalid="@Model.Errors.Has(StatementRowFormModel.NoteField)" data-testid="statement-row-note-input" />
+                    </MnlFormField>
+                }
+            </ChildContent>
+            <Actions>
+                <MnlButton Variant="MnlButtonVariant.Ghost" data-testid="statement-row-cancel" @attributes="StatementRegion.Load(Model.Row.Id, Model.CancelUrl)">Cancel</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="statement-row-save">Save</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementRowFormModel Model { get; set; } = null!;
+
+    private IReadOnlyDictionary<string, object> Refresh => StatementRegion.Send(Model.Row.Id, Model.RefreshUrl, "closest form");
+}

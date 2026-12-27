@@ -233,12 +233,16 @@ One to three photos of a payment, such as a till slip, which the agent reads int
 _Avoid_: Slip, scan, draft payment
 
 **Statement**:
-What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It changes nothing in the budget, and it is deleted for good, rows and all, when it is discarded.
+What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It is finished when every row is decided. Until a row is confirmed it can be discarded, which deletes it for good, rows and all.
 _Avoid_: Bank import, transaction file
 
 **Statement row**:
-One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only.
+One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only. A member decides each row: it becomes a payment, it is the same as one typed in by hand, or it is not a payment. A row that another statement already brought in is set aside.
 _Avoid_: Transaction, entry, payment
+
+**Merchant key**:
+A row's or note's description with its case, digits and punctuation taken away, so that the same shop reads the same on every statement. What was decided for a merchant is proposed for its next row.
+_Avoid_: Vendor, payee
 
 **Variance**:
 The difference between the actual and the planned amount for a budget line in a month.

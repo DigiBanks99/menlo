@@ -1,9 +1,13 @@
+using CSharpFunctionalExtensions;
 using Menlo.Application.Common;
 using Menlo.Application.Statements;
 using Menlo.Application.Tests.Fixtures;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Statements.Entities;
 using Menlo.Lib.Statements.Enums;
+using Menlo.Lib.Statements.Errors;
 using Menlo.Lib.Statements.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -69,6 +73,83 @@ public sealed class StatementPersistenceTests(PersistenceFixture fixture)
             .Select(row => (row.Position, row.IsRead, row.Text, row.Date, row.Amount, row.Direction, row.BalanceAfter, row.BalanceFollows))
             .ShouldBe(statement.Rows
                 .Select(row => (row.Position, row.IsRead, row.Text, row.Date, row.Amount, row.Direction, row.BalanceAfter, row.BalanceFollows)));
+    }
+
+    [Test]
+    public async Task WhatWasDecidedAboutARowIsSaved()
+    {
+        Statement statement = await SaveAsync();
+        PaymentId payment = PaymentId.NewId();
+        StatementRowTarget half = new(LineId.NewId(), null, Rand(500m));
+        StatementRowTarget rest = new(null, CategoryId.NewId(), Rand(500m));
+
+        await ChangeAsync(statement.Id, s => s.Choose(3, new StatementRowChoice.Payment(PaymentKind.IncomePayment, "Both", [half, rest])));
+        Statement chosen = await ReadAsync(statement.Id);
+        await ChangeAsync(statement.Id, s => s.ConfirmPayment(3, new StatementRowChoice.Payment(PaymentKind.Refund, null, [rest with { Amount = Rand(1000m) }]), payment));
+        await ChangeAsync(statement.Id, s => s.MarkSeen(2));
+        Statement decided = await ReadAsync(statement.Id);
+
+        chosen.Rows[2].Choice.ShouldBeOfType<StatementRowChoice.Payment>().ShouldSatisfyAllConditions(
+            choice => choice.Kind.ShouldBe(PaymentKind.IncomePayment),
+            choice => choice.Note.ShouldBe("Both"),
+            choice => choice.Splits.ShouldBe([half, rest]));
+        chosen.Rows[0].Merchant.ShouldBe(MerchantKey.Of("corner shop"));
+        chosen.Rows[1].Merchant.ShouldBeNull();
+        decided.Version.ShouldBe(statement.Version + 3);
+        decided.Rows[1].Decision.ShouldBe(StatementRowDecision.NotAPayment);
+        decided.Rows[2].ShouldSatisfyAllConditions(
+            row => row.Decision.ShouldBe(StatementRowDecision.Payment),
+            row => row.Chosen.ShouldBeNull(),
+            row => row.PaymentId.ShouldBe(payment),
+            row => row.Payment!.Splits.Count.ShouldBe(1));
+    }
+
+    [Test]
+    public async Task OfTwoChangesToOneStatementTheSecondIsRefused()
+    {
+        Statement statement = await SaveAsync();
+        await using AsyncServiceScope scope = fixture.Services.CreateAsyncScope();
+        IStatementContext mine = scope.ServiceProvider.GetRequiredService<IStatementContext>();
+        Statement open = await mine.Statements.Include(s => s.Rows).SingleAsync(s => s.Id == statement.Id, Cancellation);
+        await ChangeAsync(statement.Id, s => s.Choose(1, new StatementRowChoice.NotAPayment()));
+
+        open.Choose(3, new StatementRowChoice.NotAPayment());
+        DbUpdateException refused = await Should.ThrowAsync<DbUpdateException>(() => mine.SaveChangesAsync(Cancellation));
+
+        StatementConflicts.IsConflict(refused).ShouldBeTrue();
+        (await ReadAsync(statement.Id)).Rows[2].Choice.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task APaymentStandsForOneRowOnly()
+    {
+        Statement statement = await SaveAsync();
+        Statement other = await SaveAsync();
+        StatementRowChoice.SameAs same = new(PaymentId.NewId());
+        await ChangeAsync(statement.Id, s => s.Choose(1, same));
+
+        DbUpdateException refused = await Should.ThrowAsync<DbUpdateException>(() => ChangeAsync(other.Id, s => s.Choose(1, same)));
+
+        StatementConflicts.IsConflict(refused).ShouldBeTrue();
+        StatementConflicts.IsConflict(new DbUpdateException("Something else")).ShouldBeFalse();
+    }
+
+    private async Task ChangeAsync(StatementId id, Func<Statement, UnitResult<StatementError>> change)
+    {
+        await using AsyncServiceScope scope = fixture.Services.CreateAsyncScope();
+        IStatementContext statements = scope.ServiceProvider.GetRequiredService<IStatementContext>();
+        Statement statement = await statements.Statements.Include(s => s.Rows).SingleAsync(s => s.Id == id, Cancellation);
+        change(statement).IsSuccess.ShouldBeTrue();
+        await statements.SaveChangesAsync(Cancellation);
+    }
+
+    private async Task<Statement> ReadAsync(StatementId id)
+    {
+        await using AsyncServiceScope scope = fixture.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IStatementContext>().Statements
+            .Include(s => s.Rows.OrderBy(row => row.Position))
+            .AsNoTracking()
+            .SingleAsync(s => s.Id == id, Cancellation);
     }
 
     [Test]

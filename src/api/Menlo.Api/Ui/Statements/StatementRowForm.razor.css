@@ -1,0 +1,33 @@
+.statement-row-form {
+    min-inline-size: 0;
+    padding: var(--mnl-space-3);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+    background: var(--mnl-surface-alt);
+}
+
+.statement-row-form:last-child {
+    border-block-end: 0;
+}
+
+.statement-row-form > form {
+    max-inline-size: 40rem;
+}
+
+/* A split's fields sit on one row on a wide screen and take a line each on a phone */
+.statement-row-form__split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--mnl-space-3);
+}
+
+.statement-row-form__split > * {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+}
+
+@media (max-width: 40rem) {
+    .statement-row-form__split > * {
+        flex-basis: 100%;
+    }
+}

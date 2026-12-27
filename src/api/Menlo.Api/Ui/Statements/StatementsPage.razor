@@ -3,10 +3,13 @@
 *@
 <AppPage Page="Page" Title="Statements">
     <MnlStack Gap="MnlGap.Lg" data-testid="statements-page">
-        <MnlStack Gap="MnlGap.Xs">
-            <MnlEyebrow Tone="MnlTextTone.Subtle">Payments</MnlEyebrow>
-            <MnlHeading Level="1" data-testid="statements-title">Statements</MnlHeading>
-        </MnlStack>
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlEyebrow Tone="MnlTextTone.Subtle">Payments</MnlEyebrow>
+                <MnlHeading Level="1" data-testid="statements-title">Statements</MnlHeading>
+            </MnlStack>
+            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="statements-close">Close</MnlButton>
+        </MnlCluster>
 
         <MnlCard>
             <StatementUploadForm Model="Model.Form" />
@@ -14,7 +17,7 @@
 
         @if (Model.Statements.Count == 0)
         {
-            <MnlEmptyState Title="No statements" Message="Upload one to see its rows here." Bordered="true" data-testid="statements-empty" />
+            <MnlEmptyState Title="No statements" Message="Upload one to record its rows in the budget." Bordered="true" data-testid="statements-empty" />
         }
         else
         {
@@ -23,8 +26,13 @@
                 {
                     StatementListItemModel item = statement;
                     <MnlListItem Href="@item.Url" data-testid="statement-item">
-                        <MnlText Weight="MnlWeight.Semibold">@item.Title</MnlText>
-                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@item.Details</MnlText>
+                        <ChildContent>
+                            <MnlText Weight="MnlWeight.Semibold">@item.Title</MnlText>
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@item.Details</MnlText>
+                        </ChildContent>
+                        <Trailing>
+                            <MnlBadge Tone="@(item.Waiting is null ? MnlTone.Success : MnlTone.Warning)" data-testid="statement-item-status">@(item.Waiting ?? "Finished")</MnlBadge>
+                        </Trailing>
                     </MnlListItem>
                 }
             </MnlStack>

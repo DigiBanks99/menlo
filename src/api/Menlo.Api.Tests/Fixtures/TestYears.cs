@@ -65,6 +65,24 @@ public static class TestYears
         throw new InvalidOperationException($"No two years in a row from {First} to {Last} are free. Reset the test database.");
     }
 
+    /// <summary>
+    /// The middle of three years in a row, for a test of something that also looks at the payments of the year before:
+    /// no other test in this session has had any of them, and they held no budget when the session started.
+    /// </summary>
+    public static int NextWithTheYearsAround()
+    {
+        for (int attempt = 0; attempt < Count; attempt++)
+        {
+            int before = NextWithTheYearAfter();
+            if (before + 1 < Last && Taken.TryAdd(before + 2, 0))
+            {
+                return before + 1;
+            }
+        }
+
+        throw new InvalidOperationException($"No three years in a row from {First} to {Last} are free. Reset the test database.");
+    }
+
     /// <summary>Keeps years that already hold a budget, from an earlier run on the same database, from being handed out.</summary>
     internal static void Reserve(IEnumerable<int> years)
     {
