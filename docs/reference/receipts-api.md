@@ -112,7 +112,7 @@ It returns `400` with a problem-details body, and keeps nothing, when:
 | `receipt-count` | The count of those receipts as a badge holds it ("2" and, for screen readers, "receipts waiting to be checked"), or nothing when there are none. The All receipts page shows it. |
 | `count`    | The same with the statements that still have rows to decide added, for the navigation and the side rail. |
 
-It sends all three when it opens, so a reconnect after a dropped connection catches up, and again whenever a receipt is sent, changes status or is discarded, or a statement is uploaded, decided or discarded (`ReceiptEvents`, in memory: Menlo is one process). A burst of changes sends one update. Between changes it sends a `: heartbeat` comment every 30 seconds (`Menlo:Receipts:Events:Heartbeat`), so Cloudflare doesn't drop an idle connection. The response is `Cache-Control: no-store, no-transform` with `X-Accel-Buffering: no`, and Menlo doesn't compress it.
+It sends all three when it opens, so a reconnect after a dropped connection catches up, and again whenever a receipt is sent, changes status or is discarded, or a statement is uploaded, decided, discarded or given suggested lines (`ReceiptEvents`, in memory: Menlo is one process). A burst of changes sends one update. Between changes it sends a `: heartbeat` comment every 30 seconds (`Menlo:Receipts:Events:Heartbeat`), so Cloudflare doesn't drop an idle connection. The response is `Cache-Control: no-store, no-transform` with `X-Accel-Buffering: no`, and Menlo doesn't compress it.
 
 ## The pages
 

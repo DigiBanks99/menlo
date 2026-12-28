@@ -1,0 +1,5 @@
+.statement-suggesting {
+    margin: 0;
+    color: var(--mnl-subtext);
+    font-size: var(--mnl-text-sm);
+}

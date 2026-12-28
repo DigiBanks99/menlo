@@ -7,7 +7,7 @@
     @if (Model.ConfirmLabel is { } label)
     {
         <form @attributes="StatementRegion.Confirm(Model.ConfirmUrl)">
-            <input type="hidden" name="token" value="@Model.Token" />
+            <input type="hidden" name="@StatementRegion.TokenField" value="@Model.Token" />
             <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="statement-confirm">@label</MnlButton>
         </form>
     }

@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.AI.Interfaces;
 using Menlo.Api.Receipts;
+using Menlo.Api.Statements;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Tracing;
 using Menlo.Application.Users;
@@ -44,6 +45,11 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     /// Gets whether the receipt reading worker runs. By default it doesn't, so a receipt stays Waiting for a test to check.
     /// </summary>
     public bool RunReceiptReadingWorker { get; init; }
+
+    /// <summary>
+    /// Gets whether the worker that suggests lines for statements runs. By default it doesn't, so nothing is suggested.
+    /// </summary>
+    public bool RunStatementSuggestionWorker { get; init; }
 
     /// <summary>
     /// Gets a hook to add or replace services, for example to stand a stub in for the model server.
@@ -166,6 +172,14 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             if (!RunReceiptReadingWorker)
             {
                 foreach (ServiceDescriptor worker in services.Where(d => d.ImplementationType == typeof(ReceiptReadingWorker)).ToList())
+                {
+                    services.Remove(worker);
+                }
+            }
+
+            if (!RunStatementSuggestionWorker)
+            {
+                foreach (ServiceDescriptor worker in services.Where(d => d.ImplementationType == typeof(StatementSuggestionWorker)).ToList())
                 {
                     services.Remove(worker);
                 }

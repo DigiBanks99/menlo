@@ -16,6 +16,7 @@ Every signed-in member can use every page. They answer `404` while `Features:Bud
 | `GET /statements/{id}/rows/{position}/form`                 | The row's form: what it is, its kind, splits, match and note. `POST` answers with the form after a change to it, and saves nothing. |
 | `POST /statements/{id}/rows/{position}`                     | Saves what the member chose for a row, and answers with the row. `422` when the choice breaks a payment rule. |
 | `POST /statements/{id}/rows/{position}/seen`                | Marks an unread row as seen.                                                                           |
+| `GET /statements/{id}/suggestions?version=&token=&waiting=`  | The rows in `waiting` that have a suggested line since, and the bar, to swap into the page. 204 when nothing is new. |
 | `POST /statements/{id}/confirm`                             | Records every row that is ready, in one save.                                                          |
 | `POST /statements/{id}/discard`                             | Deletes the statement and its rows for good, and goes to the list. Refused once a row is confirmed.    |
 
@@ -75,13 +76,29 @@ Anything else in the table, such as a line with no date or an amount of zero, is
 1. **Same as a payment typed in by hand** (one saved from a receipt counts): the same amount and direction, at most 3 days apart, whichever member it is on, and not linked to another row. A payment stands for one row, and the closest pair goes first. When several payments fit, all are shown, closest date first, and none is picked.
 2. **Not a payment, between your own accounts**: a row of another account of the household (another member's, or the other layout) has the same amount in the other direction, at most 3 days apart.
 3. **Same as last time**: what the latest confirmed row of the merchant in the same direction was, "Not a payment" included, or else the latest payment noted with the merchant's name in the row's year or the year before. A line is followed to its copy in the row's year, and an unsorted category to the one with the same name and parent. A choice with several splits leaves the line empty, because its amounts won't fit.
-4. **A payment with no line yet**: money out is an expense payment, money in is an income payment on a cheque account and a refund on a credit card.
+4. **Suggested**: for a merchant with none of the above, the line the agent suggests (see [Suggested lines](#suggested-lines)).
+5. **A payment with no line yet**: money out is an expense payment, money in is an income payment on a cheque account and a refund on a credit card.
 
 A merchant is known by its `MerchantKey`: the description in lower case, without digits and punctuation. The payment's member is the statement's, and its note is the description unless the member changes it.
 
 The lines offered are those that take payments, so a salary goes on its payslip's net pay line. A row dated in a year with no budget says so and waits until there is one. Above the list the page says which years have no budget, or a budget with no lines that suit the rows, and links to them.
 
 **Rows imported before** are set aside as `AlreadyImported` when a statement is uploaded, or when its days are set. They are counted, not listed. Rows are alike when their date, direction, amount and merchant agree. They are compared with the member's other statements of the same layout whose days overlap: if one of those holds two alike and this one holds three, one is offered. Discarding a statement offers the rows it had set aside on others again, unless another statement still holds them. A row stays decided when its payment is removed.
+
+## Suggested lines
+
+`StatementSuggestionWorker` asks the chat model for a line for each new merchant, in the background. The review shows straight away, says "Looking for likely lines" while the agent works, and can be used and confirmed meanwhile.
+
+- Each merchant on a statement is asked about once, however many rows it has, and at most 20 in one call (`IMerchantMapper`, see [AI services](ai-services.md#the-merchant-mapper)). A row keeps whether it was asked about (`WasAskedAbout`) and the line suggested (`SuggestedLineId`).
+- Only descriptions and the names of lines and categories go to the model. Money out and refunds are offered expense lines, and income is offered income lines, always lines that take payments. When the model isn't sure the line stays empty.
+- A suggested line shows in the row's picker with a "Suggested" badge, and Confirm counts them: "Record 41 payments, including 6 suggested lines". Choosing or saving a line takes the badge away. A suggestion never replaces what a member chose, and once it is confirmed it is what the merchant's last row was.
+- Suggestions don't move the statement's version, so they never refuse a save. The page asks for new ones (`GET /statements/{id}/suggestions`) on each `count` event of the [events stream](receipts-api.md#the-events-stream), naming the rows it shows without a line, and every 10 seconds while the agent works. What the member does goes first: the search gives way to it (`hx-sync` with `abort`), so a press is never lost to an answer that replaces the button. The answer is a 204 when the page already shows it all. A row that is open in its form is left alone.
+- The statement keeps where the agent is (`Suggestions`): `Waiting`, `Done` or `Failed`. With the model down, or a budget with no lines to offer, it stays waiting and is tried again. A call that runs out of time (`Menlo:AI:MappingTimeout`) is tried once more, and the second time in a row ends in `Failed`: the page says so, and the lines stay empty.
+
+| Key                                       | Default  | Meaning                                                                       |
+| ----------------------------------------- | -------- | ----------------------------------------------------------------------------- |
+| `Menlo:Statements:Suggesting:PollInterval`  | 5 s      | How long to wait before looking again when no statement needs suggestions     |
+| `Menlo:Statements:Suggesting:RetryInterval` | 1 minute | How long to wait after the model was down, or the budget had no lines to offer |
 
 ## Confirming
 

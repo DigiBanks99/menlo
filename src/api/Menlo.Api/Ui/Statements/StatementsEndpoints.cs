@@ -37,6 +37,7 @@ internal static class StatementsEndpoints
         statements.MapGet("{id:guid}/rows/{position:int}/form", RowForm);
         statements.MapPost("{id:guid}/rows/{position:int}/form", RefreshRowForm);
         statements.MapPost("{id:guid}/rows/{position:int}/seen", MarkSeen);
+        statements.MapGet("{id:guid}/suggestions", Suggestions);
         statements.MapPost("{id:guid}/confirm", Confirm);
 
         return app;
@@ -273,6 +274,38 @@ internal static class StatementsEndpoints
         return seen.IsSuccess ? await Saved(seen.Value, position, context, loader, cancellationToken) : Refused(context, seen.Error);
     }
 
+    // A page that shows an older version is left as it is: its next save says so, and loads the statement again
+    private static async Task<IResult> Suggestions(
+        Guid id,
+        HttpContext context,
+        [FromServices] StatementHandlers handlers,
+        [FromServices] StatementReviewLoader loader,
+        CancellationToken cancellationToken)
+    {
+        if (await handlers.ReviewAsync(id, cancellationToken) is not { } review)
+        {
+            return Gone(context);
+        }
+
+        IQueryCollection shown = context.Request.Query;
+        if (!int.TryParse(shown["version"], NumberStyles.None, CultureInfo.InvariantCulture, out int version) || version != review.Statement.Version)
+        {
+            return Results.NoContent();
+        }
+
+        HashSet<int> waiting =
+        [
+            .. shown[StatementRegion.WaitingField]
+                .Select(position => int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out int row) ? row : 0)
+        ];
+
+        StatementSuggestedModel suggested = await loader.SuggestedAsync(review, waiting, cancellationToken);
+        string confirms = suggested.Bar.ConfirmLabel is null ? string.Empty : suggested.Bar.Token;
+        bool isAsShown = suggested.Suggesting?.Url is not null && suggested.Rows.Count == 0 && confirms == shown[StatementRegion.TokenField].ToString();
+
+        return isAsShown ? Results.NoContent() : Render.Fragment<StatementSuggested>(suggested);
+    }
+
     private static async Task<IResult> Confirm(
         Guid id,
         HttpContext context,
@@ -281,7 +314,7 @@ internal static class StatementsEndpoints
         CancellationToken cancellationToken)
     {
         IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
-        Result<StatementConfirmed, StatementError> confirmed = await handlers.ConfirmAsync(id, submitted["token"].ToString(), cancellationToken);
+        Result<StatementConfirmed, StatementError> confirmed = await handlers.ConfirmAsync(id, submitted[StatementRegion.TokenField].ToString(), cancellationToken);
         if (confirmed.IsSuccess)
         {
             StatementConfirmed done = confirmed.Value;

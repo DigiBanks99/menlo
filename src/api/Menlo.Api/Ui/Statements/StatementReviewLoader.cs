@@ -55,6 +55,7 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
             statement.Rows.Any(row => row is { BalanceFollows: false, IsDecided: false }),
             refused?.Message,
             BudgetGaps(review, words),
+            Suggesting(review, words),
             statement.HasPeriod && !statement.IsFinished ? Bar(review) : null,
             StatementsPresentation.Decided(
                 decided.Count(row => row.Decision == StatementRowDecision.Payment),
@@ -157,13 +158,46 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
         string Sent(string field, string otherwise) => submitted?.ContainsKey(field) == true ? submitted[field].ToString() : otherwise;
     }
 
+    /// <summary>The lines the agent has suggested for rows that were shown without one, and whether more are coming.</summary>
+    /// <param name="review">The review.</param>
+    /// <param name="waiting">The places of the rows that were shown waiting.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    public async Task<StatementSuggestedModel> SuggestedAsync(StatementReview review, IReadOnlyCollection<int> waiting, CancellationToken cancellationToken)
+    {
+        Words words = await ReadWordsAsync(review, cancellationToken);
+
+        return new StatementSuggestedModel(
+            Suggesting(review, words),
+            [
+                .. review.Rows
+                    .Where(row => waiting.Contains(row.Row.Position) && row.Source == StatementChoiceSource.Suggested)
+                    .Select(row => Row(review, row, words, null) with { IsOutOfBand = true })
+            ],
+            Bar(review) with { IsOutOfBand = true });
+    }
+
     /// <summary>What confirming does.</summary>
     public static StatementBarModel Bar(StatementReview review) => new(
         review.Statement.Version.ToString(CultureInfo.InvariantCulture),
         review.Token,
         StatementsUrls.Confirm(review.Statement.Id.Value),
-        StatementsPresentation.Confirm(review.ToRecord, review.ToMatch, review.ToLeaveOut),
+        StatementsPresentation.Confirm(review.ToRecord, review.ToMatch, review.ToLeaveOut, review.Suggested),
         StatementsPresentation.Left(review.Rows.Count(row => !row.Row.IsDecided && !row.IsReady)));
+
+    // Rows that have no line to go on aren't waiting for the agent but for the budget
+    private static StatementSuggestingModel? Suggesting(StatementReview review, Words words) => review.Statement.Suggestions switch
+    {
+        StatementSuggestions.Waiting when review.Rows.Any(row => IsWaiting(review, row, words)) =>
+            new StatementSuggestingModel(StatementsPresentation.LookingForLines, StatementsUrls.Suggestions(review.Statement.Id.Value)),
+        StatementSuggestions.Failed when review.Rows.Any(row => row.IsNewMerchant) =>
+            new StatementSuggestingModel(StatementsPresentation.NoSuggestions, null),
+        _ => null
+    };
+
+    private static bool IsWaiting(StatementReview review, StatementRowReview row, Words words) =>
+        review.Statement.Suggestions == StatementSuggestions.Waiting
+        && row is { IsNewMerchant: true, Choice: StatementRowChoice.Payment payment }
+        && StatementRowFormModel.OptionsOf(words.Targets(row.Row.Date!.Value.Year), payment.Kind.ToString()).Count > 0;
 
     // One message for each year, however many rows wait for it
     private static IReadOnlyList<StatementBudgetGap> BudgetGaps(StatementReview review, Words words) =>
@@ -185,11 +219,12 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
         Guid id = review.Statement.Id.Value;
         bool canChange = reviewed.Choice is not null;
         bool needsLine = canChange && !reviewed.IsReady;
+        bool isSuggested = reviewed.Source == StatementChoiceSource.Suggested;
         int year = row.Date?.Year ?? 0;
         StatementRowChoice.Payment? payment = reviewed.Choice as StatementRowChoice.Payment ?? (row.IsDecided ? row.Payment : null);
 
         List<StatementQuickChoice> quick = [];
-        if (needsLine)
+        if (needsLine || isSuggested)
         {
             quick.AddRange(reviewed.Matches.Select(match => new StatementQuickChoice(
                 words.Same(match),
@@ -205,7 +240,7 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
             row.Direction == StatementDirection.MoneyIn,
             !row.IsRead,
             row.BalanceFollows == false,
-            row.IsDecided ? Decided() : Outcome(),
+            row.IsDecided ? Decided() : isSuggested ? null : Outcome(),
             reviewed.Source switch
             {
                 StatementChoiceSource.TypedPayment => "Already typed in",
@@ -217,7 +252,9 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
             problem ?? (needsLine && !reviewed.HasBudget
                 ? $"{year.ToString(CultureInfo.InvariantCulture)} has no budget yet. This row waits until it has one."
                 : null),
-            needsLine && payment is not null ? StatementRowFormModel.OptionsOf(words.Targets(year), payment.Kind.ToString()) : [],
+            (needsLine || isSuggested) && payment is not null ? StatementRowFormModel.OptionsOf(words.Targets(year), payment.Kind.ToString()) : [],
+            isSuggested ? Words.ValueOf(payment!.Splits[0]) : null,
+            IsWaiting(review, reviewed, words),
             quick,
             StatementsUrls.Row(id, row.Position),
             canChange && reviewed.HasBudget || reviewed.IsReady ? StatementsUrls.RowForm(id, row.Position) : null,

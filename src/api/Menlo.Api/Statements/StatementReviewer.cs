@@ -14,7 +14,7 @@ namespace Menlo.Api.Statements;
 /// <summary>
 /// Works out what each row of a statement is, for the member to check. A member's own choice stands. Otherwise a row is
 /// the same money as a payment typed in by hand, or money moved between the household's own accounts, or what the
-/// merchant's last row or payment was, or nothing yet, in that order.
+/// merchant's last row or payment was, or the line the agent suggests for a new merchant, or nothing yet, in that order.
 /// </summary>
 public sealed class StatementReviewer(IStatementContext statements, IBudgetContext budgets)
 {
@@ -88,10 +88,24 @@ public sealed class StatementReviewer(IStatementContext statements, IBudgetConte
                     return (new StatementRowChoice.NotAPayment(), StatementChoiceSource.OwnAccounts);
                 }
 
-                // With several payments to pick from, nothing is picked for the member
-                return matches.Count == 0 && earlier.For(row, budget) is { } before
-                    ? (before, StatementChoiceSource.Earlier)
-                    : (UsualPayment(statement.Layout, row), StatementChoiceSource.Nothing);
+                StatementRowChoice.Payment usual = UsualPayment(statement.Layout, row);
+                if (matches.Count > 0)
+                {
+                    // With several payments to pick from, nothing is picked for the member
+                    return (usual, StatementChoiceSource.Nothing);
+                }
+
+                if (earlier.For(row, budget) is { } before)
+                {
+                    return (before, StatementChoiceSource.Earlier);
+                }
+
+                return row.SuggestedLineId is { } line
+                       && new StatementRowTarget(line, null, row.Amount!.Value) is { } target
+                       && budget is not null
+                       && Takes(budget, target)
+                    ? (usual with { Splits = [target] }, StatementChoiceSource.Suggested)
+                    : (usual, StatementChoiceSource.Nothing);
             }
         }
     }
@@ -104,7 +118,7 @@ public sealed class StatementReviewer(IStatementContext statements, IBudgetConte
     public static StatementRowChoice.Payment UsualPayment(StatementLayout layout, StatementRow row) => new(UsualKind(layout, row), row.Text, []);
 
     // Money in on a credit card is money back. On a cheque account it is income
-    private static PaymentKind UsualKind(StatementLayout layout, StatementRow row) => (row.Direction, layout) switch
+    internal static PaymentKind UsualKind(StatementLayout layout, StatementRow row) => (row.Direction, layout) switch
     {
         (StatementDirection.MoneyOut, _) => PaymentKind.ExpensePayment,
         (_, StatementLayout.CreditCard) => PaymentKind.Refund,

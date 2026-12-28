@@ -53,6 +53,12 @@ internal static class StatementRegion
     /// <summary>The id of the field that holds the version of the statement shown.</summary>
     public const string VersionId = "statement-version";
 
+    /// <summary>The field that names a row that waits for a suggestion.</summary>
+    public const string WaitingField = "waiting";
+
+    /// <summary>The field that says what Confirm would do, which is there while there is something to confirm.</summary>
+    public const string TokenField = "token";
+
     /// <summary>The region's selector.</summary>
     public const string Selector = $"#{Id}";
 
@@ -85,6 +91,21 @@ internal static class StatementRegion
         ["hx-target"] = Selector,
         ["hx-swap"] = "outerHTML",
         ["hx-sync"] = Queue
+    };
+
+    /// <summary>
+    /// Asks for new suggestions each time the server says something changed. It names the rows shown that wait for one, so
+    /// a row that is being changed in its form is left alone. What the member does goes first: this gives way to it, since
+    /// an answer that replaced the button they pressed would lose the press. Asking again on a timer makes up for that.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> Suggestions(string url) => new Dictionary<string, object>
+    {
+        ["hx-get"] = url,
+        ["hx-trigger"] = "sse:count, every 10s",
+        ["hx-target"] = "this",
+        ["hx-swap"] = "outerHTML",
+        ["hx-include"] = $"#{VersionId}, {Selector} [name='{TokenField}'], {Selector} [name='{WaitingField}']",
+        ["hx-sync"] = $"{Selector}:abort"
     };
 
     /// <summary>Loads one row, or its form, in the row's place.</summary>
@@ -128,7 +149,9 @@ public sealed record StatementQuickChoice(string Label, string Values);
 /// <param name="Why">Why that is proposed, or null when the member chose it.</param>
 /// <param name="Note">The payment's note, when it isn't the description.</param>
 /// <param name="Problem">What stops the row, in words, or null.</param>
-/// <param name="Lines">The lines to pick from when the row has none, or empty.</param>
+/// <param name="Lines">The lines to pick from when the row has none, or one the agent suggested, or empty.</param>
+/// <param name="SuggestedLine">The line the agent suggested, as the picker's value, or null.</param>
+/// <param name="IsWaiting">Whether the agent may still suggest a line.</param>
 /// <param name="QuickChoices">The choices offered as buttons.</param>
 /// <param name="SaveUrl">Where a choice is sent.</param>
 /// <param name="ChangeUrl">Where the form that changes the row is, or null when it can't be changed.</param>
@@ -146,11 +169,16 @@ public sealed record StatementRowModel(
     string? Note,
     string? Problem,
     IReadOnlyList<MnlOption> Lines,
+    string? SuggestedLine,
+    bool IsWaiting,
     IReadOnlyList<StatementQuickChoice> QuickChoices,
     string SaveUrl,
     string? ChangeUrl,
     string? SeenUrl)
 {
+    /// <summary>Whether it is sent beside something else, to replace the row on the page.</summary>
+    public bool IsOutOfBand { get; init; }
+
     /// <summary>What the line picker sends beside the line.</summary>
     public static string PickValues { get; } = $$"""{"{{StatementRowFormModel.WhatField}}":"{{StatementRowFormModel.PaymentValue}}"}""";
 
@@ -178,6 +206,21 @@ public sealed record StatementBarModel(string Version, string Token, string Conf
 public sealed record StatementRowSavedModel(StatementRowModel Row, StatementBarModel Bar);
 
 /// <summary>
+/// What the page says about the agent's suggestions.
+/// </summary>
+/// <param name="Text">What it says.</param>
+/// <param name="Url">Where new suggestions are asked for, or null when none are coming.</param>
+public sealed record StatementSuggestingModel(string Text, string? Url);
+
+/// <summary>
+/// What is new since the page was shown: the rows with a suggested line, the bar, and whether more are coming.
+/// </summary>
+/// <param name="Suggesting">What the page says about the suggestions, or null for nothing.</param>
+/// <param name="Rows">The rows.</param>
+/// <param name="Bar">The bar.</param>
+public sealed record StatementSuggestedModel(StatementSuggestingModel? Suggesting, IReadOnlyList<StatementRowModel> Rows, StatementBarModel Bar);
+
+/// <summary>
 /// A year's budget that rows of a statement can't go on yet.
 /// </summary>
 /// <param name="Text">What is missing.</param>
@@ -197,6 +240,7 @@ public sealed record StatementBudgetGap(string Text, string Link, string Url);
 /// <param name="HasGaps">Whether a balance somewhere doesn't follow from the row before.</param>
 /// <param name="Problem">Why a confirm was refused, or null.</param>
 /// <param name="BudgetGaps">The budgets with nowhere to put some of the rows still to decide.</param>
+/// <param name="Suggesting">What to say about the agent's suggestions, or null for nothing.</param>
 /// <param name="Bar">What confirming does, or null when there is nothing to confirm yet or any more.</param>
 /// <param name="Done">What was decided so far, in words, or null for nothing.</param>
 /// <param name="IsFinished">Whether every row is decided.</param>
@@ -215,6 +259,7 @@ public sealed record StatementPageModel(
     bool HasGaps,
     string? Problem,
     IReadOnlyList<StatementBudgetGap> BudgetGaps,
+    StatementSuggestingModel? Suggesting,
     StatementBarModel? Bar,
     string? Done,
     bool IsFinished,

@@ -1,7 +1,7 @@
 using Menlo.AI.Interfaces;
+using Menlo.Api.Budget;
 using Menlo.Application.Budget;
 using Menlo.Lib.Budget.Entities;
-using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Receipts.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
@@ -21,8 +21,6 @@ namespace Menlo.Api.Receipts;
 /// </remarks>
 public sealed class ReceiptSplitProposer(IBudgetContext budgets, IReceiptItemMapper mapper, ILogger<ReceiptSplitProposer> logger)
 {
-    private const string PathSeparator = " / ";
-
     /// <summary>
     /// Returns <paramref name="reading"/> with its proposed splits.
     /// </summary>
@@ -40,7 +38,7 @@ public sealed class ReceiptSplitProposer(IBudgetContext budgets, IReceiptItemMap
         IReadOnlyList<ItemPlacement> placements;
         try
         {
-            (List<LineOption> lines, List<CategoryOption> categories) = await OptionsAsync(year, cancellationToken);
+            (IReadOnlyList<LineOption> lines, IReadOnlyList<CategoryOption> categories) = await OptionsAsync(year, cancellationToken);
             placements = await mapper.MapAsync(reading.Merchant, items, lines, categories, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -52,7 +50,7 @@ public sealed class ReceiptSplitProposer(IBudgetContext budgets, IReceiptItemMap
         return reading with { Splits = ProposedSplit.Group(items, placements) };
     }
 
-    private async Task<(List<LineOption> Lines, List<CategoryOption> Categories)> OptionsAsync(int year, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<LineOption> Lines, IReadOnlyList<CategoryOption> Categories)> OptionsAsync(int year, CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await budgets.Budgets
             .AsNoTracking()
@@ -60,32 +58,9 @@ public sealed class ReceiptSplitProposer(IBudgetContext budgets, IReceiptItemMap
             .Include(b => b.Lines)
             .AsSplitQuery()
             .FirstOrDefaultAsync(b => b.Year == year, cancellationToken);
-        if (budget is null)
-        {
-            return ([], []);
-        }
 
-        Dictionary<CategoryId, Category> byId = budget.Categories.ToDictionary(c => c.Id);
-        string PathOf(Category category) => category.ParentId is { } parent && byId.TryGetValue(parent, out Category? top)
-            ? top.Name + PathSeparator + category.Name
-            : category.Name;
-
-        HashSet<CategoryId> parents = [.. budget.Categories.Where(c => c.ParentId is not null).Select(c => c.ParentId!.Value)];
-
-        List<LineOption> lines =
-        [
-            .. budget.Lines
-                .Where(line => line.Direction == LineDirection.Expense && byId.ContainsKey(line.CategoryId))
-                .Select(line => new LineOption(line.Id, PathOf(byId[line.CategoryId]) + PathSeparator + line.Name))
-                .OrderBy(option => option.Path, StringComparer.OrdinalIgnoreCase)
-        ];
-        List<CategoryOption> categories =
-        [
-            .. budget.Categories
-                .Where(category => !parents.Contains(category.Id))
-                .Select(category => new CategoryOption(category.Id, PathOf(category)))
-                .OrderBy(option => option.Path, StringComparer.OrdinalIgnoreCase)
-        ];
-        return (lines, categories);
+        return budget is null
+            ? ([], [])
+            : (LineOptions.LinesOf(budget, line => line.Direction == LineDirection.Expense), LineOptions.CategoriesOf(budget));
     }
 }

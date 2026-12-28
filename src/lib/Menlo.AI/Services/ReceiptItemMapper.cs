@@ -17,7 +17,6 @@ namespace Menlo.AI.Services;
 internal sealed class ReceiptItemMapper(IChatClient chat, IOptions<AiSettings> settings, IModelGate gate) : IReceiptItemMapper
 {
     internal const string SchemaName = "receipt_mapping";
-    internal const string Unsorted = "unsorted";
     internal const string NoCategory = "none";
 
     internal const string Prompt =
@@ -75,16 +74,10 @@ internal sealed class ReceiptItemMapper(IChatClient chat, IOptions<AiSettings> s
     {
         StringBuilder text = new(Prompt);
         text.Append("\n\nBudget lines:\n");
-        for (int index = 0; index < lines.Count; index++)
-        {
-            text.Append("L").Append(index + 1).Append(": ").Append(lines[index].Path).Append('\n');
-        }
+        text.AppendOptions(OptionKeys.Line, lines.Select(line => line.Path));
 
         text.Append("\nCategories:\n");
-        for (int index = 0; index < categories.Count; index++)
-        {
-            text.Append("C").Append(index + 1).Append(": ").Append(categories[index].Path).Append('\n');
-        }
+        text.AppendOptions(OptionKeys.Category, categories.Select(category => category.Path));
 
         text.Append("\nSlip");
         if (!string.IsNullOrWhiteSpace(merchant))
@@ -107,8 +100,8 @@ internal sealed class ReceiptItemMapper(IChatClient chat, IOptions<AiSettings> s
     /// </summary>
     internal static JsonElement BuildSchema(int lineCount, int categoryCount)
     {
-        JsonArray lineKeys = [.. Enumerable.Range(1, lineCount).Select(n => (JsonNode)$"L{n}"), Unsorted];
-        JsonArray categoryKeys = [.. Enumerable.Range(1, categoryCount).Select(n => (JsonNode)$"C{n}"), NoCategory];
+        JsonArray lineKeys = OptionKeys.Enum(OptionKeys.Line, lineCount, OptionKeys.Unsorted);
+        JsonArray categoryKeys = OptionKeys.Enum(OptionKeys.Category, categoryCount, NoCategory);
 
         JsonObject schema = new()
         {
@@ -148,64 +141,18 @@ internal sealed class ReceiptItemMapper(IChatClient chat, IOptions<AiSettings> s
         string reply, int itemCount, IReadOnlyList<LineOption> lines, IReadOnlyList<CategoryOption> categories)
     {
         ItemPlacement[] placements = new ItemPlacement[itemCount];
-        if (string.IsNullOrWhiteSpace(reply))
+        foreach ((int item, JsonElement answer) in OptionKeys.ReadAnswers(reply, "items", "item", itemCount))
         {
-            return placements;
-        }
-
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(reply, new JsonDocumentOptions { AllowTrailingCommas = true });
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("items", out JsonElement answers)
-                || answers.ValueKind != JsonValueKind.Array)
+            if (OptionKeys.IndexOf(OptionKeys.Text(answer, "line"), OptionKeys.Line, lines.Count) is { } line)
             {
-                return placements;
+                placements[item - 1] = new ItemPlacement(lines[line].Id, null);
             }
-
-            HashSet<int> answered = [];
-            foreach (JsonElement answer in answers.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.Object))
+            else if (OptionKeys.IndexOf(OptionKeys.Text(answer, "category"), OptionKeys.Category, categories.Count) is { } category)
             {
-                if (!answer.TryGetProperty("item", out JsonElement number)
-                    || number.ValueKind != JsonValueKind.Number
-                    || !number.TryGetInt32(out int itemNumber)
-                    || itemNumber < 1 || itemNumber > itemCount
-                    || !answered.Add(itemNumber))
-                {
-                    continue;
-                }
-
-                string? line = Text(answer, "line");
-                string? category = Text(answer, "category");
-                if (Index(line, 'L', lines.Count) is { } lineIndex)
-                {
-                    placements[itemNumber - 1] = new ItemPlacement(lines[lineIndex].Id, null);
-                }
-                else if (Index(category, 'C', categories.Count) is { } categoryIndex)
-                {
-                    placements[itemNumber - 1] = new ItemPlacement(null, categories[categoryIndex].Id);
-                }
+                placements[item - 1] = new ItemPlacement(null, categories[category].Id);
             }
-        }
-        catch (JsonException)
-        {
-            return new ItemPlacement[itemCount];
         }
 
         return placements;
     }
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()?.Trim()
-            : null;
-
-    // "L3" with 5 lines offered is index 2; anything else, including "unsorted", isn't an index
-    private static int? Index(string? key, char prefix, int count) =>
-        key is { Length: > 1 }
-        && char.ToUpperInvariant(key[0]) == prefix
-        && int.TryParse(key.AsSpan(1), out int number)
-        && number >= 1 && number <= count
-            ? number - 1
-            : null;
 }

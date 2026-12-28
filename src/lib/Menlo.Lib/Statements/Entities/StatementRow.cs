@@ -94,6 +94,15 @@ public sealed class StatementRow
     /// <summary>Gets where the payment goes, as chosen or confirmed. Empty while no line is chosen.</summary>
     public IReadOnlyList<StatementRowSplit> Splits => _splits.AsReadOnly();
 
+    /// <summary>
+    /// Gets the line the agent suggests, or null when it has none. It is separate from what a member chose, and is gone once
+    /// they choose or confirm.
+    /// </summary>
+    public LineId? SuggestedLineId { get; private set; }
+
+    /// <summary>Gets whether the agent was asked about the row's merchant. It isn't asked again, even when it wasn't sure.</summary>
+    public bool WasAskedAbout { get; private set; }
+
     /// <summary>Gets whether nothing is left to decide about the row.</summary>
     public bool IsDecided => Decision != StatementRowDecision.Undecided;
 
@@ -181,6 +190,16 @@ public sealed class StatementRow
     /// <param name="kind">The kind of payment.</param>
     public bool Suits(PaymentKind kind) => (Direction == StatementDirection.MoneyOut) == (kind == PaymentKind.ExpensePayment);
 
+    // A choice made while the agent was still working stands
+    internal void Suggest(LineId? line)
+    {
+        WasAskedAbout = true;
+        if (WhyClosed() is null && Chosen is null)
+        {
+            SuggestedLineId = line;
+        }
+    }
+
     private StatementError? WhyClosed() => this switch
     {
         { IsDecided: true } or { IsRead: false } => new StatementRowDecidedError(),
@@ -193,6 +212,7 @@ public sealed class StatementRow
         Kind = payment?.Kind;
         Note = payment?.Note;
         PaymentId = paymentId;
+        SuggestedLineId = null;
 
         // Splits that stay are changed where they are, because a row's splits are keyed by their place
         IReadOnlyList<StatementRowTarget> targets = payment?.Splits ?? [];

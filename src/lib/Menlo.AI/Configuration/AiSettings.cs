@@ -51,8 +51,8 @@ public sealed class AiSettings
     public TimeSpan VisionTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// How long the chat call that maps a receipt's items onto budget lines may take before it is cancelled. It is a short
-    /// text call, but a CPU server may be slow with a long list of lines.
+    /// How long the chat call that maps a receipt's items, or a statement's merchants, onto budget lines may take before it
+    /// is cancelled. It is a short text call, but a CPU server may be slow with a long list of lines.
     /// </summary>
     public TimeSpan MappingTimeout { get; init; } = TimeSpan.FromMinutes(3);
 

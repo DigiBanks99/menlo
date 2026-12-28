@@ -39,6 +39,14 @@ public sealed class StatementEntityTypeConfiguration : IEntityTypeConfiguration<
             .IsConcurrencyToken()
             .IsRequired();
 
+        builder.Property(s => s.Suggestions)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .IsRequired();
+
+        builder.Property(s => s.SuggestionTimeouts)
+            .IsRequired();
+
         builder.Ignore(s => s.HasPeriod);
         builder.Ignore(s => s.IsFinished);
         builder.Ignore(s => s.CanBeDiscarded);

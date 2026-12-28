@@ -12,6 +12,12 @@ namespace Menlo.Api.Ui.Statements;
 /// </summary>
 public static class StatementsPresentation
 {
+    /// <summary>What the page says while the agent works on the rows with no line.</summary>
+    public const string LookingForLines = "Looking for likely lines. You can carry on meanwhile.";
+
+    /// <summary>What the page says when the agent ran out of time.</summary>
+    public const string NoSuggestions = "Menlo ran out of time looking for likely lines, so the rest is up to you.";
+
     private const string FullDate = "d MMM yyyy";
 
     /// <summary>A member's name.</summary>
@@ -48,14 +54,20 @@ public static class StatementsPresentation
     public static string RowsToDecide(int count) => $"{Rows(count)} to decide";
 
     /// <summary>
-    /// What confirming does: "Record 41 payments, match 3, leave out 2". Null when it would do nothing.
+    /// What confirming does: "Record 41 payments, including 6 suggested lines, match 3, leave out 2". Null when it would do
+    /// nothing.
     /// </summary>
-    public static string? Confirm(int payments, int matches, int leftOut)
+    public static string? Confirm(int payments, int matches, int leftOut, int suggested = 0)
     {
         List<string> parts = [];
         if (payments > 0)
         {
             parts.Add($"record {Number(payments)} {(payments == 1 ? "payment" : "payments")}");
+        }
+
+        if (suggested > 0)
+        {
+            parts.Add($"including {Number(suggested)} suggested {(suggested == 1 ? "line" : "lines")}");
         }
 
         if (matches > 0)

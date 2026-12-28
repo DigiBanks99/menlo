@@ -1,0 +1,15 @@
+@*
+    What the agent suggested since the page was shown: whether more is coming, in place of what said so, and the rows and
+    the bar to replace the ones on the page.
+*@
+<StatementSuggesting Model="Model.Suggesting" />
+@foreach (StatementRowModel row in Model.Rows)
+{
+    <StatementRowItem Model="row" />
+}
+<StatementBar Model="Model.Bar" />
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementSuggestedModel Model { get; set; } = null!;
+}

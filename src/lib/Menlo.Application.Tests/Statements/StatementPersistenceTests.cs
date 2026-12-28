@@ -105,6 +105,27 @@ public sealed class StatementPersistenceTests(PersistenceFixture fixture)
     }
 
     [Test]
+    public async Task SuggestionsAreSavedAndLeaveTheVersionAlone()
+    {
+        Statement statement = await SaveAsync();
+        LineId line = LineId.NewId();
+
+        await ChangeAsync(statement.Id, s =>
+        {
+            s.Suggest(new Dictionary<int, LineId?> { [1] = line, [3] = null });
+            s.TimeOutSuggesting();
+            return UnitResult.Success<StatementError>();
+        });
+        Statement suggested = await ReadAsync(statement.Id);
+
+        suggested.Version.ShouldBe(statement.Version);
+        suggested.Suggestions.ShouldBe(StatementSuggestions.Waiting);
+        suggested.SuggestionTimeouts.ShouldBe(1);
+        suggested.Rows.Select(row => row.SuggestedLineId).ShouldBe([line, null, null]);
+        suggested.Rows.Select(row => row.WasAskedAbout).ShouldBe([true, false, true]);
+    }
+
+    [Test]
     public async Task OfTwoChangesToOneStatementTheSecondIsRefused()
     {
         Statement statement = await SaveAsync();

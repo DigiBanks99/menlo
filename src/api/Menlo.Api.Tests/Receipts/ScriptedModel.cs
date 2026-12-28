@@ -27,6 +27,12 @@ internal sealed class ScriptedModel(Func<int, CancellationToken, Task<HttpRespon
     /// <summary>Like <see cref="Maps"/>, for an answer that waits on the call being cancelled.</summary>
     public Func<int, CancellationToken, Task<HttpResponseMessage>>? MapsCancellably { get; init; }
 
+    /// <summary>Answers the call that suggests lines for a statement's merchants, given its number and prompt; without it, the model is sure of nothing.</summary>
+    public Func<int, string, CancellationToken, Task<HttpResponseMessage>>? Suggests { get; init; }
+
+    /// <summary>The prompt of each call that suggested lines for merchants.</summary>
+    public List<string> SuggestingPrompts { get; } = [];
+
     /// <summary>The prompt of each call that mapped items onto lines.</summary>
     public List<string> MappingPrompts { get; } = [];
 
@@ -67,6 +73,19 @@ internal sealed class ScriptedModel(Func<int, CancellationToken, Task<HttpRespon
             return MapsCancellably is not null
                 ? await MapsCancellably(mapping, cancellationToken)
                 : Maps is not null ? await Maps(mapping) : await Says("""{ "items": [] }""");
+        }
+
+        if (body.Contains("merchant_mapping", StringComparison.Ordinal))
+        {
+            string prompt = JsonNode.Parse(body)!["messages"]!.AsArray().Single()!["content"]!.GetValue<string>();
+            int suggesting;
+            lock (SuggestingPrompts)
+            {
+                SuggestingPrompts.Add(prompt);
+                suggesting = SuggestingPrompts.Count;
+            }
+
+            return Suggests is not null ? await Suggests(suggesting, prompt, cancellationToken) : await Says("""{ "merchants": [] }""");
         }
 
         if (!body.Contains("image_url", StringComparison.Ordinal))

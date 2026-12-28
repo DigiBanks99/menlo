@@ -1,8 +1,12 @@
 @*
-    One row of a statement: what it says and what it will be. A row that has no line yet offers the lines, the payments it
+    One row of a statement: what it says and what it will be. A row that has no line yet, or one the agent suggested, offers the lines, the payments it
     could be the same as and "Not a payment" right there. Anything else is changed through its form.
 *@
-<li id="@Model.Id" class="statement-row" data-unread="@(Model.IsUnread ? "true" : null)" data-testid="statement-row">
+<li id="@Model.Id" class="statement-row" data-unread="@(Model.IsUnread ? "true" : null)" hx-swap-oob="@(Model.IsOutOfBand ? "true" : null)" data-testid="statement-row">
+    @if (Model.IsWaiting)
+    {
+        <input type="hidden" name="@StatementRegion.WaitingField" value="@Model.Position" />
+    }
     <div class="statement-row__what">
         <span class="statement-row__date">@Model.Date</span>
         <span class="statement-row__description">@($"{Model.Description} ")</span>
@@ -39,9 +43,13 @@
         }
         @if (Model.Lines.Count > 0)
         {
-            <MnlSelect Name="@StatementRowFormModel.TargetField" Id="@($"{Model.Id}-line")" Class="statement-row__line" Options="Model.Lines"
+            <MnlSelect Name="@StatementRowFormModel.TargetField" Id="@($"{Model.Id}-line")" Class="statement-row__line" Options="Model.Lines" Value="@Model.SuggestedLine"
                        Placeholder="Choose a line" aria-label="@($"Line for {Model.Description}")" hx-trigger="change" hx-vals="@StatementRowModel.PickValues"
                        data-testid="statement-row-line" @attributes="StatementRegion.Send(Model.Id, Model.SaveUrl)" />
+        }
+        @if (Model.SuggestedLine is not null)
+        {
+            <MnlBadge Tone="MnlTone.Info" Size="MnlSize.Sm" data-testid="statement-row-suggested">Suggested</MnlBadge>
         }
         @foreach (StatementQuickChoice choice in Model.QuickChoices)
         {

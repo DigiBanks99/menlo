@@ -167,4 +167,56 @@ public sealed class StatementReviewTests
         statement.Rows.Select(row => row.Decision).ShouldBe(
             [StatementRowDecision.Payment, StatementRowDecision.Undecided, StatementRowDecision.AlreadyImported]);
     }
+
+    [Test]
+    public void ASuggestionNeverReplacesAChoice()
+    {
+        Statement statement = Import(Fare(), Fare(), Fare(), Fare());
+        statement.Choose(2, new StatementRowChoice.NotAPayment());
+        statement.ConfirmNotAPayment(3);
+        int before = statement.Version;
+
+        statement.Suggest(new Dictionary<int, LineId?> { [1] = Groceries, [2] = Groceries, [3] = Groceries, [4] = null });
+        LineId?[] suggested = [.. statement.Rows.Select(row => row.SuggestedLineId)];
+        int after = statement.Version;
+        statement.Choose(1, OnGroceries(45m));
+
+        suggested.ShouldBe([Groceries, null, null, null]);
+        statement.Rows.ShouldAllBe(row => row.WasAskedAbout);
+        after.ShouldBe(before, "a member's save meanwhile still goes through");
+        statement.Rows[0].SuggestedLineId.ShouldBeNull("the member chose it");
+    }
+
+    [Test]
+    public void TwoTimeoutsInARowEndTheSuggestions()
+    {
+        Statement statement = Import(Fare());
+        List<StatementSuggestions> states = [statement.Suggestions];
+
+        statement.TimeOutSuggesting();
+        states.Add(statement.Suggestions);
+        statement.Suggest(new Dictionary<int, LineId?>());
+        statement.TimeOutSuggesting();
+        states.Add(statement.Suggestions);
+        statement.TimeOutSuggesting();
+        states.Add(statement.Suggestions);
+
+        states.ShouldBe([StatementSuggestions.Waiting, StatementSuggestions.Waiting, StatementSuggestions.Waiting, StatementSuggestions.Failed]);
+    }
+
+    [Test]
+    public void RowsOfferedAgainAreAskedAbout()
+    {
+        Statement statement = Import(Fare(), Fare());
+        statement.SetAsideImported(Held(statement, 2));
+        statement.FinishSuggesting();
+
+        statement.OfferAgain(Held(statement, 2));
+        StatementSuggestions stillHeld = statement.Suggestions;
+        statement.OfferAgain(Held(statement, 1));
+
+        stillHeld.ShouldBe(StatementSuggestions.Done);
+        statement.Suggestions.ShouldBe(StatementSuggestions.Waiting);
+        statement.Rows.Count(row => row.IsDecided).ShouldBe(1);
+    }
 }
