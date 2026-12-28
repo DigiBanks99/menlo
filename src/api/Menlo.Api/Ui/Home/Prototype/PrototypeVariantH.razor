@@ -1,0 +1,119 @@
+@* PROTOTYPE (#1169), H: the budget page's header with its pill menu; a gradient banner in the month's colour with the figures overlapping it, as on the live Home; and a task panel: the open item beside everything that is left, or all of them in a list (?all=true). *@
+<header class="h-top">
+    <div>
+        <MnlEyebrow Tone="MnlTextTone.Subtle">16 days left</MnlEyebrow>
+        <MnlHeading Level="1" Size="MnlTextSize.Xxxl">July 2026</MnlHeading>
+    </div>
+    <details class="h-who">
+        <summary>
+            <span class="h-dot" data-tone="@Model.Net.Tone" aria-hidden="true"></span>
+            <span>@Model.Who.First(w => w.Selected).Name</span>
+            <MnlIcon Name="MnlIconName.ChevronDown" Size="MnlSize.Sm" />
+        </summary>
+        <ul aria-label="Whose budget">
+            @foreach (ProtoWho who in Model.Who)
+            {
+                <li>
+                    <a href="@who.Url" aria-current="@(who.Selected ? "true" : null)">
+                        <span class="h-dot" data-tone="@who.Net.Tone" aria-hidden="true"></span>
+                        <span class="h-who__name">@who.Name</span>
+                        <span class="h-who__state">@who.Net.Judgement</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </details>
+</header>
+
+<section class="h-hero">
+    <div class="h-banner" data-tone="@Model.Net.Tone">
+        <p>Are we OK this month?</p>
+        <h2>@Model.Net.Judgement</h2>
+    </div>
+    <div class="h-figures">
+        <MnlCard><MnlStat Label="Expected Net" Value="@Model.Net.Expected" /></MnlCard>
+        <MnlCard><MnlStat Label="Planned Net" Value="@Model.Net.Planned" /></MnlCard>
+        <div class="h-figures__why">
+            <MnlCard>
+                <p class="h-why__label">@Model.Net.Difference</p>
+                <ul class="h-why">
+                    @foreach (ProtoReason reason in Model.Net.Reasons)
+                    {
+                        <li><span>@reason.Line</span><strong>@reason.Effect</strong></li>
+                    }
+                </ul>
+            </MnlCard>
+        </div>
+    </div>
+</section>
+
+<section class="h-tasks">
+    <div class="h-tasks__head">
+        <h2>@Model.Headline</h2>
+        @if (Model.Items.Count > 0)
+        {
+            <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="@(Model.Query.All ? MnlIconName.ChevronLeft : MnlIconName.ListChecks)"
+                       Href="@Model.Query.Url(all: !Model.Query.All)">@(Model.Query.All ? "One at a time" : "See all")</MnlButton>
+        }
+    </div>
+
+    @if (Model.Items.Count == 0)
+    {
+        <p class="h-done"><MnlIcon Name="MnlIconName.CircleCheck" /> You're up to date.</p>
+    }
+    else if (Model.Query.All)
+    {
+        @foreach (ProtoItem row in Model.Items)
+        {
+            <div class="h-row" data-level="@row.Level">
+                <span class="h-chip" data-level="@row.Level"><MnlIcon Name="row.Icon" Size="MnlSize.Sm" /></span>
+                <div class="h-text">
+                    <span class="h-text__level">@ProtoHome.LevelName(row.Level)</span>
+                    <h3>@row.Title</h3>
+                    <p>@row.Consequence</p>
+                </div>
+                <div class="h-row__act"><ProtoAction Item="row" /></div>
+            </div>
+        }
+    }
+    else
+    {
+        ProtoItem item = Model.Items[Model.Current - 1];
+        <div class="h-split">
+            <div class="h-open" data-level="@item.Level">
+                <nav class="h-marks" aria-label="Items, worst first">
+                    @for (int i = 1; i <= Model.Items.Count; i++)
+                    {
+                        <a href="@Model.Query.Url(item: i)" data-level="@Model.Items[i - 1].Level" aria-label="@($"{i}: {Model.Items[i - 1].Title}")" aria-current="@(i == Model.Current ? "true" : null)"></a>
+                    }
+                    <span>@Model.Current of @Model.Items.Count</span>
+                </nav>
+                <div class="h-text h-text--open">
+                    <span class="h-text__level">@ProtoHome.LevelName(item.Level)</span>
+                    <h3>@item.Title</h3>
+                    <p>@item.Consequence</p>
+                </div>
+                <div class="h-open__foot">
+                    <ProtoAction Item="item" />
+                    <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@Model.Query.Url(item: Model.Current % Model.Items.Count + 1)">@(Model.Current < Model.Items.Count ? "Skip" : "Start again")</MnlButton>
+                </div>
+            </div>
+            <ol class="h-queue" aria-label="Everything that is left">
+                @for (int i = 1; i <= Model.Items.Count; i++)
+                {
+                    ProtoItem queued = Model.Items[i - 1];
+                    <li>
+                        <a href="@Model.Query.Url(item: i)" aria-current="@(i == Model.Current ? "true" : null)">
+                            <span class="h-chip" data-level="@queued.Level"><MnlIcon Name="queued.Icon" Size="MnlSize.Sm" /></span>
+                            <span>@queued.Title</span>
+                        </a>
+                    </li>
+                }
+            </ol>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ProtoHome Model { get; set; } = null!;
+}

@@ -1,1 +1,5 @@
-.proto-action { display: inline-flex; flex-wrap: wrap; gap: var(--mnl-space-2); }
+.proto-action { display: grid; grid-template-columns: repeat(2, 10.5rem); gap: var(--mnl-space-2); }
+
+@media (max-width: 40rem) {
+    .proto-action { grid-template-columns: 1fr 1fr; inline-size: 100%; }
+}

@@ -10,7 +10,7 @@ public sealed record ProtoHomeQuery(string Variant, string View, string State, i
 {
     public const string Path = "/home/prototype";
 
-    public static readonly (string Key, string Name)[] Variants = [("G", "Dropdown, one at a time, see all")];
+    public static readonly (string Key, string Name)[] Variants = [("H", "Gradient, pill menu, task panel")];
     public static readonly (string Key, string Name)[] Views = [("household", "Household"), ("a", "Member A"), ("b", "Member B")];
     public static readonly (string Key, string Name)[] States = [("over", "Over plan"), ("ok", "On plan"), ("clear", "Nothing to do"), ("none", "No budget")];
 
@@ -55,8 +55,6 @@ public sealed record ProtoItem(string Level, MnlIconName Icon, string Title, str
 /// <summary>The prototype's view model.</summary>
 public sealed record ProtoHome(ProtoHomeQuery Query, bool HasBudget, IReadOnlyList<ProtoWho> Who, IReadOnlyList<ProtoItem> Items)
 {
-    public IReadOnlyList<MnlOption> ViewOptions => [.. ProtoHomeQuery.Views.Select(v => new MnlOption(v.Key, v.Name))];
-
     public ProtoNet Net => Who.First(w => w.Selected).Net;
 
     public IReadOnlyList<ProtoItem> Problems => [.. Items.Where(i => i.Level == "problem")];
