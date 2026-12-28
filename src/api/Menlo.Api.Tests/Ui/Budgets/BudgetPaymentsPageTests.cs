@@ -454,7 +454,7 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
         await setup.RecordAsync(3, "Municipality", 250m);
         Guid id = (await setup.ListAsync(3)).Single().PaymentId;
 
-        HttpResponseMessage response = await setup.ChangeAsync(id, date: $"{setup.Year + 5}-03-14");
+        HttpResponseMessage response = await setup.ChangeAsync(id, date: $"{TestYears.Next()}-03-14");
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await setup.ListAsync(3)).Single().PaymentId.ShouldBe(id);
