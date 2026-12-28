@@ -11,7 +11,24 @@ The shell is the `MnlAppShell` component in `Menlo.Ui`. Pages don't use it direc
 | `/sign-in`, `/design` | No shell. The page renders inside the document alone (`Bare="true"`). |
 | Everything else | The page renders inside the shell. |
 
-The signed-in pages are `/` (home) and `/analytics`. Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
+The signed-in pages are `/` ([Home](#home)) and `/analytics`. Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
+
+## Home
+
+`/` answers "Are we OK this month?" for the household. Any signed-in member may open it. It is `HomePage` in `src/api/Menlo.Api/Ui/Home`, and everything that depends on data is in one region, `#home-region`.
+
+- **Header.** The current month in South Africa and the days left in it: "16 days left", "1 day left" or "Last day".
+- **Banner.** The judgement, in words and in its colour: On plan, Better than plan, Worse than plan or Well worse than plan.
+- **Figures.** Expected Net in the judgement's colour, Planned Net, and the difference between them with what caused it: the three largest effects by name, then the rest as one row. An effect in the other direction from the difference has no colour. Amounts are in whole rands, rounded only when shown.
+
+`BudgetViewHandlers.GetHouseholdExpectedNetAsync` loads the budget and its payments once, and `ExpectedNet` (`Menlo.Lib.Budget`) works out the figures from the household view. It reads the stored plan, so a proposal that is switched on or being worked on doesn't change Home. See Expected Net in the [glossary](../../GLOSSARY.md).
+
+Home shows no figures in two cases:
+
+| When | What it shows |
+| --- | --- |
+| The year has no budget | "There is no budget for 2026" and a button to the budget page for that year. |
+| `Features:Budget` is off | "Budgets are switched off". |
 
 ## Layout
 

@@ -1,5 +1,10 @@
+using CSharpFunctionalExtensions;
+using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Errors;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Menlo.Api.Ui.Home;
 
@@ -11,6 +16,22 @@ internal static class HomeEndpoints
         return app;
     }
 
-    private static RazorComponentResult<HomePage> Page(HttpContext context) =>
-        Render.Page<HomePage>(context, HomePageModel.Create());
+    private static async Task<RazorComponentResult<HomePage>> Page(
+        HttpContext context,
+        [FromServices] IConfiguration configuration,
+        [FromServices] BudgetViewHandlers views,
+        [FromServices] TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        DateOnly today = BudgetCalendar.Today(time.GetUtcNow());
+        if (!configuration.GetValue<bool>(PageContext.BudgetFeatureFlag))
+        {
+            return Render.Page<HomePage>(context, HomePageModel.SwitchedOff(today));
+        }
+
+        // The current month is always a month, so the only refusal is a year without a budget
+        Result<ExpectedNet, BudgetError> net = await views.GetHouseholdExpectedNetAsync(today.Year, today.Month, cancellationToken);
+
+        return Render.Page<HomePage>(context, net.IsSuccess ? HomePageModel.Of(today, net.Value) : HomePageModel.WithoutBudget(today));
+    }
 }

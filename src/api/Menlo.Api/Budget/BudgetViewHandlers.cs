@@ -186,6 +186,33 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
         return MonthOf(budget, year, month, BudgetView.Personal(budget, member, actuals, previewed.Value), actuals);
     }
 
+    /// <summary>
+    /// Works out what the household's month is heading for, from the stored plan and what is recorded.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The expected net, or why it can't be read: the month isn't a month, or the year has no budget.</returns>
+    public async Task<Result<ExpectedNet, BudgetError>> GetHouseholdExpectedNetAsync(int year, int month, CancellationToken cancellationToken)
+    {
+        if (month is < 1 or > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidMonthError(month);
+        }
+
+        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
+        List<UserId> members = await MembersOfAsync(budget, actuals, cancellationToken);
+        BudgetView household = BudgetView.Household([.. members.Select(member => BudgetView.Personal(budget, member, actuals))]);
+
+        return ExpectedNet.ForHousehold(household, budget.Categories, actuals.Household, month);
+    }
+
     private MonthTableDto MonthOf(BudgetAggregate budget, int year, int month, BudgetView view, MemberActuals actuals) =>
         MonthTableDto.From(MonthTable.ForView(
             year,

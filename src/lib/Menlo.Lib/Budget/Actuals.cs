@@ -32,6 +32,9 @@ public sealed class Actuals
     private readonly Dictionary<(LineId Line, int Month), decimal> _lines = [];
     private readonly Dictionary<(CategoryId Category, int Month), decimal> _unsorted = [];
 
+    private readonly Dictionary<(CategoryId Category, int Month), decimal> _unsortedIncome = [];
+    private readonly HashSet<(LineId Line, int Month)> _nothing = [];
+
     private Actuals()
     {
     }
@@ -52,10 +55,21 @@ public sealed class Actuals
             if (split.LineId is { } line)
             {
                 actuals._lines[(line, split.Month)] = actuals._lines.GetValueOrDefault((line, split.Month)) + amount;
+
+                // Only Nothing this month records R0, so the mark is read from the split: a payment and its full refund
+                // also add up to R0
+                if (split.Amount == 0m)
+                {
+                    actuals._nothing.Add((line, split.Month));
+                }
             }
             else if (split.CategoryId is { } category)
             {
                 actuals._unsorted[(category, split.Month)] = actuals._unsorted.GetValueOrDefault((category, split.Month)) + amount;
+                if (split.Kind == PaymentKind.IncomePayment)
+                {
+                    actuals._unsortedIncome[(category, split.Month)] = actuals._unsortedIncome.GetValueOrDefault((category, split.Month)) + amount;
+                }
             }
         }
 
@@ -68,6 +82,11 @@ public sealed class Actuals
     /// <returns>The sum of the line's splits, or <see langword="null"/> when none is recorded that month.</returns>
     public decimal? ForLine(LineId line, int month) =>
         _lines.TryGetValue((line, month), out decimal amount) ? amount : null;
+
+    /// <summary>
+    /// Gets whether a line is marked Nothing this month in a month, even when a payment was added to it later.
+    /// </summary>
+    public bool IsNothingThisMonth(LineId line, int month) => _nothing.Contains((line, month));
 
     /// <summary>
     /// Gets a line's actual in a month: what is recorded on it, or else its planned amount standing in. A captured R0
@@ -101,6 +120,12 @@ public sealed class Actuals
     /// <returns>The sum of the category's unsorted splits, or <see langword="null"/> when it has none that month.</returns>
     public decimal? UnsortedFor(CategoryId category, int month) =>
         _unsorted.TryGetValue((category, month), out decimal amount) ? amount : null;
+
+    /// <summary>
+    /// Gets how much of what <see cref="UnsortedFor"/> gives for a category in a month was paid to the household.
+    /// </summary>
+    /// <returns>The sum of the category's unsorted income splits, R0 when it has none that month.</returns>
+    public decimal UnsortedIncomeFor(CategoryId category, int month) => _unsortedIncome.GetValueOrDefault((category, month));
 
     // A refund pays money back to the household, so it lowers the actual it is on
     private static decimal Signed(PaymentKind kind, decimal amount) => kind == PaymentKind.Refund ? -amount : amount;

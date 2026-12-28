@@ -87,7 +87,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlPicker` | Choosing one thing from a short list: a pill button that opens a menu of links, built on `MnlMenu`. `ValueTemplate` is how the chosen item looks on the button and `ItemTemplate` how each item looks in the menu; the page that writes them styles their markup. `Href` gives an item's address, and `ItemAttributes` and `ButtonAttributes` pass attributes such as `hx-*` and `data-testid` on. A long list scrolls inside the menu, a long name wraps, and the menu stays inside the screen. |
 | `MnlPhotos` | Pictures to look at closely: a tap shows one full screen, with no script (CSS `:target`), and Back closes it. Give it a unique `Id`. |
 | `MnlStat` | One headline figure with its label and trend. `Tone` colours the figure alone. |
-| `MnlFigureList` | A few names with their amounts (`MnlFigure`), lined up, with an optional `Title`. `Tone` colours the amounts, and a row can have its own. |
+| `MnlFigureList` | A few names with their amounts (`MnlFigure`), lined up, with an optional `Title`. `Tone` colours the amounts, and a row can have its own. With no rows only the title shows. |
 | `MnlProgress` | How much of something is used, 0 to 100. |
 
 ### Forms

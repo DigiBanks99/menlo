@@ -158,7 +158,7 @@ public sealed class UiShellTests : TestFixture
         ItShouldRenderAFullHtmlPage();
         ItShouldShowTheNavigationWithHomeCurrent();
         ItShouldShowWhoIsSignedInAndSignOutInTheUserMenu();
-        ItShouldLinkToAnalytics();
+        ItShouldSayThatBudgetsAreSwitchedOffAndShowNoFigures();
 
         void ItShouldRenderAFullHtmlPage()
         {
@@ -189,10 +189,12 @@ public sealed class UiShellTests : TestFixture
             form.GetAttribute("hx-boost").ShouldBe("false");
         }
 
-        void ItShouldLinkToAnalytics()
+        void ItShouldSayThatBudgetsAreSwitchedOffAndShowNoFigures()
         {
-            document.ByTestId("home-primary-action").GetAttribute("href").ShouldBe("/analytics");
-            document.QuerySelectorAll("[data-testid='home-feature-card']").Length.ShouldBe(3);
+            document.ByTestId("home-empty").TextContent.ShouldContain("Budgets are switched off");
+            document.FindByTestId("home-create-budget").ShouldBeNull();
+            document.FindByTestId("home-banner").ShouldBeNull();
+            document.ByTestId("home-region").TextContent.ShouldNotContain("R\u00a0");
         }
     }
 
@@ -211,7 +213,7 @@ public sealed class UiShellTests : TestFixture
         };
         using HttpClient client = factory.CreateClient(NoRedirects);
 
-        HttpResponseMessage response = await client.GetAsync("/", Cancellation);
+        HttpResponseMessage response = await client.GetAsync("/analytics", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
 
         ItShouldShowTheBudgetItemOnlyWhileTheFlagIsOn();

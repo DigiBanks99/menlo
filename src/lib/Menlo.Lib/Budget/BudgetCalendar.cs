@@ -30,9 +30,15 @@ public static class BudgetCalendar
     /// <param name="now">The present moment, from a <see cref="TimeProvider"/>.</param>
     public static DateOnly CurrentMonth(DateTimeOffset now)
     {
-        DateTimeOffset local = TimeZoneInfo.ConvertTime(now, Zone);
-        return new DateOnly(local.Year, local.Month, 1);
+        DateOnly today = Today(now);
+        return new DateOnly(today.Year, today.Month, 1);
     }
+
+    /// <summary>
+    /// Today's date in South Africa.
+    /// </summary>
+    /// <param name="now">The present moment, from a <see cref="TimeProvider"/>.</param>
+    public static DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Zone).DateTime);
 
     /// <summary>
     /// The first month of a year that is still open to change: the current month in the current year, January in a

@@ -435,4 +435,22 @@ public sealed class SurfaceComponentTests
         toned.Find(".mnl-heading").GetAttribute("data-tone").ShouldBe("error");
         plain.Find(".mnl-heading").HasAttribute("data-tone").ShouldBeFalse();
     }
+
+    [Test]
+    public async Task GivenNoFigures_WhenTheFigureListIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlFigureList>(new Dictionary<string, object?>
+        {
+            ["Title"] = "As planned",
+            ["Figures"] = Array.Empty<MnlFigure>()
+        });
+
+        ItShouldShowOnlyTheTitle();
+
+        void ItShouldShowOnlyTheTitle()
+        {
+            document.Find(".mnl-figure-list__title").TextContent.ShouldBe("As planned");
+            document.QuerySelector("ul").ShouldBeNull();
+        }
+    }
 }

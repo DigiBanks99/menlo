@@ -9,19 +9,22 @@
     {
         <p class="mnl-figure-list__title">@Title</p>
     }
-    <ul class="mnl-figure-list__rows" role="list" aria-label="@Title">
-        @foreach (MnlFigure figure in Figures)
-        {
-            <li class="mnl-figure-list__row">
-                <span class="mnl-figure-list__name">@figure.Name</span>
-                <span class="mnl-figure-list__amount" data-tone="@ToneOf(figure)">@figure.Amount</span>
-            </li>
-        }
-    </ul>
+    @if (Figures.Count > 0)
+    {
+        <ul class="mnl-figure-list__rows" role="list" aria-label="@Title">
+            @foreach (MnlFigure figure in Figures)
+            {
+                <li class="mnl-figure-list__row">
+                    <span class="mnl-figure-list__name">@figure.Name</span>
+                    <span class="mnl-figure-list__amount" data-tone="@ToneOf(figure)">@figure.Amount</span>
+                </li>
+            }
+        </ul>
+    }
 </div>
 
 @code {
-    /// <summary>The rows, in order.</summary>
+    /// <summary>The rows, in order. With none, only the title shows.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<MnlFigure> Figures { get; set; } = [];
 

@@ -1,0 +1,32 @@
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mnl-space-6);
+}
+
+/* The two nets side by side, with the difference under them on a phone and beside them on a wider screen */
+.home__figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mnl-space-3);
+}
+
+.home__difference {
+  grid-column: 1 / -1;
+}
+
+/* The card fills the row, so the three are equally tall */
+.home__difference ::deep .mnl-card {
+  height: 100%;
+}
+
+@media (min-width: 48rem) {
+  .home__figures {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+    gap: var(--mnl-space-4);
+  }
+
+  .home__difference {
+    grid-column: auto;
+  }
+}

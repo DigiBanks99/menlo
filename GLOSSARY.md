@@ -78,6 +78,10 @@ _Avoid_: Take-home pay, salary (for the amount paid in)
 Income minus expenses for a view and period. It is positive for a surplus and negative for a deficit.
 _Avoid_: Balance, leftover
 
+**Expected Net**:
+The net the household's month is heading for. Each line counts as its planned amount or what is recorded, whichever is larger, and a line marked Nothing this month counts as what is recorded. Unsorted payments use up what is left of their category's plan first, and only what goes over it counts. Unlike the net of the month, it is judged while the month is open.
+_Avoid_: Forecast, projection, estimate
+
 **Category**:
 What a budget line is for, such as home, school or transport. Categories nest at most two deep, and budget lines sit in the lowest level.
 _Avoid_: Worksheet, section
