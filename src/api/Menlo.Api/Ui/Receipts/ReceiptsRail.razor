@@ -1,7 +1,7 @@
 @using Menlo.Api.Ui.Statements
 @*
     The side rail's Payments section: Take a photo of a slip, the receipts waiting to be checked with their status, a link
-    to All receipts, the statements with rows to decide, and Import a statement.
+    to All receipts, the statements with rows to decide, Import a statement, and the planned lines with no payment.
 *@
 <MnlStack Gap="MnlGap.Md" data-testid="receipts-rail">
     <ReceiptUploadForm Model="Model.Upload" />
@@ -27,6 +27,8 @@
     }
     <MnlButton Href="@Model.ImportUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Wallet"
                data-testid="import-statement">Import a statement</MnlButton>
+    <MnlButton Href="@Model.NotFoundUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Search"
+               data-testid="planned-not-found">@PlannedNotFoundPageModel.Title</MnlButton>
 </MnlStack>
 
 @code {

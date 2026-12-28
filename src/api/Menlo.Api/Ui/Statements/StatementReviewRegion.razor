@@ -42,6 +42,12 @@
     {
         <MnlAlert Tone="MnlTone.Success" data-testid="statement-finished">@StatementPageModel.FinishedMessage</MnlAlert>
     }
+    @if (Model.NotFoundUrl is { } notFound)
+    {
+        <MnlCluster>
+            <MnlButton Href="@notFound" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" data-testid="statement-not-found">@PlannedNotFoundPageModel.Title</MnlButton>
+        </MnlCluster>
+    }
     @if (Model.Done is { } done)
     {
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="statement-done">@done</MnlText>

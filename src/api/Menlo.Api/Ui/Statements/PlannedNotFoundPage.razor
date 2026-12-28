@@ -1,0 +1,64 @@
+@*
+    Planned, but not found: the lines with an amount planned and nothing recorded, in the months the statements cover. It
+    only reports. A line opens its month in the budget grid, where a payment or Nothing this month is recorded.
+*@
+<AppPage Page="Page" Title="@PlannedNotFoundPageModel.Title">
+    <MnlStack Gap="MnlGap.Lg" data-testid="not-found-page">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlEyebrow Tone="MnlTextTone.Subtle">Payments @Model.Year</MnlEyebrow>
+                <MnlHeading Level="1" data-testid="not-found-title">@PlannedNotFoundPageModel.Title</MnlHeading>
+            </MnlStack>
+            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="not-found-close">Close</MnlButton>
+        </MnlCluster>
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@PlannedNotFoundPageModel.Guide</MnlText>
+
+        @foreach (string waiting in Model.Waiting)
+        {
+            <MnlAlert Tone="MnlTone.Info" data-testid="not-found-waiting">@waiting</MnlAlert>
+        }
+
+        @if (Model.Empty is { } empty)
+        {
+            <MnlEmptyState Title="@empty" Bordered="true" data-testid="not-found-empty" />
+        }
+        @if (Model.BudgetUrl is { } budget)
+        {
+            <MnlCluster>
+                <MnlButton Href="@budget" Variant="MnlButtonVariant.Secondary" data-testid="not-found-budget">Open the budget</MnlButton>
+            </MnlCluster>
+        }
+
+        @foreach (PlannedNotFoundMonthModel month in Model.Months)
+        {
+            PlannedNotFoundMonthModel covered = month;
+            <MnlStack Gap="MnlGap.Sm" data-testid="not-found-month">
+                <MnlHeading Level="2" Size="MnlTextSize.Lg">@covered.Title</MnlHeading>
+                @if (covered.Lines.Count == 0)
+                {
+                    <MnlText Tone="MnlTextTone.Subtle" data-testid="not-found-nothing">@PlannedNotFoundPageModel.NothingToReport</MnlText>
+                }
+                @foreach (PlannedNotFoundLineModel line in covered.Lines)
+                {
+                    PlannedNotFoundLineModel item = line;
+                    <MnlListItem Href="@item.Url" data-testid="not-found-line">
+                        <ChildContent>
+                            <MnlText Weight="MnlWeight.Semibold">@item.Name</MnlText>
+                        </ChildContent>
+                        <Trailing>
+                            <MnlText>@item.Planned</MnlText>
+                        </Trailing>
+                    </MnlListItem>
+                }
+            </MnlStack>
+        }
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PlannedNotFoundPageModel Model { get; set; } = null!;
+}

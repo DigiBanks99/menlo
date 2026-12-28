@@ -2,9 +2,11 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Statements;
+using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Application.Auth;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Statements.Errors;
 using Menlo.Lib.Statements.ValueObjects;
@@ -29,6 +31,7 @@ internal static class StatementsEndpoints
         statements
             .MapPost(string.Empty, Upload)
             .WithMetadata(new RequestSizeLimitAttribute(StatementUpload.MaxRequestBytes));
+        statements.MapGet("not-found", NotFound);
         statements.MapGet("{id:guid}", Statement);
         statements.MapPost("{id:guid}/period", SetPeriod);
         statements.MapPost("{id:guid}/discard", Discard);
@@ -57,6 +60,24 @@ internal static class StatementsEndpoints
             StatementUploadFormModel.For(members, currentUser.Value?.UserId.Value),
             [.. statements.Select(statement => StatementListItemModel.From(statement, members))],
             ReceiptsQuery.From(context.Request).CloseUrl));
+    }
+
+    private static async Task<IResult> NotFound(
+        HttpContext context,
+        [FromServices] PlannedNotFoundHandler handler,
+        [FromServices] BudgetPlanHandlers plans,
+        [FromServices] MemberHandlers memberHandlers,
+        [FromServices] TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        int year = BudgetQuery.From(context.Request, BudgetCalendar.CurrentMonth(timeProvider.GetUtcNow()).Year).Year;
+        string closeUrl = ReceiptsQuery.From(context.Request).CloseUrl;
+
+        return Render.Page<PlannedNotFoundPage>(
+            context,
+            await handler.GetAsync(year, cancellationToken) is { } report && await plans.GetAsync(year, cancellationToken) is { } plan
+                ? PlannedNotFoundPageModel.For(report, plan, await memberHandlers.ListAsync(cancellationToken), closeUrl)
+                : PlannedNotFoundPageModel.NoBudget(year, closeUrl));
     }
 
     // The PDF is read straight off the request body, so it is never buffered to a temporary file

@@ -4,12 +4,13 @@ A statement is one member's FNB cheque account or credit card statement, uploade
 
 ## The pages
 
-Every signed-in member can use every page. They answer `404` while `Features:Budget` is off. The budget rail's Payments section links to them: it has **Import a statement** and the statements that still have rows to decide. The Budgets navigation count adds those statements to the receipts waiting.
+Every signed-in member can use every page. They answer `404` while `Features:Budget` is off. The budget rail's Payments section links to them: it has **Import a statement**, the statements that still have rows to decide, and **Planned, but not found**. The Budgets navigation count adds those statements to the receipts waiting.
 
 | Address                                                     | Does                                                                                                   |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `GET /statements`                                           | Shows the upload form and the statements, newest first.                                                |
 | `POST /statements` (`multipart/form-data`: `statement`, `memberId`) | Reads the PDF, saves its rows and goes to the statement's page. Answers `422` with the form when it is refused. |
+| `GET /statements/not-found?year=&view=`                     | The planned lines with no payment, in the months the statements cover. `view` is where Close goes back to. |
 | `GET /statements/{id}?show=`                                | The review: the member, the account, the days covered, and the rows still to decide with what each is proposed to be. `show` picks the rows that need a member (`attention`) or the decided ones (`decided`) instead. An unknown statement goes to the list with a message. |
 | `POST /statements/{id}/period` (`firstDay`, `lastDay`)      | Sets the days covered when they couldn't be read. Answers `422` with the form when they make no sense. |
 | `GET /statements/{id}/rows/{position}`                      | One row of the review.                                                                                 |
@@ -107,6 +108,16 @@ The lines offered are those that take payments, so a salary goes on its payslip'
 Rows with no line stay, and the statement is finished when no row is undecided. An unread row is decided once a member marks it as seen.
 
 A `Statement` has a version that moves with every change. A save carries the version its page was showing, and Confirm a token of what each row was going to become, so a member who acts on a list that has changed is told so, nothing is saved, and the list loads again.
+
+## Planned, but not found
+
+`PlannedNotFoundHandler` works out, each time the page is opened, which planned lines had nothing recorded in a month the statements cover. It only reports: it records nothing, and the plan keeps standing in. A finished statement's page links to it, for the year of the statement's first day.
+
+**A month is covered** (`StatementCoverage`) when the finished statements of each account the household has imported, a member's cheque account or credit card, include every day of it together. A statement with rows to decide doesn't count, because one of them may be the missing payment. An account that was never imported isn't waited for.
+
+**A line is listed** when it takes payments, has an amount planned that month, and its plan stands in by the rule of the budget grid (`Actuals.ActualFor`). So a payment typed in, Nothing this month, or an unsorted split on its category keeps it off. The amount is the whole household's. The line opens its month in the budget grid, where a payment or Nothing this month is recorded.
+
+Covered months are shown latest first. When the latest month of the year that is over isn't covered, a note names each account it waits for: one whose statements don't reach over the month, or one whose statement has to be finished.
 
 ## Storage
 

@@ -18,6 +18,9 @@ public static class StatementsUrls
     /// <summary>The list, closing back to a budget view.</summary>
     public static string List(string budgetView) => $"{Path}?view={Uri.EscapeDataString(budgetView)}";
 
+    /// <summary>A year's planned lines with no payment, closing back to where it was opened from.</summary>
+    public static string NotFound(int year, string view) => $"{Path}/not-found?year={year.ToString(CultureInfo.InvariantCulture)}&view={Uri.EscapeDataString(view)}";
+
     /// <summary>A statement's page.</summary>
     public static string Statement(Guid id) => $"{Path}/{id}";
 

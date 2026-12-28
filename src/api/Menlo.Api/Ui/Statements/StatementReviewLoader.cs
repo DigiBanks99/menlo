@@ -63,6 +63,7 @@ public sealed class StatementReviewLoader(MemberHandlers members, BudgetPlanHand
                 decided.Count(row => row is { Decision: StatementRowDecision.NotAPayment, IsRead: true }),
                 decided.Count(row => row.Decision == StatementRowDecision.AlreadyImported)),
             statement.IsFinished,
+            statement is { IsFinished: true, FirstDay: { } firstDay } ? StatementsUrls.NotFound(firstDay.Year, StatementsUrls.Statement(id)) : null,
             query.Show.ToString(),
             [
                 Filter(StatementRowsShown.Waiting, "To decide"),

@@ -148,12 +148,14 @@ public sealed record ReceiptUploadFormModel(string Action, string BudgetView, st
 /// <param name="AllReceiptsUrl">The address of the receipts page, which Close brings back to this budget view.</param>
 /// <param name="Statements">The statements with rows to decide.</param>
 /// <param name="ImportUrl">The address of the statements page, which Close brings back to this budget view.</param>
+/// <param name="NotFoundUrl">The address of the year's planned lines with no payment, which Close brings back here too.</param>
 public sealed record ReceiptRailModel(
     ReceiptUploadFormModel Upload,
     ReceiptListModel List,
     string AllReceiptsUrl,
     IReadOnlyList<StatementListItemModel> Statements,
-    string ImportUrl)
+    string ImportUrl,
+    string NotFoundUrl)
 {
     /// <summary>The section for a year's budget view, with the receipts and statements waiting.</summary>
     public static ReceiptRailModel For(int year, string budgetView, ReceiptListModel list, IReadOnlyList<StatementListItemModel> statements) => new(
@@ -161,7 +163,8 @@ public sealed record ReceiptRailModel(
         list,
         ReceiptsQuery.Url(budgetView),
         statements,
-        StatementsUrls.List(budgetView));
+        StatementsUrls.List(budgetView),
+        StatementsUrls.NotFound(year, budgetView));
 }
 
 /// <summary>
