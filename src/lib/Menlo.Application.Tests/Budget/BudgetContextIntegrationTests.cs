@@ -498,7 +498,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
             MenloDbContext context = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
             Guid? lineId = hasLine ? water.Id.Value : null;
             Guid? categoryId = hasCategory ? transport.Id.Value : null;
-            await context.Database.ExecuteSqlInterpolatedAsync(
+            await context.Database.ExecuteSqlAsync(
                 $@"INSERT INTO budget.payment_splits (id, payment_id, line_id, category_id, amount)
                    VALUES ({Guid.NewGuid()}, {payment.Id.Value}, {lineId}, {categoryId}, 10)",
                 Cancellation);
