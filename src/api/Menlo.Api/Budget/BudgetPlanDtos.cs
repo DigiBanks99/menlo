@@ -126,13 +126,17 @@ public sealed record ProposalConflictDto(
 /// <param name="Unsorted">For each of the twelve months, January first, the sum of the category's unsorted payment
 /// splits (a refund counts against it), or <see langword="null"/> for a month with none. <see langword="null"/>
 /// altogether for a category with no unsorted split in the year.</param>
+/// <param name="UnsortedIncome">For each of the twelve months, how much of <paramref name="Unsorted"/> is income, or
+/// <see langword="null"/> for a month with none. <see langword="null"/> altogether for a category with no unsorted
+/// income in the year.</param>
 public sealed record PlanCategoryDto(
     Guid Id,
     string Name,
     Guid? ParentId,
     bool IsSetUp,
     IReadOnlyList<PlanLineDto> Lines,
-    IReadOnlyList<decimal?>? Unsorted = null);
+    IReadOnlyList<decimal?>? Unsorted = null,
+    IReadOnlyList<decimal?>? UnsortedIncome = null);
 
 /// <summary>
 /// A line in the plan.
@@ -581,7 +585,8 @@ public sealed record MonthTableDto(
                     category.Band,
                     category.Text,
                     category.StoredPlanned,
-                    category.StoredYearToDatePlanned))
+                    category.StoredYearToDatePlanned,
+                    category.UnsortedIncome))
             ],
             new MonthNetDto(
                 table.Net.Planned,
@@ -662,6 +667,8 @@ public sealed record MonthLineDto(
 /// <see langword="null"/>.</param>
 /// <param name="StoredYearToDatePlanned">In a preview, what the plan stores from January to this month when a proposal
 /// changes it; otherwise <see langword="null"/>.</param>
+/// <param name="UnsortedIncome">How much of <paramref name="Unsorted"/> is income, or <see langword="null"/> when none
+/// is.</param>
 public sealed record MonthCategoryDto(
     Guid Id,
     string Name,
@@ -676,7 +683,8 @@ public sealed record MonthCategoryDto(
     VarianceBand Band,
     string? Text,
     decimal? StoredPlanned = null,
-    decimal? StoredYearToDatePlanned = null);
+    decimal? StoredYearToDatePlanned = null,
+    decimal? UnsortedIncome = null);
 
 /// <summary>
 /// A month's net: income less expenses, in rand.

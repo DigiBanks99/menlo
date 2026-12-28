@@ -803,8 +803,9 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// <param name="Actuals">For each month, what its lines recorded plus what is unsorted on it (a category with
 /// subcategories adds theirs), such as "1 850.00", or null for a month with nothing to show; null altogether when
 /// the plan has no actuals for it.</param>
-/// <param name="Unsorted">For each month, what is unsorted on it, such as "500.00", or null for a month with none;
-/// null altogether for a category with no unsorted split in the year.</param>
+/// <param name="Unsorted">For each month, the unsorted payments the row counts, such as "500.00", or null for a month
+/// with none; null altogether for a category with none in the year. They are its expenses less refunds, and its income
+/// once the row is in the income section.</param>
 /// <param name="HasChildren">Whether the category has subcategories.</param>
 /// <param name="Open">Whether the category shows what is under it: its subcategories, or its lines. Categories are
 /// folded unless the address opens them or their form is open.</param>
@@ -814,10 +815,13 @@ public sealed record BudgetCreateOffer(string Action, string Year, string Title,
 /// <param name="Payslips">The payslips whose net pay sits in the category, each a foldable row of its own.</param>
 /// <param name="Rollup">What the category and everything under it plans and records in each month; null until the
 /// grid's sections are worked out.</param>
-/// <param name="UnsortedAmounts">What is unsorted on it in each month, as numbers; null for a category with none.</param>
+/// <param name="UnsortedAmounts"><paramref name="Unsorted"/> as numbers; null for a category with none.</param>
 /// <param name="Section">"income" or "expense": the section of the grid the row is in.</param>
 /// <param name="HoldsPayslipLines">Whether some of a payslip's lines are in the category, which the payslip shows in place
 /// of the category's own lines; such a category is an income category.</param>
+/// <param name="UnsortedIncome">For each month, the unsorted income on it, which becomes <paramref name="Unsorted"/> on
+/// its row in the income section; null for a category with none, and on a row that is in a section.</param>
+/// <param name="UnsortedIncomeAmounts"><paramref name="UnsortedIncome"/> as numbers; null for a category with none.</param>
 public sealed record BudgetCategoryRow(
     Guid Id,
     string Name,
@@ -840,10 +844,12 @@ public sealed record BudgetCategoryRow(
     BudgetRollup? Rollup = null,
     IReadOnlyList<decimal?>? UnsortedAmounts = null,
     string Section = BudgetGridSection.ExpenseKey,
-    bool HoldsPayslipLines = false)
+    bool HoldsPayslipLines = false,
+    IReadOnlyList<string?>? UnsortedIncome = null,
+    IReadOnlyList<decimal?>? UnsortedIncomeAmounts = null)
 {
     /// <summary>Whether the category has anything to fold: subcategories, payslips or lines.</summary>
-    public bool Foldable => HasChildren || Lines.Count > 0 || PayslipRows.Count > 0 || HasUnsorted;
+    public bool Foldable => HasChildren || Lines.Count > 0 || PayslipRows.Count > 0 || HasUnsorted || UnsortedIncome is not null;
 
     /// <summary>The payslips whose net pay sits in the category.</summary>
     public IReadOnlyList<BudgetPayslipGridRow> PayslipRows => Payslips ?? [];
@@ -902,12 +908,14 @@ public sealed record BudgetCategoryRow(
         BudgetCategoryRow WithActuals(BudgetCategoryRow row, params Guid[] categoryIds)
         {
             PlanCategoryDto[] held = [.. categoryIds.Select(id => planned.GetValueOrDefault(id)).OfType<PlanCategoryDto>()];
-            planned.TryGetValue(row.Id, out PlanCategoryDto? own);
+            decimal?[]? spent = planned.TryGetValue(row.Id, out PlanCategoryDto? own) ? UnsortedExpensesOf(own) : null;
             return row with
             {
                 Actuals = AmountsOf(held),
-                Unsorted = own?.Unsorted is { } unsorted ? [.. unsorted.Select(amount => amount is { } a ? MoneyFormat.Rand(a) : null)] : null,
-                UnsortedAmounts = own?.Unsorted is { } raw ? [.. raw] : null
+                Unsorted = TextsOf(spent),
+                UnsortedAmounts = spent,
+                UnsortedIncome = TextsOf(own?.UnsortedIncome),
+                UnsortedIncomeAmounts = own?.UnsortedIncome
             };
         }
 
@@ -996,8 +1004,8 @@ public sealed record BudgetCategoryRow(
         ];
     }
 
-    // A category's month is what its lines recorded (stand-ins counted) in its direction, plus what is unsorted on it,
-    // which counts as an expense: the same sum as the month table's category row
+    // A category's month is what its lines recorded (stand-ins counted) in its direction, plus what is unsorted on it
+    // in that direction: the same sum as the month table's category row
     private static IReadOnlyList<string?>? AmountsOf(IReadOnlyList<PlanCategoryDto> held)
     {
         PlanLineDto[] lines = [.. held.SelectMany(category => category.Lines).Where(line => line.Actuals is not null)];
@@ -1009,6 +1017,8 @@ public sealed record BudgetCategoryRow(
         bool income = lines.Where(line => line.Direction == LineDirection.Income).Sum(line => line.Total)
             > lines.Where(line => line.Direction != LineDirection.Income).Sum(line => line.Total);
         LineDirection direction = income ? LineDirection.Income : LineDirection.Expense;
+        IReadOnlyList<decimal?>[] unsorted =
+            [.. held.Select(category => income ? category.UnsortedIncome : UnsortedExpensesOf(category)).OfType<IReadOnlyList<decimal?>>()];
 
         return
         [
@@ -1017,11 +1027,27 @@ public sealed record BudgetCategoryRow(
                 decimal?[] parts =
                 [
                     .. lines.Where(line => line.Direction == direction).Select(line => line.Actuals![index]),
-                    .. income ? [] : held.Select(category => category.Unsorted is { } unsorted ? unsorted[index] : null)
+                    .. unsorted.Select(months => months[index])
                 ];
                 return parts.Any(part => part is not null) ? MoneyFormat.Rand(parts.Sum(part => part ?? 0m)) : null;
             })
         ];
+    }
+
+    private static IReadOnlyList<string?>? TextsOf(IReadOnlyList<decimal?>? amounts) =>
+        amounts is null ? null : [.. amounts.Select(amount => amount is { } a ? MoneyFormat.Rand(a) : null)];
+
+    // What is unsorted on a category in each month less its income: a month with only income has no unsorted expenses
+    private static decimal?[]? UnsortedExpensesOf(PlanCategoryDto category)
+    {
+        decimal?[] months =
+        [
+            .. (category.Unsorted ?? []).Select((amount, index) =>
+                category.UnsortedIncome?[index] is not { } income ? amount
+                : amount == income ? null
+                : amount - income)
+        ];
+        return months.Any(month => month is not null) ? months : null;
     }
 
     private static string MenuLabelFor(string name) => $"Rename, move or remove {name}";

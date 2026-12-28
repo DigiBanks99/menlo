@@ -151,7 +151,8 @@ internal static class BudgetViewGrid
                 EditLabel = null,
                 Form = null,
                 Actuals = null,
-                Unsorted = null
+                Unsorted = null,
+                UnsortedIncome = null
             })
         ];
     }
