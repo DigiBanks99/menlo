@@ -1,0 +1,70 @@
+.mnl-picker {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mnl-picker ::deep .mnl-menu,
+.mnl-picker ::deep .mnl-menu__trigger {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mnl-picker__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mnl-space-2);
+  min-width: 0;
+  padding: var(--mnl-space-2) var(--mnl-space-4);
+  border: var(--mnl-border-width) solid var(--mnl-border);
+  border-radius: var(--mnl-radius-full);
+  background-color: var(--mnl-surface);
+  box-shadow: var(--mnl-shadow-raised);
+  font-weight: var(--mnl-weight-semibold);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.mnl-picker:has(:popover-open) .mnl-picker__button {
+  border-color: var(--mnl-accent);
+}
+
+/* A list of links sits closer to its frame than a menu of mixed content, and scrolls when it is long */
+.mnl-picker ::deep .mnl-menu__panel {
+  min-width: min(16rem, calc(100vw - 2 * var(--mnl-space-4)));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--mnl-space-1);
+  border-width: 1px;
+  border-radius: var(--mnl-radius-md);
+}
+
+/* Under the button and flush with its end, or with its start when there is no room on that side */
+@supports (position-area: bottom span-left) {
+  .mnl-picker ::deep .mnl-menu__panel {
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    margin-block: var(--mnl-space-1);
+  }
+}
+
+.mnl-picker__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--mnl-space-3);
+  padding: var(--mnl-space-2) var(--mnl-space-3);
+  border-radius: var(--mnl-radius-sm);
+  color: var(--mnl-text);
+  font-size: var(--mnl-text-sm);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.mnl-picker__item:hover {
+  background-color: var(--mnl-surface-alt);
+}
+
+.mnl-picker__item[aria-current='true'] {
+  background-color: var(--mnl-accent-soft);
+  font-weight: var(--mnl-weight-semibold);
+}

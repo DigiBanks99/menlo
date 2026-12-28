@@ -23,11 +23,13 @@ Reach for these before writing markup or CSS:
 | An action | `MnlButton` (`Href` for navigation; one `Primary` per view) |
 | A status | `MnlBadge Tone` |
 | A descriptive label | `MnlTag Tone` |
+| A coloured dot beside the text it belongs to | `MnlDot Tone` |
 | A message that stays | `MnlAlert`; one that goes: a toast from the server |
 | Nothing to show | `MnlEmptyState` |
 | A row in a list | `MnlListItem` (`Leading`, `Trailing`) |
 | An expandable row | `MnlDisclosure` |
 | A drop-down from a trigger (avatar, "more") | `MnlMenu` |
+| Choosing one thing from a short list, outside a form | `MnlPicker` with a `ValueTemplate` and an `ItemTemplate` |
 | A figure | `MnlStat`; a share: `MnlProgress`; a headline %: `MnlRadialChart` |
 | Charts | `MnlBarChart`, `MnlLineChart`, `MnlDonutChart` |
 | A modal task | `MnlPanel` (`Mode=Dialog` for confirmations) |

@@ -69,6 +69,36 @@ public sealed class BudgetViewPickerBrowserTests(PostgresApiFixture fixture, Bro
         void ItShouldHaveLoggedNoBrowserError() => app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    public async Task OnAPhoneThePickerOpensInsideTheScreenAndEscapeClosesIt()
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, MidMarch(year)),
+            viewport: new ViewportSize { Width = 390, Height = 844 });
+        IPage page = app.Page;
+        await SharedRatesAsync(app.Services, year);
+        ILocator button = page.GetByTestId("budget-view-button");
+        ILocator menu = page.GetByRole(AriaRole.Group, new() { Name = "Budget view" });
+
+        await page.GotoAsync($"/budgets?year={year}");
+        await button.ClickAsync();
+        await ItShouldFitTheScreen();
+
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(button).ToBeFocusedAsync();
+
+        async Task ItShouldFitTheScreen()
+        {
+            await Expect(menu).ToBeVisibleAsync();
+            LocatorBoundingBoxResult box = (await menu.BoundingBoxAsync()).ShouldNotBeNull();
+            box.X.ShouldBeGreaterThanOrEqualTo(0);
+            (box.X + box.Width).ShouldBeLessThanOrEqualTo(390);
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        }
+    }
+
     // A year whose one line, Rates at R4 000 a month from March, is shared by two members; returns the first one's name
     private static async Task<string> SharedRatesAsync(IServiceProvider services, int year)
     {

@@ -1,0 +1,74 @@
+@typeparam TItem
+@inherits MnlComponent
+@*
+    Chooses one thing from a short list: a pill button showing the choice, opening a menu of links. The page's two
+    templates decide how the chosen item looks on the button and how each item looks in the menu, and their markup is
+    styled by the page. Everything else is the picker's: the button and its arrow, the menu's frame and place, the
+    chosen item's highlight, the keyboard and the size on a phone.
+    A choice is a link, so it lives in the address and works without script. It opens and closes as MnlMenu does.
+    Use MnlSelect in a form, and MnlSegmented for two or three short choices that fit side by side.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-picker")">
+    <MnlMenu Id="@Id" Label="@Label" LabelsTrigger="false" TriggerAttributes="ButtonAttributes">
+        <Trigger>
+            <span class="mnl-picker__button">
+                <span class="mnl-visually-hidden">@Label:</span>
+                @ValueTemplate(Selected)
+                <MnlIcon Name="MnlIconName.ChevronDown" Size="MnlSize.Sm" />
+            </span>
+        </Trigger>
+        <ChildContent>
+            <ul>
+                @foreach (TItem item in Items)
+                {
+                    <li>
+                        <a @attributes="ItemAttributes?.Invoke(item)"
+                           class="mnl-picker__item"
+                           href="@Href(item)"
+                           aria-current="@(IsSelected(item) ? "true" : null)">@ItemTemplate(item)</a>
+                    </li>
+                }
+            </ul>
+        </ChildContent>
+    </MnlMenu>
+</div>
+
+@code {
+    /// <summary>The id of the menu. The button points to it, so it must be unique in the page.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>What is being chosen, such as "Budget view". It names the menu, and the button together with the choice.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The choices, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TItem> Items { get; set; } = [];
+
+    /// <summary>The chosen item, one of <see cref="Items"/>.</summary>
+    [Parameter, EditorRequired]
+    public TItem Selected { get; set; } = default!;
+
+    /// <summary>Gives the address that chooses an item.</summary>
+    [Parameter, EditorRequired]
+    public Func<TItem, string> Href { get; set; } = _ => string.Empty;
+
+    /// <summary>How the chosen item looks on the button. Its pieces are laid out in a row.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<TItem> ValueTemplate { get; set; } = default!;
+
+    /// <summary>How an item looks in the menu. Its pieces are laid out in a row, the last one at the end.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<TItem> ItemTemplate { get; set; } = default!;
+
+    /// <summary>Extra attributes for an item's link, such as <c>hx-*</c> and <c>data-testid</c>.</summary>
+    [Parameter]
+    public Func<TItem, IReadOnlyDictionary<string, object>>? ItemAttributes { get; set; }
+
+    /// <summary>Extra attributes for the button, such as <c>data-testid</c>.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<string, object>? ButtonAttributes { get; set; }
+
+    private bool IsSelected(TItem item) => EqualityComparer<TItem>.Default.Equals(item, Selected);
+}

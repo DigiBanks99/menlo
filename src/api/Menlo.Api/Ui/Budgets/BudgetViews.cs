@@ -18,9 +18,6 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="WasNet">In a preview, the net the stored plan has, when the preview changes it; otherwise null.</param>
 public sealed record BudgetViewChoice(string Name, string Url, bool IsSelected, string? Net, MnlIconName Icon, string? WasNet = null)
 {
-    /// <summary>The value of the choice's aria-current.</summary>
-    public string? AriaCurrent => IsSelected ? "true" : null;
-
     /// <summary>The value of the net's data-sign: "negative" below zero, otherwise "positive".</summary>
     public string Sign => Net is not null && Net.StartsWith('\u2212') ? "negative" : "positive";
 }

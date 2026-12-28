@@ -156,6 +156,34 @@
         </MnlMenu>
     </GalleryExample>
 
+    <GalleryExample Id="picker" Title="Picker and dot"
+                    Description="Chooses one thing from a short list. A template says how the chosen item looks on the button, and another how each item looks in the menu. Each choice is a link, and the menu opens and closes as MnlMenu does. A dot shows a tone beside the text that says what it means."
+                    Code="@PickerCode">
+        <MnlCluster Justify="MnlJustify.Between" Gap="MnlGap.Md">
+            <MnlPicker Id="gallery-picker-net" Label="Budget view" Items="@SampleChoices" Selected="@SampleChoices[0]" Href="@(_ => "#picker")" data-testid="picker-net">
+                <ValueTemplate Context="choice">
+                    <MnlIcon Name="MnlIconName.Wallet" Size="MnlSize.Sm" />
+                    <span>@choice.Name</span>
+                </ValueTemplate>
+                <ItemTemplate Context="choice">
+                    <span>@choice.Name</span>
+                    <MnlText Inline="true" Tone="MnlTextTone.Subtle" Numeric="true">Net @choice.Net</MnlText>
+                </ItemTemplate>
+            </MnlPicker>
+            <MnlPicker Id="gallery-picker-dot" Label="Whose month" Items="@SampleChoices" Selected="@SampleChoices[1]" Href="@(_ => "#picker")" data-testid="picker-dot">
+                <ValueTemplate Context="choice">
+                    <MnlDot Tone="@choice.Tone" />
+                    <span>@choice.Name</span>
+                </ValueTemplate>
+                <ItemTemplate Context="choice">
+                    <MnlDot Tone="@choice.Tone" />
+                    <span class="gallery-picker__name">@choice.Name</span>
+                    <MnlText Inline="true" Tone="MnlTextTone.Subtle">@choice.State</MnlText>
+                </ItemTemplate>
+            </MnlPicker>
+        </MnlCluster>
+    </GalleryExample>
+
     <GalleryExample Id="photos" Title="Photos"
                     Description="Pictures to look at closely, such as a slip beside the form that records it. A tap shows one full screen, with no script: the full-screen view is the element the link points to, so Back closes it too."
                     Code="@PhotosCode">
@@ -258,6 +286,29 @@
             </ChildContent>
         </MnlMenu>
         """;
+
+    private const string PickerCode = """
+        <MnlPicker Id="whose-month" Label="Whose month" Items="@views" Selected="@current" Href="@(view => view.Url)">
+            <ValueTemplate Context="view">
+                <MnlDot Tone="view.Tone" />
+                <span>@view.Name</span>
+            </ValueTemplate>
+            <ItemTemplate Context="view">
+                <MnlDot Tone="view.Tone" />
+                <span class="view__name">@view.Name</span>
+                <MnlText Inline="true" Tone="MnlTextTone.Subtle">@view.Judgement</MnlText>
+            </ItemTemplate>
+        </MnlPicker>
+        """;
+
+    private sealed record SampleChoice(string Name, string Net, string State, MnlTone Tone);
+
+    private static readonly IReadOnlyList<SampleChoice> SampleChoices =
+    [
+        new("Household", "R 5 000", "Worse than plan", MnlTone.Warning),
+        new("Member A", "R 3 200", "Well worse than plan", MnlTone.Error),
+        new("Member B, who has a longer name", "R 1 800", "On plan", MnlTone.Success)
+    ];
 
     private const string PhotosCode = """
         <MnlPhotos Id="slip-photos" Photos="@photos" />

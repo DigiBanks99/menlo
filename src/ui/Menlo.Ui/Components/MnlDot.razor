@@ -1,0 +1,13 @@
+@inherits MnlComponent
+@*
+    A small dot in the colour of a tone, beside the text it belongs to: a name in a MnlPicker, a row in a key.
+    It is decoration, hidden from screen readers, so the text beside it must say what the colour means.
+    Use MnlBadge when the status is the content.
+*@
+<span @attributes="Attributes" class="@RootClass("mnl-dot")" data-tone="@Css.Token(Tone)" aria-hidden="true"></span>
+
+@code {
+    /// <summary>What the colour means.</summary>
+    [Parameter]
+    public MnlTone Tone { get; set; } = MnlTone.Neutral;
+}
