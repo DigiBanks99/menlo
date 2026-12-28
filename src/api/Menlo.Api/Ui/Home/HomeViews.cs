@@ -1,6 +1,7 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
+using System.Globalization;
 
 namespace Menlo.Api.Ui.Home;
 
@@ -8,14 +9,40 @@ namespace Menlo.Api.Ui.Home;
 /// The state in Home's address.
 /// </summary>
 /// <param name="Member">The member whose month Home shows, or <see langword="null"/> for the household's.</param>
-public sealed record HomeQuery(Guid? Member = null)
+/// <param name="Task">The position of the open task, from 1. A position that has no task opens the nearest one.</param>
+/// <param name="All">Whether every task is listed.</param>
+public sealed record HomeQuery(Guid? Member = null, int Task = 1, bool All = false)
 {
-    /// <summary>Reads the address. Anything that can't be a member's ID is the household.</summary>
-    public static HomeQuery From(HttpRequest request) =>
-        new(Guid.TryParse(request.Query["view"], out Guid member) ? member : null);
+    /// <summary>
+    /// Reads the address. Anything that can't be a member's ID is the household, and anything that isn't a position is
+    /// the first task.
+    /// </summary>
+    public static HomeQuery From(HttpRequest request) => new(
+        Guid.TryParse(request.Query["view"], out Guid member) ? member : null,
+        int.TryParse(request.Query["task"], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int task) ? task : 1,
+        bool.TryParse(request.Query["all"], out bool all) && all);
 
     /// <summary>The page's address.</summary>
-    public string Url() => Member is { } member ? $"/?view={member}" : "/";
+    public string Url()
+    {
+        List<string> state = [];
+        if (Member is { } member)
+        {
+            state.Add($"view={member}");
+        }
+
+        if (Task != 1)
+        {
+            state.Add($"task={Task.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (All)
+        {
+            state.Add("all=true");
+        }
+
+        return state.Count == 0 ? "/" : $"/?{string.Join('&', state)}";
+    }
 }
 
 /// <summary>
@@ -47,7 +74,8 @@ internal static class HomeRegion
     public static bool IsChoice(HttpRequest request) =>
         request.Headers["HX-Trigger"].ToString().StartsWith(ViewLink, StringComparison.Ordinal);
 
-    private static Dictionary<string, object> GoTo(string url) => new()
+    /// <summary>The attributes of a link within Home: it loads an address and swaps the region.</summary>
+    public static Dictionary<string, object> GoTo(string url) => new()
     {
         ["hx-get"] = url,
         ["hx-target"] = Selector,
@@ -79,8 +107,9 @@ public sealed record HomeViewPicker(IReadOnlyList<HomeView> Views, HomeView Curr
     /// <summary>The picker for a month.</summary>
     /// <param name="nets">What the month is heading for.</param>
     /// <param name="shown">The member shown, or <see langword="null"/> for the household.</param>
+    /// <param name="query">The page's state: each choice keeps it, and changes the view.</param>
     /// <param name="takesFocus">Whether its button takes focus.</param>
-    public static HomeViewPicker Of(ExpectedNets nets, MemberExpectedNet? shown, bool takesFocus)
+    public static HomeViewPicker Of(ExpectedNets nets, MemberExpectedNet? shown, HomeQuery query, bool takesFocus)
     {
         List<HomeView> views =
         [
@@ -89,11 +118,11 @@ public sealed record HomeViewPicker(IReadOnlyList<HomeView> Views, HomeView Curr
         ];
 
         return new HomeViewPicker(views, views.Single(view => view.Member == shown?.MemberId), takesFocus);
-    }
 
-    private static HomeView ViewOf(Guid? member, string name, ExpectedNet net)
-    {
-        (string judgement, MnlTone tone) = HomeNet.JudgementOf(net.Band);
-        return new HomeView(member, name, judgement, tone, new HomeQuery(member).Url());
+        HomeView ViewOf(Guid? member, string name, ExpectedNet net)
+        {
+            (string judgement, MnlTone tone) = HomeNet.JudgementOf(net.Band);
+            return new HomeView(member, name, judgement, tone, (query with { Member = member }).Url());
+        }
     }
 }

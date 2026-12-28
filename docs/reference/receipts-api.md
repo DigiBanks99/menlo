@@ -116,6 +116,8 @@ It sends all three when it opens, so a reconnect after a dropped connection catc
 
 ## The pages
 
+[Home](app-shell.md#homes-tasks) lists the receipts that are ready to check or couldn't be read (`ReceiptHandlers.ListToCheckAsync`, which never loads photos). The navigation's count also has the ones still being read.
+
 The side rail's Payments section and the All receipts page (`/receipts`) call the same `ReceiptHandlers`. Their routes, under the UI and behind `Features:Budget`:
 
 | Route                          | Does                                                                            |

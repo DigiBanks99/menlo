@@ -4,7 +4,7 @@ A statement is one member's FNB cheque account or credit card statement, uploade
 
 ## The pages
 
-Every signed-in member can use every page. They answer `404` while `Features:Budget` is off. The budget rail's Payments section links to them: it has **Import a statement**, the statements that still have rows to decide, and **Planned, but not found**. The Budgets navigation count adds those statements to the receipts waiting.
+Every signed-in member can use every page. They answer `404` while `Features:Budget` is off. The budget rail's Payments section links to them: it has **Import a statement**, the statements that still have rows to decide, and **Planned, but not found**. The Budgets navigation count adds those statements to the receipts waiting, and [Home](app-shell.md#homes-tasks) lists each as a task (`StatementHandlers.ListUnfinishedAsync`).
 
 | Address                                                     | Does                                                                                                   |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |

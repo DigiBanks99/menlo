@@ -20,15 +20,31 @@ The signed-in pages are `/` ([Home](#home)) and `/analytics`. Any other address 
 - **Header.** The current month in South Africa and the days left in it: "16 days left", "1 day left" or "Last day". Beside them, `MnlPicker` chooses whose month it is: the household first, then the members by name, each with their judgement. Any signed-in member may choose any view. A choice swaps the region and replaces the address, so a reload keeps it and Back leaves Home. The button takes focus after a choice.
 - **Banner.** The judgement, in words and in its colour: On plan, Better than plan, Worse than plan or Well worse than plan.
 - **Figures.** Expected Net in the judgement's colour, Planned Net, and the difference between them with what caused it: the three largest effects by name, then the rest as one row. An effect in the other direction from the difference has no colour. Amounts are in whole rands, rounded only when shown.
+- **Tasks.** `MnlTaskPanel` with what there is for the household to do, whichever view is chosen: one task at a time, or every task with See all. See [Home's tasks](#homes-tasks).
 
 `BudgetViewHandlers.GetExpectedNetsAsync` loads the budget and its payments once, and `ExpectedNet` (`Menlo.Lib.Budget`) works out the figures of the household and of every member from their views. A member's figures use their own payments and their share of what the household still has to come, so the members add up to the household. It reads the stored plan, so a proposal that is switched on or being worked on doesn't change Home. See Expected Net in the [glossary](../../GLOSSARY.md).
 
-Home shows no figures and no picker in two cases:
+Home shows no figures, picker or tasks in two cases:
 
 | When | What it shows |
 | --- | --- |
 | The year has no budget | "There is no budget for 2026" and a button to the budget page for that year. |
 | `Features:Budget` is off | "Budgets are switched off". |
+
+### Home's tasks
+
+Nothing about a task is stored: Home works them out when it opens. The state is in the address, beside the view: `?task={n}` opens a task, counting from 1 (out of range opens the nearest one), and `?all=true` lists them all.
+
+| Kind | One task for | Its month | Its button |
+| --- | --- | --- | --- |
+| Receipts | Each level, however many receipts it holds | The date read from the receipt, or the day the photo was taken when no date was read | **Check** opens the receipt, or the receipts page when there are more |
+| Statement | Each statement with rows to decide | The month of its last day, or of the day it was uploaded while its days aren't known | **Finish** opens the statement |
+
+A receipt counts once it is ready to check or couldn't be read. Receipts and statements of every year are listed.
+
+`TaskAge` (`Menlo.Lib.Home`) gives the level: **When you have time** in the task's own month or before it, **Do soon** the month after, and **Problem** from the second month after. Tasks are listed by level, then receipts before statements, then the oldest month first. The panel's title says what matters most. A month's name has its year when the month is a year or more away.
+
+Each kind is one small source in `HomeTasks.cs` that turns what a handler reads into `HomeTask` records. `HomeTaskPanel.Of` joins and sorts them, in the order `HomeEndpoints` passes the kinds.
 
 ## Layout
 

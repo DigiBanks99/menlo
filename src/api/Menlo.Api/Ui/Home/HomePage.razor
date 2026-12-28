@@ -1,4 +1,5 @@
-@* The landing page: how the month is going, for the household or for one member. Everything that depends on data is in one region. *@
+@using Menlo.Lib.Home
+@* The landing page: how the month is going, for the household or for one member, and what there is to do. Everything that depends on data is in one region. *@
 <AppPage Page="Page" Title="Home">
     <div id="@HomeRegion.Id" class="home" data-testid="@HomeRegion.Id">
         <header class="home__header">
@@ -48,6 +49,29 @@
                     </div>
                 </ChildContent>
             </MnlPageHeader>
+
+            @if (Model is { Tasks: { } tasks, Query: { } query })
+            {
+                <MnlTaskPanel Id="home-tasks"
+                              Title="@tasks.Title"
+                              Tasks="tasks.Shown"
+                              Current="query.Task"
+                              ShowAll="query.All"
+                              TaskHref="@(position => (query with { Task = position, All = false }).Url())"
+                              AllHref="@((query with { All = true }).Url())"
+                              LinkAttributes="HomeRegion.GoTo"
+                              data-testid="home-tasks">
+                    <Buttons Context="shown">
+                        @{
+                            HomeTask task = tasks[shown.Id];
+                        }
+                        <MnlButton Size="MnlSize.Sm"
+                                   Variant="@(task.Level == TaskLevel.Problem ? MnlButtonVariant.Primary : MnlButtonVariant.Secondary)"
+                                   Href="@task.ActionUrl"
+                                   data-testid="home-task-action">@task.Action</MnlButton>
+                    </Buttons>
+                </MnlTaskPanel>
+            }
         }
         else if (Model.Empty is { } empty)
         {

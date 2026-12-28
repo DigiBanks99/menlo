@@ -20,7 +20,8 @@ internal static class ReceiptHosts
         DateTimeOffset? now = null,
         ScriptedModel? model = null,
         bool budgetEnabled = true,
-        IReadOnlyDictionary<string, string?>? configuration = null)
+        IReadOnlyDictionary<string, string?>? configuration = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         using (NpgsqlConnection connection = new(fixture.ConnectionString))
         {
@@ -53,6 +54,7 @@ internal static class ReceiptHosts
             UseMockAiServices = model is null,
             ConfigureTestServices = services =>
             {
+                configureServices?.Invoke(services);
                 if (model is not null)
                 {
                     services.AddSingleton<PipelineTransport>(new HttpClientPipelineTransport(new HttpClient(model)));
