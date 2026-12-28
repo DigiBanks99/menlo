@@ -1,5 +1,6 @@
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 
 namespace Menlo.Lib.Budget;
 
@@ -40,20 +41,81 @@ public sealed record ExpectedNet(decimal Planned, decimal Expected, VarianceBand
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(actuals);
 
-        ILookup<CategoryId, LineFigures> lines = household.TableLines
-            .Select(line => LineFigures.Of(line, actuals, month))
+        return For(household, household.TableLines, categories, actuals, actuals, month, _ => 1m, _ => 1m);
+    }
+
+    /// <summary>
+    /// Works out one member's part of the household's expected net: what they recorded themselves, plus their share of
+    /// what the household still has to come. The members' add up to the household's, whoever pays the bills.
+    /// </summary>
+    /// <param name="member">The member's personal view of the stored plan.</param>
+    /// <param name="household">The household's view of the stored plan.</param>
+    /// <param name="budget">The budget, which says who pays each line and names its categories.</param>
+    /// <param name="actuals">What the year's payments add up to, by member.</param>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public static ExpectedNet ForMember(
+        BudgetView member,
+        BudgetView household,
+        Entities.Budget budget,
+        MemberActuals actuals,
+        int month)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(household);
+        ArgumentNullException.ThrowIfNull(budget);
+        ArgumentNullException.ThrowIfNull(actuals);
+
+        UserId id = member.MemberId ?? throw new ArgumentException("The view must be a member's.", nameof(member));
+        Dictionary<LineId, decimal> shares = budget.Lines.ToDictionary(
+            line => line.Id,
+            line => line.PayersFor(month, budget.TriggerMonths).Where(payer => payer.UserId == id).Sum(payer => payer.Percent) / 100m);
+
+        return For(
+            member,
+            household.TableLines,
+            budget.Categories,
+            actuals.For(id),
+            actuals.Household,
+            month,
+            line => shares[line],
+            RefundShareOf);
+
+        // How much of a category's unsorted refunds the member got
+        decimal RefundShareOf(CategoryId category)
+        {
+            decimal refunded = actuals.Members.Sum(other => RefundedTo(other, category));
+            return refunded == 0m ? 0m : RefundedTo(id, category) / refunded;
+        }
+
+        decimal RefundedTo(UserId other, CategoryId category) => Math.Min(0m, SpentUnsorted(actuals.For(other), category, month));
+    }
+
+    // The household's part is all of it, and a member's is their own payments and their share of what is still to come.
+    // Nothing is rounded, so the members' parts add up
+    private static ExpectedNet For(
+        BudgetView view,
+        IReadOnlyList<ViewLine> householdLines,
+        IReadOnlyCollection<Category> categories,
+        Actuals own,
+        Actuals everyone,
+        int month,
+        Func<LineId, decimal> shareOf,
+        Func<CategoryId, decimal> refundShareOf)
+    {
+        ILookup<CategoryId, LineFigures> lines = householdLines
+            .Select(line => LineFigures.Of(line, own, everyone, month, shareOf(line.LineId)))
             .ToLookup(line => line.CategoryId);
 
         List<NetEffect> effects = [];
         foreach (Category category in categories)
         {
-            List<LineFigures> held = [.. lines[category.Id]];
-            effects.AddRange(actuals.UnsortedFor(category.Id, month) is { } unsorted
-                ? [WithUnsorted(category, held, unsorted, actuals.UnsortedIncomeFor(category.Id, month))]
-                : held.Select(line => new NetEffect(line.Name, line.Effect)));
+            LineFigures[] held = [.. lines[category.Id]];
+            effects.AddRange(everyone.UnsortedFor(category.Id, month) is null
+                ? held.Select(line => new NetEffect(line.Name, line.Effect))
+                : [WithUnsorted(category, held)]);
         }
 
-        decimal planned = household.Totals.NetPlanned[month - 1];
+        decimal planned = view.Totals.NetPlanned[month - 1];
         decimal expected = planned + effects.Sum(effect => effect.Amount);
 
         return new ExpectedNet(
@@ -62,39 +124,76 @@ public sealed record ExpectedNet(decimal Planned, decimal Expected, VarianceBand
             VarianceBands.Judge(LineDirection.Income, planned, expected),
             [
                 .. effects
-                    .Where(effect => effect.Amount != 0m)
+                    .Where(effect => Math.Round(effect.Amount, 2) != 0m)
                     .OrderByDescending(effect => Math.Abs(effect.Amount))
                     .ThenBy(effect => effect.Name, StringComparer.OrdinalIgnoreCase)
             ]);
+
+        // Unsorted payments are most likely for the category's own lines, so they use up what is still to come on those
+        // before they count as more. Which line they are for isn't known, so the category answers for all of its lines.
+        NetEffect WithUnsorted(Category category, LineFigures[] held)
+        {
+            decimal spent = Over(LineDirection.Expense, SpentUnsorted(own, category.Id, month), SpentUnsorted(everyone, category.Id, month));
+            decimal received = Over(LineDirection.Income, own.UnsortedIncomeFor(category.Id, month), everyone.UnsortedIncomeFor(category.Id, month));
+
+            return new NetEffect(category.Name, received - spent);
+
+            // How much more than planned the view's part of the lines in a direction counts as
+            decimal Over(LineDirection direction, decimal ownUnsorted, decimal unsorted)
+            {
+                LineFigures[] facing = [.. held.Where(line => line.Direction == direction)];
+                decimal toCome = facing.Sum(line => line.StillToCome);
+                decimal left = Math.Max(0m, toCome - unsorted);
+
+                // With nothing still to come, only a refund leaves anything. It adds nothing until it is sorted, so it
+                // is taken back from who got it
+                decimal ownLeft = toCome == 0m
+                    ? left == 0m ? 0m : left * refundShareOf(category.Id)
+                    : facing.Sum(line => line.StillToCome * line.Share) * left / toCome;
+
+                return facing.Sum(line => line.Recorded - line.Planned) + ownUnsorted + ownLeft;
+            }
+        }
     }
 
-    // Unsorted payments are most likely for the category's own lines, so they use up what is still to come on those
-    // before they count as more. Which line they are for isn't known, so the category answers for all of its lines.
-    private static NetEffect WithUnsorted(Category category, List<LineFigures> lines, decimal unsorted, decimal unsortedIncome)
+    // What is unsorted on a category as an expense, less its refunds
+    private static decimal SpentUnsorted(Actuals actuals, CategoryId category, int month) =>
+        (actuals.UnsortedFor(category, month) ?? 0m) - actuals.UnsortedIncomeFor(category, month);
+
+    // One line's month: the view's part of its plan, what the view recorded on it, what the household still has to come
+    // and the view's share of that
+    private sealed record LineFigures(
+        string Name,
+        CategoryId CategoryId,
+        LineDirection Direction,
+        decimal Planned,
+        decimal Recorded,
+        decimal StillToCome,
+        decimal Share)
     {
-        decimal spentOver = Over(unsorted - unsortedIncome, LineDirection.Expense);
-        decimal receivedOver = Over(unsortedIncome, LineDirection.Income);
+        public decimal Effect
+        {
+            get
+            {
+                decimal more = Recorded + (StillToCome * Share) - Planned;
+                return Direction == LineDirection.Income ? more : -more;
+            }
+        }
 
-        return new NetEffect(category.Name, lines.Sum(line => line.Effect) - spentOver + receivedOver);
-
-        decimal Over(decimal amount, LineDirection direction) =>
-            Math.Max(0m, amount - lines.Where(line => line.Direction == direction).Sum(line => line.StillToCome));
-    }
-
-    // One line's month: what it plans, what is recorded on it and what it counts as
-    private sealed record LineFigures(string Name, CategoryId CategoryId, LineDirection Direction, decimal Planned, decimal Recorded, decimal Counted)
-    {
-        public decimal StillToCome => Counted - Recorded;
-
-        public decimal Effect => Direction == LineDirection.Income ? Counted - Planned : Planned - Counted;
-
-        public static LineFigures Of(ViewLine line, Actuals actuals, int month)
+        public static LineFigures Of(ViewLine line, Actuals own, Actuals everyone, int month, decimal share)
         {
             decimal planned = line.Planned[month - 1];
-            decimal recorded = actuals.ForLine(line.LineId, month) ?? 0m;
-            decimal counted = actuals.IsNothingThisMonth(line.LineId, month) ? recorded : Math.Max(planned, recorded);
+            decimal recorded = everyone.ForLine(line.LineId, month) ?? 0m;
+            decimal stillToCome = everyone.IsNothingThisMonth(line.LineId, month) ? 0m : Math.Max(0m, planned - recorded);
 
-            return new LineFigures(line.Name, line.CategoryId, line.Direction, planned, recorded, counted);
+            return new LineFigures(
+                line.Name,
+                line.CategoryId,
+                line.Direction,
+                planned * share,
+                own.ForLine(line.LineId, month) ?? 0m,
+                stillToCome,
+                share);
         }
     }
 }

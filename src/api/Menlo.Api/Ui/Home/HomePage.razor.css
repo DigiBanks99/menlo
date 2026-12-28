@@ -4,6 +4,20 @@
   gap: var(--mnl-space-6);
 }
 
+/* A long name wraps in the picker, never the month under it */
+.home__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mnl-space-3);
+}
+
+/* The name takes the room, so the dot stays beside it and the judgement goes to the end */
+.home__view-name {
+  flex: 1;
+}
+
 /* The two nets side by side, with the difference under them on a phone and beside them on a wider screen */
 .home__figures {
   display: grid;

@@ -30,8 +30,10 @@ internal static class HomeEndpoints
         }
 
         // The current month is always a month, so the only refusal is a year without a budget
-        Result<ExpectedNet, BudgetError> net = await views.GetHouseholdExpectedNetAsync(today.Year, today.Month, cancellationToken);
+        Result<ExpectedNets, BudgetError> nets = await views.GetExpectedNetsAsync(today.Year, today.Month, cancellationToken);
 
-        return Render.Page<HomePage>(context, net.IsSuccess ? HomePageModel.Of(today, net.Value) : HomePageModel.WithoutBudget(today));
+        return Render.Page<HomePage>(context, nets.IsSuccess
+            ? HomePageModel.Of(today, nets.Value, HomeQuery.From(context.Request), HomeRegion.IsChoice(context.Request))
+            : HomePageModel.WithoutBudget(today));
     }
 }
