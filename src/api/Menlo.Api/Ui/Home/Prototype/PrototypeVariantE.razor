@@ -1,0 +1,73 @@
+@* PROTOTYPE (#1169), E "Loud to quiet": the card draws the planned Net as one bar with the missing pieces cut out; people are cells in the card. In the one container, size carries the level: problems are big, nice-to-haves are a line of small text. *@
+<section class="e-card" data-tone="@Model.Net.Tone">
+    <nav class="e-who" aria-label="Whose budget">
+        @foreach (ProtoWho who in Model.Who)
+        {
+            <a href="@who.Url" data-tone="@who.Net.Tone" aria-current="@(who.Selected ? "true" : null)">
+                <strong>@who.Name</strong><span>@who.Net.Judgement</span>
+            </a>
+        }
+    </nav>
+    <div class="e-main">
+        <h1>@Model.Net.Expected <small>left at the end of July</small></h1>
+        <svg class="e-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="@($"{Model.Net.Expected} expected of {Model.Net.Planned} planned")">
+            <rect class="e-bar__left" x="0" y="0" width="@Model.Net.ExpectedWidth" height="10" />
+            @foreach (ProtoReason reason in Model.Net.Reasons)
+            {
+                <rect class="e-bar__gone" x="@reason.Start" y="0" width="@reason.Width" height="10" />
+            }
+        </svg>
+        <p class="e-legend">
+            <span>Planned @Model.Net.Planned</span>
+            @foreach (ProtoReason reason in Model.Net.Reasons)
+            {
+                <span class="e-legend__gone">@reason.Line <strong>@reason.Effect</strong></span>
+            }
+        </p>
+    </div>
+</section>
+
+<section class="e-list">
+    @if (Model.Items.Count == 0)
+    {
+        <p class="e-empty">@Model.Headline</p>
+    }
+    @foreach (ProtoItem item in Model.Problems)
+    {
+        <div class="e-problem">
+            <MnlIcon Name="MnlIconName.TriangleAlert" Size="MnlSize.Lg" />
+            <div>
+                <h2>@item.Title</h2>
+                <p>@item.Consequence</p>
+                <ProtoAction Item="item" Big="true" />
+            </div>
+        </div>
+    }
+    @if (Model.Soon.Count > 0)
+    {
+        <div class="e-soon">
+            @foreach (ProtoItem item in Model.Soon)
+            {
+                <div>
+                    <h3>@item.Title</h3>
+                    <p>@item.Consequence</p>
+                    <ProtoAction Item="item" />
+                </div>
+            }
+        </div>
+    }
+    @if (Model.Nice.Count > 0)
+    {
+        <div class="e-nice">
+            <span>When you have time:</span>
+            @foreach (ProtoItem item in Model.Nice)
+            {
+                <a href="#" hx-get="@($"{ProtoHomeQuery.Path}/act")" hx-swap="none">@item.Title</a>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ProtoHome Model { get; set; } = null!;
+}

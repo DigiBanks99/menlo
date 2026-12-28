@@ -1,8 +1,0 @@
-.figures__net { margin: 0; font-size: var(--mnl-text-5xl); font-weight: var(--mnl-weight-bold); line-height: var(--mnl-leading-tight); }
-.figures__reasons { list-style: none; margin: var(--mnl-space-2) 0 0; padding: 0; }
-.figures__reasons li { display: flex; justify-content: space-between; align-items: center; gap: var(--mnl-space-3); padding-block: var(--mnl-space-2); border-block-start: 1px solid var(--mnl-border-subtle); }
-.figures__reasons small { color: var(--mnl-subtext); }
-.act { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--mnl-space-3); }
-.act__text { display: grid; justify-items: start; gap: var(--mnl-space-1); }
-.act__text > span:last-child { color: var(--mnl-subtext); font-size: var(--mnl-text-sm); }
-.act__buttons { display: flex; flex-wrap: wrap; gap: var(--mnl-space-2); }

@@ -1,4 +1,4 @@
-.proto-home { display: grid; gap: var(--mnl-space-6); padding-block-end: var(--mnl-space-16); }
+.proto-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mnl-space-6); padding-block-end: var(--mnl-space-16); }
 
 .proto-switcher {
     position: fixed;

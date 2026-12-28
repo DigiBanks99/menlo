@@ -1,0 +1,20 @@
+@* PROTOTYPE (#1169): an item's buttons. The louder the item, the stronger its button. *@
+<span class="proto-action">
+    <MnlButton Size="@(Big ? MnlSize.Md : MnlSize.Sm)" Variant="Variant" hx-get="@($"{ProtoHomeQuery.Path}/act")" hx-swap="none">@Item.Action</MnlButton>
+    @if (Item.Other is not null)
+    {
+        <MnlButton Size="@(Big ? MnlSize.Md : MnlSize.Sm)" Variant="MnlButtonVariant.Ghost" hx-get="@($"{ProtoHomeQuery.Path}/act")" hx-swap="none">@Item.Other</MnlButton>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public ProtoItem Item { get; set; } = null!;
+    [Parameter] public bool Big { get; set; }
+
+    private MnlButtonVariant Variant => Item.Level switch
+    {
+        "problem" => MnlButtonVariant.Primary,
+        "soon" => MnlButtonVariant.Secondary,
+        _ => MnlButtonVariant.Ghost
+    };
+}

@@ -1,24 +1,24 @@
 @* PROTOTYPE (#1169): the host of the three Home variants and the floating switcher. Throwaway. *@
 <AppPage Page="Page" Title="Home prototype">
     <div class="proto-home">
-        @if (Model.Net is null)
+        @if (!Model.HasBudget)
         {
-            <MnlHeading Level="1" Size="MnlTextSize.Xxxl">@Model.Month</MnlHeading>
+            <MnlHeading Level="1" Size="MnlTextSize.Xxxl">July 2026</MnlHeading>
             <MnlEmptyState Title="There is no budget for 2026" Message="Home shows how the month is going once the year has a budget." Bordered="true">
                 <MnlButton Href="/budgets">Create the 2026 budget</MnlButton>
             </MnlEmptyState>
         }
-        else if (Model.Query.Variant == "B")
+        else if (Model.Query.Variant == "E")
         {
-            <PrototypeVariantB Model="Model" Net="Model.Net" />
+            <PrototypeVariantE Model="Model" />
         }
-        else if (Model.Query.Variant == "C")
+        else if (Model.Query.Variant == "F")
         {
-            <PrototypeVariantC Model="Model" Net="Model.Net" />
+            <PrototypeVariantF Model="Model" />
         }
         else
         {
-            <PrototypeVariantA Model="Model" Net="Model.Net" />
+            <PrototypeVariantD Model="Model" />
         }
     </div>
 
