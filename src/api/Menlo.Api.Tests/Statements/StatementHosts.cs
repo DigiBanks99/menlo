@@ -19,7 +19,7 @@ internal static class StatementHosts
     /// either run one at a time. A test that puts statements there first keeps them. With a
     /// model, the worker that suggests lines runs against it, and polls quickly.
     /// </summary>
-    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null)
+    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null, DateTimeOffset? now = null)
     {
         if (!keepStatements)
         {
@@ -46,6 +46,7 @@ internal static class StatementHosts
         {
             MenloConnectionString = fixture.ConnectionString,
             SkipMigration = true,
+            Now = now,
             UseRealUserProvisioning = true,
             UserRoles = ["Menlo.User"],
             RunStatementSuggestionWorker = model is not null,

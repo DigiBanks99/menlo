@@ -71,12 +71,32 @@ internal sealed class StatementHousehold : IAsyncDisposable
     }
 
     /// <summary>A cheque account statement for a month of the household's year, with balances that follow.</summary>
-    public TestStatement Cheque(string month = "March", int? year = null) => TestStatement.Cheque(Period(month, year ?? Year)).StartingAt(20_000m);
+    public TestStatement Cheque(string month = "March", int? year = null, int firstDay = 1, int lastDay = 28) =>
+        TestStatement.Cheque(Period(month, year ?? Year, firstDay, lastDay)).StartingAt(20_000m);
 
     /// <summary>A credit card statement for a month of the household's year.</summary>
-    public TestStatement Card(string month = "March", int? year = null) => TestStatement.Card(Period(month, year ?? Year));
+    public TestStatement Card(string month = "March", int? year = null, int lastDay = 28) => TestStatement.Card(Period(month, year ?? Year, lastDay: lastDay));
 
-    private static string Period(string month, int year) => $"Statement Period : 1 {month} {year} to 28 {month} {year}";
+    private static string Period(string month, int year, int firstDay = 1, int lastDay = 28) =>
+        $"Statement Period : {firstDay} {month} {year} to {lastDay} {month} {year}";
+
+    /// <summary>Uploads a statement and decides every row as not a payment, which finishes it.</summary>
+    public async Task<string> UploadFinishedAsync(TestStatement statement, int rows = 1)
+    {
+        string url = await UploadAsync(statement);
+        for (int row = 1; row <= rows; row++)
+        {
+            (await ChooseAsync(url, row, null, ("what", "not-a-payment"))).IsSuccessStatusCode.ShouldBeTrue();
+        }
+
+        (await ConfirmAsync(url)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return url;
+    }
+
+    /// <summary>Plans an amount for a line in one month.</summary>
+    public async Task PlanAsync(Guid line, int month, decimal amount) =>
+        (await Client.PutAsJsonAsync($"/api/budgets/{Year}/lines/{line}/overrides/{month}", new OverrideRequest(amount), Cancellation))
+            .IsSuccessStatusCode.ShouldBeTrue();
 
     /// <summary>Uploads a statement and gives its page's address.</summary>
     public async Task<string> UploadAsync(TestStatement statement)

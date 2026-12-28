@@ -13,6 +13,7 @@ public static class StatementServices
         builder.Services.AddSingleton<StatementReader>();
         builder.Services.AddScoped<StatementReviewer>();
         builder.Services.AddScoped<StatementHandlers>();
+        builder.Services.AddScoped<PlannedNotFoundHandler>();
         builder.Services.AddScoped<Menlo.Api.Ui.Statements.StatementReviewLoader>();
         return builder;
     }

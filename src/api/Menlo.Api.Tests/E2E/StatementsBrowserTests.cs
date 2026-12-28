@@ -183,4 +183,29 @@ public sealed class StatementsBrowserTests(PostgresApiFixture fixture, BrowserFi
         app.CspViolations.ShouldBeEmpty();
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
+
+    [Test]
+    public async Task ALineMarkedNothingThisMonthLeavesTheReport()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        await home.PlanAsync(home.Groceries, 3, 3_000m);
+        string url = await home.UploadAsync(home.Cheque(lastDay: 31).Row("02 Mar", "Own Savings", "500.00"));
+        await using AppSession app = await browser.StartAsync(StatementHosts.Create(fixture, keepStatements: true));
+        IPage page = app.Page;
+
+        await page.GotoAsync(url);
+        await page.GetByTestId("statement-row-quick").ClickAsync();
+        await Expect(page.GetByTestId("statement-confirm")).ToContainTextAsync("Leave out 1");
+        await page.GetByTestId("statement-confirm").ClickAsync();
+        await page.GetByTestId("statement-not-found").ClickAsync();
+        await Expect(page.GetByTestId("not-found-line")).ToContainTextAsync("Food · Groceries");
+        await page.GetByTestId("not-found-line").ClickAsync();
+        await page.GetByTestId("budget-payments-nothing").ClickAsync();
+        await Expect(page.GetByTestId("budget-payments-nothing")).ToHaveCountAsync(0);
+        await page.GotoAsync($"/statements/not-found?year={home.Year}");
+
+        await Expect(page.GetByTestId("not-found-nothing")).ToHaveTextAsync("Every planned line has a payment.");
+        app.CspViolations.ShouldBeEmpty();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
 }

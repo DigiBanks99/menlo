@@ -236,6 +236,9 @@ _Avoid_: Slip, scan, draft payment
 What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It is finished when every row is decided. Until a row is confirmed it can be discarded, which deletes it for good, rows and all.
 _Avoid_: Bank import, transaction file
 
+**Covered month**:
+A month that the finished statements of every account the household has imported include whole. Only then does a planned line with nothing recorded count as planned, but not found.
+
 **Statement row**:
 One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only. A member decides each row: it becomes a payment, it is the same as one typed in by hand, or it is not a payment. For a merchant the household hasn't decided about before, the agent may suggest a line, which counts only once a member confirms it. A row that another statement already brought in is set aside.
 _Avoid_: Transaction, entry, payment

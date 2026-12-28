@@ -1,5 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Statements;
 using Menlo.Lib.Statements.Entities;
 using Menlo.Lib.Statements.Enums;
 using Menlo.Lib.Statements.ValueObjects;
@@ -128,6 +129,20 @@ public static class StatementsPresentation
         return hasBudget
             ? $"Your {Number(year)} budget has no {(isIncome ? "income" : "expense")} lines yet, so {rows} nowhere to go. Add the lines you need, then come back."
             : $"There is no {Number(year)} budget yet, so {rows} nowhere to go. Create it, then come back.";
+    }
+
+    /// <summary>A year, such as "2026".</summary>
+    public static string Year(int year) => Number(year);
+
+    /// <summary>What an account still has to bring before a month is covered.</summary>
+    public static string Waiting(UncoveredAccount account, string member, int month)
+    {
+        string layout = Layout(account.Layout).ToLowerInvariant();
+        string name = CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month);
+
+        return account.IsImported
+            ? $"Waiting for {member}'s {layout} statement for {name} to be finished."
+            : $"Waiting for a {layout} statement from {member} that covers all of {name}.";
     }
 
     /// <summary>The link to a year's budget.</summary>

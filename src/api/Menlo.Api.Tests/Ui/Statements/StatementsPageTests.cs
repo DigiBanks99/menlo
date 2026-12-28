@@ -292,6 +292,7 @@ public sealed class StatementsPageTests(PostgresApiFixture fixture) : TestFixtur
         string statement = $"/statements/{Guid.NewGuid()}";
 
         (await client.GetAsync("/statements", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.GetAsync("/statements/not-found", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.GetAsync(statement, Cancellation)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await UploadAsync(client, TestStatement.ChequeSample().ToPdf(), "any")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await client.HtmxAsync(HttpMethod.Post, $"{statement}/period")).StatusCode.ShouldBe(HttpStatusCode.NotFound);

@@ -244,6 +244,7 @@ public sealed record StatementBudgetGap(string Text, string Link, string Url);
 /// <param name="Bar">What confirming does, or null when there is nothing to confirm yet or any more.</param>
 /// <param name="Done">What was decided so far, in words, or null for nothing.</param>
 /// <param name="IsFinished">Whether every row is decided.</param>
+/// <param name="NotFoundUrl">Where the planned lines with no payment are, or null until the statement is finished.</param>
 /// <param name="Show">The value of the filter that is on.</param>
 /// <param name="Filters">The filters.</param>
 /// <param name="Rows">The rows shown, in statement order.</param>
@@ -263,6 +264,7 @@ public sealed record StatementPageModel(
     StatementBarModel? Bar,
     string? Done,
     bool IsFinished,
+    string? NotFoundUrl,
     string Show,
     IReadOnlyList<MnlSegment> Filters,
     IReadOnlyList<StatementRowModel> Rows,
