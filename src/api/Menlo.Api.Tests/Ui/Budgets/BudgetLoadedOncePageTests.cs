@@ -40,6 +40,18 @@ public sealed class BudgetLoadedOncePageTests(PostgresApiFixture fixture) : Test
     }
 
     [Test]
+    public async Task HomeLoadsTheBudgetOnce()
+    {
+        await using Household household = await HouseholdAsync();
+
+        household.Loads.Reset();
+        HttpResponseMessage response = await household.Client.GetAsync("/", Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        household.Loads.Count.ShouldBe(1);
+    }
+
+    [Test]
     public async Task SavingACategorysFormLoadsTheBudgetOnce()
     {
         await using Household household = await HouseholdAsync();
