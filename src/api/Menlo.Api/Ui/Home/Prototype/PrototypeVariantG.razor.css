@@ -50,3 +50,11 @@
 @media (max-width: 40rem) {
     .g-card form { inline-size: 100%; }
 }
+
+.f-focus { grid-template-columns: minmax(0, 1fr); }
+.f-marks span { white-space: nowrap; }
+
+@media (max-width: 40rem) {
+    .f-marks a:not(.mnl-button) { inline-size: 1rem; }
+    .f-marks a[aria-current] { inline-size: 2rem; }
+}
