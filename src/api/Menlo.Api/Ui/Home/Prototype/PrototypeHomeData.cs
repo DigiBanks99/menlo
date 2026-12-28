@@ -137,7 +137,7 @@ public sealed record ProtoHome(ProtoHomeQuery Query, bool HasBudget, IReadOnlyLi
         List<ProtoItem> items = [];
         if (state == "over")
         {
-            items.Add(new("problem", MnlIconName.Search, "Internet wasn't on June's statements", "It may not be paid. R 900 was planned.", "Record payment", "Nothing this month"));
+            items.Add(new("problem", MnlIconName.Receipt, "A receipt from May is still unchecked", "It isn't in May's figures yet.", "Check", null));
             items.Add(new("problem", MnlIconName.TrendingUp, "Fuel is over for the third month", "At this rate every month ends about R 600 short. The agent suggests planning R 3 400.", "See suggestion", "Dismiss"));
             items.Add(new("soon", MnlIconName.Calendar, "Did \"Tenant moves in\" happen in June?", "The plan already counts the rent.", "It happened", "Move the date"));
         }
