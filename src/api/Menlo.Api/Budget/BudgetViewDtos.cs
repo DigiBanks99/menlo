@@ -1,3 +1,5 @@
+using Menlo.Lib.Budget;
+
 namespace Menlo.Api.Budget;
 
 /// <summary>
@@ -207,3 +209,18 @@ public sealed record RentalTaxYearDto(
     string Name,
     IReadOnlyList<RentalTaxYearMonthDto> Months,
     decimal Total);
+
+/// <summary>
+/// What a month is heading for, for the household and for each member.
+/// </summary>
+/// <param name="Household">The household's expected net.</param>
+/// <param name="Members">Each member's part of it, by name.</param>
+public sealed record ExpectedNets(ExpectedNet Household, IReadOnlyList<MemberExpectedNet> Members);
+
+/// <summary>
+/// What a month is heading for, for one member.
+/// </summary>
+/// <param name="MemberId">The member's ID.</param>
+/// <param name="Name">The member's name, or Member for one who hasn't signed in.</param>
+/// <param name="Net">Their expected net.</param>
+public sealed record MemberExpectedNet(Guid MemberId, string Name, ExpectedNet Net);

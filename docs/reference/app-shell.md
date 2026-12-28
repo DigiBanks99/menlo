@@ -15,15 +15,15 @@ The signed-in pages are `/` ([Home](#home)) and `/analytics`. Any other address 
 
 ## Home
 
-`/` answers "Are we OK this month?" for the household. Any signed-in member may open it. It is `HomePage` in `src/api/Menlo.Api/Ui/Home`, and everything that depends on data is in one region, `#home-region`.
+`/` answers "Are we OK this month?" for the household, and `/?view={memberId}` for one member. Any other view shows the household. Any signed-in member may open it. It is `HomePage` in `src/api/Menlo.Api/Ui/Home`, and everything that depends on data is in one region, `#home-region`.
 
-- **Header.** The current month in South Africa and the days left in it: "16 days left", "1 day left" or "Last day".
+- **Header.** The current month in South Africa and the days left in it: "16 days left", "1 day left" or "Last day". Beside them, `MnlPicker` chooses whose month it is: the household first, then the members by name, each with their judgement. Any signed-in member may choose any view. A choice swaps the region and replaces the address, so a reload keeps it and Back leaves Home. The button takes focus after a choice.
 - **Banner.** The judgement, in words and in its colour: On plan, Better than plan, Worse than plan or Well worse than plan.
 - **Figures.** Expected Net in the judgement's colour, Planned Net, and the difference between them with what caused it: the three largest effects by name, then the rest as one row. An effect in the other direction from the difference has no colour. Amounts are in whole rands, rounded only when shown.
 
-`BudgetViewHandlers.GetHouseholdExpectedNetAsync` loads the budget and its payments once, and `ExpectedNet` (`Menlo.Lib.Budget`) works out the figures from the household view. It reads the stored plan, so a proposal that is switched on or being worked on doesn't change Home. See Expected Net in the [glossary](../../GLOSSARY.md).
+`BudgetViewHandlers.GetExpectedNetsAsync` loads the budget and its payments once, and `ExpectedNet` (`Menlo.Lib.Budget`) works out the figures of the household and of every member from their views. A member's figures use their own payments and their share of what the household still has to come, so the members add up to the household. It reads the stored plan, so a proposal that is switched on or being worked on doesn't change Home. See Expected Net in the [glossary](../../GLOSSARY.md).
 
-Home shows no figures in two cases:
+Home shows no figures and no picker in two cases:
 
 | When | What it shows |
 | --- | --- |

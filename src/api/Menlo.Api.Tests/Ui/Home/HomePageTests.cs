@@ -1,9 +1,11 @@
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
+using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Ui.Utilities;
 using System.Net;
+using System.Net.Http.Json;
 
 namespace Menlo.Api.Tests.Ui.Home;
 
@@ -84,6 +86,73 @@ public sealed class HomePageTests(PostgresApiFixture fixture) : TestFixture
         }
     }
 
+    // Fuel is shared, so Ben's R1 000 for it is R500 worse for him and R500 better for Anna, and the household is as planned
+    [Test]
+    public async Task GivenAMemberWhoPaidForBoth_WhenChoosingWhoseMonthToSee()
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory =
+            fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 7, 15, 10, 0, 0, TimeSpan.Zero));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        HomeMonth month = await HomeMonth.CreateAsync(factory.Services, year, 7);
+        await month.PlanAsync("Work", "Side job", LineDirection.Income, 6_000);
+        await month.PlanAsync("Car", "Fuel", LineDirection.Expense, 1_000);
+        await month.PayAsync("Fuel", 1_000, month.Ben);
+        string flat = $"Flat {Guid.NewGuid():N}";
+        (await client.PostAsJsonAsync("/api/rental-units", new CreateRentalUnitRequest(flat), Cancellation)).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        IHtmlDocument household = await (await client.GetAsync("/", Cancellation)).DocumentAsync();
+        IHtmlDocument ben = await (await client.GetAsync($"/?view={month.Ben}", Cancellation)).DocumentAsync();
+
+        ItShouldListTheHouseholdFirstAndThenTheMembersByName();
+        ItShouldShowEveryonesJudgement();
+        ItShouldShowTheMembersFigures();
+        await ItShouldShowTheHouseholdForAnythingElse();
+
+        void ItShouldListTheHouseholdFirstAndThenTheMembersByName()
+        {
+            string[] names = [.. ChoicesIn(household).Select(choice => choice.ByTestId("home-view-name").TextContent)];
+            names[0].ShouldBe("Household");
+            names.Skip(1).ShouldBe(names.Skip(1).Order(StringComparer.OrdinalIgnoreCase));
+            names.ShouldNotContain("Whole plan");
+            names.ShouldNotContain(flat);
+        }
+
+        void ItShouldShowEveryonesJudgement()
+        {
+            JudgementOf(household, "/").ShouldBe(("On plan", "success"));
+            JudgementOf(household, $"/?view={month.Anna}").ShouldBe(("Better than plan", "info"));
+            JudgementOf(household, $"/?view={month.Ben}").ShouldBe(("Well worse than plan", "error"));
+        }
+
+        void ItShouldShowTheMembersFigures()
+        {
+            ben.ByTestId("home-view-current").TextContent.ShouldBe("Ben");
+            ben.ByTestId("home-judgement").TextContent.ShouldBe("Well worse than plan");
+            ben.ByTestId("home-expected-net").TextContent.ShouldContain(MoneyFormat.WholeRand(-1_000));
+            ben.ByTestId("home-planned-net").TextContent.ShouldContain(MoneyFormat.WholeRand(-500));
+            ben.QuerySelectorAll("[data-testid='home-view'][aria-current='true']").ShouldHaveSingleItem().GetAttribute("href").ShouldBe($"/?view={month.Ben}");
+        }
+
+        async Task ItShouldShowTheHouseholdForAnythingElse()
+        {
+            foreach (string view in new[] { "household", "rental", Guid.NewGuid().ToString() })
+            {
+                IHtmlDocument other = await (await client.GetAsync($"/?view={view}", Cancellation)).DocumentAsync();
+                other.ByTestId("home-view-current").TextContent.ShouldBe("Household");
+                other.ByTestId("home-expected-net").TextContent.ShouldContain(MoneyFormat.WholeRand(5_000));
+            }
+        }
+
+        static IEnumerable<IElement> ChoicesIn(IHtmlDocument document) => document.QuerySelectorAll("[data-testid='home-view']");
+
+        static (string Judgement, string? Tone) JudgementOf(IHtmlDocument document, string url)
+        {
+            IElement choice = ChoicesIn(document).Single(choice => choice.GetAttribute("href") == url);
+            return (choice.ByTestId("home-view-judgement").TextContent, choice.QuerySelector(".mnl-dot")!.GetAttribute("data-tone"));
+        }
+    }
+
     [Test]
     public async Task GivenAYearWithoutABudget_WhenOpeningHome()
     {
@@ -108,6 +177,7 @@ public sealed class HomePageTests(PostgresApiFixture fixture) : TestFixture
         void ItShouldShowNoFigures()
         {
             document.FindByTestId("home-banner").ShouldBeNull();
+            document.FindByTestId("home-view-picker").ShouldBeNull();
             document.ByTestId("home-region").TextContent.ShouldNotContain("R\u00a0");
         }
     }

@@ -79,7 +79,7 @@ Income minus expenses for a view and period. It is positive for a surplus and ne
 _Avoid_: Balance, leftover
 
 **Expected Net**:
-The net the household's month is heading for. Each line counts as its planned amount or what is recorded, whichever is larger, and a line marked Nothing this month counts as what is recorded. Unsorted payments use up what is left of their category's plan first, and only what goes over it counts. Unlike the net of the month, it is judged while the month is open.
+The net the household's month is heading for. Each line counts as its planned amount or what is recorded, whichever is larger, and a line marked Nothing this month counts as what is recorded. Unsorted payments use up what is left of their category's plan first, and only what goes over it counts. Unlike the net of the month, it is judged while the month is open. A member's Expected Net counts what they recorded themselves plus their share of what is still to come, so the members' add up to the household's.
 _Avoid_: Forecast, projection, estimate
 
 **Category**:

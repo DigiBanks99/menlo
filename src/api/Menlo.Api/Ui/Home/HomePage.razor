@@ -1,10 +1,33 @@
-@* The landing page: how the household's month is going. Everything that depends on data is in one region. *@
+@* The landing page: how the month is going, for the household or for one member. Everything that depends on data is in one region. *@
 <AppPage Page="Page" Title="Home">
-    <div id="home-region" class="home" data-testid="home-region">
-        <div>
-            <MnlEyebrow Tone="MnlTextTone.Subtle" data-testid="home-days-left">@Model.DaysLeft</MnlEyebrow>
-            <MnlHeading Level="1" Size="MnlTextSize.Xxxl" data-testid="home-month">@Model.Month</MnlHeading>
-        </div>
+    <div id="@HomeRegion.Id" class="home" data-testid="@HomeRegion.Id">
+        <header class="home__header">
+            <div>
+                <MnlEyebrow Tone="MnlTextTone.Subtle" data-testid="home-days-left">@Model.DaysLeft</MnlEyebrow>
+                <MnlHeading Level="1" Size="MnlTextSize.Xxxl" data-testid="home-month">@Model.Month</MnlHeading>
+            </div>
+            @if (Model.Picker is { } picker)
+            {
+                <MnlPicker Id="home-view-menu"
+                           Label="Whose month"
+                           Items="picker.Views"
+                           Selected="picker.Current"
+                           Href="@(view => view.Url)"
+                           ItemAttributes="HomeRegion.Choose"
+                           ButtonAttributes="@(new Dictionary<string, object> { ["data-testid"] = "home-view-button", ["autofocus"] = picker.TakesFocus })"
+                           data-testid="home-view-picker">
+                    <ValueTemplate Context="view">
+                        <MnlDot Tone="view.Tone" />
+                        <span data-testid="home-view-current">@view.Name</span>
+                    </ValueTemplate>
+                    <ItemTemplate Context="view">
+                        <MnlDot Tone="view.Tone" />
+                        <span class="home__view-name" data-testid="home-view-name">@view.Name</span>
+                        <MnlText Inline="true" Tone="MnlTextTone.Subtle" data-testid="home-view-judgement">@view.Judgement</MnlText>
+                    </ItemTemplate>
+                </MnlPicker>
+            }
+        </header>
 
         @if (Model.Net is { } net)
         {

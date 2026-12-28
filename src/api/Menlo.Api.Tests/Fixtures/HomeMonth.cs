@@ -10,7 +10,7 @@ namespace Menlo.Api.Tests.Fixtures;
 
 /// <summary>
 /// Sets up a month for the tests of Home, through the handlers behind the API: a budget whose lines plan the same amount
-/// from the month on, and payments in it. Two members share every expense.
+/// from the month on, and payments in it. Two members share every expense, and Anna gets the income.
 /// </summary>
 internal sealed class HomeMonth
 {
@@ -30,6 +30,10 @@ internal sealed class HomeMonth
         _anna = anna;
         _ben = ben;
     }
+
+    public Guid Anna => _anna.Id.Value;
+
+    public Guid Ben => _ben.Id.Value;
 
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
@@ -74,14 +78,15 @@ internal sealed class HomeMonth
             (await plan.CommitAsync(_year, new CommitRequest(_month, [new LineAmountDto(_lines[line], amount)]), Cancellation)).IsSuccess);
     }
 
-    public Task PayAsync(string line, decimal amount) => RecordAsync(new PaymentSplitRequest(_lines[line], null, amount));
+    // Anna pays, unless a test says who does
+    public Task PayAsync(string line, decimal amount, Guid? by = null) => RecordAsync(new PaymentSplitRequest(_lines[line], null, amount), by ?? Anna);
 
-    public Task PayUnsortedAsync(string category, decimal amount) => RecordAsync(new PaymentSplitRequest(null, _categories[category], amount));
+    public Task PayUnsortedAsync(string category, decimal amount) => RecordAsync(new PaymentSplitRequest(null, _categories[category], amount), Anna);
 
-    private Task RecordAsync(PaymentSplitRequest split) => WithAsync<PaymentHandlers>(async payments =>
+    private Task RecordAsync(PaymentSplitRequest split, Guid by) => WithAsync<PaymentHandlers>(async payments =>
         (await payments.RecordAsync(
             _year,
-            new RecordPaymentRequest(PaymentKind.ExpensePayment, new DateOnly(_year, _month, 3), split.Amount, _anna.Id.Value, null, [split]),
+            new RecordPaymentRequest(PaymentKind.ExpensePayment, new DateOnly(_year, _month, 3), split.Amount, by, null, [split]),
             Cancellation)).IsSuccess);
 
     private async Task WithAsync<THandler>(Func<THandler, Task<bool>> act)

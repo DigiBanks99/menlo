@@ -1,3 +1,4 @@
+using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
@@ -12,13 +13,20 @@ namespace Menlo.Api.Ui.Home;
 /// <param name="DaysLeft">How much of it is left, such as "16 days left".</param>
 /// <param name="Net">How the month is going, or <see langword="null"/> when there are no figures.</param>
 /// <param name="Empty">What to say instead, or <see langword="null"/> when there are figures.</param>
-public sealed record HomePageModel(string Month, string DaysLeft, HomeNet? Net, HomeEmpty? Empty)
+/// <param name="Picker">Chooses whose month it is, or <see langword="null"/> when there are no figures.</param>
+public sealed record HomePageModel(string Month, string DaysLeft, HomeNet? Net, HomeEmpty? Empty, HomeViewPicker? Picker = null)
 {
     /// <summary>The home page with how the month is going.</summary>
     /// <param name="today">Today's date in South Africa.</param>
-    /// <param name="net">What the month is heading for.</param>
-    public static HomePageModel Of(DateOnly today, ExpectedNet net) =>
-        new(MonthOf(today), DaysLeftIn(today), HomeNet.Of(net), null);
+    /// <param name="nets">What the month is heading for, for the household and each member.</param>
+    /// <param name="query">Whose month to show. The household's when it isn't one of the members.</param>
+    /// <param name="chosen">Whether the view was just chosen in the picker.</param>
+    public static HomePageModel Of(DateOnly today, ExpectedNets nets, HomeQuery query, bool chosen = false)
+    {
+        MemberExpectedNet? member = nets.Members.FirstOrDefault(member => member.MemberId == query.Member);
+
+        return new(MonthOf(today), DaysLeftIn(today), HomeNet.Of(member?.Net ?? nets.Household), null, HomeViewPicker.Of(nets, member, chosen));
+    }
 
     /// <summary>The home page in a year that has no budget, with the offer to create it.</summary>
     /// <param name="today">Today's date in South Africa.</param>
@@ -101,7 +109,8 @@ public sealed record HomeNet(
             Math.Sign(amount) == Math.Sign(net.Difference) ? tone : MnlTone.Neutral);
     }
 
-    private static (string Judgement, MnlTone Tone) JudgementOf(VarianceBand band) => band.Name switch
+    /// <summary>The words and the colour of a judgement.</summary>
+    internal static (string Judgement, MnlTone Tone) JudgementOf(VarianceBand band) => band.Name switch
     {
         nameof(VarianceBand.Better) => ("Better than plan", MnlTone.Info),
         nameof(VarianceBand.Worse) => ("Worse than plan", MnlTone.Warning),
