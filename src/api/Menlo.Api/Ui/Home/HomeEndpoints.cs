@@ -1,5 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
+using Menlo.Api.Receipts;
+using Menlo.Api.Statements;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
@@ -20,6 +22,9 @@ internal static class HomeEndpoints
         HttpContext context,
         [FromServices] IConfiguration configuration,
         [FromServices] BudgetViewHandlers views,
+        [FromServices] ReceiptHandlers receipts,
+        [FromServices] StatementHandlers statements,
+        [FromServices] MemberHandlers members,
         [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -32,8 +37,18 @@ internal static class HomeEndpoints
         // The current month is always a month, so the only refusal is a year without a budget
         Result<ExpectedNets, BudgetError> nets = await views.GetExpectedNetsAsync(today.Year, today.Month, cancellationToken);
 
-        return Render.Page<HomePage>(context, nets.IsSuccess
-            ? HomePageModel.Of(today, nets.Value, HomeQuery.From(context.Request), HomeRegion.IsChoice(context.Request))
-            : HomePageModel.WithoutBudget(today));
+        if (nets.IsFailure)
+        {
+            return Render.Page<HomePage>(context, HomePageModel.WithoutBudget(today));
+        }
+
+        // A new kind of task is one more entry here, in the order kinds are listed within a level
+        HomeTaskPanel tasks = HomeTaskPanel.Of(
+            ReceiptTasks.Of(await receipts.ListToCheckAsync(cancellationToken), today),
+            StatementTasks.Of(await statements.ListUnfinishedAsync(cancellationToken), await members.ListAsync(cancellationToken), today));
+
+        return Render.Page<HomePage>(
+            context,
+            HomePageModel.Of(today, nets.Value, tasks, HomeQuery.From(context.Request), HomeRegion.IsChoice(context.Request)));
     }
 }

@@ -25,6 +25,14 @@ public sealed record ReceiptSummaryDto(
     string? BudgetView);
 
 /// <summary>
+/// A receipt a member can check into a payment.
+/// </summary>
+/// <param name="Id">The receipt's id.</param>
+/// <param name="Year">The budget year it belongs to.</param>
+/// <param name="Day">The date read from it, or the day its photos were sent when no date was read.</param>
+public sealed record ReceiptToCheck(Guid Id, int Year, DateOnly Day);
+
+/// <summary>
 /// One receipt, with what the agent read from it.
 /// </summary>
 /// <param name="Id">The receipt's id.</param>

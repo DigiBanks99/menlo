@@ -3,6 +3,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Receipts;
 using Menlo.Application.Auth;
 using Menlo.Application.Statements;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
@@ -39,6 +40,16 @@ public sealed record StatementSummary(
     /// <summary>Whether every row is decided.</summary>
     public bool IsFinished => Undecided == 0;
 }
+
+/// <summary>
+/// A statement with rows that still have to be decided.
+/// </summary>
+/// <param name="Id">The statement's id.</param>
+/// <param name="MemberId">The member whose account it is.</param>
+/// <param name="Layout">The kind of account.</param>
+/// <param name="Day">The last day it covers, or the day it was uploaded until that is known.</param>
+/// <param name="RowsToDecide">How many rows still have to be decided.</param>
+public sealed record UnfinishedStatement(Guid Id, Guid MemberId, StatementLayout Layout, DateOnly Day, int RowsToDecide);
 
 /// <summary>
 /// What confirming a statement did.
@@ -126,6 +137,25 @@ public sealed class StatementHandlers(
         return
         [
             .. rows.Select(s => new StatementSummary(s.Id.Value, s.MemberId.Value, s.Layout, s.FirstDay, s.LastDay, s.UploadedAt, s.Rows, s.Undecided))
+        ];
+    }
+
+    /// <summary>
+    /// Lists the statements with rows that still have to be decided, in the order they were uploaded.
+    /// </summary>
+    public async Task<IReadOnlyList<UnfinishedStatement>> ListUnfinishedAsync(CancellationToken cancellationToken)
+    {
+        var rows = await statements.Statements
+            .AsNoTracking()
+            .Where(s => s.Rows.Any(row => row.Decision == StatementRowDecision.Undecided))
+            .OrderBy(s => s.UploadedAt)
+            .Select(s => new { s.Id, s.MemberId, s.Layout, s.LastDay, s.UploadedAt, Undecided = s.Rows.Count(row => row.Decision == StatementRowDecision.Undecided) })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(s => new UnfinishedStatement(
+                s.Id.Value, s.MemberId.Value, s.Layout, s.LastDay ?? BudgetCalendar.Today(s.UploadedAt), s.Undecided))
         ];
     }
 

@@ -3,6 +3,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Receipts.Photos;
 using Menlo.Application.Auth;
 using Menlo.Application.Receipts;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Receipts.Entities;
@@ -100,6 +101,22 @@ public sealed class ReceiptHandlers(
             .. rows.Select(r => new ReceiptSummaryDto(
                 r.Id.Value, r.Year, r.Status.ToString(), r.TakenBy.Value, r.TakenAt, r.Photos, r.BudgetView))
         ];
+    }
+
+    /// <summary>
+    /// Lists the receipts a member can check, whatever their year: the ones that were read or couldn't be read. Never
+    /// loads the photos.
+    /// </summary>
+    public async Task<IReadOnlyList<ReceiptToCheck>> ListToCheckAsync(CancellationToken cancellationToken)
+    {
+        var rows = await receipts.Receipts
+            .AsNoTracking()
+            .Where(r => r.Status == ReceiptStatus.ReadyToCheck || r.Status == ReceiptStatus.CouldntRead)
+            .OrderBy(r => r.TakenAt)
+            .Select(r => new { r.Id, r.Year, r.TakenAt, r.Reading })
+            .ToListAsync(cancellationToken);
+
+        return [.. rows.Select(r => new ReceiptToCheck(r.Id.Value, r.Year, r.Reading?.Date ?? BudgetCalendar.Today(r.TakenAt)))];
     }
 
     /// <summary>
