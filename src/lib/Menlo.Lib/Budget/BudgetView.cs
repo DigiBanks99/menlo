@@ -276,10 +276,12 @@ public sealed record BudgetView(
         List<ViewLine> expenses = [.. lines.Where(l => l.Direction == LineDirection.Expense)];
 
         decimal[] incomePlanned = SumMonths(income.Select(l => l.Planned));
-        decimal[] incomeActual = SumActuals(income.Select(l => l.Actual)).Select(a => a ?? 0m).ToArray();
+        decimal[] incomeActual = SumActuals(income.Select(l => l.Actual))
+            .Select((amount, i) => (amount ?? 0m) + own.UnsortedIncomeTotal(i + 1))
+            .ToArray();
         decimal[] expensesPlanned = SumMonths(expenses.Select(l => l.Planned));
         decimal[] expensesActual = SumActuals(expenses.Select(l => l.Actual))
-            .Select((amount, i) => (amount ?? 0m) + own.UnsortedTotal(i + 1))
+            .Select((amount, i) => (amount ?? 0m) + own.UnsortedExpensesTotal(i + 1))
             .ToArray();
 
         decimal[] storedIncome = SumMonths(income.Select(l => l.StoredPlanned ?? l.Planned));

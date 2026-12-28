@@ -150,6 +150,47 @@ public sealed class MonthTableTests
     }
 
     [Test]
+    public void UnsortedIncomeRaisesItsCategoryAndTheNetInTheMonthAndToDate()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([UnsortedIncome(3, home.Pay, 24000)]);
+
+        MonthTable march = Build(home, 3, June, actuals);
+        MonthTable april = Build(home, 4, June, actuals);
+        decimal expenses = march.Categories.Single(c => c.Name == "Household").Actual;
+
+        MonthTableCategory pay = march.Categories.Single(c => c.CategoryId == home.Pay.Id);
+        pay.ShouldSatisfyAllConditions(
+            c => c.Direction.ShouldBe(LineDirection.Income),
+            c => c.Actual.ShouldBe(24000m),
+            c => c.Variance.ShouldBe(-1000m),
+            c => c.YearToDateActual.ShouldBe(74000m),
+            c => c.Band.ShouldBe(VarianceBand.OnPlan),
+            c => c.Unsorted.ShouldBe(24000m),
+            c => c.UnsortedIncome.ShouldBe(24000m),
+            c => c.Text.ShouldBe("R24 000 unsorted"));
+        Line(march, home.Salary).ShouldSatisfyAllConditions(
+            l => l.Actual.ShouldBeNull(),
+            l => l.Band.ShouldBe(VarianceBand.NotKnown));
+        march.Net.Actual.ShouldBe(24000m - expenses);
+        march.Net.YearToDateActual.ShouldBe(74000m - (3 * expenses));
+        april.Categories.Single(c => c.CategoryId == home.Pay.Id).YearToDateActual.ShouldBe(99000m);
+    }
+
+    [Test]
+    public void ACategoryWithBothKindsUnsortedCountsEachByItsKindOnce()
+    {
+        Home home = SetUp();
+        Actuals actuals = Actuals.From([UnsortedIncome(3, home.Pay, 24000), Unsorted(3, home.Pay, 500)]);
+
+        MonthTableCategory pay = Build(home, 3, June, actuals).Categories.Single(c => c.CategoryId == home.Pay.Id);
+
+        pay.Actual.ShouldBe(23500m);
+        pay.Unsorted.ShouldBe(24500m);
+        pay.UnsortedIncome.ShouldBe(24000m);
+    }
+
+    [Test]
     public void ACategoryIsColouredOnItsTotalAgainstItsTotalPlanWithNoTextOfItsOwn()
     {
         Home home = SetUp();
@@ -381,6 +422,9 @@ public sealed class MonthTableTests
     private static ActualSplit Unsorted(int month, Category category, decimal amount) =>
         new(PaymentKind.ExpensePayment, month, null, category.Id, amount);
 
+    private static ActualSplit UnsortedIncome(int month, Category category, decimal amount) =>
+        new(PaymentKind.IncomePayment, month, null, category.Id, amount);
+
     private static MonthTable Build(Home home, int month, DateOnly currentMonth, Actuals actuals, PlanPreview? preview = null) =>
         MonthTable.Build(2027, month, currentMonth, home.Budget.Categories, home.Budget.Lines, actuals, preview);
 
@@ -425,5 +469,8 @@ public sealed class MonthTableTests
         Line Food,
         Line Insurance,
         Line Trip,
-        Line Salary);
+        Line Salary)
+    {
+        public Category Pay => Budget.Categories.Single(c => c.Id == Salary.CategoryId);
+    }
 }

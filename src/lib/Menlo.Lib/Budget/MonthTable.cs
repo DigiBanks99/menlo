@@ -54,7 +54,7 @@ public sealed record MonthTableLine(
 /// figures are in this direction: an expense category shows what is spent, not a negative.</param>
 /// <param name="Planned">What the category plans for the month, net of any lines in the other direction.</param>
 /// <param name="Actual">The category's actuals for the month, stand-ins counted, with its unsorted payments counted
-/// as expenses.</param>
+/// by their kind.</param>
 /// <param name="Variance">The actual less the plan.</param>
 /// <param name="YearToDatePlanned">What the category plans from January to this month.</param>
 /// <param name="YearToDateActual">The category's actuals from January to this month.</param>
@@ -66,6 +66,8 @@ public sealed record MonthTableLine(
 /// it, in the category's direction; otherwise <see langword="null"/>.</param>
 /// <param name="StoredYearToDatePlanned">In a preview, what the plan stores for the category from January to this
 /// month when an applied proposal changes it; otherwise <see langword="null"/>.</param>
+/// <param name="UnsortedIncome">How much of <paramref name="Unsorted"/> is income, or <see langword="null"/> when none
+/// is.</param>
 public sealed record MonthTableCategory(
     CategoryId CategoryId,
     string Name,
@@ -80,13 +82,14 @@ public sealed record MonthTableCategory(
     VarianceBand Band,
     string? Text,
     decimal? StoredPlanned = null,
-    decimal? StoredYearToDatePlanned = null);
+    decimal? StoredYearToDatePlanned = null,
+    decimal? UnsortedIncome = null);
 
 /// <summary>
 /// The net of a month: income less expenses.
 /// </summary>
 /// <param name="Planned">What the month plans.</param>
-/// <param name="Actual">The month's actuals, stand-ins counted, with unsorted payments counted as expenses.</param>
+/// <param name="Actual">The month's actuals, stand-ins counted, with unsorted payments counted by their kind.</param>
 /// <param name="Variance">The actual less the plan.</param>
 /// <param name="YearToDatePlanned">What is planned from January to this month.</param>
 /// <param name="YearToDateActual">The actuals from January to this month.</param>
@@ -233,7 +236,8 @@ public sealed record MonthTable(
         BudgetMonthState state)
     {
         List<Row> inScope = [.. rows.Where(r => scope.Contains(r.Line.CategoryId))];
-        decimal? unsorted = SumUnsorted(scope, actuals, month, month);
+        decimal? unsorted = SumUnsorted(scope, actuals, month);
+        decimal unsortedIncome = scope.Sum(id => actuals.UnsortedIncomeFor(id, month));
         Totals totals = Totals.Of(inScope, scope, actuals, month);
 
         LineDirection direction = totals.Planned > 0 ? LineDirection.Income : LineDirection.Expense;
@@ -261,7 +265,8 @@ public sealed record MonthTable(
             band,
             text,
             storedPlanned != planned ? storedPlanned : null,
-            storedYearToDatePlanned != totals.YearToDatePlanned * flip ? storedYearToDatePlanned : null);
+            storedYearToDatePlanned != totals.YearToDatePlanned * flip ? storedYearToDatePlanned : null,
+            unsortedIncome != 0m ? unsortedIncome : null);
     }
 
     private static MonthTableNet NetRow(
@@ -274,7 +279,7 @@ public sealed record MonthTable(
         List<CategoryId> everyCategory = [.. categories.Select(c => c.Id)];
         Totals totals = Totals.Of(rows, everyCategory, actuals, month);
         bool anythingRecorded = rows.Any(r => r.Recorded)
-            || SumUnsorted(everyCategory, actuals, month, month) is not null;
+            || SumUnsorted(everyCategory, actuals, month) is not null;
 
         // The net is judged on a month that is over, and stays grey while it is open
         VarianceBand band = state == BudgetMonthState.Frozen && anythingRecorded
@@ -304,21 +309,10 @@ public sealed record MonthTable(
             _ => VarianceBand.NotKnown
         };
 
-    private static decimal? SumUnsorted(IEnumerable<CategoryId> scope, Actuals actuals, int fromMonth, int toMonth)
+    private static decimal? SumUnsorted(IEnumerable<CategoryId> scope, Actuals actuals, int month)
     {
-        decimal? sum = null;
-        foreach (CategoryId category in scope)
-        {
-            for (int m = fromMonth; m <= toMonth; m++)
-            {
-                if (actuals.UnsortedFor(category, m) is { } amount)
-                {
-                    sum = (sum ?? 0m) + amount;
-                }
-            }
-        }
-
-        return sum;
+        decimal?[] amounts = [.. scope.Select(category => actuals.UnsortedFor(category, month)).Where(amount => amount is not null)];
+        return amounts.Length > 0 ? amounts.Sum() : null;
     }
 
     // The facts of a line a row needs, from a line of the plan or from a new line a proposal stages
@@ -508,7 +502,7 @@ public sealed record MonthTable(
         }
     }
 
-    // Income less expenses over some rows, with the unsorted payments on their categories counted as expenses
+    // Income less expenses over some rows, with the unsorted payments on their categories counted by their kind
     private readonly record struct Totals(
         decimal Planned,
         decimal Actual,
@@ -521,13 +515,13 @@ public sealed record MonthTable(
         {
             static decimal Sign(Row row) => row.Line.Direction == LineDirection.Income ? 1m : -1m;
 
-            decimal unsorted = SumUnsorted(scope, actuals, month, month) ?? 0m;
-            decimal unsortedToDate = SumUnsorted(scope, actuals, 1, month) ?? 0m;
+            decimal Unsorted(int m) => scope.Sum(id => actuals.UnsortedIncomeFor(id, m) - actuals.UnsortedExpensesFor(id, m));
+
             return new Totals(
                 rows.Sum(r => Sign(r) * r.Planned),
-                rows.Sum(r => Sign(r) * (r.Actual?.Amount ?? 0m)) - unsorted,
+                rows.Sum(r => Sign(r) * (r.Actual?.Amount ?? 0m)) + Unsorted(month),
                 rows.Sum(r => Sign(r) * r.YearToDatePlanned),
-                rows.Sum(r => Sign(r) * r.YearToDateActual) - unsortedToDate,
+                rows.Sum(r => Sign(r) * r.YearToDateActual) + Enumerable.Range(1, month).Sum(Unsorted),
                 rows.Sum(r => Sign(r) * r.StoredPlanned),
                 rows.Sum(r => Sign(r) * r.StoredYearToDatePlanned));
         }

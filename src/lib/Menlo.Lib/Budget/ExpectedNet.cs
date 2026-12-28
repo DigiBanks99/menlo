@@ -87,7 +87,7 @@ public sealed record ExpectedNet(decimal Planned, decimal Expected, VarianceBand
             return refunded == 0m ? 0m : RefundedTo(id, category) / refunded;
         }
 
-        decimal RefundedTo(UserId other, CategoryId category) => Math.Min(0m, SpentUnsorted(actuals.For(other), category, month));
+        decimal RefundedTo(UserId other, CategoryId category) => Math.Min(0m, actuals.For(other).UnsortedExpensesFor(category, month));
     }
 
     // The household's part is all of it, and a member's is their own payments and their share of what is still to come.
@@ -133,7 +133,7 @@ public sealed record ExpectedNet(decimal Planned, decimal Expected, VarianceBand
         // before they count as more. Which line they are for isn't known, so the category answers for all of its lines.
         NetEffect WithUnsorted(Category category, LineFigures[] held)
         {
-            decimal spent = Over(LineDirection.Expense, SpentUnsorted(own, category.Id, month), SpentUnsorted(everyone, category.Id, month));
+            decimal spent = Over(LineDirection.Expense, own.UnsortedExpensesFor(category.Id, month), everyone.UnsortedExpensesFor(category.Id, month));
             decimal received = Over(LineDirection.Income, own.UnsortedIncomeFor(category.Id, month), everyone.UnsortedIncomeFor(category.Id, month));
 
             return new NetEffect(category.Name, received - spent);
@@ -157,8 +157,6 @@ public sealed record ExpectedNet(decimal Planned, decimal Expected, VarianceBand
     }
 
     // What is unsorted on a category as an expense, less its refunds
-    private static decimal SpentUnsorted(Actuals actuals, CategoryId category, int month) =>
-        (actuals.UnsortedFor(category, month) ?? 0m) - actuals.UnsortedIncomeFor(category, month);
 
     // One line's month: the view's part of its plan, what the view recorded on it, what the household still has to come
     // and the view's share of that

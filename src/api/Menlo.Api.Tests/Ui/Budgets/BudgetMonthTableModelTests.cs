@@ -71,7 +71,11 @@ public sealed class BudgetMonthTableModelTests
         BudgetLineRow[] homeLines = [LineRow(dto.LineTypes[0].Lines[0], "Fixed", "Yearly change"), LineRow(dto.LineTypes[0].Lines[1], "Fixed", null)];
         BudgetCategoryRow[] tree =
         [
-            CategoryRow(home, "Home", "top", homeLines, open: true, hasChildren: true),
+            CategoryRow(home, "Home", "top", homeLines, open: true, hasChildren: true) with
+            {
+                Unsorted = [null, null, "R 500.00", .. new string?[9]],
+                UnsortedAmounts = [null, null, 500m, .. new decimal?[9]]
+            },
             CategoryRow(water, "Water", "child", [LineRow(dto.LineTypes[1].Lines[0], "Provision", null)], open: false, hasChildren: false)
         ];
 

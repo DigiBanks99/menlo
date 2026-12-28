@@ -1207,11 +1207,22 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                 .Concat(newLines.Where(line => line.CategoryId == category.Id).Select(line => ToDto(line, triggerMonths, baseNames)))
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
         ],
-        UnsortedMonths(category, actuals));
+        UnsortedMonths(category, actuals),
+        UnsortedIncomeMonths(category, actuals));
 
     private static IReadOnlyList<decimal?>? UnsortedMonths(Category category, Actuals actuals)
     {
         decimal?[] months = [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => actuals.UnsortedFor(category.Id, month))];
+        return months.Any(m => m is not null) ? months : null;
+    }
+
+    private static IReadOnlyList<decimal?>? UnsortedIncomeMonths(Category category, Actuals actuals)
+    {
+        decimal?[] months =
+        [
+            .. Enumerable.Range(1, PlanCalculator.MonthsInYear)
+                .Select(month => actuals.UnsortedIncomeFor(category.Id, month) is > 0m and var amount ? amount : (decimal?)null)
+        ];
         return months.Any(m => m is not null) ? months : null;
     }
 

@@ -208,8 +208,8 @@ internal static class BudgetGridSections
     private static readonly string[] Keys = [BudgetGridSection.IncomeKey, BudgetGridSection.ExpenseKey];
 
     /// <summary>
-    /// The sections of the grid with each row's roll-up. A category is in the section of its lines' direction; a
-    /// category with lines of both is in both, under the same name, each with its own lines. A category with no lines
+    /// The sections of the grid with each row's roll-up. A category is in the section of its lines' direction and
+    /// of its unsorted payments; one with both is in both, under the same name, each with its own. A category with no lines
     /// is an expense category.
     /// </summary>
     /// <param name="rows">The grid's category rows, each top-level category followed by its subcategories.</param>
@@ -227,7 +227,7 @@ internal static class BudgetGridSections
         [
             .. Keys.Select(key =>
             {
-                IReadOnlyList<BudgetCategoryRow> rolled = RollUp(split[key], key);
+                IReadOnlyList<BudgetCategoryRow> rolled = RollUp(split[key]);
                 BudgetRollup total = BudgetRollup.Sum(rolled.Where(row => row.Level == "top").Select(row => row.Rollup!));
 
                 BudgetGridSection section = new(key, key == BudgetGridSection.IncomeKey ? "Income" : "Expenses", rolled, total);
@@ -291,9 +291,10 @@ internal static class BudgetGridSections
         }
     }
 
-    // Income: income lines, payslips, or payslip lines in the category. Expenses: other lines or unsorted payments.
+    // Income: income lines, payslips, payslip lines or unsorted income in the category. Expenses: other lines or other
+    // unsorted payments.
     private static bool IncomeIn(BudgetCategoryRow row) =>
-        row.Lines.Any(line => line.Direction == "income") || row.PayslipRows.Count > 0 || row.HoldsPayslipLines;
+        row.Lines.Any(line => line.Direction == "income") || row.PayslipRows.Count > 0 || row.HoldsPayslipLines || row.UnsortedIncome is not null;
 
     private static bool ExpenseIn(BudgetCategoryRow row) =>
         row.Lines.Any(line => line.Direction != "income") || row.HasUnsorted;
@@ -328,20 +329,22 @@ internal static class BudgetGridSections
             Section = key,
             Lines = [.. row.Lines.Where(line => (line.Direction == "income") == income)],
             Payslips = income ? row.Payslips : [],
-            Unsorted = income ? null : row.Unsorted,
-            UnsortedAmounts = income ? null : row.UnsortedAmounts,
+            Unsorted = income ? row.UnsortedIncome : row.Unsorted,
+            UnsortedAmounts = income ? row.UnsortedIncomeAmounts : row.UnsortedAmounts,
+            UnsortedIncome = null,
+            UnsortedIncomeAmounts = null,
             Form = form
         };
     }
 
     // Each row's plan and actual: its own lines, payslips and unsorted payments, and everything under it
-    private static IReadOnlyList<BudgetCategoryRow> RollUp(IReadOnlyList<BudgetCategoryRow> rows, string key)
+    private static IReadOnlyList<BudgetCategoryRow> RollUp(IReadOnlyList<BudgetCategoryRow> rows)
     {
         List<BudgetCategoryRow> rolled = [];
         foreach (BudgetCategoryRow[] group in Groups(rows))
         {
-            BudgetCategoryRow[] children = [.. group.Skip(1).Select(child => WithRollup(child, key, []))];
-            BudgetCategoryRow top = WithRollup(group[0], key, [.. children.Select(child => child.Rollup!)]);
+            BudgetCategoryRow[] children = [.. group.Skip(1).Select(child => WithRollup(child, []))];
+            BudgetCategoryRow top = WithRollup(group[0], [.. children.Select(child => child.Rollup!)]);
 
             rolled.Add(top);
             rolled.AddRange(children);
@@ -350,7 +353,7 @@ internal static class BudgetGridSections
         return rolled;
     }
 
-    private static BudgetCategoryRow WithRollup(BudgetCategoryRow row, string key, IEnumerable<BudgetRollup> below)
+    private static BudgetCategoryRow WithRollup(BudgetCategoryRow row, IEnumerable<BudgetRollup> below)
     {
         decimal[] planned = new decimal[12];
         decimal?[] actual = new decimal?[12];
@@ -376,7 +379,7 @@ internal static class BudgetGridSections
                 Add(month, month < payslip.Net.Count ? payslip.Net[month] : 0m, payslip.ActualIn(month)?.Amount);
             }
 
-            if (key == BudgetGridSection.ExpenseKey && row.UnsortedAmounts is { } unsorted && month < unsorted.Count)
+            if (row.UnsortedAmounts is { } unsorted && month < unsorted.Count)
             {
                 Add(month, 0m, unsorted[month]);
             }

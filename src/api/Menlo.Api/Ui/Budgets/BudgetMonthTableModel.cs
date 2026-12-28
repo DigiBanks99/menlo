@@ -85,8 +85,8 @@ public sealed record BudgetMonthTableModel(
                 }
 
                 BudgetCategoryRow[] children = [.. section.Skip(index + 1).TakeWhile(other => other.Level != "top")];
-                Dictionary<Guid, Sum> childSums = children.ToDictionary(child => child.Id, child => SumOf(child, table, categories, lines, key));
-                Sum own = SumOf(row, table, categories, lines, key);
+                Dictionary<Guid, Sum> childSums = children.ToDictionary(child => child.Id, child => SumOf(child, table, lines));
+                Sum own = SumOf(row, table, lines);
                 Sum all = children.Aggregate(own, (sum, child) => sum + childSums[child.Id]);
                 total += all;
 
@@ -177,13 +177,11 @@ public sealed record BudgetMonthTableModel(
             line.ProposalId is null ? line.StoredYearToDatePlanned ?? line.YearToDatePlanned : 0m);
     }
 
-    // What a row adds up to by itself: its lines, the net pay of its payslips and, in expenses, what is unsorted on it
+    // What a row adds up to by itself: its lines, the net pay of its payslips and what is unsorted on it
     private static Sum SumOf(
         BudgetCategoryRow row,
         MonthTableDto table,
-        IReadOnlyDictionary<Guid, MonthCategoryDto> categories,
-        IReadOnlyDictionary<Guid, MonthLineDto> lines,
-        string key)
+        IReadOnlyDictionary<Guid, MonthLineDto> lines)
     {
         Sum sum = Sum.None;
         foreach (Guid id in row.Lines.Select(line => line.Id).Concat(row.PayslipRows.Select(payslip => payslip.NetPayLineId)))
@@ -194,10 +192,11 @@ public sealed record BudgetMonthTableModel(
             }
         }
 
-        if (key == BudgetGridSection.ExpenseKey && categories.TryGetValue(row.Id, out MonthCategoryDto? category) && category.Unsorted is { } unsorted)
+        if (row.HasUnsorted && row.UnsortedAmounts is { } months)
         {
-            decimal toDate = row.UnsortedAmounts is { } months ? months.Take(table.Month).Sum(amount => amount ?? 0m) : unsorted;
-            sum += new Sum(0m, unsorted, 0m, toDate, true, false, true, 0m, 0m);
+            // An earlier month's unsorted payments count to date, also when this month has none
+            decimal? unsorted = months[table.Month - 1];
+            sum += new Sum(0m, unsorted, 0m, months.Take(table.Month).Sum(amount => amount ?? 0m), unsorted is not null, false, unsorted is not null, 0m, 0m);
         }
 
         return sum;
@@ -259,7 +258,7 @@ public sealed record BudgetMonthTableModel(
             }
         }
 
-        if (key == BudgetGridSection.ExpenseKey && categories.TryGetValue(row.Id, out MonthCategoryDto? category) && category.Unsorted is { } unsorted)
+        if (row.HasUnsorted && row.UnsortedAmounts?[table.Month - 1] is { } unsorted)
         {
             rows.Add(Unsorted(row.Level, unsorted));
         }

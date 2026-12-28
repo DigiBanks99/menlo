@@ -70,6 +70,24 @@ public sealed class BudgetViewTests
     }
 
     [Test]
+    public void UnsortedIncomeCountsAsIncomeAndAnUnsortedRefundLowersTheExpenses()
+    {
+        (BudgetAggregate budget, Line rates) = NewBudgetWithSharedLine();
+        MemberActuals actuals = MemberActuals.From(
+        [
+            new MemberSplit(Anna, new ActualSplit(PaymentKind.IncomePayment, 5, null, rates.CategoryId, 1_500m)),
+            new MemberSplit(Anna, new ActualSplit(PaymentKind.ExpensePayment, 5, null, rates.CategoryId, 300m)),
+            new MemberSplit(Anna, new ActualSplit(PaymentKind.Refund, 5, null, rates.CategoryId, 100m))
+        ]);
+
+        BudgetView household = BudgetView.Household([BudgetView.Personal(budget, Anna, actuals)]);
+
+        household.Totals.IncomeActual[4].ShouldBe(1_500m);
+        household.Totals.ExpensesActual[4].ShouldBe(200m);
+        household.Totals.NetActual[4].ShouldBe(1_300m);
+    }
+
+    [Test]
     public void WhoPaysChangesFromAMonthOnwards()
     {
         (BudgetAggregate budget, Line rates) = NewBudgetWithSharedLine();

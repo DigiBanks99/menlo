@@ -109,13 +109,20 @@ public sealed class Actuals
     }
 
     /// <summary>
-    /// Gets what is unsorted across every category in a month.
+    /// Gets the unsorted income across every category in a month.
     /// </summary>
     /// <param name="month">The month, from 1 to 12.</param>
-    public decimal UnsortedTotal(int month) => _unsorted.Where(entry => entry.Key.Month == month).Sum(entry => entry.Value);
+    public decimal UnsortedIncomeTotal(int month) => _unsortedIncome.Where(entry => entry.Key.Month == month).Sum(entry => entry.Value);
 
     /// <summary>
-    /// Gets what is unsorted on a category in a month.
+    /// Gets the unsorted expenses across every category in a month, less refunds.
+    /// </summary>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public decimal UnsortedExpensesTotal(int month) =>
+        _unsorted.Where(entry => entry.Key.Month == month).Sum(entry => entry.Value) - UnsortedIncomeTotal(month);
+
+    /// <summary>
+    /// Gets what is unsorted on a category in a month, income and expenses added together.
     /// </summary>
     /// <returns>The sum of the category's unsorted splits, or <see langword="null"/> when it has none that month.</returns>
     public decimal? UnsortedFor(CategoryId category, int month) =>
@@ -126,6 +133,13 @@ public sealed class Actuals
     /// </summary>
     /// <returns>The sum of the category's unsorted income splits, R0 when it has none that month.</returns>
     public decimal UnsortedIncomeFor(CategoryId category, int month) => _unsortedIncome.GetValueOrDefault((category, month));
+
+    /// <summary>
+    /// Gets how much of what <see cref="UnsortedFor"/> gives for a category in a month was spent.
+    /// </summary>
+    /// <returns>The sum of the category's unsorted expense splits less its refunds, R0 when it has none that month.</returns>
+    public decimal UnsortedExpensesFor(CategoryId category, int month) =>
+        (UnsortedFor(category, month) ?? 0m) - UnsortedIncomeFor(category, month);
 
     // A refund pays money back to the household, so it lowers the actual it is on
     private static decimal Signed(PaymentKind kind, decimal amount) => kind == PaymentKind.Refund ? -amount : amount;
