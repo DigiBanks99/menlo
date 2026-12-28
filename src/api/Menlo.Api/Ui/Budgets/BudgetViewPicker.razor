@@ -1,39 +1,40 @@
 @*
-    The budget page's view menu, in the header: one pill button showing the current view, opening a menu of the whole
-    plan, the household and each member, each view with its net for the year. It is a <details>, so it works without
-    script. A choice is a link: the view is in the URL (?view=), and choosing one re-renders the grid and the month
-    strip for it.
+    The budget page's view menu, in the header: the current view on the button, opening a menu of the whole plan, the
+    household and each member, each view with its net for the year. A choice is a link: the view is in the URL (?view=),
+    and choosing one re-renders the grid and the month strip for it.
 *@
-<details class="view-menu" data-testid="budget-view-picker">
-    <summary class="view-menu__button" data-testid="budget-view-button">
-        <MnlIcon Name="Model.Current.Icon" Size="MnlSize.Sm" />
-        <span data-testid="budget-view-current">@Model.Current.Name</span>
-        <MnlIcon Name="MnlIconName.ChevronDown" Size="MnlSize.Sm" />
-    </summary>
-    <ul class="view-menu__list" aria-label="Budget view">
-        @foreach (BudgetViewChoice choice in Model.Choices)
+<MnlPicker Id="budget-view-menu"
+           Label="Budget view"
+           Items="Model.Choices"
+           Selected="Model.Current"
+           Href="@(choice => choice.Url)"
+           ItemAttributes="_ => ChoiceAttributes"
+           ButtonAttributes="ButtonAttributes"
+           data-testid="budget-view-picker">
+    <ValueTemplate Context="current">
+        <MnlIcon Name="current.Icon" Size="MnlSize.Sm" />
+        <span data-testid="budget-view-current">@current.Name</span>
+    </ValueTemplate>
+    <ItemTemplate Context="choice">
+        <span data-testid="budget-view-name">@choice.Name</span>
+        @if (choice.Net is { } net)
         {
-            <li>
-                <a class="view-menu__choice" href="@choice.Url" aria-current="@choice.AriaCurrent" data-testid="budget-view-choice">
-                    <span class="view-menu__name" data-testid="budget-view-name">@choice.Name</span>
-                    @if (choice.Net is { } net)
-                    {
-                        @if (choice.WasNet is { } was)
-                        {
-                            <span class="view-menu__net" data-sign="@choice.Sign" data-testid="budget-view-net">Net <del class="view-menu__was" data-testid="budget-view-net-was"><span class="mnl-visually-hidden">Was </span>@was</del> <ins class="view-menu__now" data-testid="budget-view-net-now"><span class="mnl-visually-hidden">Proposed </span>@net</ins></span>
-                        }
-                        else
-                        {
-                            <span class="view-menu__net" data-sign="@choice.Sign" data-testid="budget-view-net">Net @net</span>
-                        }
-                    }
-                </a>
-            </li>
+            @if (choice.WasNet is { } was)
+            {
+                <span class="view-net" data-sign="@choice.Sign" data-testid="budget-view-net">Net <del class="view-net__was" data-testid="budget-view-net-was"><span class="mnl-visually-hidden">Was </span>@was</del> <ins class="view-net__now" data-testid="budget-view-net-now"><span class="mnl-visually-hidden">Proposed </span>@net</ins></span>
+            }
+            else
+            {
+                <span class="view-net" data-sign="@choice.Sign" data-testid="budget-view-net">Net @net</span>
+            }
         }
-    </ul>
-</details>
+    </ItemTemplate>
+</MnlPicker>
 
 @code {
+    private static readonly Dictionary<string, object> ButtonAttributes = new() { ["data-testid"] = "budget-view-button" };
+    private static readonly Dictionary<string, object> ChoiceAttributes = new() { ["data-testid"] = "budget-view-choice" };
+
     [Parameter, EditorRequired]
     public BudgetViewPickerModel Model { get; set; } = null!;
 }

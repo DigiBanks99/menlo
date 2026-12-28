@@ -296,4 +296,76 @@ public sealed class SurfaceComponentTests
                 .ShouldBeEmpty();
         }
     }
+
+    [Test]
+    public async Task GivenAPicker_WhenItIsRendered()
+    {
+        string[] items = ["Household", "Member A", "Member B"];
+        IDocument document = await Rendered.ComponentAsync<MnlPicker<string>>(new Dictionary<string, object?>
+        {
+            ["Id"] = "whose-month",
+            ["Label"] = "Whose month",
+            ["Items"] = items,
+            ["Selected"] = "Member A",
+            ["Href"] = (Func<string, string>)(item => $"/?view={Array.IndexOf(items, item)}"),
+            ["ValueTemplate"] = (RenderFragment<string>)(item => Rendered.Text($"[{item}]")),
+            ["ItemTemplate"] = (RenderFragment<string>)(item => Rendered.Text($"{item}, on plan")),
+            ["ItemAttributes"] = (Func<string, IReadOnlyDictionary<string, object>>)(item => new Dictionary<string, object>
+            {
+                ["hx-get"] = $"/month/{Array.IndexOf(items, item)}",
+                ["data-testid"] = "choice"
+            }),
+            ["ButtonAttributes"] = new Dictionary<string, object> { ["data-testid"] = "choose" },
+            ["data-testid"] = "picker"
+        });
+
+        IElement button = document.Find("button");
+        IElement menu = document.Find("#whose-month");
+        IElement[] links = [.. menu.QuerySelectorAll("li > a")];
+
+        ItShouldShowTheChosenItemOnTheButtonAndEveryItemInTheMenu();
+        ItShouldMarkOnlyTheChosenItem();
+        ItShouldLinkEachItemToItsAddress();
+        ItShouldPassExtraAttributesOn();
+        ItShouldNameTheButtonAndTheMenu();
+
+        void ItShouldShowTheChosenItemOnTheButtonAndEveryItemInTheMenu()
+        {
+            button.TextContent.ShouldContain("[Member A]");
+            links.Select(link => link.TextContent).ShouldBe(["Household, on plan", "Member A, on plan", "Member B, on plan"]);
+        }
+
+        void ItShouldMarkOnlyTheChosenItem() =>
+            links.Select(link => link.GetAttribute("aria-current")).ShouldBe([null, "true", null]);
+
+        void ItShouldLinkEachItemToItsAddress() =>
+            links.Select(link => link.GetAttribute("href")).ShouldBe(["/?view=0", "/?view=1", "/?view=2"]);
+
+        void ItShouldPassExtraAttributesOn()
+        {
+            links.Select(link => link.GetAttribute("hx-get")).ShouldBe(["/month/0", "/month/1", "/month/2"]);
+            links.ShouldAllBe(link => link.GetAttribute("data-testid") == "choice");
+            button.GetAttribute("data-testid").ShouldBe("choose");
+            document.Find(".mnl-picker").GetAttribute("data-testid").ShouldBe("picker");
+        }
+
+        // The button's name is its text, so that it holds the choice too: an aria-label would hide it
+        void ItShouldNameTheButtonAndTheMenu()
+        {
+            button.HasAttribute("aria-label").ShouldBeFalse();
+            button.TextContent.Trim().ShouldStartWith("Whose month:");
+            menu.GetAttribute("aria-label").ShouldBe("Whose month");
+        }
+    }
+
+    [Test]
+    public async Task GivenATone_WhenTheDotIsRendered_ThenItIsDecoration()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlDot>(new Dictionary<string, object?> { ["Tone"] = MnlTone.Error });
+
+        IElement dot = document.Find(".mnl-dot");
+
+        dot.GetAttribute("data-tone").ShouldBe("error");
+        dot.GetAttribute("aria-hidden").ShouldBe("true");
+    }
 }

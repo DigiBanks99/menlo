@@ -1,0 +1,15 @@
+.mnl-dot {
+  display: inline-block;
+  flex: none;
+  align-self: center;
+  width: var(--mnl-space-3);
+  height: var(--mnl-space-3);
+  border-radius: var(--mnl-radius-full);
+  background-color: var(--mnl-subtext);
+}
+
+.mnl-dot[data-tone='accent'] { background-color: var(--mnl-accent); }
+.mnl-dot[data-tone='success'] { background-color: var(--mnl-success); }
+.mnl-dot[data-tone='warning'] { background-color: var(--mnl-warning); }
+.mnl-dot[data-tone='error'] { background-color: var(--mnl-error); }
+.mnl-dot[data-tone='info'] { background-color: var(--mnl-info); }

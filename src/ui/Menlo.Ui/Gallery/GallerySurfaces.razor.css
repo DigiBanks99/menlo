@@ -1,0 +1,4 @@
+/* The name takes the room, so the dot stays beside it and the state goes to the end */
+.gallery-picker__name {
+  flex: 1;
+}

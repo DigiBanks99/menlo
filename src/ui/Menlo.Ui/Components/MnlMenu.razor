@@ -4,15 +4,17 @@
     content, so a host can put anything in it: a heading, links, a form with a button.
     It is built on the native popover attribute, so it works without script: Enter or Space on the
     trigger opens it, Escape and a click outside close it, and Escape returns focus to the trigger.
-    Use MnlPanel for a modal task and MnlDisclosure for a row that expands in the page.
+    Use MnlPicker to choose one thing from a list, MnlPanel for a modal task and
+    MnlDisclosure for a row that expands in the page.
 *@
 <div @attributes="Attributes" class="@RootClass("mnl-menu")">
-    <button type="button"
+    <button data-testid="mnl-menu-trigger"
+            @attributes="TriggerAttributes"
+            type="button"
             class="mnl-menu__trigger"
             popovertarget="@Id"
             aria-controls="@Id"
-            aria-label="@Label"
-            data-testid="mnl-menu-trigger">@Trigger</button>
+            aria-label="@(LabelsTrigger ? Label : null)">@Trigger</button>
     <div id="@Id"
          class="mnl-menu__panel"
          popover="auto"
@@ -29,6 +31,17 @@
     /// <summary>The accessible name of the trigger and of the menu, such as "Account menu for Sam Example".</summary>
     [Parameter, EditorRequired]
     public string Label { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Whether <see cref="Label"/> also names the trigger. Turn it off when the trigger's own text names it, so that
+    /// a screen reader hears that text.
+    /// </summary>
+    [Parameter]
+    public bool LabelsTrigger { get; set; } = true;
+
+    /// <summary>Extra attributes for the trigger, such as <c>data-testid</c>.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<string, object>? TriggerAttributes { get; set; }
 
     /// <summary>What the trigger shows: an avatar, an icon.</summary>
     [Parameter, EditorRequired]

@@ -60,6 +60,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlButton` | An action. With `Href` it renders a link, for navigation. Variants: `Primary`, `Secondary`, `Ghost`, `Destructive`. |
 | `MnlBadge` | A solid pill for a status: Active, On track. |
 | `MnlTag` | A soft tint for a label that isn't a status: a flow, an attribution, a count. |
+| `MnlDot` | A small dot in the colour of a tone, beside the text that says what it means. It is hidden from screen readers. |
 | `MnlAvatar` | A person, shown as their initials. |
 | `MnlSegmented` | Mutually exclusive views, such as Yearly and Monthly. One joined, pill-shaped group that never wraps: it scrolls sideways inside its frame. |
 | `MnlThemeToggle` | The light and dark switch. |
@@ -76,7 +77,8 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlEmptyState` | What a list shows when it has nothing in it. |
 | `MnlListItem` | A row with optional leading and trailing content. |
 | `MnlDisclosure` | A row that expands, built on `<details>`. |
-| `MnlMenu` | A drop-down opened from a trigger, such as the avatar. Built on the native `popover` attribute, so it needs no script: Enter or Space opens it, Escape or a click outside closes it and Escape returns focus to the trigger. `Id` (unique), `Label` (the accessible name), `Trigger` and `ChildContent` hold what it shows. |
+| `MnlMenu` | A drop-down opened from a trigger, such as the avatar. Built on the native `popover` attribute, so it needs no script: Enter or Space opens it, Escape or a click outside closes it and Escape returns focus to the trigger. `Id` (unique), `Label` (the accessible name), `Trigger` and `ChildContent` hold what it shows. With `LabelsTrigger` off, the trigger's own text names it. |
+| `MnlPicker` | Choosing one thing from a short list: a pill button that opens a menu of links, built on `MnlMenu`. `ValueTemplate` is how the chosen item looks on the button and `ItemTemplate` how each item looks in the menu; the page that writes them styles their markup. `Href` gives an item's address, and `ItemAttributes` and `ButtonAttributes` pass attributes such as `hx-*` and `data-testid` on. A long list scrolls inside the menu, a long name wraps, and the menu stays inside the screen. |
 | `MnlPhotos` | Pictures to look at closely: a tap shows one full screen, with no script (CSS `:target`), and Back closes it. Give it a unique `Id`. |
 | `MnlStat` | One headline figure with its label and trend. |
 | `MnlProgress` | How much of something is used, 0 to 100. |
