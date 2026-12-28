@@ -923,9 +923,9 @@ public sealed class MigrationTests : IAsyncDisposable
         await migrator.MigrateAsync(AddBudgetPlanMigration, ct);
         Guid budgetId = Guid.NewGuid();
         Guid categoryId = Guid.NewGuid();
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Water')", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind)
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Water')", ct);
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind)
             VALUES ({Guid.NewGuid()}, {budgetId}, {categoryId}, 'Municipal water', 'Expense', 'Fixed', false, 'Household')", ct);
         await ctx.Database.MigrateAsync(ct);
         long linesNotTakingPayments = await ctx.Database
@@ -952,16 +952,16 @@ public sealed class MigrationTests : IAsyncDisposable
         Guid taxId = Guid.NewGuid();
 
         await migrator.MigrateAsync(AddFoldedTriggersMigration, ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO shared.users (id, display_name, email, external_id) VALUES ({userId}, 'Member', 'm@example.test', 'ext-1')", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Pay')", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind)
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO shared.users (id, display_name, email, external_id) VALUES ({userId}, 'Member', 'm@example.test', 'ext-1')", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Pay')", ct);
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind)
             VALUES ({netPayId}, {budgetId}, {categoryId}, 'Net', 'Income', 'Variable', false, 'Household')", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.payslips (id, budget_id, name, net_pay_line_id, owner_id)
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget.payslips (id, budget_id, name, net_pay_line_id, owner_id)
             VALUES ({payslipId}, {budgetId}, 'Main', {netPayId}, {userId})", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind, payslip_id, payslip_kind, tax_rate)
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget.lines (id, budget_id, category_id, name, direction, line_type, can_be_cut, beneficiary_kind, payslip_id, payslip_kind, tax_rate)
             VALUES ({taxId}, {budgetId}, {categoryId}, 'PAYE', 'Expense', 'Fixed', false, 'Household', {payslipId}, 'Tax', 32.8002)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.line_planned_amounts (line_id, month, amount, calculated_amount) VALUES ({taxId}, 1, 3280.02, 3280.02)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.line_planned_amounts (line_id, month, amount, calculated_amount) VALUES ({taxId}, 1, 3280.02, 3280.02)", ct);
         await ctx.Database.MigrateAsync(ct);
         string stored = await ctx.Database
             .SqlQuery<string>($@"SELECT percentage_rate::text || '|' || coalesce(percentage_base_line_id::text, '-') || '|' || coalesce(percentage_base_payslip_id::text, '-') AS ""Value""
@@ -994,8 +994,8 @@ public sealed class MigrationTests : IAsyncDisposable
         Guid lineId = Guid.NewGuid();
 
         await migrator.MigrateAsync(AddSuggestionNetsMigration, ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2032)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget.dropped_suggestions (budget_id, line_id, trigger, band)
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2032)", ct);
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget.dropped_suggestions (budget_id, line_id, trigger, band)
             VALUES ({budgetId}, {lineId}, 'VariableOverTrend', 'Worse')", ct);
         await ctx.Database.MigrateAsync(ct);
         string? band = await ctx.Database
@@ -1091,11 +1091,11 @@ public sealed class MigrationTests : IAsyncDisposable
         Guid canonicalId = Guid.NewGuid();
         Guid categoryId = Guid.NewGuid();
 
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO shared.users (id, external_id, email, display_name, is_deleted) VALUES ({userId}, 'migration-user', 'migration@menlo.test', 'Migration User', false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget_schema.budgets (id, year, status, is_deleted) VALUES ({budgetId}, 2026, 'Active', false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget_schema.canonical_categories (id, name) VALUES ({canonicalId}, 'Housing')", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget_schema.budget_categories (id, budget_id, canonical_category_id, name, budget_flow, is_deleted) VALUES ({categoryId}, {budgetId}, {canonicalId}, 'Housing', 'Expense', false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget_schema.budget_items (id, budget_id, category_id, month, budget_flow, payer_split, attribution_split, planned_amount, planned_currency, is_manual_override, is_deleted)
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO shared.users (id, external_id, email, display_name, is_deleted) VALUES ({userId}, 'migration-user', 'migration@menlo.test', 'Migration User', false)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget_schema.budgets (id, year, status, is_deleted) VALUES ({budgetId}, 2026, 'Active', false)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget_schema.canonical_categories (id, name) VALUES ({canonicalId}, 'Housing')", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget_schema.budget_categories (id, budget_id, canonical_category_id, name, budget_flow, is_deleted) VALUES ({categoryId}, {budgetId}, {canonicalId}, 'Housing', 'Expense', false)", ct);
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget_schema.budget_items (id, budget_id, category_id, month, budget_flow, payer_split, attribution_split, planned_amount, planned_currency, is_manual_override, is_deleted)
             VALUES ({Guid.NewGuid()}, {budgetId}, {categoryId}, 1, 'Expense', '[]', '[]', 100, 'ZAR', false, false)", ct);
 
         return userId;
@@ -1126,13 +1126,13 @@ public sealed class MigrationTests : IAsyncDisposable
         Guid canonicalId = Guid.NewGuid();
         Guid categoryId = Guid.NewGuid();
 
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO shared.households (id, name, is_deleted) VALUES ({householdId}, 'Test', false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO shared.users (id, external_id, email, display_name, household_id, is_deleted) VALUES ({userId}, 'migration-user', 'migration@menlo.test', 'Migration User', {householdId}, false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO shared.onboarding_states (id, user_id, created_at, updated_at) VALUES ({Guid.NewGuid()}, {userId}, now(), now())", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget_schema.budgets (id, household_id, year, status, is_deleted) VALUES ({budgetId}, {householdId}, 2026, 'Draft', false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget_schema.canonical_categories (id, name) VALUES ({canonicalId}, 'Housing')", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO budget_schema.budget_categories (id, budget_id, canonical_category_id, name, budget_flow, is_deleted) VALUES ({categoryId}, {budgetId}, {canonicalId}, 'Housing', 'Expense', false)", ct);
-        await ctx.Database.ExecuteSqlInterpolatedAsync($@"INSERT INTO budget_schema.budget_items (id, budget_id, category_id, month, budget_flow, payer_split, attribution_split, planned_amount, planned_currency, is_manual_override, is_deleted)
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO shared.households (id, name, is_deleted) VALUES ({householdId}, 'Test', false)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO shared.users (id, external_id, email, display_name, household_id, is_deleted) VALUES ({userId}, 'migration-user', 'migration@menlo.test', 'Migration User', {householdId}, false)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO shared.onboarding_states (id, user_id, created_at, updated_at) VALUES ({Guid.NewGuid()}, {userId}, now(), now())", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget_schema.budgets (id, household_id, year, status, is_deleted) VALUES ({budgetId}, {householdId}, 2026, 'Draft', false)", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget_schema.canonical_categories (id, name) VALUES ({canonicalId}, 'Housing')", ct);
+        await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget_schema.budget_categories (id, budget_id, canonical_category_id, name, budget_flow, is_deleted) VALUES ({categoryId}, {budgetId}, {canonicalId}, 'Housing', 'Expense', false)", ct);
+        await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget_schema.budget_items (id, budget_id, category_id, month, budget_flow, payer_split, attribution_split, planned_amount, planned_currency, is_manual_override, is_deleted)
             VALUES ({Guid.NewGuid()}, {budgetId}, {categoryId}, 1, 'Expense', '[]', '[]', 100, 'ZAR', false, false)", ct);
 
         return userId;

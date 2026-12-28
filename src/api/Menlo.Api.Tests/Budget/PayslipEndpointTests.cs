@@ -372,11 +372,11 @@ public sealed class PayslipEndpointTests(PostgresApiFixture fixture) : TestFixtu
 
         using IServiceScope scope = factory.Services.CreateScope();
         MenloDbContext context = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        Exception? kindOnly = await CaptureAsync(() => context.Database.ExecuteSqlInterpolatedAsync(
+        Exception? kindOnly = await CaptureAsync(() => context.Database.ExecuteSqlAsync(
             $"UPDATE budget.lines SET payslip_kind = 'Tax' WHERE id = {netPay}", Cancellation));
-        Exception? payslipOnly = await CaptureAsync(() => context.Database.ExecuteSqlInterpolatedAsync(
+        Exception? payslipOnly = await CaptureAsync(() => context.Database.ExecuteSqlAsync(
             $"UPDATE budget.lines SET payslip_id = {payslipId} WHERE id = {netPay}", Cancellation));
-        int both = await context.Database.ExecuteSqlInterpolatedAsync(
+        int both = await context.Database.ExecuteSqlAsync(
             $"UPDATE budget.lines SET payslip_id = {payslipId}, payslip_kind = 'Tax' WHERE id = {netPay}", Cancellation);
 
         ItShouldRefuseAKindWithoutAPayslip();

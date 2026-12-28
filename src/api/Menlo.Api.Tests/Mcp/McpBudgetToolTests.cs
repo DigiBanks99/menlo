@@ -2507,7 +2507,7 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
         {
             using IServiceScope scope = _factory.Services.CreateScope();
             DbContext db = (DbContext)scope.ServiceProvider.GetRequiredService<IBudgetContext>();
-            (await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE budget.budgets SET modified_by = {userId} WHERE year = {Year}", Cancellation)).ShouldBe(1);
+            (await db.Database.ExecuteSqlAsync($"UPDATE budget.budgets SET modified_by = {userId} WHERE year = {Year}", Cancellation)).ShouldBe(1);
         }
 
         public async Task<Guid?> ReadBudgetModifiedByAsync()
