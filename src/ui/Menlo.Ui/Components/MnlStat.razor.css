@@ -17,3 +17,8 @@
   font-variant-numeric: tabular-nums;
   color: var(--mnl-text);
 }
+
+.mnl-stat[data-tone='success'] .mnl-stat__value { color: var(--mnl-success-text); }
+.mnl-stat[data-tone='info'] .mnl-stat__value { color: var(--mnl-info-text); }
+.mnl-stat[data-tone='warning'] .mnl-stat__value { color: var(--mnl-warning-text); }
+.mnl-stat[data-tone='error'] .mnl-stat__value { color: var(--mnl-error-text); }

@@ -368,4 +368,71 @@ public sealed class SurfaceComponentTests
         dot.GetAttribute("data-tone").ShouldBe("error");
         dot.GetAttribute("aria-hidden").ShouldBe("true");
     }
+
+    [Test]
+    [Arguments(MnlTone.Success, "success")]
+    [Arguments(MnlTone.Info, "info")]
+    [Arguments(MnlTone.Warning, "warning")]
+    [Arguments(MnlTone.Error, "error")]
+    [Arguments(MnlTone.Neutral, null)]
+    public async Task GivenATone_WhenTheBannerAndTheStatAreRendered_ThenTheyCarryItAndNeutralAddsNothing(MnlTone tone, string? expected)
+    {
+        IDocument header = await Rendered.ComponentAsync<MnlPageHeader>(new Dictionary<string, object?>
+        {
+            ["Tone"] = tone,
+            ["Hero"] = Rendered.Text("Title")
+        });
+        IDocument stat = await Rendered.ComponentAsync<MnlStat>(new Dictionary<string, object?>
+        {
+            ["Tone"] = tone,
+            ["Label"] = "Expected Net",
+            ["Value"] = "R 4 300"
+        });
+
+        header.Find(".mnl-page-header__banner").GetAttribute("data-tone").ShouldBe(expected);
+        stat.Find(".mnl-stat").GetAttribute("data-tone").ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task GivenFigures_WhenTheFigureListIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlFigureList>(new Dictionary<string, object?>
+        {
+            ["Title"] = "R 700 less than planned",
+            ["Tone"] = MnlTone.Warning,
+            ["Figures"] = (IReadOnlyList<MnlFigure>)[new("Fuel", "−R 900"), new("Water", "R 200", MnlTone.Neutral)]
+        });
+
+        IElement[] rows = [.. document.QuerySelectorAll("ul[role='list'] > li")];
+
+        ItShouldShowEachNameWithItsAmount();
+        ItShouldNameTheList();
+        ItShouldColourTheAmountsAloneAndLetARowDiffer();
+
+        void ItShouldShowEachNameWithItsAmount() =>
+            rows.Select(row => (row.Find(".mnl-figure-list__name").TextContent, row.Find(".mnl-figure-list__amount").TextContent))
+                .ShouldBe([("Fuel", "−R 900"), ("Water", "R 200")]);
+
+        void ItShouldNameTheList()
+        {
+            document.Find("ul").GetAttribute("aria-label").ShouldBe("R 700 less than planned");
+            document.Find(".mnl-figure-list__title").TextContent.ShouldBe("R 700 less than planned");
+        }
+
+        void ItShouldColourTheAmountsAloneAndLetARowDiffer()
+        {
+            rows.Select(row => row.Find(".mnl-figure-list__amount").GetAttribute("data-tone")).ShouldBe(["warning", null]);
+            document.QuerySelectorAll("[data-tone]").Length.ShouldBe(1);
+        }
+    }
+
+    [Test]
+    public async Task GivenATone_WhenTheHeadingIsRendered_ThenItCarriesItAndNoToneAddsNothing()
+    {
+        IDocument toned = await Rendered.ComponentAsync<MnlHeading>(new Dictionary<string, object?> { ["Tone"] = MnlTextTone.Error });
+        IDocument plain = await Rendered.ComponentAsync<MnlHeading>();
+
+        toned.Find(".mnl-heading").GetAttribute("data-tone").ShouldBe("error");
+        plain.Find(".mnl-heading").HasAttribute("data-tone").ShouldBeFalse();
+    }
 }

@@ -25,10 +25,10 @@
     font-weight: var(--mnl-weight-semibold);
 }
 
-.key-line__chip[data-tone="success"] { color: var(--mnl-success); background: var(--mnl-success-soft); }
-.key-line__chip[data-tone="warning"] { color: var(--mnl-warning); background: var(--mnl-warning-soft); }
-.key-line__chip[data-tone="error"] { color: var(--mnl-error); background: var(--mnl-error-soft); }
-.key-line__chip[data-tone="info"] { color: var(--mnl-info); background: var(--mnl-info-soft); }
+.key-line__chip[data-tone="success"] { color: var(--mnl-success-text); background: var(--mnl-success-soft); }
+.key-line__chip[data-tone="warning"] { color: var(--mnl-warning-text); background: var(--mnl-warning-soft); }
+.key-line__chip[data-tone="error"] { color: var(--mnl-error-text); background: var(--mnl-error-soft); }
+.key-line__chip[data-tone="info"] { color: var(--mnl-info-text); background: var(--mnl-info-soft); }
 
 .key-line__letter {
     text-decoration: none;

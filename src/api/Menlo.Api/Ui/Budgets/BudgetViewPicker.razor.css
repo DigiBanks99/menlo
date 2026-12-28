@@ -5,7 +5,7 @@
 }
 
 .view-net[data-sign="negative"] {
-    color: var(--mnl-error);
+    color: var(--mnl-error-text);
 }
 
 /* A net a preview changes shows the stored net struck through beside it */

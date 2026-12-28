@@ -1,4 +1,5 @@
-/* The actual fills the bottom of its cell on a band in its variance colour, in the colours the key line uses */
+/* The actual fills the bottom of its cell on a band in its variance colour, in the colours the key line
+   uses. A band lies on the surface colour, not on the cell's, so it reads the same in a frozen month */
 .budget-actual {
     display: block;
     flex: 1;
@@ -9,23 +10,23 @@
 }
 
 .budget-actual[data-band="on-plan"] {
-    color: var(--mnl-success);
-    background: var(--mnl-success-soft);
+    color: var(--mnl-success-text);
+    background: linear-gradient(var(--mnl-success-soft), var(--mnl-success-soft)) var(--mnl-surface);
 }
 
 .budget-actual[data-band="better"] {
-    color: var(--mnl-info);
-    background: var(--mnl-info-soft);
+    color: var(--mnl-info-text);
+    background: linear-gradient(var(--mnl-info-soft), var(--mnl-info-soft)) var(--mnl-surface);
 }
 
 .budget-actual[data-band="worse"] {
-    color: var(--mnl-warning);
-    background: var(--mnl-warning-soft);
+    color: var(--mnl-warning-text);
+    background: linear-gradient(var(--mnl-warning-soft), var(--mnl-warning-soft)) var(--mnl-surface);
 }
 
 .budget-actual[data-band="well-worse"] {
-    color: var(--mnl-error);
-    background: var(--mnl-error-soft);
+    color: var(--mnl-error-text);
+    background: linear-gradient(var(--mnl-error-soft), var(--mnl-error-soft)) var(--mnl-surface);
 }
 
 /* A stand-in is the plan, not something recorded: no band, lighter italic text, and a dashed outline inset in the cell */

@@ -42,7 +42,7 @@
 }
 
 .tax-year__table td[data-sign="negative"] {
-    color: var(--mnl-error);
+    color: var(--mnl-error-text);
 }
 
 /* A month that isn't yet actual is dimmer, and a projected one is in italics, as the grid's stand-ins are */

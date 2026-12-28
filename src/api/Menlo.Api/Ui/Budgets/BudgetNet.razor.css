@@ -7,7 +7,7 @@
 }
 
 .budget-net[data-sign="negative"] {
-    color: var(--mnl-error);
+    color: var(--mnl-error-text);
 }
 
 .budget-net__was {

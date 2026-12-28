@@ -32,6 +32,10 @@
 .gallery-swatch__chip[data-role='warning'] { background-color: var(--mnl-warning); }
 .gallery-swatch__chip[data-role='error'] { background-color: var(--mnl-error); }
 .gallery-swatch__chip[data-role='info'] { background-color: var(--mnl-info); }
+.gallery-swatch__chip[data-role='success-text'] { background-color: var(--mnl-success-text); }
+.gallery-swatch__chip[data-role='warning-text'] { background-color: var(--mnl-warning-text); }
+.gallery-swatch__chip[data-role='error-text'] { background-color: var(--mnl-error-text); }
+.gallery-swatch__chip[data-role='info-text'] { background-color: var(--mnl-info-text); }
 
 .gallery-swatch__chip[data-ctp='rosewater'] { background-color: var(--ctp-rosewater); }
 .gallery-swatch__chip[data-ctp='flamingo'] { background-color: var(--ctp-flamingo); }

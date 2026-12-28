@@ -35,6 +35,16 @@ public static class MoneyFormat
         (amount < 0 ? "−" : string.Empty) + "R\u00a0" + Math.Abs(amount).ToString("N2", Numbers);
 
     /// <summary>
+    /// Formats an amount of rand without cents, for reading at a glance: <c>R 4 300</c>, and a negative as
+    /// <c>−R 600</c>. It rounds what is shown only, so rounded amounts may differ from their rounded total by R1.
+    /// </summary>
+    public static string WholeRand(decimal amount)
+    {
+        decimal rounded = Math.Round(amount, MidpointRounding.AwayFromZero);
+        return (rounded < 0 ? "−" : string.Empty) + "R\u00a0" + Math.Abs(rounded).ToString("N0", Numbers);
+    }
+
+    /// <summary>
     /// Formats the number alone, with grouping and two decimals.
     /// </summary>
     public static string Number(decimal amount) => amount.ToString("N2", Numbers);

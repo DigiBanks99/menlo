@@ -12,7 +12,7 @@
 }
 
 .mnl-form-field__required {
-  color: var(--mnl-error);
+  color: var(--mnl-error-text);
 }
 
 .mnl-form-field__hint {
@@ -23,5 +23,5 @@
 .mnl-form-field__error {
   font-size: var(--mnl-text-sm);
   font-weight: var(--mnl-weight-medium);
-  color: var(--mnl-error);
+  color: var(--mnl-error-text);
 }

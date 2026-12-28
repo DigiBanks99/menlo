@@ -45,15 +45,19 @@
 }
 
 .mnl-text[data-tone='success'] {
-  color: var(--mnl-success);
+  color: var(--mnl-success-text);
 }
 
 .mnl-text[data-tone='warning'] {
-  color: var(--mnl-warning);
+  color: var(--mnl-warning-text);
 }
 
 .mnl-text[data-tone='error'] {
-  color: var(--mnl-error);
+  color: var(--mnl-error-text);
+}
+
+.mnl-text[data-tone='info'] {
+  color: var(--mnl-info-text);
 }
 
 .mnl-text[data-weight='medium'] {
