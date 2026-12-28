@@ -1,8 +1,9 @@
 @inherits MnlComponent
 @*
     One headline figure with its label and, optionally, how it is trending.
+    With a Tone the figure alone takes that status' colour. Use MnlFigureList for several small figures.
 *@
-<div @attributes="Attributes" class="@RootClass("mnl-stat")">
+<div @attributes="Attributes" class="@RootClass("mnl-stat")" data-tone="@(Tone == MnlTone.Neutral ? null : Css.Token(Tone))">
     <p class="mnl-stat__label">@Label</p>
     <p class="mnl-stat__value">@Value</p>
     @if (Trend is not null)
@@ -19,6 +20,10 @@
     /// <summary>The figure, already formatted.</summary>
     [Parameter, EditorRequired]
     public string Value { get; set; } = string.Empty;
+
+    /// <summary>The status that colours the figure: Success, Info, Warning or Error. Neutral is the text colour.</summary>
+    [Parameter]
+    public MnlTone Tone { get; set; } = MnlTone.Neutral;
 
     /// <summary>A short note on the trend, such as "+4.8% vs last month". Null hides the trend.</summary>
     [Parameter]

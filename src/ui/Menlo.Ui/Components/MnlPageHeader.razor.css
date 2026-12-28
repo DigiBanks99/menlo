@@ -10,6 +10,11 @@
   color: var(--mnl-on-accent);
 }
 
+.mnl-page-header__banner[data-tone='success'] { background-image: var(--mnl-gradient-success); }
+.mnl-page-header__banner[data-tone='info'] { background-image: var(--mnl-gradient-info); }
+.mnl-page-header__banner[data-tone='warning'] { background-image: var(--mnl-gradient-warning); }
+.mnl-page-header__banner[data-tone='error'] { background-image: var(--mnl-gradient-error); }
+
 .mnl-page-header__hero {
   display: flex;
   flex-direction: column;

@@ -6,16 +6,16 @@
 @switch (Math.Clamp(Level, 1, 4))
 {
     case 1:
-        <h1 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken">@ChildContent</h1>
+        <h1 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken" data-tone="@ToneToken">@ChildContent</h1>
         break;
     case 2:
-        <h2 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken">@ChildContent</h2>
+        <h2 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken" data-tone="@ToneToken">@ChildContent</h2>
         break;
     case 3:
-        <h3 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken">@ChildContent</h3>
+        <h3 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken" data-tone="@ToneToken">@ChildContent</h3>
         break;
     default:
-        <h4 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken">@ChildContent</h4>
+        <h4 @attributes="Attributes" class="@RootClass("mnl-heading")" data-size="@SizeToken" data-tone="@ToneToken">@ChildContent</h4>
         break;
 }
 
@@ -28,9 +28,15 @@
     [Parameter]
     public MnlTextSize? Size { get; set; }
 
+    /// <summary>The colour. Defaults to that of the surrounding text.</summary>
+    [Parameter]
+    public MnlTextTone Tone { get; set; } = MnlTextTone.Inherit;
+
     /// <summary>The heading text.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    private string? ToneToken => Tone == MnlTextTone.Inherit ? null : Css.Token(Tone);
 
     private string SizeToken => Css.Token(Size ?? Level switch
     {

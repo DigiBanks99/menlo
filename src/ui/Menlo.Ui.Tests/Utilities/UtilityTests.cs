@@ -37,6 +37,18 @@ public sealed class UtilityTests
     }
 
     [Test]
+    [Arguments(4300, "R\u00a04\u00a0300")]
+    [Arguments(-600, "−R\u00a0600")]
+    [Arguments(1234567.5, "R\u00a01\u00a0234\u00a0568")]
+    [Arguments(-1234.5, "−R\u00a01\u00a0235")]
+    [Arguments(-0.4, "R\u00a00")]
+    [Arguments(0, "R\u00a00")]
+    public void GivenAnAmountOfRand_WhenShownWhole_ThenItIsRoundedGroupedAndHasItsMinusBeforeTheR(double amount, string expected)
+    {
+        MoneyFormat.WholeRand((decimal)amount).ShouldBe(expected);
+    }
+
+    [Test]
     public void GivenNoAmount_WhenFormatted_ThenTheFallbackIsUsed()
     {
         MoneyFormat.FormatOrDefault(null, fallback: "Nothing").ShouldBe("Nothing");

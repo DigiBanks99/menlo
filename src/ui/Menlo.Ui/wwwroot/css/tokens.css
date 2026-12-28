@@ -61,11 +61,23 @@
     --mnl-warning: var(--ctp-yellow);
     --mnl-error: var(--ctp-red);
     --mnl-info: var(--ctp-blue);
+    /* Status text: the status colour with its hue kept, moved until it has 4.5:1 on every surface and soft tint.
+       TokenContrastTests checks it. The status colours themselves are for fills, dots and borders. */
+    --mnl-success-text: light-dark(#1b7000, #a6e3a1);
+    --mnl-warning-text: light-dark(#8d5601, #f9e2af);
+    --mnl-error-text: light-dark(#c20032, #ff99b5);
+    --mnl-info-text: light-dark(#0954e2, #8eb9ff);
     --mnl-success-soft: color-mix(in srgb, var(--mnl-success) 18%, transparent);
     --mnl-warning-soft: color-mix(in srgb, var(--mnl-warning) 20%, transparent);
     --mnl-error-soft: color-mix(in srgb, var(--mnl-error) 12%, transparent);
     --mnl-info-soft: color-mix(in srgb, var(--mnl-info) 14%, transparent);
     --mnl-gradient: linear-gradient(135deg, var(--ctp-pink) 0%, var(--ctp-mauve) 56%, var(--ctp-lavender) 100%);
+
+    /* Banner gradients that start from a status. The purple comes late, so the dark text has 4.5:1 wherever it reaches */
+    --mnl-gradient-success: linear-gradient(120deg, color-mix(in srgb, var(--mnl-success) 75%, white) 0%, var(--ctp-lavender) 70%, var(--ctp-mauve) 100%);
+    --mnl-gradient-info: linear-gradient(120deg, color-mix(in srgb, var(--mnl-info) 75%, white) 0%, var(--ctp-lavender) 70%, var(--ctp-mauve) 100%);
+    --mnl-gradient-warning: linear-gradient(120deg, color-mix(in srgb, var(--mnl-warning) 75%, white) 0%, var(--ctp-pink) 55%, var(--ctp-mauve) 100%);
+    --mnl-gradient-error: linear-gradient(120deg, color-mix(in srgb, var(--mnl-error) 75%, white) 0%, var(--ctp-pink) 55%, var(--ctp-mauve) 100%);
 
     /* Chart series, in order */
     --mnl-chart-1: var(--ctp-pink);

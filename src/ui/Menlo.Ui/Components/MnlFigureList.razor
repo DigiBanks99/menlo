@@ -1,0 +1,38 @@
+@inherits MnlComponent
+@*
+    A few names with their amounts: the name on the left, the amount on the right, lined up. Put it in a MnlCard.
+    With a Tone only the amounts take that status' colour, and an amount keeps its minus, so colour is never the only sign.
+    Use MnlStat for one headline figure.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-figure-list")">
+    @if (Title is not null)
+    {
+        <p class="mnl-figure-list__title">@Title</p>
+    }
+    <ul class="mnl-figure-list__rows" role="list" aria-label="@Title">
+        @foreach (MnlFigure figure in Figures)
+        {
+            <li class="mnl-figure-list__row">
+                <span class="mnl-figure-list__name">@figure.Name</span>
+                <span class="mnl-figure-list__amount" data-tone="@ToneOf(figure)">@figure.Amount</span>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>The rows, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlFigure> Figures { get; set; } = [];
+
+    /// <summary>A line above the rows. It also names the list.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>The status that colours the amounts: Success, Info, Warning or Error. Neutral is the text colour.</summary>
+    [Parameter]
+    public MnlTone Tone { get; set; } = MnlTone.Neutral;
+
+    private string? ToneOf(MnlFigure figure) =>
+        (figure.Tone ?? Tone) is var tone && tone == MnlTone.Neutral ? null : Css.Token(tone);
+}

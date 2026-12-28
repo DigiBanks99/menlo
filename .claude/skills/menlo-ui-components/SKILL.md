@@ -19,7 +19,7 @@ Reach for these before writing markup or CSS:
 | Main + side column | `MnlSplit Ratio=` |
 | A heading / body text / section label | `MnlHeading Level Size`, `MnlText Size Tone Weight`, `MnlEyebrow` |
 | A grouped surface | `MnlCard` (`Header`, `Footer`, `Interactive`) |
-| The banner at the top of a page | `MnlPageHeader` (`Hero`, overlap cards as child content) |
+| The banner at the top of a page | `MnlPageHeader` (`Hero`, overlap cards as child content; `Tone` for a banner that says how things are going) |
 | An action | `MnlButton` (`Href` for navigation; one `Primary` per view) |
 | A status | `MnlBadge Tone` |
 | A descriptive label | `MnlTag Tone` |
@@ -30,6 +30,7 @@ Reach for these before writing markup or CSS:
 | An expandable row | `MnlDisclosure` |
 | A drop-down from a trigger (avatar, "more") | `MnlMenu` |
 | Choosing one thing from a short list, outside a form | `MnlPicker` with a `ValueTemplate` and an `ItemTemplate` |
+| A few names with amounts | `MnlFigureList` in a `MnlCard` |
 | A figure | `MnlStat`; a share: `MnlProgress`; a headline %: `MnlRadialChart` |
 | Charts | `MnlBarChart`, `MnlLineChart`, `MnlDonutChart` |
 | A modal task | `MnlPanel` (`Mode=Dialog` for confirmations) |
@@ -52,6 +53,7 @@ Tone carries meaning, not decoration: `Success` good, `Warning` needs attention 
 ## Tokens and styles
 
 - Colours, sizes and shadows come from `wwwroot/css/tokens.css`. Use the **role** tokens (`--mnl-surface`, `--mnl-text`, `--mnl-subtext`, `--mnl-accent`, `--mnl-success`, `--mnl-*-soft`, `--mnl-space-*`, `--mnl-radius-*`). Use `--ctp-*` palette tokens only to define a new role.
+- Text in a status colour uses the `-text` token (`--mnl-error-text`), never the status colour itself, which is for fills and dots and fails the contrast check as text.
 - Controls (buttons, inputs, selects, segmented) and frames (card, disclosure, panel) use `--mnl-border-width` borders in `--mnl-border`; controls and cards use `--mnl-shadow-raised`, the panel `--mnl-shadow-md`. Buttons and the segmented group are pills.
 - Never write a hex value or pixel spacing in a component or page. Add a token first.
 - Light is Catppuccin Latte, dark is Mocha, via `light-dark(latte, mocha)` on each palette token. A new role that differs by theme uses `light-dark()` too. Text on an accent or status fill is `--mnl-on-accent` in both themes.

@@ -17,11 +17,15 @@ Every colour, size and shadow is a CSS custom property in `wwwroot/css/tokens.cs
 | --- | --- |
 | Surfaces | `--mnl-bg`, `--mnl-surface`, `--mnl-surface-alt`, `--mnl-surface-muted`, `--mnl-border`, `--mnl-border-subtle` |
 | Text | `--mnl-text`, `--mnl-subtext`, `--mnl-on-accent` |
-| Accent and status | `--mnl-accent`, `--mnl-accent-strong`, `--mnl-success`, `--mnl-warning`, `--mnl-error`, `--mnl-info`, each with a `-soft` tint; `--mnl-gradient` |
+| Accent and status | `--mnl-accent`, `--mnl-accent-strong`, `--mnl-success`, `--mnl-warning`, `--mnl-error`, `--mnl-info`, each with a `-soft` tint; `--mnl-success-text`, `--mnl-warning-text`, `--mnl-error-text`, `--mnl-info-text`; `--mnl-gradient`, and `--mnl-gradient-success`, `-info`, `-warning` and `-error` |
 | Charts | `--mnl-chart-1` to `--mnl-chart-8` |
 | Type | `--mnl-font`, `--mnl-text-xs` to `--mnl-text-5xl`, `--mnl-weight-*`, `--mnl-leading-*` |
 | Spacing | `--mnl-space-1` to `--mnl-space-16`, a 4px scale |
 | Shape | `--mnl-radius-sm` to `--mnl-radius-full`, `--mnl-border-width` (2px, on controls and frames), `--mnl-shadow-sm`, `--mnl-shadow-md`, `--mnl-shadow-raised` (controls and cards), `--mnl-focus-ring` |
+
+### Status colours and status text
+
+`--mnl-success`, `--mnl-warning`, `--mnl-error` and `--mnl-info` are for fills, dots and borders. Text in a status colour uses the `-text` token of the same status, which keeps the hue and has a contrast of at least 4.5:1 on `--mnl-surface`, `--mnl-bg` and `--mnl-surface-alt`, on its own soft tint and on the accent's. `TokenContrastTests` works this out for both themes. On a page with darker cells, put the tint on `--mnl-surface`, as the budget grid's actuals do.
 
 ### Theme
 
@@ -48,7 +52,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 
 | Component | Use it for |
 | --- | --- |
-| `MnlHeading` | A heading. `Level` sets the element (h1 to h4); `Size` sets how big it looks. |
+| `MnlHeading` | A heading. `Level` sets the element (h1 to h4); `Size` sets how big it looks, and `Tone` its colour. |
 | `MnlText` | Body text with a size, tone and weight. |
 | `MnlEyebrow` | A small uppercase line above a heading. |
 | `MnlIcon` | An icon from `MnlIconName` ([Lucide](https://lucide.dev), inlined as SVG). |
@@ -70,7 +74,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | Component | Use it for |
 | --- | --- |
 | `MnlCard` | A raised surface that groups content, with optional header and footer. |
-| `MnlPageHeader` | The gradient banner at the top of a page. |
+| `MnlPageHeader` | The gradient banner at the top of a page. With a `Tone` the gradient starts from that status' colour. Its dark text is readable up to the purple end, on a phone too. |
 | `MnlPanel` | A modal for a focused task: a form or a confirmation. |
 | `MnlAlert` | A message that stays on the page. |
 | `MnlToastRegion` | Where toasts appear. `MnlDocument` renders it. |
@@ -80,7 +84,8 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlMenu` | A drop-down opened from a trigger, such as the avatar. Built on the native `popover` attribute, so it needs no script: Enter or Space opens it, Escape or a click outside closes it and Escape returns focus to the trigger. `Id` (unique), `Label` (the accessible name), `Trigger` and `ChildContent` hold what it shows. With `LabelsTrigger` off, the trigger's own text names it. |
 | `MnlPicker` | Choosing one thing from a short list: a pill button that opens a menu of links, built on `MnlMenu`. `ValueTemplate` is how the chosen item looks on the button and `ItemTemplate` how each item looks in the menu; the page that writes them styles their markup. `Href` gives an item's address, and `ItemAttributes` and `ButtonAttributes` pass attributes such as `hx-*` and `data-testid` on. A long list scrolls inside the menu, a long name wraps, and the menu stays inside the screen. |
 | `MnlPhotos` | Pictures to look at closely: a tap shows one full screen, with no script (CSS `:target`), and Back closes it. Give it a unique `Id`. |
-| `MnlStat` | One headline figure with its label and trend. |
+| `MnlStat` | One headline figure with its label and trend. `Tone` colours the figure alone. |
+| `MnlFigureList` | A few names with their amounts (`MnlFigure`), lined up, with an optional `Title`. `Tone` colours the amounts, and a row can have its own. |
 | `MnlProgress` | How much of something is used, 0 to 100. |
 
 ### Forms
@@ -111,7 +116,7 @@ Data is `MnlChartSeries` (a name and one value per category) or `MnlChartSlice` 
 
 | Class | What it does |
 | --- | --- |
-| `MoneyFormat` | Formats amounts (`R 12 000.00`); `Rand` shows an amount of rand as the budget does, with a minus before the R (`−R 7 086.00`); it also parses what a person typed, accepting spaces and a decimal comma. |
+| `MoneyFormat` | Formats amounts (`R 12 000.00`); `Rand` shows an amount of rand as the budget does, with a minus before the R (`−R 7 086.00`), and `WholeRand` the same without cents, for reading at a glance (`−R 600`); it also parses what a person typed, accepting spaces and a decimal comma. |
 | `Css` | Joins class names and turns enum values into `data-*` attribute values. |
 | `ChartMath` | Axis ticks, scaling and shares for the charts. |
 | `MnlAssets` | Addresses of the library's static files, with a version suffix. |

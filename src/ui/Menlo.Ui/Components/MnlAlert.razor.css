@@ -13,7 +13,7 @@
 .mnl-alert[data-tone='error'] {
   border-color: color-mix(in srgb, var(--mnl-error) 30%, transparent);
   background-color: var(--mnl-error-soft);
-  color: var(--mnl-error);
+  color: var(--mnl-error-text);
 }
 
 .mnl-alert[data-tone='warning'] {

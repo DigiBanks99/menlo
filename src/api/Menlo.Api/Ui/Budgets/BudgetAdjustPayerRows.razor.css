@@ -18,10 +18,10 @@
     background-color: var(--mnl-error-soft);
     font-size: var(--mnl-text-xs);
     font-weight: var(--mnl-weight-semibold);
-    color: var(--mnl-error);
+    color: var(--mnl-error-text);
 }
 
 .budget-adjust-payers__total[data-on-target='true'] {
     background-color: var(--mnl-success-soft);
-    color: var(--mnl-success);
+    color: var(--mnl-success-text);
 }

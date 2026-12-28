@@ -51,6 +51,31 @@
         </MnlPageHeader>
     </GalleryExample>
 
+    <GalleryExample Id="judgements" Title="Page header, stat and figure list with a tone" OnBackground="true"
+                    Description="A tone colours the start of the banner and the figures, never the labels or the cards. The words say it too. A row of a figure list can have a tone of its own."
+                    Code="@JudgementCode">
+        <MnlStack Gap="MnlGap.Lg">
+            @foreach ((MnlTone tone, string judgement, string expected, string difference, IReadOnlyList<MnlFigure> figures) in Judgements)
+            {
+                <MnlPageHeader Tone="@tone" data-testid="judgement">
+                    <Hero>
+                        <MnlStack Gap="MnlGap.Xs">
+                            <MnlText Size="MnlTextSize.Md" Tone="MnlTextTone.Inherit" Weight="MnlWeight.Semibold">Are we OK this month?</MnlText>
+                            <MnlHeading Level="4" Size="MnlTextSize.Display" data-testid="judgement-text">@judgement</MnlHeading>
+                        </MnlStack>
+                    </Hero>
+                    <ChildContent>
+                        <MnlGrid Columns="MnlGridColumns.Three">
+                            <MnlCard><MnlStat Label="Expected Net" Value="@expected" Tone="@tone" /></MnlCard>
+                            <MnlCard><MnlStat Label="Planned Net" Value="@MoneyFormat.WholeRand(5_000m)" /></MnlCard>
+                            <MnlCard><MnlFigureList Title="@difference" Tone="@tone" Figures="@figures" /></MnlCard>
+                        </MnlGrid>
+                    </ChildContent>
+                </MnlPageHeader>
+            }
+        </MnlStack>
+    </GalleryExample>
+
     <GalleryExample Id="panels" Title="Panels"
                     Description="A modal for a focused task. The server returns the panel as a fragment; it is swapped into the shell's panel host and opens itself. Auto is a bottom sheet on phones; Dialog is for confirmations."
                     Code="@PanelCode">
@@ -230,6 +255,33 @@
             </ChildContent>
         </MnlPageHeader>
         """;
+
+    private const string JudgementCode = """
+        <MnlPageHeader Tone="MnlTone.Warning">
+            <Hero>
+                <MnlHeading Level="2" Size="MnlTextSize.Display">Worse than plan</MnlHeading>
+            </Hero>
+            <ChildContent>
+                <MnlCard>
+                    <MnlStat Label="Expected Net" Value="@MoneyFormat.WholeRand(4_300m)" Tone="MnlTone.Warning" />
+                </MnlCard>
+                <MnlCard>
+                    <MnlFigureList Title="R 700 less than planned" Tone="MnlTone.Warning"
+                                   Figures="@([new("Fuel", "−R 900"), new("Water", "R 200", MnlTone.Neutral)])" />
+                </MnlCard>
+            </ChildContent>
+        </MnlPageHeader>
+        """;
+
+    private static readonly IReadOnlyList<(MnlTone, string, string, string, IReadOnlyList<MnlFigure>)> Judgements =
+    [
+        (MnlTone.Success, "On plan", MoneyFormat.WholeRand(5_000m), "As planned", [new("Every line", MoneyFormat.WholeRand(0m))]),
+        (MnlTone.Info, "Better than plan", MoneyFormat.WholeRand(5_600m), "R 600 more than planned", [new("Side job", MoneyFormat.WholeRand(600m))]),
+        (MnlTone.Warning, "Worse than plan", MoneyFormat.WholeRand(4_300m), "R 700 less than planned",
+            [new("Fuel", MoneyFormat.WholeRand(-900m)), new("Water", MoneyFormat.WholeRand(200m), MnlTone.Neutral)]),
+        (MnlTone.Error, "Well worse than plan", MoneyFormat.WholeRand(-600m), "R 5 600 less than planned",
+            [new("Fuel", MoneyFormat.WholeRand(-600m)), new("Car repairs", MoneyFormat.WholeRand(-5_000m))])
+    ];
 
     private const string PanelCode = """
         @* In the page: ask for the panel and put it in the panel host *@

@@ -256,10 +256,10 @@ a.month-table__toggle:hover {
 }
 
 /* How an amount is doing: its colour, as in the grid's bands */
-.month-table__table td[data-tone="success"] { color: var(--mnl-success); }
-.month-table__table td[data-tone="info"] { color: var(--mnl-info); }
-.month-table__table td[data-tone="warning"] { color: var(--mnl-warning); }
-.month-table__table td[data-tone="error"] { color: var(--mnl-error); }
+.month-table__table td[data-tone="success"] { color: var(--mnl-success-text); }
+.month-table__table td[data-tone="info"] { color: var(--mnl-info-text); }
+.month-table__table td[data-tone="warning"] { color: var(--mnl-warning-text); }
+.month-table__table td[data-tone="error"] { color: var(--mnl-error-text); }
 
 /* The plan standing in for an actual: lighter italic text in a dashed outline, as in the grid */
 .month-table__actual[data-standin="true"] {

@@ -137,7 +137,10 @@ public enum MnlTextTone
     Warning,
 
     /// <summary>An error.</summary>
-    Error
+    Error,
+
+    /// <summary>Informational.</summary>
+    Info
 }
 
 /// <summary>Font weight.</summary>

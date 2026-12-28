@@ -52,5 +52,5 @@
     margin: 0;
     font-size: var(--mnl-text-sm);
     font-weight: var(--mnl-weight-medium);
-    color: var(--mnl-error);
+    color: var(--mnl-error-text);
 }

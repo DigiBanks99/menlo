@@ -20,20 +20,20 @@
 
 .mnl-tag[data-tone='success'] {
   background-color: var(--mnl-success-soft);
-  color: var(--mnl-success);
+  color: var(--mnl-success-text);
 }
 
 .mnl-tag[data-tone='warning'] {
   background-color: var(--mnl-warning-soft);
-  color: var(--mnl-warning);
+  color: var(--mnl-warning-text);
 }
 
 .mnl-tag[data-tone='error'] {
   background-color: var(--mnl-error-soft);
-  color: var(--mnl-error);
+  color: var(--mnl-error-text);
 }
 
 .mnl-tag[data-tone='info'] {
   background-color: var(--mnl-info-soft);
-  color: var(--mnl-info);
+  color: var(--mnl-info-text);
 }
