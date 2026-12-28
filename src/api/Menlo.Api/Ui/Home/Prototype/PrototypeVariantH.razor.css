@@ -74,3 +74,10 @@
     .h-row { grid-template-columns: auto minmax(0, 1fr); }
     .h-row__act { grid-column: 1 / -1; }
 }
+
+/* H1 paints the judged blocks, H2 only their amounts. Planned Net is what they are judged against, so it stays neutral. */
+.h-figures[data-paint='blocks'] .h-judged ::deep .mnl-card { background: color-mix(in srgb, var(--tone) 24%, var(--mnl-surface)); border-color: var(--tone); }
+.h-figures[data-paint='blocks'] .h-judged ::deep .mnl-stat__label,
+.h-figures[data-paint='blocks'] .h-why__label { color: var(--mnl-text); }
+.h-figures[data-paint='amounts'] .h-judged ::deep .mnl-stat__value,
+.h-figures[data-paint='amounts'] .h-why strong { color: color-mix(in srgb, var(--tone) 75%, var(--mnl-text)); }

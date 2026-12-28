@@ -15,7 +15,9 @@
     </div>
 
     <nav class="proto-switcher" aria-label="Prototype variants">
+        <a href="@Model.Query.Step(-1)" aria-label="Previous variant">←</a>
         <strong>@Model.Query.Variant: @Model.Query.VariantName</strong>
+        <a href="@Model.Query.Step(1)" aria-label="Next variant">→</a>
         <span class="proto-switcher__states">
             @foreach ((string key, string name) in ProtoHomeQuery.States)
             {

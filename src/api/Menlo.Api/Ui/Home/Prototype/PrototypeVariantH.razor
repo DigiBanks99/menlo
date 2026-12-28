@@ -30,10 +30,10 @@
         <p>Are we OK this month?</p>
         <h2>@Model.Net.Judgement</h2>
     </div>
-    <div class="h-figures">
-        <MnlCard><MnlStat Label="Expected Net" Value="@Model.Net.Expected" /></MnlCard>
+    <div class="h-figures" data-tone="@Model.Net.Tone" data-paint="@(Model.Query.Variant == "H2" ? "amounts" : "blocks")">
+        <div class="h-judged"><MnlCard><MnlStat Label="Expected Net" Value="@Model.Net.Expected" /></MnlCard></div>
         <MnlCard><MnlStat Label="Planned Net" Value="@Model.Net.Planned" /></MnlCard>
-        <div class="h-figures__why">
+        <div class="h-figures__why h-judged">
             <MnlCard>
                 <p class="h-why__label">@Model.Net.Difference</p>
                 <ul class="h-why">

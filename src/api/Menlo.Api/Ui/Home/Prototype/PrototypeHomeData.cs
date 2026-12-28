@@ -10,7 +10,7 @@ public sealed record ProtoHomeQuery(string Variant, string View, string State, i
 {
     public const string Path = "/home/prototype";
 
-    public static readonly (string Key, string Name)[] Variants = [("H", "Gradient, pill menu, task panel")];
+    public static readonly (string Key, string Name)[] Variants = [("H1", "Coloured blocks"), ("H2", "Coloured amounts")];
     public static readonly (string Key, string Name)[] Views = [("household", "Household"), ("a", "Member A"), ("b", "Member B")];
     public static readonly (string Key, string Name)[] States = [("over", "Over plan"), ("ok", "On plan"), ("clear", "Nothing to do"), ("none", "No budget")];
 
