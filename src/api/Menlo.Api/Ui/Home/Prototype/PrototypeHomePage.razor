@@ -1,4 +1,4 @@
-@* PROTOTYPE (#1169): the host of the three Home variants and the floating switcher. Throwaway. *@
+@* PROTOTYPE (#1169): the host of the Home prototype and the floating switcher. Throwaway. *@
 <AppPage Page="Page" Title="Home prototype">
     <div class="proto-home">
         @if (!Model.HasBudget)
@@ -8,24 +8,14 @@
                 <MnlButton Href="/budgets">Create the 2026 budget</MnlButton>
             </MnlEmptyState>
         }
-        else if (Model.Query.Variant == "E")
-        {
-            <PrototypeVariantE Model="Model" />
-        }
-        else if (Model.Query.Variant == "F")
-        {
-            <PrototypeVariantF Model="Model" />
-        }
         else
         {
-            <PrototypeVariantD Model="Model" />
+            <PrototypeVariantG Model="Model" />
         }
     </div>
 
     <nav class="proto-switcher" aria-label="Prototype variants">
-        <a href="@Model.Query.Step(-1)" aria-label="Previous variant">←</a>
         <strong>@Model.Query.Variant: @Model.Query.VariantName</strong>
-        <a href="@Model.Query.Step(1)" aria-label="Next variant">→</a>
         <span class="proto-switcher__states">
             @foreach ((string key, string name) in ProtoHomeQuery.States)
             {

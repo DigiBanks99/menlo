@@ -6,21 +6,21 @@ namespace Menlo.Api.Ui.Home.Prototype;
 // PROTOTYPE (#1169), round 2: made-up data. "Today" is 15 July 2026.
 
 /// <summary>The page's state in the URL: the variant, whose Net, which made-up situation, and variant F's open item.</summary>
-public sealed record ProtoHomeQuery(string Variant, string View, string State, int Item)
+public sealed record ProtoHomeQuery(string Variant, string View, string State, int Item, bool All)
 {
     public const string Path = "/home/prototype";
 
-    public static readonly (string Key, string Name)[] Variants = [("D", "Tabs and triage"), ("E", "Loud to quiet"), ("F", "One at a time")];
+    public static readonly (string Key, string Name)[] Variants = [("G", "Dropdown, one at a time, see all")];
     public static readonly (string Key, string Name)[] Views = [("household", "Household"), ("a", "Member A"), ("b", "Member B")];
     public static readonly (string Key, string Name)[] States = [("over", "Over plan"), ("ok", "On plan"), ("clear", "Nothing to do"), ("none", "No budget")];
 
-    public static ProtoHomeQuery From(string? variant, string? view, string? state, int item) =>
-        new(Known(Variants, variant), Known(Views, view), Known(States, state), item);
+    public static ProtoHomeQuery From(string? variant, string? view, string? state, int item, bool all) =>
+        new(Known(Variants, variant), Known(Views, view), Known(States, state), item, all);
 
     public string VariantName => Variants.First(v => v.Key == Variant).Name;
 
-    public string Url(string? variant = null, string? view = null, string? state = null, int? item = null) =>
-        $"{Path}?variant={variant ?? Variant}&view={view ?? View}&state={state ?? State}&item={item ?? Item}";
+    public string Url(string? variant = null, string? view = null, string? state = null, int? item = null, bool? all = null) =>
+        $"{Path}?variant={variant ?? Variant}&view={view ?? View}&state={state ?? State}&item={item ?? Item}&all={((all ?? All) ? "true" : "false")}";
 
     public string Step(int by)
     {
@@ -55,6 +55,8 @@ public sealed record ProtoItem(string Level, MnlIconName Icon, string Title, str
 /// <summary>The prototype's view model.</summary>
 public sealed record ProtoHome(ProtoHomeQuery Query, bool HasBudget, IReadOnlyList<ProtoWho> Who, IReadOnlyList<ProtoItem> Items)
 {
+    public IReadOnlyList<MnlOption> ViewOptions => [.. ProtoHomeQuery.Views.Select(v => new MnlOption(v.Key, v.Name))];
+
     public ProtoNet Net => Who.First(w => w.Selected).Net;
 
     public IReadOnlyList<ProtoItem> Problems => [.. Items.Where(i => i.Level == "problem")];

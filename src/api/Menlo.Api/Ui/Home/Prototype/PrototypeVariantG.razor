@@ -1,0 +1,85 @@
+@* PROTOTYPE (#1169), G: a plain coloured card with a dropdown for the person, then the actions: one at a time, worst first, or all in a list (?all=true). *@
+<section class="g-card" data-tone="@Model.Net.Tone">
+    <form action="@ProtoHomeQuery.Path" method="get" hx-get="@ProtoHomeQuery.Path" hx-trigger="change" hx-target="body" hx-push-url="true">
+        <input type="hidden" name="state" value="@Model.Query.State" />
+        <input type="hidden" name="all" value="@(Model.Query.All ? "true" : "false")" />
+        <input type="hidden" name="item" value="@Model.Query.Item" />
+        <MnlSelect Name="view" Value="@Model.Query.View" Options="Model.ViewOptions" aria-label="Whose budget" />
+    </form>
+    <div>
+        <h1>@Model.Net.Judgement</h1>
+        <p>July 2026, 16 days left</p>
+    </div>
+    <dl>
+        <div><dt>Expected Net</dt><dd>@Model.Net.Expected</dd></div>
+        <div><dt>Planned Net</dt><dd>@Model.Net.Planned</dd></div>
+    </dl>
+</section>
+
+@if (Model.Items.Count == 0)
+{
+    <section class="f-focus" data-level="done">
+        <MnlIcon Name="MnlIconName.CircleCheck" Size="MnlSize.Lg" />
+        <h2>@Model.Headline</h2>
+    </section>
+}
+else if (Model.Query.All)
+{
+    <section class="d-list">
+        <div class="d-head">
+            <h2>@Model.Headline</h2>
+            <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@Model.Query.Url(all: false)">One at a time</MnlButton>
+        </div>
+        @foreach (ProtoItem row in Model.Items)
+        {
+            <div class="d-row" data-level="@row.Level">
+                <span class="d-row__icon"><MnlIcon Name="@(row.Level == "problem" ? MnlIconName.TriangleAlert : row.Icon)" /></span>
+                <div class="d-row__text">
+                    @if (row.Level != "nice")
+                    {
+                        <span class="d-row__level">@ProtoHome.LevelName(row.Level)</span>
+                    }
+                    <strong>@row.Title</strong>
+                    <span>@row.Consequence</span>
+                </div>
+                <ProtoAction Item="row" />
+            </div>
+        }
+    </section>
+}
+else
+{
+    ProtoItem item = Model.Items[Model.Current - 1];
+    <section class="f-focus" data-level="@item.Level">
+        <nav class="f-marks" aria-label="Items, worst first">
+            @for (int i = 1; i <= Model.Items.Count; i++)
+            {
+                <a href="@Model.Query.Url(item: i)" data-level="@Model.Items[i - 1].Level" aria-label="@($"{i}: {Model.Items[i - 1].Title}")" aria-current="@(i == Model.Current ? "true" : null)"></a>
+            }
+            <span>@Model.Current of @Model.Items.Count</span>
+            <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Href="@Model.Query.Url(all: true)">See all</MnlButton>
+        </nav>
+        <div class="f-item">
+            <span class="f-item__level">@if (item.Level == "problem") {<MnlIcon Name="MnlIconName.TriangleAlert" />} @ProtoHome.LevelName(item.Level)</span>
+            <h2>@item.Title</h2>
+            <p>@item.Consequence</p>
+            <ProtoAction Item="item" Big="true" />
+        </div>
+        <div class="f-next">
+            @if (Model.Current < Model.Items.Count)
+            {
+                <span>Next: @Model.Items[Model.Current].Title</span>
+                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@Model.Query.Url(item: Model.Current + 1)">Skip</MnlButton>
+            }
+            else
+            {
+                <span>That was the last one.</span>
+                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@Model.Query.Url(item: 1)">Back to the first</MnlButton>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public ProtoHome Model { get; set; } = null!;
+}
