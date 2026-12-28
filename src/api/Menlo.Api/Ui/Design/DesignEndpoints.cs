@@ -18,6 +18,7 @@ internal static class DesignEndpoints
         design.MapGet("/", (HttpContext context) => Render.Page<DesignPage>(context));
         design.MapGet("/panel", Panel);
         design.MapPost("/toast", Toast);
+        design.MapGet("/tasks", Tasks);
 
         return app;
     }
@@ -31,6 +32,16 @@ internal static class DesignEndpoints
             ["Mode"] = string.Equals(mode, "dialog", StringComparison.OrdinalIgnoreCase)
                 ? MnlPanelMode.Dialog
                 : MnlPanelMode.Auto
+        });
+
+    private static RazorComponentResult<GalleryTasksExample> Tasks(int task = 1, bool all = false, string? done = null, bool focus = false) =>
+        new(new Dictionary<string, object?>
+        {
+            ["Url"] = "/design/tasks",
+            ["Task"] = task,
+            ["All"] = all,
+            ["Done"] = done ?? string.Empty,
+            ["Focus"] = focus
         });
 
     private static IResult Toast(HttpContext context, string? tone = null) =>

@@ -1,0 +1,153 @@
+@inherits MnlComponent
+@*
+    What there is to do, in the order the page gives it: one task at a time with the rest beside it, or all of them in a
+    list, or a message that there is nothing. The page sorts the tasks, names their levels, and fills in the buttons.
+    Which task is open and whether all are shown live in the address, so the panel keeps no state and needs no script.
+    After a task was done, render the panel with FocusTitle: the button that had focus is gone, and focus must not land
+    on the next task's button. On every other link, focus stays on the control that was used.
+    Use a list of MnlListItem for things that aren't to do.
+*@
+<section @attributes="Attributes" id="@Id" class="@RootClass("mnl-task-panel")" aria-labelledby="@TitleId">
+    <header class="mnl-task-panel__header">
+        <h2 id="@TitleId" class="mnl-task-panel__title" tabindex="-1" autofocus="@FocusTitle" data-testid="mnl-task-panel-title">@Title</h2>
+        @if (Tasks.Count > 1)
+        {
+            string url = IsList ? TaskHref(Position) : AllHref;
+            <MnlButton id="@($"{Id}-switch")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary"
+                       Icon="@(IsList ? MnlIconName.ChevronLeft : MnlIconName.ListChecks)" Href="@url"
+                       data-testid="mnl-task-panel-switch" @attributes="LinkAttributes?.Invoke(url)">@(IsList ? "One at a time" : "See all")</MnlButton>
+        }
+    </header>
+
+    @if (Tasks.Count == 0)
+    {
+        <p class="mnl-task-panel__done" data-testid="mnl-task-panel-done"><MnlIcon Name="MnlIconName.CircleCheck" /> @DoneMessage</p>
+    }
+    else if (IsList)
+    {
+        <ul class="mnl-task-panel__rows" role="list" aria-labelledby="@TitleId">
+            @foreach (MnlTask task in Tasks)
+            {
+                <li>
+                    <MnlListItem Tone="task.Tone" data-testid="mnl-task-panel-row">
+                        <Leading><MnlIconChip Icon="task.Icon" Tone="task.Tone" /></Leading>
+                        <ChildContent>
+                            <span class="mnl-task-panel__level">@task.Level</span>
+                            <h3 class="mnl-task-panel__task">@task.Title</h3>
+                            <span class="mnl-task-panel__text">@task.Text</span>
+                        </ChildContent>
+                        <Trailing><div class="mnl-task-panel__buttons">@Buttons(task)</div></Trailing>
+                    </MnlListItem>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        MnlTask open = Tasks[Position - 1];
+        <div class="mnl-task-panel__split" data-alone="@Css.Flag(Tasks.Count == 1)">
+            <div class="mnl-task-panel__open" data-tone="@Css.Token(open.Tone)" data-testid="mnl-task-panel-open">
+                @if (Tasks.Count > 1)
+                {
+                    <div class="mnl-task-panel__progress">
+                        <nav class="mnl-task-panel__marks" aria-label="Tasks" data-testid="mnl-task-panel-marks">
+                            @for (int i = 1; i <= Tasks.Count; i++)
+                            {
+                                string url = TaskHref(i);
+                                <a @attributes="LinkAttributes?.Invoke(url)" id="@($"{Id}-mark-{i}")" class="mnl-task-panel__mark" href="@url"
+                                   data-tone="@Css.Token(Tasks[i - 1].Tone)" aria-label="@($"{i}: {Tasks[i - 1].Title}")"
+                                   aria-current="@CurrentAt(i)"></a>
+                            }
+                        </nav>
+                        <span class="mnl-task-panel__count" data-testid="mnl-task-panel-count">@Position of @Tasks.Count</span>
+                    </div>
+                }
+                <div class="mnl-task-panel__about">
+                    <span class="mnl-task-panel__level">@open.Level</span>
+                    <h3 class="mnl-task-panel__task" data-open="true">@open.Title</h3>
+                    <p class="mnl-task-panel__text" data-open="true">@open.Text</p>
+                </div>
+                <div class="mnl-task-panel__foot">
+                    <div class="mnl-task-panel__buttons">@Buttons(open)</div>
+                    @if (Tasks.Count > 1)
+                    {
+                        bool last = Position == Tasks.Count;
+                        string url = TaskHref(last ? 1 : Position + 1);
+                        <MnlButton id="@($"{Id}-next")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@url"
+                                   data-testid="mnl-task-panel-next" @attributes="LinkAttributes?.Invoke(url)">@(last ? "Start again" : "Skip")</MnlButton>
+                    }
+                </div>
+            </div>
+            @if (Tasks.Count > 1)
+            {
+                <ol class="mnl-task-panel__queue" role="list" aria-label="All tasks" data-testid="mnl-task-panel-queue">
+                    @for (int i = 1; i <= Tasks.Count; i++)
+                    {
+                        MnlTask queued = Tasks[i - 1];
+                        string url = TaskHref(i);
+                        <li>
+                            <a @attributes="LinkAttributes?.Invoke(url)" id="@($"{Id}-task-{i}")" class="mnl-task-panel__link" href="@url" aria-current="@CurrentAt(i)">
+                                <MnlIconChip Icon="queued.Icon" Tone="queued.Tone" />
+                                <span class="mnl-task-panel__name">@queued.Title</span>
+                            </a>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>The panel's id. Its links' ids follow from it, so it must be unique in the page and stay the same between swaps.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>What matters most, such as "2 problems to deal with".</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The tasks, in the order to show them.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlTask> Tasks { get; set; } = [];
+
+    /// <summary>The position of the open task, from 1. Below 1 is the first task, and past the end is the last.</summary>
+    [Parameter]
+    public int Current { get; set; } = 1;
+
+    /// <summary>Whether every task is listed, instead of one at a time. A single task is always shown on its own.</summary>
+    [Parameter]
+    public bool ShowAll { get; set; }
+
+    /// <summary>Gives the address that opens the task at a position, from 1.</summary>
+    [Parameter, EditorRequired]
+    public Func<int, string> TaskHref { get; set; } = _ => string.Empty;
+
+    /// <summary>The address that lists every task.</summary>
+    [Parameter, EditorRequired]
+    public string AllHref { get; set; } = string.Empty;
+
+    /// <summary>A task's buttons, the main one first. They get equal widths and line up, two to a row.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment<MnlTask> Buttons { get; set; } = default!;
+
+    /// <summary>Extra attributes for each of the panel's own links, given its address, such as <c>hx-*</c> to swap a region.</summary>
+    [Parameter]
+    public Func<string, IReadOnlyDictionary<string, object>>? LinkAttributes { get; set; }
+
+    /// <summary>What to say when there are no tasks.</summary>
+    [Parameter]
+    public string DoneMessage { get; set; } = "You're up to date.";
+
+    /// <summary>Whether the title takes focus when the panel arrives in the page. Set it only after a task was done.</summary>
+    [Parameter]
+    public bool FocusTitle { get; set; }
+
+    private string TitleId => $"{Id}-title";
+
+    private bool IsList => ShowAll && Tasks.Count > 1;
+
+    private int Position => Math.Clamp(Current, 1, Math.Max(1, Tasks.Count));
+
+    private string? CurrentAt(int position) => position == Position ? "true" : null;
+}

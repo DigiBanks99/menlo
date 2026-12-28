@@ -24,9 +24,11 @@ Reach for these before writing markup or CSS:
 | A status | `MnlBadge Tone` |
 | A descriptive label | `MnlTag Tone` |
 | A coloured dot beside the text it belongs to | `MnlDot Tone` |
+| An icon that says what kind of thing a row is | `MnlIconChip Icon Tone` |
 | A message that stays | `MnlAlert`; one that goes: a toast from the server |
 | Nothing to show | `MnlEmptyState` |
-| A row in a list | `MnlListItem` (`Leading`, `Trailing`) |
+| A row in a list | `MnlListItem` (`Leading`, `Trailing`, `Tone` for a soft wash) |
+| Things to do, worst first | `MnlTaskPanel`; the page sorts the tasks, fills in `Buttons`, and sets `FocusTitle` only after a task was done |
 | An expandable row | `MnlDisclosure` |
 | A drop-down from a trigger (avatar, "more") | `MnlMenu` |
 | Choosing one thing from a short list, outside a form | `MnlPicker` with a `ValueTemplate` and an `ItemTemplate` |

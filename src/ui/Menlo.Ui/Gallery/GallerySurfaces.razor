@@ -76,6 +76,31 @@
         </MnlStack>
     </GalleryExample>
 
+    <GalleryExample Id="task-panel" Title="Task panel" OnBackground="true"
+                    Description="What there is to do, one task at a time with the rest beside it, or all of them in a list. The page sorts the tasks and fills in their buttons. This one is live: skip, see all, and do a task. After a task is done the title takes focus."
+                    Code="@TaskPanelCode">
+        <GalleryTasksExample Url="@TasksUrl" />
+    </GalleryExample>
+
+    <GalleryExample Id="task-panel-states" Title="Task panel: the other states" OnBackground="true"
+                    Description="Every task, the last task, a single task, and nothing to do.">
+        <MnlStack Gap="MnlGap.Lg">
+            @foreach ((string id, string title, IReadOnlyList<MnlTask> tasks, int current, bool all) in TaskPanels)
+            {
+                <MnlTaskPanel Id="@id" Title="@title" Tasks="@tasks" Current="@current" ShowAll="@all"
+                              TaskHref="@(_ => "#task-panel-states")" AllHref="#task-panel-states" data-testid="@id">
+                    <Buttons Context="task">
+                        <MnlButton Size="MnlSize.Sm" Variant="@(task.Tone == MnlTone.Error ? MnlButtonVariant.Primary : MnlButtonVariant.Secondary)">@(task.Icon == MnlIconName.Lightbulb ? "See suggestion" : "Check")</MnlButton>
+                        @if (task.Icon == MnlIconName.Lightbulb)
+                        {
+                            <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary">Dismiss</MnlButton>
+                        }
+                    </Buttons>
+                </MnlTaskPanel>
+            }
+        </MnlStack>
+    </GalleryExample>
+
     <GalleryExample Id="panels" Title="Panels"
                     Description="A modal for a focused task. The server returns the panel as a fragment; it is swapped into the shell's panel host and opens itself. Auto is a bottom sheet on phones; Dialog is for confirmations."
                     Code="@PanelCode">
@@ -113,10 +138,24 @@
         </MnlEmptyState>
     </GalleryExample>
 
-    <GalleryExample Id="list-items" Title="List items"
-                    Description="A row with optional leading and trailing content. With Href the whole row is a link."
+    <GalleryExample Id="list-items" Title="List items and icon chips"
+                    Description="A row with optional leading and trailing content. With Href the whole row is a link, and with a Tone a soft wash of its colour comes in from the left. An icon chip says what kind of thing the row is."
                     Code="@ListCode">
         <ul>
+            <li>
+                <MnlListItem Tone="MnlTone.Warning">
+                    <Leading><MnlIconChip Icon="MnlIconName.Calendar" Tone="MnlTone.Warning" /></Leading>
+                    <ChildContent>
+                        <MnlText Weight="MnlWeight.Semibold">Car service (soon)</MnlText>
+                    </ChildContent>
+                    <Trailing>
+                        <MnlIconChip Icon="MnlIconName.Wallet" />
+                        <MnlIconChip Icon="MnlIconName.Check" Tone="MnlTone.Success" />
+                        <MnlIconChip Icon="MnlIconName.Info" Tone="MnlTone.Info" />
+                        <MnlIconChip Icon="MnlIconName.CircleAlert" Tone="MnlTone.Error" />
+                    </Trailing>
+                </MnlListItem>
+            </li>
             <li>
                 <MnlListItem>
                     <Leading><MnlIcon Name="MnlIconName.Wallet" /></Leading>
@@ -281,6 +320,28 @@
             [new("Fuel", MoneyFormat.WholeRand(-900m)), new("Water", MoneyFormat.WholeRand(200m), MnlTone.Neutral)]),
         (MnlTone.Error, "Well worse than plan", MoneyFormat.WholeRand(-600m), "R 5 600 less than planned",
             [new("Fuel", MoneyFormat.WholeRand(-600m)), new("Car repairs", MoneyFormat.WholeRand(-5_000m))])
+    ];
+
+    /// <summary>The address of an endpoint that returns a GalleryTasksExample fragment.</summary>
+    [Parameter, EditorRequired]
+    public string TasksUrl { get; set; } = string.Empty;
+
+    private const string TaskPanelCode = """
+        <MnlTaskPanel Id="tasks" Title="2 problems to deal with" Tasks="@tasks" Current="@open" ShowAll="@all"
+                      TaskHref="@(n => $"/?task={n}")" AllHref="/?all=true"
+                      LinkAttributes="@(url => Region.GoTo(url))" FocusTitle="@taskWasDone">
+            <Buttons Context="task">
+                <MnlButton Size="MnlSize.Sm" Href="@UrlOf(task.Id)">Check</MnlButton>
+            </Buttons>
+        </MnlTaskPanel>
+        """;
+
+    private static readonly IReadOnlyList<(string, string, IReadOnlyList<MnlTask>, int, bool)> TaskPanels =
+    [
+        ("tasks-all", "2 problems to deal with", GalleryTasksExample.Samples, 1, true),
+        ("tasks-last", "2 problems to deal with", GalleryTasksExample.Samples, 6, false),
+        ("tasks-single", "Nothing urgent", [GalleryTasksExample.Samples[5]], 1, false),
+        ("tasks-none", "Nothing needs your attention", [], 1, false)
     ];
 
     private const string PanelCode = """

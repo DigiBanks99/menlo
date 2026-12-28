@@ -1,0 +1,18 @@
+@inherits MnlComponent
+@*
+    An icon in a soft round fill, before the text it belongs to: a row in a list, a task. The fill takes the Tone's colour.
+    The icon is decoration, so the text beside it must say the same. Use MnlDot for a colour without a kind.
+*@
+<span @attributes="Attributes" class="@RootClass("mnl-icon-chip")" data-tone="@Css.Token(Tone)">
+    <MnlIcon Name="Icon" Size="MnlSize.Sm" />
+</span>
+
+@code {
+    /// <summary>Which icon to draw.</summary>
+    [Parameter, EditorRequired]
+    public MnlIconName Icon { get; set; }
+
+    /// <summary>What the colour means.</summary>
+    [Parameter]
+    public MnlTone Tone { get; set; } = MnlTone.Neutral;
+}
