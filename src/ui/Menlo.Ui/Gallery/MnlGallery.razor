@@ -21,7 +21,7 @@
     <div class="gallery__content">
         <GalleryFoundations />
         <GalleryActions ToastUrl="@ToastUrl" />
-        <GallerySurfaces PanelUrl="@PanelUrl" ToastUrl="@ToastUrl" />
+        <GallerySurfaces PanelUrl="@PanelUrl" ToastUrl="@ToastUrl" TasksUrl="@TasksUrl" />
         <GalleryForms />
         <GalleryLayout />
         <GalleryCharts />
@@ -36,4 +36,10 @@
     /// <summary>The address of an endpoint that answers a POST with a toast event. It takes an optional ?tone=error.</summary>
     [Parameter, EditorRequired]
     public string ToastUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The address of an endpoint that returns a GalleryTasksExample fragment. It takes ?task=, ?all=, ?done= and ?focus=.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string TasksUrl { get; set; } = string.Empty;
 }

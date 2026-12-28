@@ -1,0 +1,224 @@
+/* The frame is a card's */
+.mnl-task-panel {
+  /* Small text. On a tint the usual subtext colour is too faint, so there it is closer to the text's. */
+  --mnl-quiet: var(--mnl-subtext);
+
+  min-width: 0;
+  overflow: hidden;
+  border: var(--mnl-border-width) solid var(--mnl-border);
+  border-radius: var(--mnl-radius-xl);
+  background-color: var(--mnl-surface);
+  box-shadow: var(--mnl-shadow-raised);
+  color: var(--mnl-text);
+}
+
+.mnl-task-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mnl-space-3);
+  padding: var(--mnl-space-3) var(--mnl-space-4);
+  border-bottom: 1px solid var(--mnl-border-subtle);
+}
+
+.mnl-task-panel__title {
+  min-width: 0;
+  border-radius: var(--mnl-radius-sm);
+  font-size: var(--mnl-text-lg);
+  font-weight: var(--mnl-weight-semibold);
+  line-height: var(--mnl-leading-normal);
+}
+
+.mnl-task-panel__done {
+  display: flex;
+  align-items: center;
+  gap: var(--mnl-space-2);
+  padding: var(--mnl-space-5) var(--mnl-space-4);
+  color: var(--mnl-subtext);
+}
+
+/* One type scale for every level: the colour carries the level, never the size */
+.mnl-task-panel__level {
+  font-size: var(--mnl-text-xs);
+  font-weight: var(--mnl-weight-semibold);
+  color: var(--mnl-quiet);
+}
+
+.mnl-task-panel__open:is([data-tone='warning'], [data-tone='error']),
+.mnl-task-panel__rows ::deep .mnl-list-item[data-tone] {
+  --mnl-quiet: color-mix(in srgb, var(--mnl-text) 80%, var(--mnl-subtext));
+}
+
+.mnl-task-panel__task {
+  font-size: var(--mnl-text-md);
+  font-weight: var(--mnl-weight-semibold);
+  line-height: var(--mnl-leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.mnl-task-panel__task[data-open] {
+  margin-block: var(--mnl-space-1);
+  font-size: var(--mnl-text-2xl);
+  line-height: var(--mnl-leading-tight);
+}
+
+.mnl-task-panel__text {
+  font-size: var(--mnl-text-sm);
+  color: var(--mnl-quiet);
+  overflow-wrap: anywhere;
+}
+
+.mnl-task-panel__text[data-open] {
+  font-size: var(--mnl-text-md);
+}
+
+/* Two equal columns even for one button, so the first buttons of all rows share one edge. The panel owns this wrapper,
+   because scoped styles don't reach the root of a component in the page's template. */
+.mnl-task-panel__buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 10.5rem);
+  gap: var(--mnl-space-2);
+}
+
+.mnl-task-panel__buttons ::deep .mnl-button {
+  width: 100%;
+}
+
+.mnl-task-panel__rows > li:last-child ::deep .mnl-list-item {
+  border-bottom: none;
+}
+
+.mnl-task-panel__open {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--mnl-space-5);
+  min-width: 0;
+  min-height: 17rem;
+  padding: var(--mnl-space-5) var(--mnl-space-4);
+}
+
+.mnl-task-panel__split[data-alone] .mnl-task-panel__open {
+  grid-template-rows: 1fr auto;
+  min-height: 0;
+}
+
+.mnl-task-panel__open[data-tone='warning'] {
+  background-image: linear-gradient(135deg, var(--mnl-warning-soft), transparent 80%);
+}
+
+.mnl-task-panel__open[data-tone='error'] {
+  background-image: linear-gradient(135deg, var(--mnl-error-soft), transparent 80%);
+}
+
+.mnl-task-panel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mnl-space-2);
+}
+
+.mnl-task-panel__progress {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mnl-space-3);
+}
+
+.mnl-task-panel__marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mnl-space-2);
+  min-width: 0;
+}
+
+/* The mark is slim, and the link around it is tall enough to hit */
+.mnl-task-panel__mark {
+  --mnl-mark: var(--mnl-subtext);
+
+  display: grid;
+  align-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--mnl-radius-sm);
+}
+
+.mnl-task-panel__mark::before {
+  height: 0.6rem;
+  border-radius: var(--mnl-radius-full);
+  background-color: var(--mnl-mark);
+  opacity: 0.45;
+  content: '';
+}
+
+.mnl-task-panel__mark[data-tone='warning'] { --mnl-mark: var(--mnl-warning); }
+.mnl-task-panel__mark[data-tone='error'] { --mnl-mark: var(--mnl-error); }
+
+.mnl-task-panel__mark[aria-current] {
+  width: 3rem;
+}
+
+.mnl-task-panel__mark[aria-current]::before {
+  opacity: 1;
+}
+
+.mnl-task-panel__count {
+  font-size: var(--mnl-text-sm);
+  line-height: 1.5rem;
+  white-space: nowrap;
+  color: var(--mnl-quiet);
+}
+
+/* On a narrow screen See all does this list's job */
+.mnl-task-panel__queue {
+  display: none;
+}
+
+.mnl-task-panel__link {
+  display: flex;
+  align-items: center;
+  gap: var(--mnl-space-3);
+  padding: var(--mnl-space-2);
+  border-radius: var(--mnl-radius-md);
+  font-size: var(--mnl-text-sm);
+  text-decoration: none;
+  color: var(--mnl-text);
+}
+
+.mnl-task-panel__link:hover {
+  background-color: var(--mnl-surface-alt);
+}
+
+.mnl-task-panel__link[aria-current] {
+  background-color: var(--mnl-accent-soft);
+  font-weight: var(--mnl-weight-semibold);
+}
+
+.mnl-task-panel__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 39.99rem) {
+  .mnl-task-panel__buttons {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .mnl-task-panel__rows ::deep .mnl-list-item__trailing {
+    width: 100%;
+  }
+}
+
+@media (min-width: 64rem) {
+  .mnl-task-panel__split:not([data-alone]) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .mnl-task-panel__queue {
+    display: block;
+    padding: var(--mnl-space-2);
+    border-inline-start: 1px solid var(--mnl-border-subtle);
+  }
+}

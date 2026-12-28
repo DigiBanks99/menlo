@@ -12,6 +12,12 @@
   transition: background-color var(--mnl-duration);
 }
 
+.mnl-list-item[data-tone='accent'] { background-image: linear-gradient(90deg, var(--mnl-accent-soft), transparent 70%); }
+.mnl-list-item[data-tone='success'] { background-image: linear-gradient(90deg, var(--mnl-success-soft), transparent 70%); }
+.mnl-list-item[data-tone='info'] { background-image: linear-gradient(90deg, var(--mnl-info-soft), transparent 70%); }
+.mnl-list-item[data-tone='warning'] { background-image: linear-gradient(90deg, var(--mnl-warning-soft), transparent 70%); }
+.mnl-list-item[data-tone='error'] { background-image: linear-gradient(90deg, var(--mnl-error-soft), transparent 70%); }
+
 .mnl-list-item[data-interactive]:hover {
   background-color: var(--mnl-surface-alt);
 }

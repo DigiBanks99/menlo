@@ -1,7 +1,7 @@
 @inherits MnlComponent
 @*
     A row in a list: optional leading content, a body, optional trailing content (actions or figures).
-    With Href the whole row is a link.
+    With Href the whole row is a link. With a Tone a soft wash of its colour comes in from the left.
 *@
 @if (Href is not null)
 {
@@ -10,13 +10,15 @@
        href="@Href"
        data-interactive="true"
        data-selected="@Css.Flag(Selected)"
+       data-tone="@ToneToken"
        aria-current="@(Selected ? "page" : null)">@Content</a>
 }
 else
 {
     <div @attributes="Attributes"
          class="@RootClass("mnl-list-item")"
-         data-selected="@Css.Flag(Selected)">@Content</div>
+         data-selected="@Css.Flag(Selected)"
+         data-tone="@ToneToken">@Content</div>
 }
 
 @code {
@@ -27,6 +29,10 @@ else
     /// <summary>Whether the row is the current selection.</summary>
     [Parameter]
     public bool Selected { get; set; }
+
+    /// <summary>The status of the row. Neutral adds nothing. Say it in the row's text too.</summary>
+    [Parameter]
+    public MnlTone Tone { get; set; } = MnlTone.Neutral;
 
     /// <summary>Content before the body: an icon, an emoji, a toggle.</summary>
     [Parameter]
@@ -40,15 +46,17 @@ else
     [Parameter]
     public RenderFragment? Trailing { get; set; }
 
+    private string? ToneToken => Tone == MnlTone.Neutral ? null : Css.Token(Tone);
+
     private RenderFragment Content => @<text>
         @if (Leading is not null)
         {
-            <span class="mnl-list-item__leading">@Leading</span>
+            <div class="mnl-list-item__leading">@Leading</div>
         }
-        <span class="mnl-list-item__body">@ChildContent</span>
+        <div class="mnl-list-item__body">@ChildContent</div>
         @if (Trailing is not null)
         {
-            <span class="mnl-list-item__trailing">@Trailing</span>
+            <div class="mnl-list-item__trailing">@Trailing</div>
         }
     </text>;
 }

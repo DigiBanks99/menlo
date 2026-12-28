@@ -10,7 +10,8 @@ public sealed class GalleryTests
     private static readonly Dictionary<string, object?> Parameters = new()
     {
         ["PanelUrl"] = "/design/panel",
-        ["ToastUrl"] = "/design/toast"
+        ["ToastUrl"] = "/design/toast",
+        ["TasksUrl"] = "/design/tasks"
     };
 
     [Test]

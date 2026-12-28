@@ -1,0 +1,70 @@
+@*
+    A live task panel for the gallery: its links and its Done buttons load this component again, with what is left in the
+    address. A host serves it at the address it gives the gallery.
+*@
+<div id="@Id">
+    <MnlTaskPanel Id="@($"{Id}-panel")"
+                  Title="@(Left.Count switch { 0 => "Nothing needs your attention", 1 => "1 thing to do", _ => $"{Left.Count} things to do" })"
+                  Tasks="@Left"
+                  Current="@Task"
+                  ShowAll="@All"
+                  TaskHref="@(position => Address(position, false, Done))"
+                  AllHref="@Address(1, true, Done)"
+                  LinkAttributes="@Swap"
+                  FocusTitle="@Focus"
+                  data-testid="@Id">
+        <Buttons Context="task">
+            <MnlButton Size="MnlSize.Sm" Variant="@(task.Tone == MnlTone.Error ? MnlButtonVariant.Primary : MnlButtonVariant.Secondary)"
+                       data-testid="task-done" @attributes="@Swap(Address(Left.IndexOf(task) + 1, All, $"{Done}{task.Id}") + "&focus=true")">Done</MnlButton>
+            @if (task.Icon == MnlIconName.Lightbulb)
+            {
+                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Href="#task-panel">Read more</MnlButton>
+            }
+        </Buttons>
+    </MnlTaskPanel>
+</div>
+
+@code {
+    /// <summary>The address this component is served at.</summary>
+    [Parameter, EditorRequired]
+    public string Url { get; set; } = string.Empty;
+
+    /// <summary>The position of the open task.</summary>
+    [Parameter]
+    public int Task { get; set; } = 1;
+
+    /// <summary>Whether every task is listed.</summary>
+    [Parameter]
+    public bool All { get; set; }
+
+    /// <summary>The ids of the tasks that were done, one letter each.</summary>
+    [Parameter]
+    public string Done { get; set; } = string.Empty;
+
+    /// <summary>Whether the title takes focus, after a task was done.</summary>
+    [Parameter]
+    public bool Focus { get; set; }
+
+    private const string Id = "gallery-tasks";
+
+    internal static readonly IReadOnlyList<MnlTask> Samples =
+    [
+        new("a", MnlTone.Error, "Problem", MnlIconName.Receipt, "A receipt from May is still unchecked", "It isn't in the figures yet."),
+        new("b", MnlTone.Error, "Problem", MnlIconName.Lightbulb, "Plan Fuel R 600 higher", "At this rate every month ends about R 600 short."),
+        new("c", MnlTone.Warning, "Do soon", MnlIconName.Calendar, "Did \"Tenant moves in\" happen in June?", "The plan already counts it."),
+        new("d", MnlTone.Warning, "Do soon", MnlIconName.ListChecks, "Finish June's statement", "6 rows aren't in the figures yet."),
+        new("e", MnlTone.Neutral, "When you have time", MnlIconName.Receipt, "2 receipts to check", "They aren't in the figures yet."),
+        new("f", MnlTone.Neutral, "When you have time", MnlIconName.Lightbulb, "Plan Water R 100 lower", "Under plan 3 months in a row.")
+    ];
+
+    private List<MnlTask> Left => [.. Samples.Where(task => !Done.Contains(task.Id, StringComparison.Ordinal))];
+
+    private string Address(int position, bool all, string done) => $"{Url}?task={position}&all={(all ? "true" : "false")}&done={done}";
+
+    private static Dictionary<string, object> Swap(string url) => new()
+    {
+        ["hx-get"] = url,
+        ["hx-target"] = $"#{Id}",
+        ["hx-swap"] = "outerHTML"
+    };
+}

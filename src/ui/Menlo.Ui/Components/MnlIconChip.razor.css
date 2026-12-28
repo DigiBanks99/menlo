@@ -1,0 +1,35 @@
+.mnl-icon-chip {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--mnl-radius-full);
+  background-color: var(--mnl-surface-alt);
+  color: var(--mnl-subtext);
+}
+
+.mnl-icon-chip[data-tone='accent'] {
+  background-color: var(--mnl-accent-soft);
+  color: var(--mnl-accent-strong);
+}
+
+.mnl-icon-chip[data-tone='success'] {
+  background-color: var(--mnl-success-soft);
+  color: var(--mnl-success-text);
+}
+
+.mnl-icon-chip[data-tone='info'] {
+  background-color: var(--mnl-info-soft);
+  color: var(--mnl-info-text);
+}
+
+.mnl-icon-chip[data-tone='warning'] {
+  background-color: var(--mnl-warning-soft);
+  color: var(--mnl-warning-text);
+}
+
+.mnl-icon-chip[data-tone='error'] {
+  background-color: var(--mnl-error-soft);
+  color: var(--mnl-error-text);
+}
