@@ -4,6 +4,7 @@ using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Design;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Home;
+using Menlo.Api.Ui.Home.Prototype;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Api.Ui.SignIn;
@@ -62,6 +63,7 @@ internal static class UiEndpoints
         if (DesignEndpoints.IsEnabled(app))
         {
             ui.MapDesignGallery();
+            ui.MapHomePrototype();
         }
 
         // Unknown API routes and well-known probes get a bare 404, not a page

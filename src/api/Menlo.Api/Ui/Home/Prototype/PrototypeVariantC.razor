@@ -1,0 +1,46 @@
+@* PROTOTYPE (#1169), C "Counts board": a full-width band for the Net with the picker in it, then one fixed tile per kind with its count. Quiet kinds stay visible. *@
+<section class="band" data-tone="@Net.Tone.ToString().ToLowerInvariant()">
+    <div class="band__who">
+        <MnlMenu Id="proto-who" Label="Whose budget">
+            <Trigger><span class="band__trigger">@Model.Query.ViewName <MnlIcon Name="MnlIconName.ChevronDown" Size="MnlSize.Sm" /></span></Trigger>
+            <ChildContent>
+                <div class="band__menu">
+                    @foreach (MnlSegment view in Model.ViewSegments)
+                    {
+                        <a href="@view.Href" aria-current="@(view.Value == Model.Query.View ? "true" : null)">@view.Label</a>
+                    }
+                </div>
+            </ChildContent>
+        </MnlMenu>
+        <span>@Model.Month, @Model.DaysLeft</span>
+    </div>
+    <h1 class="band__judgement">@Net.Judgement</h1>
+    <dl class="band__figures">
+        <div><dt>Expected Net</dt><dd>@Net.Expected</dd></div>
+        <div><dt>Planned Net</dt><dd>@Net.Planned</dd></div>
+    </dl>
+</section>
+
+<div class="board">
+    @foreach (ProtoKind kind in Model.Kinds)
+    {
+        <details class="tile" data-quiet="@(kind.Items.Count == 0 ? "true" : "false")">
+            <summary>
+                <span class="tile__top"><MnlIcon Name="kind.Icon" /><span class="tile__count">@kind.Count</span></span>
+                <strong>@kind.Name</strong>
+                <span class="tile__first">@(kind.Items.Count == 0 ? kind.Quiet : kind.Items[0].Title)</span>
+            </summary>
+            <ul>
+                @foreach (ProtoItem item in kind.Items)
+                {
+                    <li><a href="@item.Go">@item.Title</a><span>@item.Detail</span></li>
+                }
+            </ul>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProtoHome Model { get; set; } = null!;
+    [Parameter, EditorRequired] public ProtoNet Net { get; set; } = null!;
+}

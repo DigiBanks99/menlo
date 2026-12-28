@@ -1,0 +1,41 @@
+@* PROTOTYPE (#1169): the host of the three Home variants and the floating switcher. Throwaway. *@
+<AppPage Page="Page" Title="Home prototype">
+    <div class="proto-home">
+        @if (Model.Net is null)
+        {
+            <MnlHeading Level="1" Size="MnlTextSize.Xxxl">@Model.Month</MnlHeading>
+            <MnlEmptyState Title="There is no budget for 2026" Message="Home shows how the month is going once the year has a budget." Bordered="true">
+                <MnlButton Href="/budgets">Create the 2026 budget</MnlButton>
+            </MnlEmptyState>
+        }
+        else if (Model.Query.Variant == "B")
+        {
+            <PrototypeVariantB Model="Model" Net="Model.Net" />
+        }
+        else if (Model.Query.Variant == "C")
+        {
+            <PrototypeVariantC Model="Model" Net="Model.Net" />
+        }
+        else
+        {
+            <PrototypeVariantA Model="Model" Net="Model.Net" />
+        }
+    </div>
+
+    <nav class="proto-switcher" aria-label="Prototype variants">
+        <a href="@Model.Query.Step(-1)" aria-label="Previous variant">←</a>
+        <strong>@Model.Query.Variant: @Model.Query.VariantName</strong>
+        <a href="@Model.Query.Step(1)" aria-label="Next variant">→</a>
+        <span class="proto-switcher__states">
+            @foreach ((string key, string name) in ProtoHomeQuery.States)
+            {
+                <a href="@Model.Query.Url(state: key)" aria-current="@(key == Model.Query.State ? "true" : null)">@name</a>
+            }
+        </span>
+    </nav>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired] public PageContext Page { get; set; } = null!;
+    [Parameter, EditorRequired] public ProtoHome Model { get; set; } = null!;
+}
