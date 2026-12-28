@@ -1,5 +1,8 @@
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Receipts;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using System.ClientModel.Primitives;
 
 namespace Menlo.Api.Tests.Statements;
 
@@ -13,9 +16,10 @@ internal static class StatementHosts
 
     /// <summary>
     /// Creates the host with no statements or receipts in the database: the pages count them together, so tests that use
-    /// either run one at a time. A test that puts statements there first keeps them.
+    /// either run one at a time. A test that puts statements there first keeps them. With a
+    /// model, the worker that suggests lines runs against it, and polls quickly.
     /// </summary>
-    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false)
+    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null)
     {
         if (!keepStatements)
         {
@@ -26,7 +30,13 @@ internal static class StatementHosts
             truncate.ExecuteNonQuery();
         }
 
-        Dictionary<string, string?> settings = new() { ["Features:Budget"] = budgetEnabled ? "true" : "false" };
+        Dictionary<string, string?> settings = new()
+        {
+            ["Features:Budget"] = budgetEnabled ? "true" : "false",
+            ["Menlo:AI:MappingTimeout"] = (mappingTimeout ?? TimeSpan.FromMilliseconds(500)).ToString("c"),
+            ["Menlo:Statements:Suggesting:PollInterval"] = "00:00:00.05",
+            ["Menlo:Statements:Suggesting:RetryInterval"] = "00:00:00.2"
+        };
         foreach ((int index, string password) in (passwords ?? Passwords).Index())
         {
             settings[$"Menlo:Statements:Passwords:{index}"] = password;
@@ -38,6 +48,15 @@ internal static class StatementHosts
             SkipMigration = true,
             UseRealUserProvisioning = true,
             UserRoles = ["Menlo.User"],
+            RunStatementSuggestionWorker = model is not null,
+            UseMockAiServices = model is null,
+            ConfigureTestServices = services =>
+            {
+                if (model is not null)
+                {
+                    services.AddSingleton<PipelineTransport>(new HttpClientPipelineTransport(new HttpClient(model)));
+                }
+            },
             ConfigurationOverrides = settings
         };
     }

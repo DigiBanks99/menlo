@@ -15,6 +15,8 @@ namespace Menlo.Lib.Statements.Entities;
 /// </summary>
 public sealed class Statement : IAggregateRoot<StatementId>, IAuditable
 {
+    private const int MaxSuggestionTimeouts = 2;
+
     private readonly List<StatementRow> _rows = [];
 
     private Statement(StatementId id, UserId memberId, StatementLayout layout, UserId uploadedBy, DateTimeOffset uploadedAt)
@@ -52,6 +54,12 @@ public sealed class Statement : IAggregateRoot<StatementId>, IAuditable
     /// refused.
     /// </summary>
     public int Version { get; private set; }
+
+    /// <summary>Gets where the agent is with suggesting lines for its new merchants.</summary>
+    public StatementSuggestions Suggestions { get; private set; }
+
+    /// <summary>Gets how many times in a row the model ran out of time while suggesting lines.</summary>
+    public int SuggestionTimeouts { get; private set; }
 
     /// <summary>Gets whether the days it covers are known, and so its rows have dates.</summary>
     public bool HasPeriod => FirstDay is not null && LastDay is not null;
@@ -201,6 +209,8 @@ public sealed class Statement : IAggregateRoot<StatementId>, IAuditable
         }
 
         again.ForEach(row => row.SetAside(false));
+        Suggestions = StatementSuggestions.Waiting;
+        SuggestionTimeouts = 0;
         Version++;
     }
 
@@ -243,6 +253,42 @@ public sealed class Statement : IAggregateRoot<StatementId>, IAuditable
     /// <param name="position">The row's place on the statement.</param>
     public UnitResult<StatementError> ConfirmNotAPayment(int position) =>
         Change(position, row => row.Confirm(StatementRowDecision.NotAPayment, null, null));
+
+    /// <summary>
+    /// Keeps the lines the agent suggests on the rows it was asked about, except where the member has chosen since. The
+    /// version stays, because a suggestion never changes a choice: a save the member makes meanwhile still goes through.
+    /// Needs the rows loaded.
+    /// </summary>
+    /// <param name="lines">The line for each row asked about, by its place, or null where the agent wasn't sure.</param>
+    public void Suggest(IReadOnlyDictionary<int, LineId?> lines)
+    {
+        foreach (StatementRow row in _rows)
+        {
+            if (lines.TryGetValue(row.Position, out LineId? line))
+            {
+                row.Suggest(line);
+            }
+        }
+
+        SuggestionTimeouts = 0;
+    }
+
+    /// <summary>
+    /// Records that the agent has nothing more to be asked about.
+    /// </summary>
+    public void FinishSuggesting() => Suggestions = StatementSuggestions.Done;
+
+    /// <summary>
+    /// Records that the model ran out of time. It is asked once more, and the second time in a row ends it.
+    /// </summary>
+    public void TimeOutSuggesting()
+    {
+        SuggestionTimeouts++;
+        if (SuggestionTimeouts >= MaxSuggestionTimeouts)
+        {
+            Suggestions = StatementSuggestions.Failed;
+        }
+    }
 
     private UnitResult<StatementError> Change(int position, Func<StatementRow, UnitResult<StatementError>> change)
     {

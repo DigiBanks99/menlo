@@ -1196,6 +1196,16 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("member_id");
 
+                    b.Property<int>("SuggestionTimeouts")
+                        .HasColumnType("integer")
+                        .HasColumnName("suggestion_timeouts");
+
+                    b.Property<string>("Suggestions")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("suggestions");
+
                     b.Property<DateTimeOffset>("UploadedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("uploaded_at");
@@ -1314,11 +1324,19 @@ namespace Menlo.Application.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("payment_id");
 
+                    b.Property<Guid?>("SuggestedLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_line_id");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("text");
+
+                    b.Property<bool>("WasAskedAbout")
+                        .HasColumnType("boolean")
+                        .HasColumnName("was_asked_about");
 
                     b.HasKey("StatementId", "Position")
                         .HasName("pk_statement_rows");

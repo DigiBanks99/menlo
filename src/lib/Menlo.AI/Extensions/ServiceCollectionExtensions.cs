@@ -109,6 +109,7 @@ public static class ServiceCollectionExtensions
             builder.Services.AddScoped<IVisionService, VisionService>();
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
             builder.Services.AddScoped<IReceiptItemMapper, ReceiptItemMapper>();
+            builder.Services.AddScoped<IMerchantMapper, MerchantMapper>();
             builder.Services.AddScoped<AnalysisAgent>();
             builder.Services.AddScoped<ProposalAgent>();
 

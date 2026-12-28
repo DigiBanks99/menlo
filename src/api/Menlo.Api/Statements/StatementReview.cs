@@ -28,7 +28,10 @@ public enum StatementChoiceSource
     OwnAccounts,
 
     /// <summary>It is what the merchant's last row or payment was.</summary>
-    Earlier
+    Earlier,
+
+    /// <summary>The agent suggests its line, because the merchant is new.</summary>
+    Suggested
 }
 
 /// <summary>
@@ -64,6 +67,12 @@ public sealed record StatementRowReview(
         _ => true
     };
 
+    /// <summary>Whether nothing is known about the row's merchant and the agent hasn't been asked about it.</summary>
+    public bool IsNewMerchant => Source == StatementChoiceSource.Nothing
+        && Matches.Count == 0
+        && Choice is StatementRowChoice.Payment
+        && Row is { WasAskedAbout: false, Merchant: { IsEmpty: false } };
+
     /// <summary>Whether a member has to look at the row: it isn't ready, or its balance doesn't follow.</summary>
     public bool NeedsAttention => !Row.IsDecided && (!IsReady || Row.BalanceFollows == false);
 }
@@ -77,6 +86,9 @@ public sealed record StatementReview(Statement Statement, IReadOnlyList<Statemen
 {
     /// <summary>How many payments confirming records.</summary>
     public int ToRecord => Rows.Count(row => row.IsReady && row.Choice is StatementRowChoice.Payment);
+
+    /// <summary>How many of those are on a line the agent suggested and the member hasn't touched.</summary>
+    public int Suggested => Rows.Count(row => row is { IsReady: true, Source: StatementChoiceSource.Suggested });
 
     /// <summary>How many rows confirming matches with a payment that is already there.</summary>
     public int ToMatch => Rows.Count(row => row.Choice is StatementRowChoice.SameAs);

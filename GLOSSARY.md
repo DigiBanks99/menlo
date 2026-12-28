@@ -237,7 +237,7 @@ What one household member's FNB cheque account or credit card statement says hap
 _Avoid_: Bank import, transaction file
 
 **Statement row**:
-One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only. A member decides each row: it becomes a payment, it is the same as one typed in by hand, or it is not a payment. A row that another statement already brought in is set aside.
+One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only. A member decides each row: it becomes a payment, it is the same as one typed in by hand, or it is not a payment. For a merchant the household hasn't decided about before, the agent may suggest a line, which counts only once a member confirms it. A row that another statement already brought in is set aside.
 _Avoid_: Transaction, entry, payment
 
 **Merchant key**:

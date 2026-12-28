@@ -1,0 +1,14 @@
+@*
+    Says whether the agent is still looking for lines. While it is, this asks for what is new each time the server says
+    something changed, and swaps itself for the answer.
+*@
+@if (Model is { } model)
+{
+    <p id="statement-suggesting" class="statement-suggesting" role="status" data-testid="statement-suggesting"
+       @attributes="model.Url is { } url ? StatementRegion.Suggestions(url) : null">@model.Text</p>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public StatementSuggestingModel? Model { get; set; }
+}

@@ -1,4 +1,5 @@
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Receipts;
 using Menlo.Api.Tests.Statements;
 using Microsoft.Playwright;
 using System.Text.RegularExpressions;
@@ -113,5 +114,73 @@ public sealed class StatementsBrowserTests(PostgresApiFixture fixture, BrowserFi
             await Expect(page.GetByTestId("statement-confirm")).ToContainTextAsync("Record 2 payments, leave out 1");
             await Expect(page.GetByTestId("statement-left")).ToHaveCountAsync(0);
         }
+    }
+
+    [Test]
+    public async Task ConfirmGoesAheadOfTheSearchForSuggestions()
+    {
+        ScriptedModel model = new(_ => ScriptedModel.Says("{}"))
+        {
+            Suggests = async (_, _, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return await ScriptedModel.Says("{}");
+            }
+        };
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        string url = await home.UploadAsync(home.Cheque().Row("02 Mar", "Corner Shop", "250.00").Row("03 Mar", "Bakery", "60.00"));
+        await using AppSession app = await browser.StartAsync(
+            StatementHosts.Create(fixture, keepStatements: true, model: model, mappingTimeout: TimeSpan.FromMinutes(5)));
+        IPage page = app.Page;
+        await page.GotoAsync(url);
+        await page.GetByTestId("statement-row").Nth(1).GetByTestId("statement-row-quick").ClickAsync();
+        await Expect(page.GetByTestId("statement-confirm")).ToHaveTextAsync("Leave out 1");
+        TaskCompletionSource searching = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync(new Regex("/suggestions"), _ => searching.TrySetResult());
+
+        await searching.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await page.GetByTestId("statement-confirm").ClickAsync();
+
+        await Expect(page.GetByTestId("statement-done")).ToBeVisibleAsync();
+        app.CspViolations.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task SuggestedLinesAppearWhileTheMemberWorks()
+    {
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ScriptedModel model = new(_ => ScriptedModel.Says("{}"))
+        {
+            Suggests = async (_, _, cancellationToken) =>
+            {
+                await answer.Task.WaitAsync(cancellationToken);
+                return await ScriptedModel.Says("""{ "merchants": [ { "merchant": 1, "line": "L1" }, { "merchant": 2, "line": "L1" } ] }""");
+            }
+        };
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        string url = await home.UploadAsync(home.Cheque().Row("02 Mar", "Corner Shop", "250.00").Row("03 Mar", "Bakery", "60.00"));
+        await using AppSession app = await browser.StartAsync(
+            StatementHosts.Create(fixture, keepStatements: true, model: model, mappingTimeout: TimeSpan.FromSeconds(30)));
+        IPage page = app.Page;
+        ILocator rows = page.GetByTestId("statement-row");
+
+        await page.GotoAsync(url);
+        await Expect(page.GetByTestId("statement-suggesting")).ToBeVisibleAsync();
+        await rows.Nth(1).GetByTestId("statement-row-change").ClickAsync();
+        ILocator note = page.GetByTestId("statement-row-note-input");
+        await note.FillAsync("Birthday cake");
+        answer.SetResult();
+
+        await Expect(rows.Nth(0).GetByTestId("statement-row-suggested")).ToBeVisibleAsync();
+        await Expect(rows.Nth(0).GetByTestId("statement-row-line")).ToHaveValueAsync($"line:{home.Groceries}");
+        await Expect(page.GetByTestId("statement-suggesting")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("statement-confirm")).ToHaveTextAsync("Record 2 payments, including 2 suggested lines");
+        await Expect(note).ToHaveValueAsync("Birthday cake", new() { Timeout = 1000 });
+        await rows.Nth(0).GetByTestId("statement-row-line").SelectOptionAsync($"line:{home.Transport}");
+        await Expect(page.GetByTestId("statement-confirm")).ToHaveTextAsync("Record 2 payments, including 1 suggested line");
+        await Expect(rows.Nth(0).GetByTestId("statement-row-suggested")).ToHaveCountAsync(0);
+
+        app.CspViolations.ShouldBeEmpty();
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 }

@@ -67,6 +67,12 @@ public sealed class StatementRowEntityTypeConfiguration : IEntityTypeConfigurati
         builder.Property(r => r.Note)
             .HasMaxLength(Payment.MaxNoteLength);
 
+        // No foreign key: a suggested line that was removed is left out when the statement is shown
+        builder.Property(r => r.SuggestedLineId);
+
+        builder.Property(r => r.WasAskedAbout)
+            .IsRequired();
+
         // No foreign key: the row keeps its decision when the payment is removed later
         builder.Property(r => r.PaymentId);
 

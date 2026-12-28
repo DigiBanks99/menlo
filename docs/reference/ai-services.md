@@ -2,7 +2,7 @@
 
 `Menlo.AI` gives the API a chat service, a vision service and a decision-model chat client, all backed by a local llama.cpp `llama-server` through its OpenAI-compatible API. It uses Microsoft Agent Framework (`Microsoft.Agents.AI`) and `Microsoft.Extensions.AI`. Why llama.cpp and Agent Framework, and not Ollama and Semantic Kernel, is in [ADR-006](../decisions/adr-006-llamacpp-and-agent-framework.md).
 
-The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`. The other caller is the `/api/ai/health` endpoint.
+The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`, and the statement suggestion worker (see [Statements](statements.md#suggested-lines)) calls the chat model through `IMerchantMapper`. The `/api/ai/health` endpoint calls the chat service.
 
 ## How a call flows
 
@@ -34,6 +34,7 @@ flowchart LR
 | `IModelGate` → `ModelGate`                   | Singleton | The gate every model call goes through                                                         |
 | `IModelProbe` → `ModelProbe`                 | Singleton | Asks llama-server for `/models` with the key and a 3 s patience; logs why when it is offline   |
 | `IReceiptReader` → `ReceiptReader`           | Scoped    | Reads a slip's photos into a `ReceiptReading`                                                  |
+| `IMerchantMapper` → `MerchantMapper`         | Scoped    | Suggests a budget line for each merchant on a bank statement                                   |
 | `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 | `ProposalAgent`                              | Scoped    | The budget agent's candidates: an agent over the chat client with the proposal tools           |
 
@@ -56,6 +57,7 @@ Settings bind from `Menlo:AI` (`AiSettings`) and are validated on start.
 | `Menlo:AI:ApiKey`         | none         | The server's `--api-key`. When blank, the client sends `no-key`, which llama.cpp ignores unless it has a key |
 | `Menlo:AI:EnableThinking` | `false`      | When false, each request sends `chat_template_kwargs.enable_thinking = false`                           |
 | `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the production VM                 |
+| `Menlo:AI:MappingTimeout` | 3 minutes    | Positive, at most one day. How long one call that maps receipt items or merchants onto budget lines may take once it is through the gate |
 | `Menlo:AI:AnalysisTimeout` | 10 minutes  | Positive, at most one day. How long the analysis agent's whole run may take once it is through the gate |
 | `Menlo:AI:AnalysisMaxIterations` | 12    | From 1 to 100. How many times the analysis agent may go back to the model after tool calls in one run   |
 | `Menlo:AI:ProposalTimeout` | 10 minutes  | Positive, at most one day. How long the proposal agent's whole run may take once it is through the gate |
@@ -102,6 +104,14 @@ A photo can take minutes on CPU, so run vision calls as background work, not ins
 - A reply that isn't JSON, or holds nothing, reads as an empty `ReceiptReading`; the receipt then couldn't be read.
 - A timeout throws `TimeoutException`; any other exception means the model couldn't be reached or answered. Nothing is logged.
 
+## The merchant mapper
+
+`IMerchantMapper.MapAsync(merchants, lines, cancellationToken)` suggests a budget line for each of at most 20 merchants, in one chat call. The prompt and the JSON schema are in `MerchantMapper`.
+
+- The prompt holds the merchants' descriptions and the lines' names with their category paths, and nothing else about the household. Lines have short keys (`L1`), and the schema allows only the keys offered or `unsorted`.
+- `unsorted`, a merchant the reply leaves out, a key that wasn't offered and a reply that isn't JSON all come back as no line.
+- It fails as the receipt reader does: `TimeoutException` after `MappingTimeout`, and any other exception when the model couldn't be reached. Nothing is logged.
+
 ## `/api/ai/health`
 
 `GET /api/ai/health` sends a fixed prompt through `IChatService`. Like every `/api` route it needs a signed-in user.
@@ -132,7 +142,7 @@ Production starts no model server. The API container uses host networking and ca
 
 ## Tests
 
-- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe` and `ReceiptReader` over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
+- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe`, `ReceiptReader` and the mappers over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
 - `TestWebApplicationFactory` replaces `IChatService` and `IVisionService` with substitutes unless `UseMockAiServices = false`.
 - `AiLiveTests` (`Menlo.Api.Tests`) and `VisionLiveTests` (`Menlo.AI.Tests`) call a real `llama-server`. They're skipped unless `MENLO_AI_LIVE_ENDPOINT` is set to its base URL including `/v1`, for example the Aspire `llama` resource's URL, so CI never needs a model. The vision test can take minutes on CPU.
 
