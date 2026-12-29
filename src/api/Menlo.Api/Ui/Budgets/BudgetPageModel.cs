@@ -471,7 +471,7 @@ public sealed record BudgetPageModel(
             BudgetCategoryFormModel.Blank(query.Year, categories),
             working is null ? null : BudgetWorkBannerModel.For(query.Year, working),
             BudgetPreviewBannerModel.For(query.Year, plan?.Proposals, switchedOn),
-            month is null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), view is null ? gridRows : BudgetViewGrid.WithoutUnsorted(gridRows), query, view is null ? null : picker?.Current.Name),
+            month is null ? null : BudgetMonthTableModel.For(month, (query with { Month = null }).Url(), gridRows, query, view is null ? null : picker?.Current.Name),
             picker,
             query.Who is null ? null : whoModel.Notice,
             view is not null && query.RentalUnitView is not null ? BudgetTaxYearModel.For(query, taxYear) : null,

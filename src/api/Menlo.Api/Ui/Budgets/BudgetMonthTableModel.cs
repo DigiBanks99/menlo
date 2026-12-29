@@ -192,7 +192,7 @@ public sealed record BudgetMonthTableModel(
             }
         }
 
-        if (row.HasUnsorted && row.UnsortedAmounts is { } months)
+        if (row.UnsortedAmounts is { } months)
         {
             // An earlier month's unsorted payments count to date, also when this month has none
             decimal? unsorted = months[table.Month - 1];
