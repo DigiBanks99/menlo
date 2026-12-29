@@ -544,10 +544,11 @@ On the budget page:
 ### Personal and household views
 
 - `GET /api/budgets/{year}/views/members/{userId}` reads a member's **personal view** and `GET /api/budgets/{year}/views/household` the **household view**. A year with no budget, or a member who hasn't signed in, answers 404. Every signed-in member can read every view. `BudgetViewHandlers` does the work, and `BudgetView` (Menlo.Lib) works the figures out on each read; nothing is stored.
-- A personal view has the member's `payslips` (each with its lines, `taxableIncome` and `netPay` for months 1 to 12), the other `lines` (income not on a payslip, then expenses) and `totals`: income, expenses and net, planned and actual, for months 1 to 12, in rand.
+- A personal view has the member's `payslips` (each with its lines, `taxableIncome` and `netPay` for months 1 to 12), the other `lines` (income not on a payslip, then expenses) and `totals`: income, expenses and net, planned and actual, for months 1 to 12, in rand. Its `unsorted` list gives what is unsorted on each category that has any, as `income` and `expenses` (less refunds) for months 1 to 12, with `null` in a month with none.
 - **Plan** is the line's plan times the member's share in that month, from `Line.PayersFor`, so a dated who-pays change moves the share from its month. **Actuals** are what the member made or received: the payment's member, not the line's payers. When nothing is recorded on a line in a month, the plan stands in, shared by the payer split; an unsorted split on the line's category turns that off (the month's actual is `null`) and counts by its kind in the member's totals: income, or an expense.
 - A payslip belongs to its owner, and its lines are the owner's at 100%. A payslip line other than net pay takes its plan as its actual. Only net pay takes payments and counts as income: a payslip's gross lines never count in totals.
 - The household view is the sum of every member's personal view, members being everyone who has signed in, plus anyone a payer, payslip owner or payment names. Its `members` list gives each member's `name` ("Member" for one who hasn't signed in), `netPlanned` and `netActual` for the view picker. A personal view has no `members`.
+- The budget page's year grid counts a view's `unsorted` in the category's row, its section's total and the Net row, so the grid's net is the view's. A member's grid counts only what that member paid or received, the household's everyone's, and a rental unit's nothing unsorted.
 
 #### Previewing proposals in the views
 

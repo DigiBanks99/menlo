@@ -305,7 +305,8 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
             view.Totals.StoredIncomePlanned,
             view.Totals.StoredExpensesPlanned,
             view.Totals.StoredNetPlanned),
-        members);
+        members,
+        [.. view.Unsorted.Select(unsorted => new ViewUnsortedDto(unsorted.CategoryId.Value, unsorted.Income, unsorted.Expenses))]);
 
     private static ViewLineDto ToDto(ViewLine line) => new(
         line.LineId.Value,

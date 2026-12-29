@@ -96,6 +96,16 @@ public sealed record MemberNetDto(
     IReadOnlyList<decimal>? StoredNetPlanned = null);
 
 /// <summary>
+/// What is unsorted on a category in a personal or household view.
+/// </summary>
+/// <param name="CategoryId">The lowest-level category the payments are on.</param>
+/// <param name="Income">The unsorted income in each month, January first, in rand; <see langword="null"/> in a month
+/// with none.</param>
+/// <param name="Expenses">The unsorted expenses less refunds in each month, January first, in rand;
+/// <see langword="null"/> in a month with none.</param>
+public sealed record ViewUnsortedDto(Guid CategoryId, IReadOnlyList<decimal?> Income, IReadOnlyList<decimal?> Expenses);
+
+/// <summary>
 /// A personal or household view of a budget year.
 /// </summary>
 /// <param name="Year">The calendar year.</param>
@@ -104,13 +114,15 @@ public sealed record MemberNetDto(
 /// <param name="Lines">The other lines: income not on a payslip, then expenses.</param>
 /// <param name="Totals">The view's totals and net in each month.</param>
 /// <param name="Members">Each member's net, in the household view; <see langword="null"/> in a personal view.</param>
+/// <param name="Unsorted">What is unsorted on each category that has any, which the totals count.</param>
 public sealed record BudgetViewDto(
     int Year,
     Guid? MemberId,
     IReadOnlyList<ViewPayslipDto> Payslips,
     IReadOnlyList<ViewLineDto> Lines,
     ViewTotalsDto Totals,
-    IReadOnlyList<MemberNetDto>? Members);
+    IReadOnlyList<MemberNetDto>? Members,
+    IReadOnlyList<ViewUnsortedDto> Unsorted);
 
 /// <summary>
 /// A line in a rental unit's view: the unit's part of it in each month, in rand, January first.

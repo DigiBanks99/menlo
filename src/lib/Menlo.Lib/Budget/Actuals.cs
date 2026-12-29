@@ -141,6 +141,11 @@ public sealed class Actuals
     public decimal UnsortedExpensesFor(CategoryId category, int month) =>
         (UnsortedFor(category, month) ?? 0m) - UnsortedIncomeFor(category, month);
 
+    /// <summary>
+    /// Gets the categories with an unsorted split in the year.
+    /// </summary>
+    public IReadOnlySet<CategoryId> UnsortedCategories => _unsorted.Keys.Select(key => key.Category).ToHashSet();
+
     // A refund pays money back to the household, so it lowers the actual it is on
     private static decimal Signed(PaymentKind kind, decimal amount) => kind == PaymentKind.Refund ? -amount : amount;
 }
