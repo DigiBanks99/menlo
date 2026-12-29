@@ -207,7 +207,7 @@
     </GalleryExample>
 
     <GalleryExample Id="menu" Title="Menu"
-                    Description="A drop-down opened from a trigger, such as the avatar in the header. It is built on the native popover attribute, so it works without script: Enter or Space opens it, Escape or a click outside closes it, and Escape returns focus to the trigger. Put anything in it."
+                    Description="A drop-down opened from a trigger, such as the avatar in the header. It is built on the native popover attribute, so it works without script: Enter or Space opens it, Escape or a click outside closes it, and Escape returns focus to the trigger. Put anything in it. With Drawer it takes the whole height of a narrow screen, as the second one does."
                     Code="@MenuCode">
         <MnlMenu Id="gallery-menu" Label="Account menu for Sam Example" data-testid="menu">
             <Trigger>
@@ -216,6 +216,14 @@
             <ChildContent>
                 <MnlText Weight="MnlWeight.Semibold">Sam Example</MnlText>
                 <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.LogOut">Sign out</MnlButton>
+            </ChildContent>
+        </MnlMenu>
+        <MnlMenu Id="gallery-menu-drawer" Label="Drawer for Alex Example" Drawer="true" data-testid="menu-drawer">
+            <Trigger>
+                <MnlAvatar Name="Alex Example" Size="MnlSize.Sm" />
+            </Trigger>
+            <ChildContent>
+                <MnlText Weight="MnlWeight.Semibold">Alex Example</MnlText>
             </ChildContent>
         </MnlMenu>
     </GalleryExample>

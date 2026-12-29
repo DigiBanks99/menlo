@@ -51,7 +51,7 @@ public sealed class ShellTests
         void ItShouldMakeTheAvatarTheTriggerOfTheUserMenu()
         {
             IElement trigger = document.Find("header button.mnl-menu__trigger");
-            trigger.GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
+            trigger.GetAttribute("aria-label").ShouldBe("Menu for Sam Example");
             trigger.QuerySelector(".mnl-avatar").ShouldNotBeNull();
             IElement panel = document.Find("#" + trigger.GetAttribute("popovertarget"));
             panel.TextContent.ShouldContain("Signed in as");
@@ -71,6 +71,40 @@ public sealed class ShellTests
             document.Find("main").Id.ShouldBe("main");
             document.Find("main").GetAttribute("tabindex").ShouldBe("-1");
         }
+    }
+
+    [Test]
+    public async Task GivenPinnedItems_WhenTheAppShellIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlAppShell>(new Dictionary<string, object?>
+        {
+            ["NavItems"] = NavItems,
+            ["PinnedNavItems"] = new MnlNavItem[] { new("Settings", "/settings", MnlIconName.Settings) },
+            ["CurrentPath"] = "/settings/rates",
+            ["UserName"] = "Sam Example",
+            ["ChildContent"] = Rendered.Text("Page")
+        });
+
+        ItShouldKeepThemApartFromTheOthersInTheNavigation();
+        ItShouldHoldEveryItemInThePersonsMenu();
+
+        void ItShouldKeepThemApartFromTheOthersInTheNavigation()
+        {
+            Labels(".mnl-app-shell__nav-list a").ShouldBe(["Home", "Budgets"]);
+            Labels(".mnl-app-shell__nav-pinned a").ShouldBe(["Settings"]);
+            document.Find(".mnl-app-shell__nav-pinned a").GetAttribute("aria-current").ShouldBe("page");
+        }
+
+        void ItShouldHoldEveryItemInThePersonsMenu()
+        {
+            Labels(".mnl-menu [popover] .mnl-app-shell__drawer-list a").ShouldBe(["Home", "Budgets"]);
+            Labels(".mnl-menu [popover] .mnl-app-shell__drawer-pinned a").ShouldBe(["Settings"]);
+            IElement close = document.Find(".mnl-menu__close");
+            close.GetAttribute("popovertargetaction").ShouldBe("hide");
+            close.GetAttribute("popovertarget").ShouldBe(document.Find(".mnl-menu [popover]").Id);
+        }
+
+        string[] Labels(string selector) => [.. document.QuerySelectorAll(selector).Select(link => link.TextContent.Trim())];
     }
 
     [Test]

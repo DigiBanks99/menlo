@@ -76,9 +76,9 @@ flowchart LR
 ```
 
 - **Navigation.** One `<nav>` that CSS lays out two ways:
-  - Below 64rem wide, a tab bar fixed to the bottom of the screen.
-  - From 64rem up, a sidebar on the left with the Menlo name.
-- **Header.** The theme toggle and the signed-in person's avatar (their initials). The avatar is the trigger of a menu (`MnlMenu`, labelled "Account menu for {name}") that shows who is signed in and holds the content the page passes in `UserMenu`. `AppPage` passes the sign-out form.
+  - Below 64rem wide, a tab bar fixed to the bottom of the screen, without the pinned items.
+  - From 64rem up, a sidebar on the left with the Menlo name, and the pinned items at its bottom.
+- **Header.** The theme toggle and the signed-in person's avatar (their initials). The avatar is the trigger of a menu (`MnlMenu`, labelled "Menu for {name}") that shows who is signed in and holds the content the page passes in `UserMenu`. `AppPage` passes the sign-out form. Below 64rem the menu is a drawer on the right, as tall as the screen, that also holds every navigation item: the pinned ones stay at the bottom while the others scroll above them.
 - **Content area.** A `<main>` element with the page width capped and padded. It leaves space at the bottom on small screens so the tab bar doesn't cover content.
 
 ## Navigation items
@@ -90,6 +90,11 @@ flowchart LR
 | Home | `/` | `House` |
 | Budgets | `/budgets` | `Wallet` (only while `Features:Budget` is on), with a count badge |
 | Analytics | `/analytics` | `TrendingUp` |
+
+`PageContext.PinnedNavItems` holds the items kept at the bottom of the menu:
+
+| Label | Address | Icon |
+| --- | --- | --- |
 | Settings | `/settings` | `Settings` |
 
 An `MnlNavItem` has a label, an address and an `MnlIconName`, and optionally a badge: content for a pill after the label (`Badge`) and attributes for its element (`BadgeAttributes`), so a host can keep it up to date. The badge hides itself while it has nothing inside. The Budgets item's badge holds the count of receipts waiting to be checked and statements with rows to decide, and its attributes make it listen for the `count` event of the receipts stream (see [The pages](receipts-api.md#the-pages)). An endpoint filter on the UI routes counts them once per page request and keeps the count for the page's context; if it can't be read, the badge is empty. An item is current when the request path matches its address: exactly for `/`, and the address or any path under it for the others. The current item is highlighted and has `aria-current="page"`.
@@ -133,7 +138,7 @@ Sign out is in the avatar menu: a form that posts to `/auth/logout`, with `hx-bo
 
 - The navigation is a `<nav>` labelled "Primary navigation". The page is in `<main>`.
 - The header is a `<header>` element. The theme button is labelled "Switch between light and dark mode".
-- The avatar menu is a native popover: the trigger is a button reached with Tab, Enter or Space opens it, Tab moves into it, and Escape or a click outside closes it. Escape returns focus to the trigger.
+- The avatar menu is a native popover: the trigger is a button reached with Tab, Enter or Space opens it, Tab moves into it, and Escape or a click outside closes it. As a drawer it also has a "Close menu" button. Escape returns focus to the trigger.
 - Links and buttons have a visible focus ring, and transitions are off when the system asks for reduced motion.
 - Panels are native `<dialog>` elements, so the browser traps focus and closes them on Escape.
 - A "Skip to main content" link is the first focusable element. It stays out of sight until it has focus, and activating it moves focus to `<main>`.

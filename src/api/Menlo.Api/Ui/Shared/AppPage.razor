@@ -12,7 +12,7 @@
     {
         @* One server-sent events connection serves the whole page: the count on the navigation and any receipts list *@
         <div class="app-page__live" hx-ext="@(Page.LiveReceipts ? "sse" : null)" sse-connect="@(Page.LiveReceipts ? ReceiptsNav.EventsPath : null)" data-testid="app-page-live">
-            <MnlAppShell NavItems="Page.NavItems" CurrentPath="@Page.CurrentPath" UserName="@Page.UserName">
+            <MnlAppShell NavItems="Page.NavItems" PinnedNavItems="PageContext.PinnedNavItems" CurrentPath="@Page.CurrentPath" UserName="@Page.UserName">
                 <UserMenu>
                     @if (Page.UserName is not null)
                     {

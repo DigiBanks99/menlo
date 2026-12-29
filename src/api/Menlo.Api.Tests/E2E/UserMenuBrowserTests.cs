@@ -1,5 +1,6 @@
 using Menlo.Api.Tests.Fixtures;
 using Microsoft.Playwright;
+using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace Menlo.Api.Tests.E2E;
@@ -45,7 +46,7 @@ public sealed class UserMenuBrowserTests(PostgresApiFixture fixture, BrowserFixt
         {
             await Expect(trigger).ToBeVisibleAsync();
             await Expect(panel).ToBeHiddenAsync();
-            await Expect(trigger).ToHaveAttributeAsync("aria-label", "Account menu for Test User");
+            await Expect(trigger).ToHaveAttributeAsync("aria-label", "Menu for Test User");
         }
 
         async Task ItShouldOpenTheMenuShowingWhoIsSignedIn()
@@ -94,5 +95,77 @@ public sealed class UserMenuBrowserTests(PostgresApiFixture fixture, BrowserFixt
         signOuts.ShouldHaveSingleItem().Method.ShouldBe("POST");
         new Uri(signOuts[0].Url).AbsolutePath.ShouldBe("/auth/logout");
         app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+    }
+
+    [Test]
+    public async Task GivenAPhone_WhenOpeningTheMenuFromTheAvatar()
+    {
+        // So low that the items don't fit above the pinned one
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(new Dictionary<string, string?> { ["Features:Budget"] = "true" }),
+            new ViewportSize { Width = 390, Height = 340 });
+        IPage page = app.Page;
+        ILocator menu = page.GetByTestId("mnl-user-menu").GetByTestId("mnl-menu-panel");
+        ILocator settings = page.GetByTestId("mnl-drawer-item-/settings");
+        ILocator list = page.GetByTestId("mnl-drawer-list");
+
+        await page.GotoAsync("/");
+        await Expect(menu).ToBeHiddenAsync();
+        await ItShouldKeepSettingsOutOfTheBarAtTheBottom();
+
+        await page.GetByTestId("mnl-user-avatar").ClickAsync();
+        await ItShouldHoldEveryItemAndSignOut();
+        await ItShouldKeepSettingsInPlaceWhileTheOthersScroll();
+
+        await page.GetByTestId("mnl-menu-close").ClickAsync();
+        await Expect(menu).ToBeHiddenAsync();
+
+        await page.GetByTestId("mnl-user-avatar").ClickAsync();
+        await settings.ClickAsync();
+        await Expect(page.GetByTestId("settings-page")).ToBeVisibleAsync();
+        await Expect(menu).ToBeHiddenAsync();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldKeepSettingsOutOfTheBarAtTheBottom()
+        {
+            await Expect(page.GetByTestId("mnl-nav").Locator("a:visible")).ToHaveTextAsync(
+                [new Regex("Home"), new Regex("Budgets"), new Regex("Analytics")]);
+        }
+
+        async Task ItShouldHoldEveryItemAndSignOut()
+        {
+            await Expect(menu.GetByRole(AriaRole.Link)).ToHaveTextAsync(
+                [new Regex("Home"), new Regex("Budgets"), new Regex("Analytics"), new Regex("Settings")]);
+            await Expect(page.GetByTestId("sign-out-button")).ToBeVisibleAsync();
+        }
+
+        async Task ItShouldKeepSettingsInPlaceWhileTheOthersScroll()
+        {
+            await Expect(settings).ToBeInViewportAsync(new() { Ratio = 1 });
+            LocatorBoundingBoxResult before = (await settings.BoundingBoxAsync())!;
+            (await list.EvaluateAsync<bool>("list => { list.scrollTop = 1000; return list.scrollTop > 0; }")).ShouldBeTrue();
+            (await settings.BoundingBoxAsync())!.Y.ShouldBe(before.Y);
+        }
+    }
+
+    [Test]
+    public async Task GivenABigScreen_WhenLookingAtTheMenu_ThenSettingsIsAtTheBottomOfTheSidebar()
+    {
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory());
+        IPage page = app.Page;
+
+        await page.GotoAsync("/");
+
+        LocatorBoundingBoxResult settings = (await page.GetByTestId("mnl-nav-item-/settings").BoundingBoxAsync())!;
+        LocatorBoundingBoxResult analytics = (await page.GetByTestId("mnl-nav-item-/analytics").BoundingBoxAsync())!;
+        (settings.Y + settings.Height).ShouldBeInRange(860, 900);
+        analytics.Y.ShouldBeLessThan(300);
+
+        // The avatar's menu is only about the person here
+        await page.GetByTestId("mnl-user-avatar").ClickAsync();
+        await Expect(page.GetByTestId("sign-out-button")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("mnl-drawer-nav")).ToBeHiddenAsync();
+        await Expect(page.GetByTestId("mnl-menu-close")).ToBeHiddenAsync();
     }
 }

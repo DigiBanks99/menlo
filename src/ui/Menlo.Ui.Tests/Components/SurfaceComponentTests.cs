@@ -254,7 +254,7 @@ public sealed class SurfaceComponentTests
         IDocument document = await Rendered.ComponentAsync<MnlMenu>(new Dictionary<string, object?>
         {
             ["Id"] = "account-menu",
-            ["Label"] = "Account menu for Sam Example",
+            ["Label"] = "Menu for Sam Example",
             ["Trigger"] = Rendered.Text("SE"),
             ["ChildContent"] = Rendered.Text("Sign out"),
             ["data-testid"] = "menu"
@@ -276,8 +276,8 @@ public sealed class SurfaceComponentTests
 
         void ItShouldNameTheTriggerAndThePanel()
         {
-            document.Find("button.mnl-menu__trigger").GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
-            document.Find("#account-menu").GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
+            document.Find("button.mnl-menu__trigger").GetAttribute("aria-label").ShouldBe("Menu for Sam Example");
+            document.Find("#account-menu").GetAttribute("aria-label").ShouldBe("Menu for Sam Example");
         }
 
         void ItShouldHoldTheContentInAClosedPopover()
