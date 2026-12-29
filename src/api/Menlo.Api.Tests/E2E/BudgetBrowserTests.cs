@@ -1315,6 +1315,40 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
     }
 
     [Test]
+    [Arguments(1280)]
+    [Arguments(390)]
+    public async Task ASuggestionsTextHasTheWidthToReadIt(int width)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)));
+        IPage page = app.Page;
+        await page.SetViewportSizeAsync(width, 900);
+        await HomeWithLinesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            CancellationToken cancellation = TestContext.Current!.Execution.CancellationToken;
+            BudgetProposalHandlers proposals = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
+            BudgetPlanHandlers plan = scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>();
+            Guid rates = (await plan.GetAsync(year, cancellation))!.Categories.SelectMany(c => c.Lines).Single(l => l.Name == "Rates").Id;
+            (await proposals.SuggestAsync(
+                year,
+                new SuggestRequest(rates, SuggestionTrigger.VariableOverTrend, VarianceBand.Worse, "Plan for what Rates costs", "Rates was R2 100 against R1 800 planned."),
+                cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
+
+        ILocator row = page.GetByTestId("budget-proposal");
+        await Expect(row.GetByTestId("budget-proposal-reason")).ToBeVisibleAsync();
+        double share = await row.EvaluateAsync<double>(
+            "row => row.querySelector('.budget-proposals__text').getBoundingClientRect().width / row.getBoundingClientRect().width");
+        bool scrollsSideways = await row.EvaluateAsync<bool>("row => row.scrollWidth > row.clientWidth");
+
+        share.ShouldBeGreaterThan(0.6);
+        scrollsSideways.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task AMemberChecksNowAndSeesTheSuggestionCountOnTheNavigationAndTheOfflineNotice()
     {
         int year = TestYears.Next();
