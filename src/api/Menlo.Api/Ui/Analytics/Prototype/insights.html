@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menlo Insights mockup</title>
+<meta name="claude:search" content="A clickable mockup of the Insights page of Menlo, a household budget app, in three switchable layouts: sections, cards and one tabbed panel. It opens with a written conclusion about a chosen year, then explained stories, small things to watch and what goes well. All data is made up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eff1f5,#1e1e2e);--card:light-dark(#fff,#313244);--alt:light-dark(#e6e9ef,#45475a);--line:light-dark(#bcc0cc,#6c7086);--ink:light-dark(#4c4f69,#cdd6f4);--sub:light-dark(#5c5f77,#bac2de);--acc:light-dark(#ea76cb,#f5c2e7);--mauve:light-dark(#8839ef,#cba6f7);--lav:light-dark(#7287fd,#b4befe);--good:light-dark(#1b7000,#a6e3a1);--bad:light-dark(#c20032,#ff99b5);--warn:light-dark(#8d5601,#f9e2af);--soft:color-mix(in srgb,var(--acc) 14%,transparent);--dark:#11111b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Nunito Sans',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+h1{font-size:30px;line-height:1.2}h2{font-size:18px}
+button,select{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--mauve);outline-offset:2px}
+.shell{display:flex;min-height:100vh}
+nav.side{width:230px;flex:none;background:var(--card);border-right:1px solid var(--line);padding:24px 16px}
+nav.side b{display:block;color:var(--mauve);font-size:20px;padding:0 16px 20px}
+nav.side span{display:block;padding:11px 16px;border-radius:14px;font-weight:600;font-size:14px;color:var(--sub)}
+nav.side span.on{background:var(--soft);color:var(--ink)}
+main{flex:1;max-width:1240px;margin:0 auto;padding:24px 16px 56px;display:grid;gap:24px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.note{font-size:14px;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;box-shadow:0 3px 8px #0001;overflow:hidden}
+.pad{padding:18px}.head{padding:12px 16px;border-bottom:1px solid var(--line)}
+.btn{min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600;font-size:14px}
+.btn:hover{background:var(--alt)}.ghost{border-color:transparent;background:none}
+.hero{border-radius:20px;padding:26px 24px 64px;color:var(--dark)}
+.hero p{font-weight:600}.hero strong{display:block;font-size:clamp(28px,5vw,44px);line-height:1.1;margin-top:4px}
+.hero[data-t=warn]{background:linear-gradient(120deg,#e8ab56,#f0a5dc 55%,#b98af5)}
+.hero[data-t=good]{background:linear-gradient(120deg,#8ccf80,#a9b5fd 70%,#b98af5)}
+.hero[data-t=bad]{background:linear-gradient(120deg,#ee8fa4,#f0a5dc 55%,#b98af5)}
+.figs{display:grid;grid-template-columns:1fr 1fr 2fr;gap:14px;margin:-46px 14px 0}
+.big{font-size:26px;font-weight:700;line-height:1.25;white-space:nowrap}
+.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.fx li{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.split{display:grid;grid-template-columns:3fr 2fr}
+.open{padding:20px 18px;display:grid;gap:16px;grid-template-rows:auto 1fr auto;min-height:340px}
+.queue{border-left:1px solid var(--line);padding:8px}
+.queue button{display:flex;gap:10px;align-items:center;width:100%;min-height:36px;text-align:left;border:0;background:none;border-radius:8px;padding:6px 8px;font-size:14px}
+.queue button:hover{background:var(--alt)}.queue button[aria-current]{background:var(--soft);font-weight:700}
+.queue i{margin-left:auto;font-style:normal;color:var(--sub);white-space:nowrap}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--lav) 24%,transparent);font-size:13px;font-weight:600}
+.tag.ai{background:none;border:1.5px dashed var(--lav)}
+.dots{display:flex;gap:4px;flex-wrap:wrap}.dots button{width:24px;height:24px;border:0;background:none;padding:8px 0}
+.dots button::before{content:'';display:block;height:8px;border-radius:9px;background:var(--lav);opacity:.4}.dots button[aria-current]{width:44px}.dots button[aria-current]::before{opacity:1}
+.open h3{font-size:24px;line-height:1.2;margin:8px 0}
+.cause{margin-top:10px;font-size:15px}.think{margin-top:10px;font-weight:600}
+.all li{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}.all li>div:first-child{flex:1 1 320px}
+.all h3{font-size:16px}.sec{padding:12px 16px;background:var(--alt);font-weight:700;font-size:14px}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--sub);font:13px 'Nunito Sans',sans-serif}
+.grid{stroke:var(--line);opacity:.5}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--sub);margin-top:8px}.key i{display:inline-block;width:18px;margin-right:6px;vertical-align:middle}
+.hit{fill:transparent;cursor:pointer}.hit:hover{fill:var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color:var(--sub);text-align:right;padding:10px 16px}td{border-top:1px solid var(--line);padding:6px 16px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left;white-space:normal}
+td .btn{padding:6px 0;text-align:left}td .btn:hover{background:none;text-decoration:underline}
+.tip{position:fixed;pointer-events:none;background:var(--dark);color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;z-index:9;display:none;max-width:260px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--dark);color:#fff;padding:12px 18px;border-radius:12px;display:none;z-index:9;max-width:90vw}
+@media(max-width:1000px){nav.side{display:none}}
+@media(max-width:800px){.split{grid-template-columns:minmax(0,1fr)}.queue{display:none}.figs{grid-template-columns:1fr 1fr}.figs>:last-child{grid-column:1/-1}}
+@media(max-width:640px){.lg{display:none}td,th{padding-inline:10px}.big{font-size:21px}}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--dark)}
+[data-t=think]{--c:light-dark(#df8e1d,#f9e2af);--ct:var(--warn)}[data-t=watch]{--c:light-dark(#1e66f5,#89b4fa);--ct:light-dark(#0954e2,#8eb9ff)}[data-t=well]{--c:light-dark(#40a02b,#a6e3a1);--ct:var(--good)}
+.chip{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--ct)}
+.chip svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.chip.s{width:32px;height:32px;border-radius:10px}.chip.s svg{width:18px;height:18px}.chip.l{width:56px;height:56px;border-radius:16px}.chip.l svg{width:30px;height:30px}
+.tint{background-image:linear-gradient(135deg,color-mix(in srgb,var(--c) 24%,transparent),transparent 75%)}
+.lvl{font-size:13px;font-weight:700;color:var(--ct)}
+.hero[data-t=well]{background:linear-gradient(120deg,#8ccf80,#a9b5fd 70%,#b98af5)}
+.hero .lead{font-weight:400;margin-top:12px;max-width:68ch;font-size:17px}
+.open{min-height:0}h4{margin:16px 0 4px;font-size:15px}.opts li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;padding:7px 0;border-top:1px solid var(--line)}.opts li:first-child{border:0}
+.top{display:flex;gap:14px;align-items:flex-start}.top>div{flex:1}.top h3{margin:2px 0 6px;font-size:24px;line-height:1.2}.top>.eff{flex:none;text-align:right;white-space:nowrap}.eff b{display:block;font-size:22px;line-height:1.2;color:var(--ct)}
+.bars{display:grid;gap:8px;margin:14px 0}.bars div{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,12fr) 8.5em;gap:10px;align-items:center;font-size:14px}.bars i{height:14px}.bars u{display:block;height:14px;border-radius:0 5px 5px 0;background:var(--c)}.bars b{text-align:right;white-space:nowrap}
+.split{grid-template-columns:7fr 3fr}.queue button{padding:8px;line-height:1.35}.queue button[aria-current]{background:color-mix(in srgb,var(--c) 18%,transparent)}
+.dots button::before{background:var(--c);opacity:.45}
+.says li{display:flex;gap:14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}.says li:first-child{border:0}.says li>div{flex:1}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:24px;align-items:start}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.tile{display:grid;gap:10px;align-content:start;text-align:left;padding:16px;width:100%;background-color:var(--card);border:2px solid color-mix(in srgb,var(--c) 55%,var(--line));border-radius:16px;font-size:15px}
+.tile:hover{border-color:var(--c)}.tile .row{flex-wrap:nowrap}.tile b.t{font-size:18px;line-height:1.25}.tile.on{grid-column:1/-1;cursor:default;padding:20px}
+.sech{display:flex;gap:10px;align-items:center;margin-bottom:12px}.sech h2{font-size:20px}.count{margin-left:auto}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.tabs button{display:flex;gap:12px;align-items:center;justify-content:center;min-height:64px;border:0;border-bottom:4px solid transparent;background:none;font-weight:700;padding:8px}.tabs button[aria-current]{border-color:var(--c);background-image:linear-gradient(0deg,color-mix(in srgb,var(--c) 22%,transparent),transparent)}.tabs em{font-style:normal;font-size:22px;color:var(--ct)}
+.years{display:flex;border:2px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}.years button{border:0;background:none;min-height:44px;padding:6px 16px;font-weight:700;display:flex;gap:8px;align-items:center}.years button[aria-current]{background:var(--soft)}.years i{width:10px;height:10px;border-radius:9px}
+.bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:8;display:flex;gap:4px;padding:6px;border-radius:99px;background:var(--dark);color:#fff;box-shadow:0 6px 20px #0006;max-width:calc(100vw - 16px)}.bar button{min-height:44px;border:0;border-radius:99px;background:none;color:#fff;padding:6px 16px;font-weight:700;font-size:14px;white-space:nowrap}.bar button[aria-current]{background:#cba6f7;color:var(--dark)}
+main{padding-bottom:110px}
+@media(max-width:800px){.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.bars div{grid-template-columns:1fr auto}.bars i{grid-column:1/-1;grid-row:2}.says .btn{padding:8px 0}.top{flex-wrap:wrap}.top>div:nth-child(2){flex:1 1 70%}.top>.eff{flex:1 1 100%;text-align:left}.tabs button{flex-direction:column;gap:2px;font-size:14px}.tabs .chip{display:none}.bar button{padding:6px 12px}.bar span{display:none}}
+</style></head><body>
+<div class="shell"><nav class="side" aria-label="Menlo (not clickable here)"><b>Menlo</b><span>Home</span><span>Budgets</span><span class="on">Insights</span></nav><main id="app"></main></div>
+<div class="bar" id="bar" role="group" aria-label="Mockup version"></div><div class="tip" id="tip"></div><div class="toast" id="toast" role="status"></div>
+<script>
+{
+const MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),NOW=2028,DONE=9,INF=4.5,Y0=2025;
+const w=(y,m,s)=>{const x=Math.sin(y*12.9+m*78.2+s*37.7)*43758.5;return (x-Math.floor(x))*2-1};
+const up=(base,rate,from)=>(y,m)=>Math.round(base*(1+rate/100)**(y-Y0-(m<from?1:0)));
+const noisy=(f,pct,s)=>(y,m)=>Math.round(f(y,m)*(1+w(y,m,s)*pct/100));
+const L=[
+ {c:'Income',n:'Salary, Member A',inc:1,p:up(47500,5,2)},
+ {c:'Income',n:'Income, Member B',inc:1,p:()=>9000,a:(y,m)=>y==2026?Math.round(11400+w(y,m,1)*500):y==NOW&&m>5?[6200,5800,6500][m-6]||6000:Math.round(9000+w(y,m,1)*300),why:'Three months below plan'},
+ {c:'Home',n:'Home loan',p:()=>14500},
+ {c:'Home',n:'Electricity',p:up(1950,8,0),a:(y,m)=>Math.round(up(1850,9,0)(y,m)*(1+w(y,m,2)*.04))+(m>4&&m<8?900:0),why:'About R 900 higher every June to August'},
+ {c:'Home',n:'Internet',p:(y)=>[720,750,780,780][y-Y0],a:(y,m)=>y==NOW&&m>2?850:[720,750,780,780][y-Y0],mark:[NOW,3,'Price went up']},
+ {c:'Home',n:'Rates and levies',p:up(2150,5,6)},
+ {c:'Home',n:'House maintenance',p:()=>800,a:(y,m)=>[[1,2600],[4,3100],[7,4200],[10,2900]].reduce((t,[k,v])=>k==m?v+(y-Y0)*350:t,150)},
+ {c:'Food',n:'Groceries',p:up(7000,5,0),a:(y,m)=>Math.round((y==NOW?8000+m*190:up(6900,4.5,0)(y,m))*(1+w(y,m,4)*.03)),why:'Member A\u2019s payments rose. Member B\u2019s stayed the same'},
+ {c:'Food',n:'Eating out',p:()=>1300,a:noisy(()=>1250,18,5)},
+ {c:'Transport',n:'Fuel',p:up(2600,4,0),a:noisy(up(2580,4.5,0),7,6)},
+ {c:'Transport',n:'Car insurance',p:y=>y==NOW?1150:[1050,1090,1130][y-Y0],a:(y,m)=>y==NOW?(m<2?1150:1550):[1050,1090,1130][y-Y0],mark:[NOW,2,'Went up']},
+ {c:'Transport',n:'Toll fees (no line)',p:()=>0,a:(y,m)=>y==NOW&&m>0?Math.round(450+w(y,m,7)*40):0,mark:[NOW,1,'First toll payment']},
+ {c:'Children',n:'School fees',p:up(4200,6,0)},
+ {c:'Children',n:'Clothes',p:(y,m)=>m==3||m==8?1800:0,a:noisy(()=>600,20,8)},
+ {c:'Health and other',n:'Medical aid',p:up(4300,9,0),mark:[NOW,0,'Yearly change: +9%']},
+ {c:'Health and other',n:'Subscriptions',p:()=>240,a:(y,m)=>y==NOW?240+m*9:240}];
+L.forEach(l=>l.a=l.a||l.p);
+const sum=(ls,k,y,n=DONE)=>ls.reduce((t,l)=>{for(let m=0;m<n;m++)t+=l[k](y,m);return t},0);
+const R=v=>(v<0?'\u2212':'')+'R\u00a0'+Math.abs(Math.round(v)).toString().replace(/\B(?=(\d{3})+$)/g,'\u00a0'),S=v=>(v>0?'+':'')+R(v);
+const P=v=>(v>0?'+':v<0?'\u2212':'')+Math.abs(v).toFixed(1).replace('.0','')+'%';
+const by=n=>L.find(l=>l.n==n),out=L.filter(l=>!l.inc),inc=L.filter(l=>l.inc);
+const net=(y,m,k)=>L.reduce((t,l)=>t+(l.inc?1:-1)*l[k](y,m),0);
+function lineChart(l){
+ const W=Math.max(300,Math.min(900,app.clientWidth-40)),H=300,x0=70,b=30,N=(NOW-Y0)*12+DONE,v=[...Array(N)].map((_,i)=>[Y0+(i/12|0),i%12]).map(([y,m])=>[l.p(y,m),l.a(y,m),y,m]),raw=Math.max(...v.flatMap(q=>[q[0],q[1]]))*1.15,step=[50,100,250,500,1000,2500,5000,10000,20000].find(s=>raw/s<=5),max=Math.ceil(raw/step)*step,Y=q=>24+(H-b-24)*(1-q/max),X=i=>x0+i*(W-x0-12)/(N-1);let s='';
+ for(let t=0;t<=max;t+=step)s+=`<line class="grid" x1="${x0}" x2="${W}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${x0-8}" y="${Y(t)+4}" text-anchor="end">${R(t)}</text>`;
+ for(let y=Y0;y<=NOW;y++)s+=`<text x="${X((y-Y0)*12)}" y="${H-8}">${y}</text>`;
+ const path=k=>v.map((q,i)=>X(i).toFixed(1)+','+Y(q[k]).toFixed(1)).join(' ');
+ s+=`<polyline points="${path(0)}" fill="none" stroke="var(--sub)" stroke-width="2" stroke-dasharray="5 5"/><polyline points="${path(1)}" fill="none" stroke="var(--mauve)" stroke-width="2.5"/>`;
+ if(l.mark){const x=X((l.mark[0]-Y0)*12+l.mark[1]);s+=`<line x1="${x}" x2="${x}" y1="20" y2="${H-b}" stroke="var(--acc)" stroke-width="2"/><text x="${x-6}" y="16" text-anchor="end">${l.mark[2]}, ${MON[l.mark[1]]} ${l.mark[0]}</text>`}
+ v.forEach((q,i)=>s+=`<rect class="hit" x="${X(i)-9}" y="0" width="18" height="${H-b}" data-tip="${MON[q[3]]} ${q[2]}: planned ${R(q[0])}, recorded ${R(q[1])}"/>`);
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l.n}, planned and recorded, over four years">${s}</svg><div class="key"><span><i style="height:3px;background:var(--mauve)"></i>Recorded</span><span><i style="border-top:2px dashed var(--sub)"></i>Plan</span></div>`}
+const n=y=>y==NOW?DONE:12,per=(k,y)=>sum([by(k)],'a',y,n(y))/n(y),ov=(k,y)=>sum([by(k)],'a',y,12)-sum([by(k)],'p',y,12);
+const ch=(k,y)=>{let a=0,b=0;for(const x of [].concat(k)){a+=sum([by(x)],'a',y,n(y));b+=sum([by(x)],'a',y-1,n(y))}return{r:(a-b)/n(y),p:b?(a/b-1)*100:0}};
+const nt=(k,y,m=n(y))=>sum(inc,k,y,m)-sum(out,k,y,m),pc=v=>Math.abs(v).toFixed(1).replace('.0','')+'%';
+const I={cart:'M3 4h2l2.4 11h10l2-8H6.5M9 20h.01M17 20h.01',car:'M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2',plan:'M8 4h8v3H8zM6 5H5v16h14V5h-1M9 12h6M9 16h4',wallet:'M4 7h15v12H4zM4 7l11-3v3M15 13h.01',heart:'M12 20C5 15 3 11 5 7.5S11 6 12 9c1-3 5-5 7-1.500S19 15 12 20z',home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',fuel:'M5 20V5h9v15M4 20h11M14 10h3v6a1.500 1.500 0 003 0V9l-3-3M8 9h3',fork:'M7 4v16M4 4v5a3 3 0 006 0V4M17 20V4c-3 2-3 7 0 9',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',bank:'M4 10l8-6 8 6zM6 10v8M12 10v8M18 10v8M4 20h16',wifi:'M3 9c5-5 13-5 18 0M6 13c3-3 9-3 12 0M9.500 16.500c1.500-1.500 3.500-1.500 5 0M12 20h.01',loop:'M4 11a8 8 0 0114-4l2 2M20 4v5h-5M20 13a8 8 0 01-14 4l-2-2M4 20v-5h5',bolt:'M13 3L5 14h6l-1 7 8-11h-6z',tick:'M5 12.500l4.500 4.500L19 7.500',eye:'M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 12h.01',bulb:'M9 18h6M10 21h4M8 14a6 6 0 118 0l-1 2H9z'};
+const chip=(i,s='')=>`<span class="chip ${s}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[i]}"/></svg></span>`;
+const NAME={think:'Worth thinking about',watch:'Keep an eye on it',well:'Going well'},ICON={think:'bulb',watch:'eye',well:'tick'};
+function year(y){
+ const now=y==NOW,s3=[6,7,8].reduce((t,m)=>t+9000-by('Income, Member B').a(NOW,m),0)/3,k=n(y),X=[],add=(t,id,icon,title,text,o={})=>X.push({t,id:y+id,icon,title,text,...o});
+ const g=ch('Groceries',y),eat=ch('Eating out',y),infl=per('Groceries',y-1)*INF/100,B='Income, Member B',bd=sum([by(B)],'a',y,k)-sum([by(B)],'p',y,k),bc=ch(B,y),d=nt('a',y)-nt('p',y);
+ const eatS=Math.abs(eat.p)<4?'stayed about the same':eat.p>0?'went up too':'went down only a little';
+ if(g.p>INF+3){const a=by('Groceries').a(y,0),z=by('Groceries').a(y,k-1);add('think','food','cart','You are buying more food, not only paying more for it',`Groceries cost ${R(g.r)} a month more than last year. Inflation explains only ${R(infl)} of that.`,{l:'Groceries',e:g.r*k,bars:[['Inflation',infl],['Buying more, or dearer things',g.r-infl]],means:`It isn\u2019t replacing restaurants, because eating out ${eatS}. It also isn\u2019t one bad month: it climbed from ${R(a)} in January to ${R(z)} in ${MON[k-1]}, and all of the rise is in Member A\u2019s payments.`,opts:[['Going back to last year\u2019s basket, at today\u2019s prices',(g.r-infl)*12],['Accepting it, and planning for it next year']]})}
+ else add('well','food','cart','Groceries only followed prices.',`They went up ${pc(g.p)}, against inflation of ${INF}%. You are not buying much more than before.`,{l:'Groceries'});
+ const tr=['Fuel','Car insurance','Toll fees (no line)'],T=ch(tr,y),f=ch('Fuel',y);
+ if(T.r>400)add('think','car','car','Transport went up, but fuel is not the reason',`Transport costs ${R(T.r)} a month more than last year. Fuel is only ${R(f.r)} of that.`,{l:'Car insurance',e:T.r*k,bars:[['Toll fees',ch(tr[2],y).r],['Car insurance',ch(tr[1],y).r],['Fuel',f.r]],means:'Tolls started in February and came back every month, which looks like a new regular route. They have no budget line, so the budget never showed them. The insurance jumped by R\u00a0400 in March and stayed there. Driving less would help the smallest part.',opts:[['Getting the old insurance premium back, with other quotes',4800],['Giving tolls a line, so that they stop surprising you']]});
+ const o=now?y-1:y,hm=ov('House maintenance',o),cl=ov('Clothes',o),el=ov('Electricity',o),w3=hm+cl+el;
+ add('think','plan','plan',now?'Your plan is too hopeful in the same three places every year':'The plan was too hopeful in three places',`${now?'Last year':'In '+y} these three went ${R(w3)} over plan${now?', and this year they are going the same way':''}.`,{l:'House maintenance',e:w3*k/12,bars:[['House maintenance',hm/12],['Clothes',cl/12],['Winter electricity',el/12]],means:'This isn\u2019t overspending, it\u2019s how you live. You plan clothes for April and September, but you buy about R\u00a0600 every month. Electricity goes up about R\u00a0900 a month in winter, but the plan is flat. Maintenance comes in big amounts a few times a year.',opts:[['Planning these three honestly next year'],['Finding out if one bigger repair ends the maintenance bills']]});
+ if(bd<-5000)add('think','inc','wallet','Member B\u2019s income is not the main problem yet',`It was ${R(s3)} a month below plan for three months. That is only ${Math.round(bd/d*100)}% of what you are behind.`,{l:B,e:-bd,bars:[['Income below plan',-bd/k],['Costs above plan',(bd-d)/k]],means:`Even with the full income you would be ${R(bd-d)} behind. But three months in a row is no longer chance. If it stays like this for a year, it costs you ${R(s3*12)}, more than groceries and transport together.`,opts:[['Moving some bills from Member B to Member A until it recovers'],['Planning a lower income for next year, to be safe']]});
+ else if(bd>5000)add('well','inc','wallet','Member B earned more than planned.',`It brought in ${R(bd)} extra, and that is why the year ended well.`,{l:B});
+ else if(bc.p<-10)add('think','inc','wallet','Last year\u2019s extra income is gone, but the costs stayed',`Member B earned ${R(-bc.r)} a month less than in ${y-1}, as planned. All your costs together rose ${R(ch(out.map(l=>l.n),y).r)} a month.`,{l:B,e:-bc.r*k,bars:[['Less income',-bc.r],['Higher costs',ch(out.map(l=>l.n),y).r]],means:`The extra money of ${y-1} hid that your costs were rising. Without it, you kept ${R(nt('a',y-1)-nt('a',y))} less than the year before.`,opts:[['Treating extra income as a bonus, not as part of the plan']]});
+ else add('well','inc','wallet','Member B\u2019s income came in as planned.','No month was far from the plan.',{l:B});
+ const med=by('Medical aid').a(y,0),sal=by('Salary, Member A').a(y,8);
+ add('think','med','heart','Medical aid is slowly eating your raises','It goes up 9% a year, and the salary goes up 5%. It is on plan every year, so nothing ever warns you.',{l:'Medical aid',e:ch('Medical aid',y).r*k,bars:[['Share of salary '+(now?'now':'in '+y),med/sal*100,1],['Five years later, at this pace',med*1.09**5/(sal*1.05**5)*100,1]],means:`In five years it would cost ${R(med*1.09**5)} a month instead of ${R(med)}. Nothing is wrong today, and this is easiest to change before a January increase.`,opts:[['Comparing plans before January']]});
+ if(now){add('watch','net','wifi','Your internet price rose twice as fast as inflation.',`${P(70/780*100)} in April. That is ${R(840)} a year, and a phone call may win some of it back.`,{l:'Internet'});add('watch','sub','loop','Subscriptions creep up every month.',`Only R\u00a09 at a time, but every month since January. They now cost ${R(864)} a year more.`,{l:'Subscriptions'})}
+ const e=ch('Electricity',y);add('watch','el','bolt','Electricity rises faster than prices.',`${P(e.p)} on last year, against inflation of ${INF}%. That is ${R(e.r*12)} a year.`,{l:'Electricity'});
+ const sa=ch('Salary, Member A',y),lo=q=>per('Home loan',q)/(sum(inc,'a',q,k)/k)*100,ep=sum([by('Eating out')],'a',y,k)-sum([by('Eating out')],'p',y,k);
+ add('well','sal','bank','Member A\u2019s salary grew faster than prices.',`It rose ${pc(sa.p)}, against inflation of ${INF}%, so it buys a little more than before.`,{l:'Salary, Member A'});
+ add('well','loan','home',lo(y)<lo(y-1)-.1?'The home loan is getting lighter.':'The home loan stayed the same.',`The repayment is still ${R(14500)}. It takes ${pc(lo(y))} of your income, ${Math.abs(lo(y)-lo(y-1))<.1?'the same as the year before':`${lo(y)<lo(y-1)?'down':'up'} from ${pc(lo(y-1))}`}.`,{l:'Home loan'});
+ add(f.p<INF+1?'well':'watch','fuel','fuel',f.p<INF?'Fuel is under control.':f.p<INF+1?'Fuel rose about as much as prices.':'Fuel rose a little faster than prices.',`It is ${P(f.p)} on last year, against inflation of ${INF}%.`,{l:'Fuel'});
+ add(ep>800?'watch':'well','eat','fork',ep>800?'Eating out went over its plan.':eat.p<INF?'You held back on eating out.':'Eating out stayed within its plan.',`It is ${P(eat.p)} on last year, and ${R(Math.abs(ep))} ${ep<0?'under':'over'} plan.`,{l:'Eating out'});
+ add('well','sch','cap','School fees held no surprises.',`They went up ${pc(ch('School fees',y).p)}, and you planned for exactly that.`,{l:'School fees'});
+ X.sort((a,b)=>(b.e||0)-(a.e||0));
+ const q=Math.abs(d)/nt('p',y),tone=q<=.05?'well':d>0?'well':q>.2?'bad':'warn',word=q<=.05?'On plan':d>0?'Better than plan':q>.2?'Well worse than plan':'Worse than plan';
+ const pace=-d-[6,7,8].reduce((t,m)=>t+net(NOW,m,'a')-net(NOW,m,'p'),0),lead=now?`${word}. About ${Math.round(bd/d*100)}% of it is Member B\u2019s income. The rest is costs above plan: mostly groceries, house maintenance and transport. At the pace of the last three months, the year ends about ${R(pace)} behind plan.`:d>0?`${word}. Member B earned ${R(bd)} more than planned, and that covered ${R(bd-d)} of costs above plan. Without it, the year would have ended behind.`:`${word}. House maintenance and clothes went ${R(hm+cl)} over together, and almost everything else stayed close to plan. You kept ${R(nt('a',y-1)-nt('a',y))} less than in ${y-1}, when Member B earned more.`;
+ const fx=L.map(l=>({n:l.n,d:(l.inc?1:-1)*(sum([l],'a',y,k)-sum([l],'p',y,k))})).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,4);
+ return{y,now,X,d,tone,word,lead,fx,a:nt('a',y),p:nt('p',y)}}
+const Y={2026:year(2026),2027:year(2027),2028:year(2028)},st={v:/^#[abc]$/.test(location.hash)?location.hash[1]:'c',y:NOW,i:0,all:false,tab:'think',o:null,l:null,put:new Set()};
+const app=document.getElementById('app'),tip=document.getElementById('tip'),toast=document.getElementById('toast'),barEl=document.getElementById('bar');
+let tt;const say=t=>{toast.textContent=t;toast.style.display='block';clearTimeout(tt);tt=setTimeout(()=>toast.style.display='none',2600)};
+const btns=x=>`<button class="btn" data-l="${x.l}">See the figures</button> <button class="btn" data-put="${x.id}">${st.put.has(x.id)?'Bring back':'Got it'}</button>`;
+const bars=x=>{const mx=Math.max(...x.bars.map(q=>q[1]));return `<div class="bars">${x.bars.map(q=>`<div><span>${q[0]}</span><i><u style="width:${Math.max(1,q[1]/mx*100)}%"></u></i><b>${q[2]?q[1].toFixed(1)+'%':R(q[1])+' a month'}</b></div>`).join('')}</div>`};
+const eff=x=>x.e?`<div class="eff"><b>${R(x.e)}</b><span class="note">${st.y==NOW?'so far this year':'in '+st.y}</span></div>`:'';
+const story=x=>`<div class="top">${chip(x.icon,'l')}<div><h3>${x.title}</h3><p>${x.text}</p></div>${eff(x)}</div>${x.bars?bars(x)+`<h4>What it means</h4><p>${x.means}</p><h4>You could consider</h4><ul class="opts">${x.opts.map(q=>`<li><span>${q[0]}</span>${q[1]?`<b>saves about ${R(q[1])} a year</b>`:''}</li>`).join('')}</ul>`:''}`;
+const pager=xs=>{st.i=Math.max(0,Math.min(st.i,xs.length-1));const x=xs[st.i];if(!x)return '<p class="pad">Nothing here right now.</p>';return `<div class="split"><div class="open tint" data-t="${x.t}"><div class="row"><div class="dots">${xs.map((q,i)=>`<button data-i="${i}" aria-label="${i+1}: ${q.title}" ${i==st.i?'aria-current="true"':''}></button>`).join('')}</div><span class="note">${st.i+1} of ${xs.length}</span></div><div>${story(x)}</div><div class="row"><div>${btns(x)}</div><button class="btn ghost" data-i="${(st.i+1)%xs.length}">${st.i==xs.length-1?'Start again':'Next'}</button></div></div><ol class="queue" data-t="${x.t}">${xs.map((q,i)=>`<li><button data-i="${i}" ${i==st.i?'aria-current="true"':''}>${chip(q.icon,'s')}<span>${q.title}</span></button></li>`).join('')}</ol></div>`};
+const says=(xs,t)=>xs.length?`<section class="card" data-t="${t}"><div class="head row tint"><div class="sech" style="margin:0">${chip(ICON[t],'s')}<h2>${NAME[t]}</h2></div><span class="note">${xs.length}</span></div><ul class="says">${xs.map(x=>`<li>${chip(x.icon)}<div><b>${x.title}</b> ${x.text}</div><button class="btn ghost" data-l="${x.l}">See more</button></li>`).join('')}</ul></section>`:'';
+const away=D=>{const g=D.X.filter(x=>st.put.has(x.id));return g.length?`<section class="card"><p class="sec">Put away</p><ul class="says">${g.map(x=>`<li data-t="${x.t}">${chip(x.icon,'s')}<div>${x.title}</div><button class="btn ghost" data-put="${x.id}">Bring back</button></li>`).join('')}</ul></section>`:''};
+const V={
+ a(D,of){const xs=of('think');return `<section class="card" data-t="think"><div class="head row"><h2>${NAME.think}</h2><button class="btn" data-all>${st.all?'One at a time':'See all'}</button></div>${st.all?`<ul class="all">${xs.map(x=>`<li class="tint"><div>${story(x)}</div><div>${btns(x)}</div></li>`).join('')}</ul>`:pager(xs)}</section><div class="duo">${says(of('watch'),'watch')}${says(of('well'),'well')}</div>`},
+ b(D,of){return ['think','watch','well'].map(t=>{const xs=of(t);return xs.length?`<section data-t="${t}"><div class="sech">${chip(ICON[t],'s')}<h2>${NAME[t]}</h2><span class="note count">${xs.length}</span></div><div class="tiles">${xs.map(x=>st.o==x.id?`<div class="tile on tint">${story(x)}<div class="row"><div>${btns(x)}</div><button class="btn ghost" data-o="${x.id}">Close</button></div></div>`:`<button class="tile tint" data-o="${x.id}"><span class="row">${chip(x.icon)}${x.e?`<b class="big" style="font-size:20px;color:var(--ct)">${R(x.e)}</b>`:''}</span><b class="t">${x.title}</b><span>${x.text}</span></button>`).join('')}</div></section>`:''}).join('')},
+ c(D,of){return `<section class="card"><div class="tabs">${['think','watch','well'].map(t=>`<button data-tab="${t}" data-t="${t}" ${st.tab==t?'aria-current="true"':''}>${chip(ICON[t],'s')}<em>${of(t).length}</em><span>${NAME[t]}</span></button>`).join('')}</div>${pager(of(st.tab))}</section>`}};
+const DOT={well:'var(--good)',warn:'var(--warn)',bad:'var(--bad)'};
+function draw(){
+ barEl.innerHTML=[['a','Sections'],['b','Cards'],['c','One panel']].map(([k,t])=>`<button data-v="${k}" ${st.v==k?'aria-current="true"':''}>${k.toUpperCase()}: ${t}</button>`).join('');
+ if(st.l){const l=by(st.l),y=st.y,c=ch(l.n,y);app.innerHTML=`<div><button class="btn" data-home>Back to Insights</button></div><h1>${l.n}</h1><section class="card pad">${lineChart(l)}</section><div class="figs" style="margin:0"><div class="card pad"><p class="note">A month in ${y}</p><p class="big">${R(per(l.n,y))}</p></div><div class="card pad"><p class="note">Change on ${y-1}</p><p class="big">${per(l.n,y-1)?P(c.p):'New'}</p></div><div class="card pad"><p class="note">Inflation</p><p class="big">${INF}%</p></div></div>`;return}
+ const D=Y[st.y],of=t=>D.X.filter(x=>x.t==t&&!st.put.has(x.id));
+ app.innerHTML=`<p class="note">Mockup with made-up data. "Today" is 10 October 2028.</p><div class="row"><div><p class="note">${D.now?'January to September, 9 of 9 months recorded':'The whole year, 12 of 12 months recorded'}</p><h1>Insights</h1></div><div class="years" role="group" aria-label="Year">${[2026,2027,2028].map(y=>`<button data-y="${y}" ${y==st.y?'aria-current="true"':''}><i style="background:${DOT[Y[y].tone]}"></i>${y}</button>`).join('')}</div></div>
+ <div><div class="hero" data-t="${D.tone}"><p>${D.now?'How are we doing this year?':'How did we do in '+D.y+'?'}</p><strong>You kept ${R(Math.abs(D.d))} ${D.d<0?'less':'more'} than planned</strong><p class="lead">${D.lead}</p></div><div class="figs"><div class="card pad"><p class="note">Recorded Net</p><p class="big ${D.tone=='well'?'good':D.tone}">${R(D.a)}</p></div><div class="card pad"><p class="note">Planned Net</p><p class="big">${R(D.p)}</p></div><div class="card pad"><p><b>What made the difference</b></p><ul class="fx">${D.fx.map(f=>`<li><span>${f.n}</span><span>${S(f.d)}</span></li>`).join('')}</ul></div></div></div>${V[st.v](D,of)}${away(D)}`}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;let up=false;
+ if('v'in d){st.v=d.v;st.i=0;st.l=null;history.replaceState(null,'','#'+d.v)}else if('y'in d){st.y=+d.y;st.i=0;st.o=null}else if('i'in d)st.i=+d.i;else if('all'in d)st.all=!st.all;else if('tab'in d){st.tab=d.tab;st.i=0}else if('o'in d)st.o=st.o==d.o?null:d.o;
+ else if('put'in d){st.put.has(d.put)?st.put.delete(d.put):(st.put.add(d.put),say('Put away. You find it at the bottom of the page.'))}else if('l'in d){st.l=d.l;up=true}else if('home'in d){st.l=null;up=true}
+ draw();if(up)scrollTo(0,0)});
+document.addEventListener('pointermove',e=>{const t=e.target.dataset?.tip;tip.style.display=t?'block':'none';if(t){tip.textContent=t;tip.style.left=Math.min(e.clientX+12,innerWidth-270)+'px';tip.style.top=e.clientY+14+'px'}});
+let ow=innerWidth;addEventListener('resize',()=>{if(innerWidth!=ow){ow=innerWidth;draw()}});
+draw();
+}
+</script></body></html>
