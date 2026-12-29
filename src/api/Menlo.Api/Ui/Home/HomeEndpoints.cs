@@ -5,6 +5,7 @@ using Menlo.Api.Statements;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Home;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,21 +35,32 @@ internal static class HomeEndpoints
             return Render.Page<HomePage>(context, HomePageModel.SwitchedOff(today));
         }
 
-        // The current month is always a month, so the only refusal is a year without a budget
-        Result<ExpectedNets, BudgetError> nets = await views.GetExpectedNetsAsync(today.Year, today.Month, cancellationToken);
+        Result<MonthOutlook, BudgetError> read = await views.GetOutlookAsync(cancellationToken);
 
-        if (nets.IsFailure)
+        // The only refusal is a year without a budget
+        if (read.IsFailure)
         {
             return Render.Page<HomePage>(context, HomePageModel.WithoutBudget(today));
         }
 
+        (ExpectedNets nets, BudgetAttention budget) = read.Value;
+
         // A new kind of task is one more entry here, in the order kinds are listed within a level
         HomeTaskPanel tasks = HomeTaskPanel.Of(
+            BudgetTasks.OfTriggers(budget.Triggers, today),
             ReceiptTasks.Of(await receipts.ListToCheckAsync(cancellationToken), today),
-            StatementTasks.Of(await statements.ListUnfinishedAsync(cancellationToken), await members.ListAsync(cancellationToken), today));
+            StatementTasks.Of(await statements.ListUnfinishedAsync(cancellationToken), await members.ListAsync(cancellationToken), today),
+            BudgetTasks.OfSuggestions(budget.Suggestions, today),
+            BudgetTasks.OfLines(budget.Lines, today));
 
         return Render.Page<HomePage>(
             context,
-            HomePageModel.Of(today, nets.Value, tasks, HomeQuery.From(context.Request), HomeRegion.IsChoice(context.Request)));
+            HomePageModel.Of(
+                today,
+                nets,
+                tasks,
+                HomeQuery.From(context.Request),
+                HomeRegion.IsChoice(context.Request),
+                HomeRegion.IsReload(context.Request)));
     }
 }

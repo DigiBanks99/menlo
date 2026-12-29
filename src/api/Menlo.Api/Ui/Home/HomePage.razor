@@ -1,7 +1,8 @@
 @using Menlo.Lib.Home
 @* The landing page: how the month is going, for the household or for one member, and what there is to do. Everything that depends on data is in one region. *@
 <AppPage Page="Page" Title="Home">
-    <div id="@HomeRegion.Id" class="home" data-testid="@HomeRegion.Id">
+    <div id="@HomeRegion.Id" class="home" data-testid="@HomeRegion.Id"
+         @attributes="@(Model.Query is { } state ? HomeRegion.Reload(state.Url()) : null)">
         <header class="home__header">
             <div>
                 <MnlEyebrow Tone="MnlTextTone.Subtle" data-testid="home-days-left">@Model.DaysLeft</MnlEyebrow>
@@ -60,15 +61,20 @@
                               TaskHref="@(position => (query with { Task = position, All = false }).Url())"
                               AllHref="@((query with { All = true }).Url())"
                               LinkAttributes="HomeRegion.GoTo"
+                              FocusTitle="Model.TaskDone"
                               data-testid="home-tasks">
                     <Buttons Context="shown">
                         @{
                             HomeTask task = tasks[shown.Id];
                         }
-                        <MnlButton Size="MnlSize.Sm"
-                                   Variant="@(task.Level == TaskLevel.Problem ? MnlButtonVariant.Primary : MnlButtonVariant.Secondary)"
-                                   Href="@task.ActionUrl"
-                                   data-testid="home-task-action">@task.Action</MnlButton>
+                        @foreach (HomeTaskButton button in task.Buttons)
+                        {
+                            bool main = task.Level == TaskLevel.Problem && button == task.Buttons[0];
+                            <MnlButton Size="MnlSize.Sm"
+                                       Variant="@(main ? MnlButtonVariant.Primary : MnlButtonVariant.Secondary)"
+                                       Href="@button.Href"
+                                       data-testid="home-task-action" @attributes="button.Attributes">@button.Text</MnlButton>
+                        }
                     </Buttons>
                 </MnlTaskPanel>
             }

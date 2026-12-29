@@ -1,4 +1,5 @@
 using Menlo.Lib.Budget;
+using Menlo.Lib.Home;
 
 namespace Menlo.Api.Budget;
 
@@ -209,6 +210,13 @@ public sealed record RentalTaxYearDto(
     string Name,
     IReadOnlyList<RentalTaxYearMonthDto> Months,
     decimal Total);
+
+/// <summary>
+/// How the current month is going.
+/// </summary>
+/// <param name="Nets">What it is heading for.</param>
+/// <param name="Attention">What in the year's budget needs the household.</param>
+public sealed record MonthOutlook(ExpectedNets Nets, BudgetAttention Attention);
 
 /// <summary>
 /// What a month is heading for, for the household and for each member.

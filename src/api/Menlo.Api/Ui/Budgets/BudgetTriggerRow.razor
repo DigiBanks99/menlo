@@ -4,7 +4,7 @@
     A trigger of the plan also has a button that removes it once the browser's question is answered.
     A trigger a proposal adds says so, and one it moves or renames shows what the plan has struck through.
 *@
-<li class="budget-triggers__item" data-testid="budget-trigger" data-state="@Model.StateLabel.ToLowerInvariant()">
+<li id="@BudgetLinks.TriggerRow(Model.Id)" class="budget-triggers__item" data-testid="budget-trigger" data-state="@Model.StateLabel.ToLowerInvariant()">
     <span class="budget-triggers__text">
         <span class="budget-triggers__name" data-testid="budget-trigger-name">
             @if (Model.WasName is { } wasName)

@@ -1,8 +1,10 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Receipts;
 using Menlo.Api.Statements;
+using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Statements;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Home;
 using Menlo.Ui.Components;
 using System.Globalization;
@@ -18,8 +20,7 @@ namespace Menlo.Api.Ui.Home;
 /// <param name="Icon">The kind of task.</param>
 /// <param name="Title">What there is to do.</param>
 /// <param name="Text">What it means while it isn't done.</param>
-/// <param name="Action">What its button says.</param>
-/// <param name="ActionUrl">The page where it is done.</param>
+/// <param name="Buttons">What can be done about it, the main one first.</param>
 public sealed record HomeTask(
     string Id,
     TaskLevel Level,
@@ -27,8 +28,44 @@ public sealed record HomeTask(
     MnlIconName Icon,
     string Title,
     string Text,
-    string Action,
-    string ActionUrl);
+    params IReadOnlyList<HomeTaskButton> Buttons);
+
+/// <summary>
+/// A button of a task. It opens the page where the task is done, or does it there and then through one of the budget
+/// page's actions, which answers with a toast and has Home load itself again.
+/// </summary>
+/// <param name="Text">What it says.</param>
+/// <param name="Url">The page, or the action.</param>
+/// <param name="Method">"get" to open a page, or the method of the action: "post" or "delete".</param>
+/// <param name="Confirm">What the browser asks before the action, or <see langword="null"/> for no question.</param>
+public sealed record HomeTaskButton(string Text, string Url, string Method = HomeTaskButton.Open, string? Confirm = null)
+{
+    private const string Open = "get";
+
+    /// <summary>The page it opens, or <see langword="null"/> for an action.</summary>
+    public string? Href => Method == Open ? Url : null;
+
+    /// <summary>The htmx attributes of an action; none for a link.</summary>
+    public IReadOnlyDictionary<string, object> Attributes
+    {
+        get
+        {
+            Dictionary<string, object> attributes = [];
+            if (Method != Open)
+            {
+                attributes[$"hx-{Method}"] = Url;
+                attributes["hx-swap"] = "none";
+            }
+
+            if (Confirm is not null)
+            {
+                attributes["hx-confirm"] = Confirm;
+            }
+
+            return attributes;
+        }
+    }
+}
 
 /// <summary>
 /// The tasks on Home: what they add up to in words, and the tasks, worst first.
@@ -118,8 +155,7 @@ internal static class ReceiptTasks
                 _ => $"{count} are still unchecked"
             },
             one ? "It isn't in the figures yet." : "They aren't in the figures yet.",
-            "Check",
-            one ? ReceiptCheckPageModel.Url(oldest.Year, oldest.Id) : ReceiptsQuery.Path);
+            new HomeTaskButton("Check", one ? ReceiptCheckPageModel.Url(oldest.Year, oldest.Id) : ReceiptsQuery.Path));
     }
 }
 
@@ -137,12 +173,73 @@ internal static class StatementTasks
             MnlIconName.ListChecks,
             $"Finish {HomeMonths.Name(statement.Day, today)}'s statement",
             $"{AccountOf(statement, members)}: {StatementsPresentation.Rows(statement.RowsToDecide)} {(statement.RowsToDecide == 1 ? "isn't" : "aren't")} in the figures yet.",
-            "Finish",
-            StatementsUrls.Statement(statement.Id)))
+            new HomeTaskButton("Finish", StatementsUrls.Statement(statement.Id))))
     ];
 
     private static string AccountOf(UnfinishedStatement statement, IReadOnlyList<MemberDto> members) =>
         $"{StatementsPresentation.Member(members, statement.MemberId)}, {StatementsPresentation.Layout(statement.Layout).ToLowerInvariant()}";
+}
+
+/// <summary>
+/// The budget's triggers, suggestions and lines that need the household as tasks, one for each. They all belong to the
+/// current month, so they keep the order they are given in.
+/// </summary>
+internal static class BudgetTasks
+{
+    /// <summary>The triggers whose month has passed. The household says whether they happened.</summary>
+    public static IReadOnlyList<HomeTask> OfTriggers(IReadOnlyList<OverdueTrigger> triggers, DateOnly today) =>
+    [
+        .. triggers.Select(trigger => new HomeTask(
+            $"trigger-{trigger.TriggerId.Value}",
+            TaskLevel.DoSoon,
+            today,
+            MnlIconName.Calendar,
+            $"Did \"{trigger.Name}\" happen in {HomeMonths.Name(new DateOnly(today.Year, trigger.Month, 1), today)}?",
+            "The plan already counts it.",
+            new HomeTaskButton("It happened", BudgetTriggersModel.RealizeUrl(today.Year, trigger.TriggerId.Value), "post"),
+            new HomeTaskButton("Move the date", BudgetLinks.Trigger(today.Year, trigger.TriggerId.Value))))
+    ];
+
+    /// <summary>The agent's suggestions.</summary>
+    public static IReadOnlyList<HomeTask> OfSuggestions(IReadOnlyList<OpenSuggestion> suggestions, DateOnly today) =>
+    [
+        .. suggestions.Select(suggestion => new HomeTask(
+            $"suggestion-{suggestion.ProposalId.Value}",
+            TaskJudgement.LevelOf(suggestion.Band),
+            today,
+            MnlIconName.Lightbulb,
+            suggestion.Name,
+            suggestion.Reason,
+            new HomeTaskButton("See suggestion", BudgetLinks.Proposal(today.Year, suggestion.ProposalId.Value)),
+            new HomeTaskButton(
+                "Dismiss",
+                BudgetProposalsModel.Url(today.Year, suggestion.ProposalId.Value),
+                "delete",
+                BudgetProposalsModel.DismissConfirm(suggestion.Name))))
+    ];
+
+    /// <summary>The lines that are off plan.</summary>
+    public static IReadOnlyList<HomeTask> OfLines(IReadOnlyList<LineOffPlan> lines, DateOnly today) =>
+    [
+        .. lines.Select(line => new HomeTask(
+            $"line-{line.LineId.Value}",
+            TaskJudgement.LevelOf(line.Judgement.Band),
+            today,
+            MnlIconName.TrendingUp,
+            $"{line.Name} is off plan",
+            line.Judgement.Text ?? HomeNet.JudgementOf(line.Judgement.Band).Judgement,
+            new HomeTaskButton("See the line", UrlOf(line, today))))
+    ];
+
+    // Net pay has no row of its own: its payslip's row shows it, without payments under it
+    private static string UrlOf(LineOffPlan line, DateOnly today)
+    {
+        Guid[] categories = [.. line.Categories.Select(category => category.Value)];
+
+        return line.PayslipId is { } payslip
+            ? BudgetLinks.Payslip(today.Year, categories, payslip.Value)
+            : BudgetLinks.Line(today.Year, today.Month, categories, line.LineId.Value);
+    }
 }
 
 /// <summary>

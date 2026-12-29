@@ -128,7 +128,7 @@
                     }
                     @foreach (BudgetPayslipGridRow payslip in row.ShowsContent ? row.PayslipRows : [])
                     {
-                        <tr data-level="payslip" data-under="@payslip.Under" data-open="@payslip.OpenText" data-section="income" data-testid="budget-payslip">
+                        <tr id="@BudgetLinks.PayslipRow(payslip.Id)" data-level="payslip" data-under="@payslip.Under" data-open="@payslip.OpenText" data-section="income" data-testid="budget-payslip">
                             <th scope="row" class="budget-grid__name">
                                 <span class="budget-grid__label">
                                     <a href="@payslip.ToggleUrl" class="budget-grid__toggle" aria-expanded="@payslip.OpenText"
@@ -168,7 +168,7 @@
                     }
                     @foreach (BudgetLineRow line in row.ShowsContent ? row.Lines : [])
                     {
-                        <tr data-level="line" data-under="@line.Under" data-direction="@line.Direction" data-proposed="@line.Proposed" data-testid="budget-line-row">
+                        <tr id="@BudgetLinks.LineRow(line.Id)" data-level="line" data-under="@line.Under" data-direction="@line.Direction" data-proposed="@line.Proposed" data-testid="budget-line-row">
                             <th scope="row" class="budget-grid__name">
                                 <span class="budget-grid__label">
                                     <span data-testid="budget-line-name">@line.Name</span>
