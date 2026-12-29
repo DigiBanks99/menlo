@@ -30,7 +30,7 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | `IBudgetContext`    | `Budgets` (each loads with its categories and lines, which change only through it), `RentalUnits`, `BeneficiaryTags` |
 | `IReceiptContext`   | `Receipts`, `ReceiptPhotos`                                         |
 | `IStatementContext` | `Statements` (a statement's rows are included when needed, and change only through it) |
-| `IGlobalVariableContext` | `GlobalVariableValues`. Features read values through [`IGlobalVariables`](global-variables.md) instead |
+| `IGlobalVariableContext` | `GlobalVariableValues`, each with its own `xmin` token. Features use [`IGlobalVariables`](global-variables.md) instead |
 
 ### Schemas
 
@@ -50,7 +50,7 @@ The tables, keys and indexes are in each context's entity configurations (`src/l
 
 ## Concurrent changes to a budget
 
-A request loads a whole budget, changes it in memory and saves it, so two requests can change the same budget at once. The `budgets` row carries the only concurrency token: PostgreSQL's `xmin` system column, mapped as the shadow property `xmin` (`BudgetEntityTypeConfiguration.VersionProperty`, column type `xid`), which moves every time the row is written. The categories, lines, payslips, triggers, proposals, suggestions and what a line owns carry no tokens of their own, and `xmin` is a system column, so the migration adds none.
+A request loads a whole budget, changes it in memory and saves it, so two requests can change the same budget at once. The `budgets` row carries the only concurrency token in a budget: PostgreSQL's `xmin` system column, mapped as the shadow property `xmin` (`BudgetEntityTypeConfiguration.VersionProperty`, column type `xid`), which moves every time the row is written. The categories, lines, payslips, triggers, proposals, suggestions and what a line owns carry no tokens of their own, and `xmin` is a system column, so the migration adds none.
 
 `BudgetVersionInterceptor` makes a change to anything in a budget a change to the budget: when a save adds, changes or deletes a category, line, payslip, trigger, proposal, dismissed suggestion or anything a line or proposal change owns, it marks the loaded budget's `modified_at` as modified, which writes the row and moves the token. A save made against a budget someone else has since saved then writes nothing and throws `DbUpdateConcurrencyException`. It runs before `AuditingInterceptor`, so the budget's own audit stamp follows the write.
 

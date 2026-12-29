@@ -1,10 +1,18 @@
 @*
-    Adds a value from a date. It answers 422 with itself and its errors; once saved, the section on the page is replaced
-    and the panel closes.
+    Adds a value from a date, or corrects one. It answers 422 with itself and its errors; once saved, the section on the
+    page is replaced and the panel closes. Remove puts the question before a removal in the form's place.
 *@
 <form method="post" action="@Model.Action" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="global-variable-form">
     <MnlFormLayout>
         <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="global-variable-problem">@problem</MnlAlert>
+            }
+            @if (Model.Version is { } version)
+            {
+                <input type="hidden" name="@GlobalVariableFormModel.VersionField" value="@version" />
+            }
             <MnlFormField Label="Percentage" For="@GlobalVariableFormModel.PercentField" Required="true" Hint="For example 10.25"
                           Error="@Model.Errors.For(GlobalVariableFormModel.PercentField)">
                 <MnlInput Name="@GlobalVariableFormModel.PercentField" Value="@Model.Percent" Required="true" autofocus="true"
@@ -19,6 +27,11 @@
             </MnlFormField>
         </ChildContent>
         <Actions>
+            @if (Model.RemoveUrl is not null)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash" hx-get="@Model.RemoveUrl" hx-target="closest form" hx-swap="outerHTML"
+                           data-testid="global-variable-remove">Remove</MnlButton>
+            }
             <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
             <MnlButton Type="MnlButtonType.Submit" data-testid="global-variable-save">Save</MnlButton>
         </Actions>

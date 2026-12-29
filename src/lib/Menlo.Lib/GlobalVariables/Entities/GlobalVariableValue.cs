@@ -12,7 +12,7 @@ namespace Menlo.Lib.GlobalVariables.Entities;
 public sealed class GlobalVariableValue : IAggregateRoot<GlobalVariableValueId>, IAuditable
 {
     // The value as it is kept: Kind says which type to read it as
-    private readonly string _json;
+    private string _json;
 
     private AuditInfo _audit;
 
@@ -45,7 +45,7 @@ public sealed class GlobalVariableValue : IAggregateRoot<GlobalVariableValueId>,
     /// Gets the date the value counts from. A variable has one value for a date; where values are stored checks that,
     /// since one value can't see the others.
     /// </summary>
-    public DateOnly CountsFrom { get; }
+    public DateOnly CountsFrom { get; private set; }
 
     /// <summary>
     /// Gets the value.
@@ -76,6 +76,28 @@ public sealed class GlobalVariableValue : IAggregateRoot<GlobalVariableValueId>,
     /// <param name="countsFrom">The date it counts from.</param>
     public static GlobalVariableValue Create(GlobalVariable value, DateOnly countsFrom) =>
         new(GlobalVariableValueId.NewId(), value, countsFrom);
+
+    /// <summary>
+    /// Corrects the value, its date, or both. It stays a value of the same variable.
+    /// </summary>
+    /// <param name="value">The value, which has checked its own rules.</param>
+    /// <param name="countsFrom">The date it counts from.</param>
+    /// <exception cref="ArgumentException">The value is of another variable.</exception>
+    public void Correct(GlobalVariable value, DateOnly countsFrom)
+    {
+        if (value.Kind != Kind)
+        {
+            throw new ArgumentException($"A value of {Kind} can't become one of {value.Kind}.", nameof(value));
+        }
+
+        // The stored JSON is spaced differently, so writing the same value again would count as a change
+        if (!Equals(Value.Value, value.Value))
+        {
+            _json = GlobalVariableJson.Write(value);
+        }
+
+        CountsFrom = countsFrom;
+    }
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>

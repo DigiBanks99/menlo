@@ -48,7 +48,7 @@ internal static class GlobalVariablePresentation
 #pragma warning restore CS8524
 
     /// <summary>The variable an address names, or null when it names none.</summary>
-    public static GlobalVariableKind? Find(string slug)
+    public static GlobalVariableKind? Find(string? slug)
     {
         foreach (GlobalVariableKind kind in Kinds)
         {
@@ -66,6 +66,13 @@ internal static class GlobalVariablePresentation
     {
         InterestRate rate => Percentage(rate.Percent),
         InflationRate rate => Percentage(rate.Percent)
+    };
+
+    /// <summary>A value as the form shows it for correcting, such as <c>10.5</c>.</summary>
+    public static string Editable(GlobalVariable value) => value switch
+    {
+        InterestRate rate => MoneyFormat.Editable(rate.Percent),
+        InflationRate rate => MoneyFormat.Editable(rate.Percent)
     };
 
     /// <summary>A date as the page shows it, such as <c>1 June 2027</c>.</summary>

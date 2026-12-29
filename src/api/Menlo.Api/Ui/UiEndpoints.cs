@@ -25,6 +25,7 @@ internal static class UiEndpoints
         builder.Services.AddRazorComponents();
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, UiAuthorizationResultHandler>();
         builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.AddSettingsUi();
 
         // The session holds what a member is doing in one browser, such as the proposal they are working on. It lives
         // on the server: the cookie carries only the session's key.

@@ -64,4 +64,65 @@ public sealed class SettingsBrowserTests(PostgresApiFixture fixture, BrowserFixt
         async Task ItShouldFitTheScreen() =>
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
     }
+
+    [Test]
+    public async Task AValueIsCorrectedAndRemovedWithOnlyTheKeyboardOnAPhone()
+    {
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(
+                new Dictionary<string, string?> { ["Features:Budget"] = "true" },
+                new DateTimeOffset(2027, 7, 15, 10, 0, 0, TimeSpan.Zero)),
+            new ViewportSize { Width = 390, Height = 820 });
+        await GlobalVariablesInTests.ClearAsync(app.Services);
+        await GlobalVariablesInTests.AddInterestAsync(app.Services, 10.5m, new DateOnly(2027, 1, 1));
+        await GlobalVariablesInTests.AddInterestAsync(app.Services, 10.25m, new DateOnly(2027, 6, 1));
+        IPage page = app.Page;
+        ILocator interest = page.GetByTestId("global-variable-interest-rate");
+        ILocator toggle = interest.GetByTestId("global-variable-history-toggle");
+        ILocator rows = interest.GetByTestId("global-variable-history-row");
+        ILocator edit = rows.First.GetByTestId("history-edit");
+        ILocator percent = page.GetByTestId("global-variable-percent");
+
+        await page.GotoAsync("/settings/global-variables");
+        await toggle.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(rows).ToHaveCountAsync(2);
+        await app.HtmxIdleAsync();
+        await Expect(toggle).ToBeFocusedAsync();
+        await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("history=interest-rate$"));
+        await ItShouldFitTheScreen();
+
+        await edit.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(percent).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ControlOrMeta+a");
+        await page.Keyboard.TypeAsync("9,75");
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(interest.GetByTestId("global-variable-value")).ToHaveTextAsync("9.75%");
+        await app.HtmxIdleAsync();
+        await Expect(edit).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(percent).ToBeFocusedAsync();
+        await page.GetByTestId("global-variable-remove").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("global-variable-remove-question")).ToBeFocusedAsync();
+        await Expect(page.GetByTestId("global-variable-remove-afterwards")).ToHaveTextAsync("From then on, 10.50% counts again.");
+        await ItShouldFitTheScreen();
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(page.GetByTestId("global-variable-remove-confirm")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(interest.GetByTestId("global-variable-value")).ToHaveTextAsync("10.50%");
+        await app.HtmxIdleAsync();
+
+        await Expect(rows).ToHaveCountAsync(1);
+        await Expect(page.GetByTestId("global-variable-panel")).ToHaveCountAsync(0);
+        await Expect(interest.GetByTestId("global-variable-name")).ToBeFocusedAsync();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldFitTheScreen() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
 }

@@ -49,18 +49,111 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, TimePr
         GlobalVariableValue added = GlobalVariableValue.Create(value, countsFrom);
         context.GlobalVariableValues.Add(added);
 
-        try
+        UnitResult<GlobalVariableError> saved = await SaveAsync(added, cancellationToken);
+        return saved.IsSuccess ? added.Id : saved.Error;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GlobalVariableEntry>> HistoryAsync(GlobalVariableKind kind, CancellationToken cancellationToken)
+    {
+        var found = await context.GlobalVariableValues
+            .AsNoTracking()
+            .Where(value => value.Kind == kind)
+            .OrderByDescending(value => value.CountsFrom)
+            .Select(value => new
+            {
+                Entity = value,
+                Version = EF.Property<uint>(value, GlobalVariableValueEntityTypeConfiguration.VersionProperty)
+            })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. found.Select(row => new GlobalVariableEntry(
+                row.Entity.Id,
+                row.Entity.Value,
+                row.Entity.CountsFrom,
+                row.Version,
+                row.Entity.ModifiedBy ?? row.Entity.CreatedBy,
+                row.Entity.ModifiedAt ?? row.Entity.CreatedAt))
+        ];
+    }
+
+    /// <inheritdoc />
+    public async Task<UnitResult<GlobalVariableError>> CorrectAsync(
+        GlobalVariableValueId id,
+        uint version,
+        GlobalVariable value,
+        DateOnly countsFrom,
+        CancellationToken cancellationToken)
+    {
+        Result<GlobalVariableValue, GlobalVariableError> found = await FindAsync(id, version, cancellationToken);
+        if (found.IsFailure)
         {
-            await context.SaveChangesAsync(cancellationToken);
+            return found.Error;
         }
-        catch (DbUpdateException exception) when (IsTheDateTaken(exception))
+
+        GlobalVariableKind kind = found.Value.Kind;
+        if (await context.GlobalVariableValues.AnyAsync(v => v.Id != id && v.Kind == kind && v.CountsFrom == countsFrom, cancellationToken))
         {
-            // Someone else saved a value for the same date between the check and the save
-            context.GlobalVariableValues.Entry(added).State = EntityState.Detached;
             return new DateTakenError(kind, countsFrom);
         }
 
-        return added.Id;
+        found.Value.Correct(value, countsFrom);
+        return await SaveAsync(found.Value, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<UnitResult<GlobalVariableError>> RemoveAsync(GlobalVariableValueId id, uint version, CancellationToken cancellationToken)
+    {
+        Result<GlobalVariableValue, GlobalVariableError> found = await FindAsync(id, version, cancellationToken);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        context.GlobalVariableValues.Remove(found.Value);
+        return await SaveAsync(found.Value, cancellationToken);
+    }
+
+    // The value to change, when it is still as it was when the person read it
+    private async Task<Result<GlobalVariableValue, GlobalVariableError>> FindAsync(
+        GlobalVariableValueId id,
+        uint version,
+        CancellationToken cancellationToken)
+    {
+        GlobalVariableValue? found = await context.GlobalVariableValues.SingleOrDefaultAsync(value => value.Id == id, cancellationToken);
+        if (found is null)
+        {
+            return new ValueNotFoundError(id);
+        }
+
+        uint current = context.GlobalVariableValues.Entry(found)
+            .Property<uint>(GlobalVariableValueEntityTypeConfiguration.VersionProperty).CurrentValue;
+        return current == version ? found : new ValueChangedError();
+    }
+
+    // Someone else can still save between the checks and the save. The database then refuses it, and the entity is let go so
+    // that it isn't saved with something else.
+    private async Task<UnitResult<GlobalVariableError>> SaveAsync(GlobalVariableValue value, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return UnitResult.Success<GlobalVariableError>();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            context.GlobalVariableValues.Entry(value).State = EntityState.Detached;
+            return await context.GlobalVariableValues.AnyAsync(v => v.Id == value.Id, cancellationToken)
+                ? new ValueChangedError()
+                : new ValueNotFoundError(value.Id);
+        }
+        catch (DbUpdateException exception) when (IsTheDateTaken(exception))
+        {
+            context.GlobalVariableValues.Entry(value).State = EntityState.Detached;
+            return new DateTakenError(value.Kind, value.CountsFrom);
+        }
     }
 
     private static bool IsTheDateTaken(DbUpdateException exception) =>

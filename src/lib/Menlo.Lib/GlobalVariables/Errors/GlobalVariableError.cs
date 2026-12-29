@@ -1,5 +1,6 @@
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.GlobalVariables.Enums;
+using Menlo.Lib.GlobalVariables.ValueObjects;
 using System.Globalization;
 
 namespace Menlo.Lib.GlobalVariables.Errors;
@@ -43,4 +44,21 @@ public sealed class DateTakenError(GlobalVariableKind kind, DateOnly countsFrom)
 
     /// <summary>Gets the date.</summary>
     public DateOnly CountsFrom { get; } = countsFrom;
+}
+
+/// <summary>
+/// Error indicating someone else changed the value after it was read.
+/// </summary>
+public sealed class ValueChangedError()
+    : GlobalVariableError("GlobalVariable.ValueChanged", "Someone else changed this value. Nothing of yours was saved.");
+
+/// <summary>
+/// Error indicating the value doesn't exist, or doesn't any more.
+/// </summary>
+/// <param name="id">The value's ID.</param>
+public sealed class ValueNotFoundError(GlobalVariableValueId id)
+    : GlobalVariableError("GlobalVariable.ValueNotFound", "This value doesn't exist any more.")
+{
+    /// <summary>Gets the value's ID.</summary>
+    public GlobalVariableValueId Id { get; } = id;
 }
