@@ -20,7 +20,8 @@ namespace Menlo.Api.Tests.Ui.Budgets;
 
 /// <summary>
 /// Unsorted payments in the budget page's views, against a real PostgreSQL database with the current month pinned to May:
-/// a view's year grid counts what its members paid or received, as the view's totals do, and a rental unit's none.
+/// a view's year grid and month table count what its members paid or received, as the view's totals do, and a rental
+/// unit's none.
 /// </summary>
 [ClassDataSource<PostgresApiFixture>(Shared = SharedType.PerTestSession)]
 public sealed partial class BudgetViewUnsortedPageTests(PostgresApiFixture fixture) : TestFixture
@@ -96,18 +97,62 @@ public sealed partial class BudgetViewUnsortedPageTests(PostgresApiFixture fixtu
             () => ActualIn(page.QuerySelectorAll("tfoot tr").Last().Children[1]).ShouldBe("R 500.00"));
     }
 
+    // What each view's month table counts in February, and from January, when the plan stands in on Ben's lines
     [Test]
-    public async Task AMembersMonthTableHasNoRowForACategoryWithOnlyUnsortedPayments()
+    [Arguments("anna", "R 1 500.00", "R 700.00", "R 800.00", "R 1 500.00", "R 700.00", "R 800.00")]
+    [Arguments("ben", "R 60.00", "R 90.00", "\u2212R 30.00", "R 2 560.00", "R 390.00", "R 2 170.00")]
+    [Arguments("household", "R 1 560.00", "R 790.00", "R 770.00", "R 4 060.00", "R 1 090.00", "R 2 970.00")]
+    public async Task AViewsMonthTableCountsTheUnsortedPaymentsItsYearGridCounts(
+        string view, string income, string expenses, string net, string incomeToDate, string expensesToDate, string netToDate)
+    {
+        int year = TestYears.Next();
+        await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
+        using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
+        Setup setup = await SetUpAsync(factory, client, year);
+        string shown = view switch { "anna" => $"{setup.Anna.Id.Value}", "ben" => $"{setup.Ben.Id.Value}", _ => view };
+
+        string[] rows = await MonthRowsAsync(client, $"/budgets?year={year}&month=2&view={shown}&open=all");
+        string[] incomeRows = [.. rows.TakeWhile(row => row != "Expenses")];
+        string[] expenseRows = [.. rows.SkipWhile(row => row != "Expenses")];
+
+        foreach (string name in new[] { "Side work", "Extra", "Income total" })
+        {
+            ItShouldCount(incomeRows, name, income, incomeToDate);
+        }
+
+        foreach (string name in new[] { "Side work", "Extra", "Expenses total" })
+        {
+            ItShouldCount(expenseRows, name, expenses, expensesToDate);
+        }
+
+        ItShouldCount(expenseRows, "Net", net, netToDate);
+        rows.ShouldNotContain(row => row.StartsWith("Unsorted", StringComparison.Ordinal));
+
+        static void ItShouldCount(string[] section, string name, string amount, string toDate) =>
+            section.Single(row => row.StartsWith(name, StringComparison.Ordinal)).ShouldSatisfyAllConditions(
+                row => row.ShouldContain($": {amount}"),
+                row => row.ShouldContain($"/ {toDate}"));
+    }
+
+    [Test]
+    public async Task ARentalUnitsMonthTableCountsNoUnsortedPayment()
     {
         int year = TestYears.Next();
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, MayOf(year));
         using HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         Setup setup = await SetUpAsync(factory, client, year);
 
-        IHtmlDocument page = await (await client.GetAsync($"/budgets?year={year}&month=2&view={setup.Anna.Id.Value}&open=all", Cancellation)).DocumentAsync();
+        string[] rows = await MonthRowsAsync(client, $"/budgets?year={year}&month=2&view=rental:{setup.Unit.Id}&open=all");
 
-        string[] rows = [.. page.QuerySelectorAll("tbody tr").Select(row => Plain(row.TextContent))];
-        rows.TakeWhile(row => row != "Expenses").ShouldNotContain(row => row.StartsWith("Extra", StringComparison.Ordinal));
+        rows.Single(row => row.StartsWith("Net", StringComparison.Ordinal)).ShouldSatisfyAllConditions(
+            row => row.ShouldContain(": R 0.00"),
+            row => row.ShouldContain("/ R 500.00"));
+    }
+
+    private static async Task<string[]> MonthRowsAsync(HttpClient client, string url)
+    {
+        IHtmlDocument page = await (await client.GetAsync(url, Cancellation)).DocumentAsync();
+        return [.. page.QuerySelectorAll("tbody tr, tfoot tr").Select(row => Plain(row.TextContent))];
     }
 
     private static string?[] Actuals(IHtmlDocument page, string testId, int month) =>

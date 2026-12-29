@@ -162,13 +162,6 @@ internal static class BudgetViewGrid
         ];
     }
 
-    /// <summary>
-    /// A view's rows as its month table lays them out: by their lines and payslips, without what is unsorted.
-    /// </summary>
-    /// <param name="rows">The view's rows, from <see cref="Apply"/>.</param>
-    public static IReadOnlyList<BudgetCategoryRow> WithoutUnsorted(IReadOnlyList<BudgetCategoryRow> rows) =>
-        [.. rows.Select(row => row with { UnsortedAmounts = null, UnsortedIncomeAmounts = null })];
-
     // A category with only the other kind unsorted has none of this one
     private static IReadOnlyList<decimal?>? AnyOf(IReadOnlyList<decimal?>? months) =>
         months?.Any(month => month is not null) == true ? months : null;
