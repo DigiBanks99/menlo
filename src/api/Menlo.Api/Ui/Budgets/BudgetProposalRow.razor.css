@@ -1,4 +1,4 @@
-/* One proposal: name and change count, then the buttons */
+/* One proposal: name and change count, then the buttons, which go under the text when they leave it too little room */
 .budget-proposals__item {
     display: flex;
     flex-wrap: wrap;
@@ -10,7 +10,7 @@
 
 .budget-proposals__text {
     display: flex;
-    flex: 1;
+    flex: 1 1 14rem;
     flex-direction: column;
     min-inline-size: 0;
     overflow-wrap: anywhere;
