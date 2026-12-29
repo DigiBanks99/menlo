@@ -384,13 +384,16 @@ internal sealed class NoOpSoftDeleteStampFactory(TimeProvider time) : ISoftDelet
 }
 
 /// <summary>
-/// A clock that always reports the same moment but keeps real timers. A whole app host needs real timers: the receipt
+/// A clock that reports the same moment until a test sets another, but keeps real timers. A whole app host needs real timers: the receipt
 /// reading worker waits with <see cref="Task.Delay(TimeSpan, TimeProvider, CancellationToken)"/>, and a
 /// <c>FakeTimeProvider</c> only fires timers when a test advances it. Tests of a single class use <c>FakeTimeProvider</c>.
 /// </summary>
 internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
 {
-    public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+    /// <summary>The moment it reports.</summary>
+    public DateTimeOffset Now { get; set; } = now;
+
+    public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
 }
 
 internal sealed class DelegateStartupFilter(Action<IApplicationBuilder> configureApp) : IStartupFilter

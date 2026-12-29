@@ -25,7 +25,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task OnlyReceiptsAMemberCanCheckAreListedByTheDateReadOrTheDayTaken()
     {
-        await using Household home = await StartAsync();
+        await using HomeHousehold home = await StartAsync();
         int year = home.Year;
         Guid read = await home.ToDo.AddReceiptAsync(taken: new(year, 7, 14), read: new(year, 5, 31));
         Guid noDate = await home.ToDo.AddReceiptAsync(taken: new(year, 6, 2));
@@ -44,7 +44,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task OnlyStatementsWithRowsToDecideAreListedByTheirLastDayOrTheDayUploaded()
     {
-        await using Household home = await StartAsync();
+        await using HomeHousehold home = await StartAsync();
         int year = home.Year;
         Guid known = await home.ToDo.AddStatementAsync(uploaded: new(year, 7, 2), lastDay: new(year, 6, 30), rows: 6);
         Guid notKnown = await home.ToDo.AddStatementAsync(uploaded: new(year, 7, 3), lastDay: null);
@@ -59,7 +59,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task TasksAreWorstFirstWhicheverViewIsChosen()
     {
-        await using Household home = await StartAsync();
+        await using HomeHousehold home = await StartAsync();
         int year = home.Year;
         Guid statement = await home.ToDo.AddStatementAsync(uploaded: new(year, 7, 2), lastDay: new(year, 6, 30), rows: 6);
         await home.ToDo.AddReceiptAsync(new(year, 7, 14));
@@ -119,7 +119,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
     [Test]
     public async Task WithNothingToDoHomeSaysSo()
     {
-        await using Household home = await StartAsync();
+        await using HomeHousehold home = await StartAsync();
 
         IHtmlDocument document = await home.PageAsync("/?task=4&all=true");
 
@@ -132,7 +132,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
     public async Task WithoutABudgetThereAreNoTasks()
     {
         int year = TestYears.Next();
-        await using PostgresTestWebApplicationFactory factory = ReceiptHosts.Create(fixture, MidJuly(year));
+        await using PostgresTestWebApplicationFactory factory = ReceiptHosts.Create(fixture, HomeHousehold.MidJuly(year));
         using HttpClient client = factory.CreateClient();
 
         IHtmlDocument document = await (await client.GetAsync("/", Cancellation)).DocumentAsync();
@@ -145,7 +145,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
     public async Task OpeningHomeReadsNoPhotos()
     {
         CommandLog log = new();
-        await using Household home = await StartAsync(services => services.ConfigureDbContext<MenloDbContext>(options => options.AddInterceptors(log)));
+        await using HomeHousehold home = await StartAsync(services => services.ConfigureDbContext<MenloDbContext>(options => options.AddInterceptors(log)));
         await home.ToDo.AddReceiptAsync(new(home.Year, 7, 14));
         log.Commands.Clear();
 
@@ -155,41 +155,7 @@ public sealed class HomeTasksPageTests(PostgresApiFixture fixture) : TestFixture
         log.Commands.ShouldNotContain(command => command.Contains("receipt_photos", StringComparison.Ordinal));
     }
 
-    private static DateTimeOffset MidJuly(int year) => new(year, 7, 15, 10, 0, 0, TimeSpan.Zero);
-
-    private async Task<Household> StartAsync(Action<IServiceCollection>? configureServices = null)
-    {
-        int year = TestYears.NextWithTheYearsAround();
-        PostgresTestWebApplicationFactory factory = ReceiptHosts.Create(fixture, MidJuly(year), configureServices: configureServices);
-        HomeMonth month = await HomeMonth.CreateAsync(factory.Services, year, 7);
-        return new Household(factory, year, month);
-    }
-
-    private sealed class Household(PostgresTestWebApplicationFactory factory, int year, HomeMonth month) : IAsyncDisposable
-    {
-        private readonly HttpClient _client = factory.CreateClient();
-
-        public int Year => year;
-
-        public HomeMonth Month => month;
-
-        public HomeToDo ToDo { get; } = new(factory.Services, month.Anna);
-
-        public async Task<IHtmlDocument> PageAsync(string url) => await (await _client.GetAsync(url, Cancellation)).DocumentAsync();
-
-        public async Task<TResult> WithAsync<THandlers, TResult>(Func<THandlers, Task<TResult>> act)
-            where THandlers : notnull
-        {
-            using IServiceScope scope = factory.Services.CreateScope();
-            return await act(scope.ServiceProvider.GetRequiredService<THandlers>());
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            _client.Dispose();
-            await factory.DisposeAsync();
-        }
-    }
+    private Task<HomeHousehold> StartAsync(Action<IServiceCollection>? configureServices = null) => HomeHousehold.StartAsync(fixture, configureServices);
 
     private sealed class CommandLog : DbCommandInterceptor
     {

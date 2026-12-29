@@ -1,4 +1,5 @@
 using Menlo.Api.Budget;
+using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
 using System.Globalization;
@@ -73,6 +74,26 @@ internal static class HomeRegion
     /// </summary>
     public static bool IsChoice(HttpRequest request) =>
         request.Headers["HX-Trigger"].ToString().StartsWith(ViewLink, StringComparison.Ordinal);
+
+    /// <summary>
+    /// What reloads the region after a task was done: it loads the address of its own state when
+    /// <see cref="UiEvents.BudgetChanged"/> is raised, and swaps itself for the one in the answer.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> Reload(string url) => new Dictionary<string, object>
+    {
+        ["hx-get"] = url,
+        ["hx-trigger"] = $"{UiEvents.BudgetChanged} from:body",
+        ["hx-target"] = Selector,
+        ["hx-select"] = Selector,
+        ["hx-swap"] = "outerHTML",
+        ["hx-sync"] = $"{Selector}:replace"
+    };
+
+    /// <summary>
+    /// Whether a request comes from the region itself: a task was done. The button that had focus is gone with its task,
+    /// so the tasks' title takes focus then.
+    /// </summary>
+    public static bool IsReload(HttpRequest request) => request.Headers["HX-Trigger"] == Id;
 
     /// <summary>The attributes of a link within Home: it loads an address and swaps the region.</summary>
     public static Dictionary<string, object> GoTo(string url) => new()

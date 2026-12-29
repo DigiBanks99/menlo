@@ -21,6 +21,9 @@ public sealed record BudgetProposalsModel(IReadOnlyList<BudgetProposalItem> Item
     /// <summary>The address of one proposal.</summary>
     public static string Url(int year, Guid proposalId) => $"{BaseUrl(year)}/{proposalId}";
 
+    /// <summary>What a button asks before it dismisses a proposal.</summary>
+    public static string DismissConfirm(string name) => $"Dismiss {name} and the changes in it? The plan stays as it is.";
+
     /// <summary>The address that starts working on a proposal.</summary>
     public static string WorkUrl(int year, Guid proposalId) => $"{Url(year, proposalId)}/work";
 
@@ -165,7 +168,7 @@ public sealed record BudgetProposalItem(
             url,
             $"Rename {proposal.Name}",
             $"Dismiss {proposal.Name}",
-            $"Dismiss {proposal.Name} and the changes in it? The plan stays as it is.",
+            BudgetProposalsModel.DismissConfirm(proposal.Name),
             isWorking,
             isWorking ? BudgetProposalsModel.StopWorkUrl(year) : BudgetProposalsModel.WorkUrl(year, proposal.Id),
             isWorking ? $"Stop working on {proposal.Name}" : $"Work on {proposal.Name}",

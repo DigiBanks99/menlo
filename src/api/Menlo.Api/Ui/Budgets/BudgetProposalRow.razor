@@ -5,7 +5,7 @@
     row for its form; the dismiss and commit buttons ask first. A proposal with changes lists them, each with a button
     that takes it out of the proposal. A proposal the agent wrote carries its marker, what it noticed and its reason.
 *@
-<li class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-agent="@Model.FromAgent" data-testid="budget-proposal">
+<li id="@BudgetLinks.ProposalRow(Model.Id)" class="budget-proposals__item" data-working="@Model.Working" data-on="@Model.On" data-agent="@Model.FromAgent" data-testid="budget-proposal">
     <span class="budget-proposals__text">
         <span class="budget-proposals__name" data-testid="budget-proposal-name">@Model.Name</span>
         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-proposal-changes">@Model.ChangeSummary</MnlText>

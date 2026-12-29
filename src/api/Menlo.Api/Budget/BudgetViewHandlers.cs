@@ -6,6 +6,7 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Home;
 using Microsoft.EntityFrameworkCore;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -187,33 +188,28 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
     }
 
     /// <summary>
-    /// Works out what a month is heading for, for the household and for each member, from the stored plan and what is
-    /// recorded. The members' add up to the household's.
+    /// Reads how the current month is going, from the stored plan and what is recorded: what it is heading for, for the
+    /// household and for each member, and what in the year's budget needs the household. The members' nets add up to the
+    /// household's. Everything comes from one read of the budget and its payments.
     /// </summary>
-    /// <param name="year">The calendar year of the budget.</param>
-    /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The expected nets, with the members by name, or why they can't be read: the month isn't a month, or the
-    /// year has no budget.</returns>
-    public async Task<Result<ExpectedNets, BudgetError>> GetExpectedNetsAsync(int year, int month, CancellationToken cancellationToken)
+    /// <returns>How the month is going, with the members by name, or why it can't be read: the year has no budget.</returns>
+    public async Task<Result<MonthOutlook, BudgetError>> GetOutlookAsync(CancellationToken cancellationToken)
     {
-        if (month is < 1 or > PlanCalculator.MonthsInYear)
-        {
-            return new InvalidMonthError(month);
-        }
-
-        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        BudgetAggregate? budget = await context.LoadBudgetAsync(currentMonth.Year, cancellationToken);
         if (budget is null)
         {
-            return new BudgetNotFoundError(year);
+            return new BudgetNotFoundError(currentMonth.Year);
         }
 
+        int month = currentMonth.Month;
         MemberActuals actuals = await context.ReadMemberActualsAsync(budget.Id, cancellationToken);
         IReadOnlyDictionary<UserId, string> names = await ReadMemberNamesAsync(budget, actuals, cancellationToken);
         List<BudgetView> members = [.. names.Keys.Select(member => BudgetView.Personal(budget, member, actuals))];
         BudgetView household = BudgetView.Household(members);
 
-        return new ExpectedNets(
+        ExpectedNets nets = new(
             ExpectedNet.ForHousehold(household, budget.Categories, actuals.Household, month),
             [
                 .. members
@@ -224,6 +220,8 @@ public sealed class BudgetViewHandlers(IBudgetContext context, IUserContext user
                     .OrderBy(member => member.Name, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(member => member.MemberId)
             ]);
+
+        return new MonthOutlook(nets, BudgetAttention.Of(budget, actuals.Household, currentMonth));
     }
 
     private MonthTableDto MonthOf(BudgetAggregate budget, int year, int month, BudgetView view, MemberActuals actuals) =>

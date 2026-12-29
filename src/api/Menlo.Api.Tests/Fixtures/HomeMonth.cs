@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Tests.Integration.Users;
 using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,6 +83,50 @@ internal sealed class HomeMonth
     public Task PayAsync(string line, decimal amount, Guid? by = null) => RecordAsync(new PaymentSplitRequest(_lines[line], null, amount), by ?? Anna);
 
     public Task PayUnsortedAsync(string category, decimal amount) => RecordAsync(new PaymentSplitRequest(null, _categories[category], amount), Anna);
+
+    /// <summary>
+    /// The agent's suggestion on a line, made a minute after the last one. A line has one open suggestion for each trigger.
+    /// </summary>
+    public async Task<Guid> SuggestAsync(string line, string name, SuggestionTrigger trigger = SuggestionTrigger.VariableOverTrend)
+    {
+        Clock.Now += TimeSpan.FromMinutes(1);
+        Guid id = Guid.Empty;
+        await WithAsync<BudgetProposalHandlers>(async proposals =>
+        {
+            Result<SuggestionResultDto, BudgetError> made = await proposals.SuggestAsync(
+                _year,
+                new SuggestRequest(_lines[line], trigger, VarianceBand.Worse, name, $"{line} costs more than planned."),
+                Cancellation);
+            id = made.Value.Proposal!.Id;
+            return made.IsSuccess;
+        });
+        return id;
+    }
+
+    /// <summary>A trigger, added on the 1st of the month it is expected in: one can't be added after its month.</summary>
+    public async Task<Guid> ExpectAsync(string trigger, int month)
+    {
+        DateTimeOffset now = Clock.Now;
+        Clock.Now = new DateTimeOffset(_year, month, 1, 10, 0, 0, TimeSpan.Zero);
+        Guid id = Guid.Empty;
+        await WithAsync<BudgetTriggerHandlers>(async triggers =>
+        {
+            Result<TriggerDto, BudgetError> added = await triggers.AddAsync(_year, new AddTriggerRequest(trigger, month), Cancellation);
+            id = added.Value.Id;
+            return added.IsSuccess;
+        });
+        Clock.Now = now;
+        return id;
+    }
+
+    /// <summary>The host's clock.</summary>
+    public FixedTimeProvider Clock => (FixedTimeProvider)_services.GetRequiredService<TimeProvider>();
+
+    /// <summary>The ID of a planned line.</summary>
+    public Guid LineOf(string name) => _lines[name];
+
+    /// <summary>The ID of a category with a planned line.</summary>
+    public Guid CategoryOf(string name) => _categories[name];
 
     private Task RecordAsync(PaymentSplitRequest split, Guid by) => WithAsync<PaymentHandlers>(async payments =>
         (await payments.RecordAsync(

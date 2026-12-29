@@ -571,6 +571,33 @@ From [Spec: A month table in every view](https://github.com/DigiBanks99/menlo/is
 - A figure a preview changes has its stored figure beside it (`storedPlanned`, `storedYearToDatePlanned`), so a who-pays change shows each payer's share from the proposed month with the stored share struck through. A new line a proposal stages is in each payer's table, labelled "New in the proposal", with no actual. Frozen months show what is stored, and without a proposal every stored figure is `null`.
 - The table's title carries the view's name, such as "March, Wilco". The month tile closes it, and the view stays in the URL. A view's table is read-only.
 
+### Expected Net
+
+What a month is heading for, from [Spec: Home says if the month is on plan](https://github.com/DigiBanks99/menlo/issues/1174) and [Spec: Choose whose month Home shows](https://github.com/DigiBanks99/menlo/issues/1175). The month table's Net is grey until the month is over. `ExpectedNet` (`Menlo.Lib.Budget`) can be judged while the month is open, because it counts what is still to come as well as what is recorded. It is worked out on each read from the stored plan, and nothing is stored.
+
+- **A line** counts as its plan or what is recorded, whichever is larger: with R3 000 planned, R200 recorded counts as R3 000, and R3 600 as R3 600. A line marked Nothing this month counts as what is recorded, so R0 until something is.
+- **Unsorted payments** are most likely for the lines of their category, so they first use up what is still to come on them, and only what goes over is added. They don't use up a line marked Nothing this month. Unsorted income does the same with the category's planned income. An unsorted refund lowers the category's other unsorted payments, and adds nothing on its own.
+- **The judgement** is `VarianceBands.Judge` of the expected net against the planned net, with higher better. A month planned below zero that is going to plan is on plan.
+- **The effects** are what makes the difference between the two nets, the largest first, and they add up to it. Each is a line, except in a category with unsorted payments: it isn't known which line those are for, so the category is listed once in the place of its lines.
+
+**A member's** expected net (`ExpectedNet.ForMember`) is what they recorded themselves plus their share of what the household still has to come, so the members add up to the household, whoever pays the bills.
+
+- What is still to come on a line is shared by who pays it that month.
+- Unsorted payments count as the member's who made them. What is left of the category's plan after them is spread over its lines by what is left on each, and then shared by who pays.
+- An unsorted refund on a category with nothing still to come isn't counted for the member who got it, as it isn't for the household.
+
+### What needs the household
+
+From [Spec: Budget tasks on Home](https://github.com/DigiBanks99/menlo/issues/1177). `BudgetAttention.Of(budget, actuals, currentMonth)` (`Menlo.Lib.Home`) finds what in this year's budget the household should look at. Only the stored plan is read, and nothing is stored.
+
+- **Overdue triggers**: still expected after their month, so from the 1st of the month after it, the earliest month first.
+- **Suggestions**: the agent's open suggestions. A line has one at a time, the newest; once that is dismissed the next one takes its place.
+- **Lines off plan**: lines the current month's table judges Worse or WellWorse, for the whole plan. A line with a suggestion is there as its suggestion only, and comes back as itself when its last suggestion is dismissed. A line that is Better, a category and a Net are never listed.
+
+`TaskJudgement` gives how pressing a line or its suggestion is: a problem when the line is WellWorse, to do soon when it is Worse, and one that can wait otherwise. An overdue trigger is to do soon. Lines, and suggestions about lines that are off plan, go by how far the line is off for the year to date, the largest first. Other suggestions follow, the newest first.
+
+Home shows both: see [Home](../reference/app-shell.md#home). `BudgetViewHandlers.GetOutlookAsync` reads the budget and its payments once for all of it.
+
 ### The rental view
 
 - `GET /api/budgets/{year}/views/rental-units/{rentalUnitId}` reads a rental unit's **rental view** of a year: per month, its utility recovery income less its rental shares of expenses. A year with no budget answers 404 `Budget.NotFound`, and an unknown rental unit 404 `RentalUnit.NotFound`. Every signed-in member can read it. `RentalViewHandlers` does the work, and `RentalView` (Menlo.Lib) works the figures out on each read; nothing is stored. There is one figure per rental unit.

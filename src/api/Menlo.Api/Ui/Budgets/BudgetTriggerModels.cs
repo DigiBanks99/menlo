@@ -27,6 +27,9 @@ public sealed record BudgetTriggersModel(
     /// <summary>The address of one trigger.</summary>
     public static string Url(int year, Guid triggerId) => $"{BaseUrl(year)}/{triggerId}";
 
+    /// <summary>The address that marks a trigger as happened.</summary>
+    public static string RealizeUrl(int year, Guid triggerId) => $"{Url(year, triggerId)}/realize";
+
     /// <summary>The section for a year's triggers.</summary>
     /// <param name="year">The calendar year.</param>
     /// <param name="triggers">The year's triggers.</param>
@@ -130,7 +133,7 @@ public sealed record BudgetTriggerItem(
             realized ? MnlTone.Success : overdue ? MnlTone.Warning : MnlTone.Info,
             realized && BudgetCalendar.FirstOpenMonth(year, currentMonth) <= 12,
             $"{url}/edit",
-            $"{url}/realize",
+            BudgetTriggersModel.RealizeUrl(year, trigger.Id),
             $"{url}/not-happened",
             $"Edit {trigger.Name}",
             $"Mark {trigger.Name} as happened",

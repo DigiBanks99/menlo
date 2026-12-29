@@ -16,6 +16,7 @@ namespace Menlo.Api.Ui.Home;
 /// <param name="Picker">Chooses whose month it is, or <see langword="null"/> when there are no figures.</param>
 /// <param name="Query">The state in the address.</param>
 /// <param name="Tasks">What there is to do, or <see langword="null"/> when there are no figures.</param>
+/// <param name="TaskDone">Whether a task was just done.</param>
 public sealed record HomePageModel(
     string Month,
     string DaysLeft,
@@ -23,7 +24,8 @@ public sealed record HomePageModel(
     HomeEmpty? Empty,
     HomeViewPicker? Picker = null,
     HomeQuery? Query = null,
-    HomeTaskPanel? Tasks = null)
+    HomeTaskPanel? Tasks = null,
+    bool TaskDone = false)
 {
     /// <summary>The home page with how the month is going.</summary>
     /// <param name="today">Today's date in South Africa.</param>
@@ -31,7 +33,8 @@ public sealed record HomePageModel(
     /// <param name="tasks">What there is for the household to do.</param>
     /// <param name="query">The page's state. An unknown member shows the household's month.</param>
     /// <param name="chosen">Whether the view was just chosen in the picker.</param>
-    public static HomePageModel Of(DateOnly today, ExpectedNets nets, HomeTaskPanel tasks, HomeQuery query, bool chosen = false)
+    /// <param name="taskDone">Whether a task was just done.</param>
+    public static HomePageModel Of(DateOnly today, ExpectedNets nets, HomeTaskPanel tasks, HomeQuery query, bool chosen = false, bool taskDone = false)
     {
         MemberExpectedNet? member = nets.Members.FirstOrDefault(member => member.MemberId == query.Member);
 
@@ -42,7 +45,8 @@ public sealed record HomePageModel(
             null,
             HomeViewPicker.Of(nets, member, query, chosen),
             query with { Member = member?.MemberId },
-            tasks);
+            tasks,
+            taskDone);
     }
 
     /// <summary>The home page in a year that has no budget, with the offer to create it.</summary>

@@ -1,3 +1,5 @@
+using Menlo.Lib.Budget;
+
 namespace Menlo.Lib.Home;
 
 /// <summary>
@@ -37,4 +39,22 @@ public static class TaskAge
     /// <param name="from">Any day in the first month.</param>
     /// <param name="to">Any day in the second month.</param>
     public static int MonthsBetween(DateOnly from, DateOnly to) => ((to.Year - from.Year) * 12) + to.Month - from.Month;
+}
+
+/// <summary>
+/// How pressing a task is by how the budget line it is about is doing.
+/// </summary>
+public static class TaskJudgement
+{
+    /// <summary>
+    /// The level of a task about a line: a problem when the line is well worse than plan, to do soon when it is worse, and
+    /// one that can wait otherwise.
+    /// </summary>
+    /// <param name="band">The line's band.</param>
+    public static TaskLevel LevelOf(VarianceBand band) => band.Name switch
+    {
+        nameof(VarianceBand.WellWorse) => TaskLevel.Problem,
+        nameof(VarianceBand.Worse) => TaskLevel.DoSoon,
+        _ => TaskLevel.WhenYouHaveTime
+    };
 }
