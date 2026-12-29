@@ -85,6 +85,19 @@ public sealed class GlobalVariableTests
         }
     }
 
+    [Test]
+    public void ACorrectionChangesTheValueAndTheDateButNeverTheKind()
+    {
+        GlobalVariableValue saved = GlobalVariableValue.Create(InterestRate.Create(10.5m).Value, new DateOnly(2027, 1, 1));
+
+        saved.Correct(InterestRate.Create(10.25m).Value, new DateOnly(2027, 2, 1));
+
+        saved.Value.Value.ShouldBe(InterestRate.Create(10.25m).Value);
+        saved.CountsFrom.ShouldBe(new DateOnly(2027, 2, 1));
+        Should.Throw<ArgumentException>(() => saved.Correct(InflationRate.Create(4m).Value, new DateOnly(2027, 2, 1)));
+        saved.Kind.ShouldBe(GlobalVariableKind.InterestRate);
+    }
+
     private static GlobalVariableKind KindOf(Type variable) =>
         (GlobalVariableKind)variable.GetProperty(nameof(IGlobalVariable.Kind))!.GetValue(null)!;
 }

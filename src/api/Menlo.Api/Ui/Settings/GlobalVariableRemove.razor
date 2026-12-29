@@ -1,0 +1,28 @@
+@*
+    The question before a value is removed. It takes the place of the form in the panel, and says which value counts
+    afterwards. It answers 422 with itself when someone else changed the value.
+*@
+<form method="post" action="@Model.Action" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="global-variable-remove-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Problem is not null)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="global-variable-problem">@Model.Problem</MnlAlert>
+            }
+            <input type="hidden" name="@GlobalVariableFormModel.VersionField" value="@Model.Version" />
+            <MnlStack Gap="MnlGap.Sm">
+                <MnlHeading Level="3" Size="MnlTextSize.Lg" tabindex="-1" autofocus="true" data-testid="global-variable-remove-question">@Model.Question</MnlHeading>
+                <MnlText data-testid="global-variable-remove-afterwards">@Model.Afterwards</MnlText>
+            </MnlStack>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Keep it</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Destructive" data-testid="global-variable-remove-confirm">Remove</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public GlobalVariableRemoveModel Model { get; set; } = null!;
+}

@@ -1105,6 +1105,12 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("jsonb")
                     .HasColumnName("value");
 
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.GlobalVariables.Entities.GlobalVariableValue.AuditInfo#AuditInfo", b1 =>
                     {
                         b1.IsRequired();

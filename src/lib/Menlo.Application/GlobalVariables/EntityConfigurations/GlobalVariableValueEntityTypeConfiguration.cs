@@ -10,6 +10,11 @@ public sealed class GlobalVariableValueEntityTypeConfiguration : IEntityTypeConf
     /// <summary>The index that lets a variable have one value for a date.</summary>
     public const string DateIndexName = "ux_global_variable_values_kind_counts_from";
 
+    /// <summary>
+    /// The row's version: PostgreSQL's <c>xmin</c> system column, which moves whenever the row is written.
+    /// </summary>
+    public const string VersionProperty = "xmin";
+
     public void Configure(EntityTypeBuilder<GlobalVariableValue> builder)
     {
         builder.ToTable("global_variable_values", "shared");
@@ -34,6 +39,10 @@ public sealed class GlobalVariableValueEntityTypeConfiguration : IEntityTypeConf
             .HasColumnName("value")
             .HasColumnType("jsonb")
             .IsRequired();
+
+        builder.Property<uint>(VersionProperty)
+            .HasColumnType("xid")
+            .IsRowVersion();
 
         builder.HasIndex(v => new { v.Kind, v.CountsFrom })
             .IsUnique()

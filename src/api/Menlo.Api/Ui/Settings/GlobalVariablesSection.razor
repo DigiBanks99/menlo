@@ -13,7 +13,7 @@
             <MnlCard data-testid="@($"global-variable-{variable.Slug}")">
                 <MnlStack Gap="MnlGap.Xs">
                     <MnlCluster Justify="MnlJustify.Between">
-                        <MnlHeading Level="3" Size="MnlTextSize.Lg">@variable.Name</MnlHeading>
+                        <MnlHeading Level="3" Size="MnlTextSize.Lg" tabindex="@(variable.TakesFocus ? "-1" : null)" autofocus="@variable.TakesFocus" data-testid="global-variable-name">@variable.Name</MnlHeading>
                         @if (variable.FormUrl is not null)
                         {
                             <MnlButton id="@variable.ButtonId" Variant="MnlButtonVariant.Secondary" aria-label="@variable.ActionLabel"
@@ -33,6 +33,47 @@
                     @if (variable.Coming is not null)
                     {
                         <MnlText Size="MnlTextSize.Sm" data-testid="global-variable-coming">@variable.Coming</MnlText>
+                    }
+                    @if (variable.HistoryUrl is { } url)
+                    {
+                        <div>
+                            <MnlButton id="@variable.HistoryId" Href="@url" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm"
+                                       Icon="@(variable.History is null ? MnlIconName.ChevronRight : MnlIconName.ChevronDown)"
+                                       aria-label="@variable.HistoryLabel" aria-expanded="@(variable.History is null ? "false" : "true")"
+                                       hx-get="@url" hx-target="@GlobalVariablesModel.Selector" hx-select="@GlobalVariablesModel.Selector"
+                                       hx-swap="outerHTML" hx-replace-url="true" hx-sync="@($"{GlobalVariablesModel.Selector}:replace")"
+                                       data-testid="global-variable-history-toggle">History</MnlButton>
+                        </div>
+                    }
+                    @if (variable.History is { } history)
+                    {
+                        <ul aria-label="@variable.HistoryLabel" data-testid="global-variable-history">
+                            @foreach (GlobalVariableHistoryRow row in history)
+                            {
+                                <li>
+                                    <MnlListItem data-testid="global-variable-history-row">
+                                        <ChildContent>
+                                            <MnlCluster>
+                                                <MnlText Weight="MnlWeight.Semibold" Inline="true" data-testid="history-value">@row.Value</MnlText>
+                                                <MnlText Size="MnlTextSize.Sm" Inline="true" data-testid="history-from">@row.From</MnlText>
+                                                @if (row.State is not null)
+                                                {
+                                                    <MnlBadge Tone="row.StateTone" Size="MnlSize.Sm" data-testid="history-state">@row.State</MnlBadge>
+                                                }
+                                            </MnlCluster>
+                                            <MnlText Size="MnlTextSize.Xs" Tone="MnlTextTone.Subtle" data-testid="history-changed">@row.Changed</MnlText>
+                                        </ChildContent>
+                                        <Trailing>
+                                            @if (row.EditUrl is not null)
+                                            {
+                                                <MnlButton id="@row.ButtonId" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" aria-label="@row.EditLabel"
+                                                           hx-get="@row.EditUrl" hx-target="@MnlPanel.HostSelector" data-testid="history-edit">Edit</MnlButton>
+                                            }
+                                        </Trailing>
+                                    </MnlListItem>
+                                </li>
+                            }
+                        </ul>
                     }
                 </MnlStack>
             </MnlCard>

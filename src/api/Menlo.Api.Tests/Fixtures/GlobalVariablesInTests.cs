@@ -22,10 +22,11 @@ internal static class GlobalVariablesInTests
     }
 
     /// <summary>Adds an interest rate.</summary>
-    public static async Task AddInterestAsync(IServiceProvider services, decimal percent, DateOnly countsFrom)
+    /// <returns>Its ID.</returns>
+    public static async Task<Guid> AddInterestAsync(IServiceProvider services, decimal percent, DateOnly countsFrom)
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
-        (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>()
-            .AddAsync(InterestRate.Create(percent).Value, countsFrom, CancellationToken.None)).IsSuccess.ShouldBeTrue();
+        return (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>()
+            .AddAsync(InterestRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Value;
     }
 }
