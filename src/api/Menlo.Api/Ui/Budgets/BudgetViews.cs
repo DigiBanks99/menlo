@@ -115,7 +115,8 @@ internal static class RentalViewAsView
             rental.Months.Any(month => month.StoredIncomePlanned is not null) ? [.. rental.Months.Select(month => month.StoredIncomePlanned ?? month.IncomePlanned)] : null,
             rental.Months.Any(month => month.StoredExpensesPlanned is not null) ? [.. rental.Months.Select(month => month.StoredExpensesPlanned ?? month.ExpensesPlanned)] : null,
             rental.Months.Any(month => month.StoredProfitPlanned is not null) ? [.. rental.Months.Select(month => month.StoredProfitPlanned ?? month.ProfitPlanned)] : null),
-        null);
+        null,
+        []);
 }
 
 /// <summary>
@@ -129,7 +130,8 @@ internal static class BudgetViewGrid
 
     /// <summary>
     /// The grid's rows with each category's lines taken from the view: the view's share of each line, and the net pay
-    /// of the payslips in it. A category's form is the plan's, so the rows have none.
+    /// of the payslips in it. What is unsorted on a category counts in its row as the view's members paid it, with no
+    /// "Unsorted" row. A category's form is the plan's, so the rows have none.
     /// </summary>
     /// <param name="rows">The plan's rows.</param>
     /// <param name="view">The view to show.</param>
@@ -141,6 +143,7 @@ internal static class BudgetViewGrid
             .. view.Payslips.SelectMany(payslip => payslip.Lines.Where(line => line.IsNetPay).Select(line => line.Line)),
             .. view.Lines
         ];
+        Dictionary<Guid, ViewUnsortedDto> unsorted = view.Unsorted.ToDictionary(category => category.CategoryId);
 
         return
         [
@@ -152,10 +155,23 @@ internal static class BudgetViewGrid
                 Form = null,
                 Actuals = null,
                 Unsorted = null,
-                UnsortedIncome = null
+                UnsortedAmounts = AnyOf(unsorted.GetValueOrDefault(row.Id)?.Expenses),
+                UnsortedIncome = null,
+                UnsortedIncomeAmounts = AnyOf(unsorted.GetValueOrDefault(row.Id)?.Income)
             })
         ];
     }
+
+    /// <summary>
+    /// A view's rows as its month table lays them out: by their lines and payslips, without what is unsorted.
+    /// </summary>
+    /// <param name="rows">The view's rows, from <see cref="Apply"/>.</param>
+    public static IReadOnlyList<BudgetCategoryRow> WithoutUnsorted(IReadOnlyList<BudgetCategoryRow> rows) =>
+        [.. rows.Select(row => row with { UnsortedAmounts = null, UnsortedIncomeAmounts = null })];
+
+    // A category with only the other kind unsorted has none of this one
+    private static IReadOnlyList<decimal?>? AnyOf(IReadOnlyList<decimal?>? months) =>
+        months?.Any(month => month is not null) == true ? months : null;
 
     private static BudgetLineRow RowOf(ViewLineDto line, string under, int year, DateOnly currentMonth)
     {

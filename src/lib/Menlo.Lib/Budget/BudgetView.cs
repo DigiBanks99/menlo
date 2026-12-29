@@ -88,17 +88,29 @@ public sealed record ViewTotals(
     IReadOnlyList<decimal>? StoredNetPlanned = null);
 
 /// <summary>
+/// What is unsorted on a category in a view: the splits its members paid or received on the category itself.
+/// </summary>
+/// <param name="CategoryId">The lowest-level category the splits are on.</param>
+/// <param name="Income">The unsorted income in each month, January first, in rand; <see langword="null"/> in a month
+/// with none.</param>
+/// <param name="Expenses">The unsorted expenses less refunds in each month, January first, in rand;
+/// <see langword="null"/> in a month with none.</param>
+public sealed record ViewUnsorted(CategoryId CategoryId, IReadOnlyList<decimal?> Income, IReadOnlyList<decimal?> Expenses);
+
+/// <summary>
 /// A member's personal view of a budget year, or the household's, which is the sum of the members'.
 /// </summary>
 /// <param name="MemberId">The member whose view this is, or <see langword="null"/> for the household's.</param>
 /// <param name="Payslips">The payslips in the view.</param>
 /// <param name="Lines">The other lines in the view: income not on a payslip, then expenses.</param>
-/// <param name="Totals">The view's totals and net.</param>
+/// <param name="Totals">The view's totals and net, which count what is unsorted.</param>
+/// <param name="Unsorted">What is unsorted on each category that has any.</param>
 public sealed record BudgetView(
     UserId? MemberId,
     IReadOnlyList<ViewPayslip> Payslips,
     IReadOnlyList<ViewLine> Lines,
-    ViewTotals Totals)
+    ViewTotals Totals,
+    IReadOnlyList<ViewUnsorted> Unsorted)
 {
     private const int Months = PlanCalculator.MonthsInYear;
 
@@ -183,7 +195,7 @@ public sealed record BudgetView(
                 previewed?.ProposalId));
         }
 
-        return new BudgetView(member, payslips, lines, TotalsOf(payslips, lines, own));
+        return new BudgetView(member, payslips, lines, TotalsOf(payslips, lines, own), UnsortedOf(own));
     }
 
     /// <summary>
@@ -223,7 +235,14 @@ public sealed record BudgetView(
                 SumMonths(views.Select(view => view.Totals.NetActual)),
                 Differing(SumMonths(views.Select(view => view.Totals.IncomePlanned)), SumMonths(views.Select(view => view.Totals.StoredIncomePlanned ?? view.Totals.IncomePlanned))),
                 Differing(SumMonths(views.Select(view => view.Totals.ExpensesPlanned)), SumMonths(views.Select(view => view.Totals.StoredExpensesPlanned ?? view.Totals.ExpensesPlanned))),
-                Differing(SumMonths(views.Select(view => view.Totals.NetPlanned)), SumMonths(views.Select(view => view.Totals.StoredNetPlanned ?? view.Totals.NetPlanned)))));
+                Differing(SumMonths(views.Select(view => view.Totals.NetPlanned)), SumMonths(views.Select(view => view.Totals.StoredNetPlanned ?? view.Totals.NetPlanned)))),
+            [.. views
+                .SelectMany(view => view.Unsorted)
+                .GroupBy(unsorted => unsorted.CategoryId)
+                .Select(group => new ViewUnsorted(
+                    group.Key,
+                    SumActuals(group.Select(unsorted => unsorted.Income)),
+                    SumActuals(group.Select(unsorted => unsorted.Expenses))))]);
     }
 
     private static ViewPayslip PayslipView(Budget.Entities.Budget budget, Payslip payslip, Actuals household, Actuals own, PlanPreview? preview)
@@ -264,6 +283,16 @@ public sealed record BudgetView(
             lines.Single(l => l.IsNetPay).Line.Planned,
             lines.Single(l => l.IsNetPay).Line.StoredPlanned);
     }
+
+    private static IReadOnlyList<ViewUnsorted> UnsortedOf(Actuals own) =>
+    [
+        .. own.UnsortedCategories.Select(category => new ViewUnsorted(
+            category,
+            [.. Enumerable.Range(1, Months).Select(m => OrNone(own.UnsortedIncomeFor(category, m)))],
+            [.. Enumerable.Range(1, Months).Select(m => OrNone(own.UnsortedExpensesFor(category, m)))]))
+    ];
+
+    private static decimal? OrNone(decimal amount) => amount == 0m ? null : amount;
 
     private static ViewTotals TotalsOf(List<ViewPayslip> payslips, List<ViewLine> lines, Actuals own)
     {

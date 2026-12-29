@@ -294,10 +294,10 @@ internal static class BudgetGridSections
     // Income: income lines, payslips, payslip lines or unsorted income in the category. Expenses: other lines or other
     // unsorted payments.
     private static bool IncomeIn(BudgetCategoryRow row) =>
-        row.Lines.Any(line => line.Direction == "income") || row.PayslipRows.Count > 0 || row.HoldsPayslipLines || row.UnsortedIncome is not null;
+        row.Lines.Any(line => line.Direction == "income") || row.PayslipRows.Count > 0 || row.HoldsPayslipLines || row.UnsortedIncomeAmounts is not null;
 
     private static bool ExpenseIn(BudgetCategoryRow row) =>
-        row.Lines.Any(line => line.Direction != "income") || row.HasUnsorted;
+        row.Lines.Any(line => line.Direction != "income") || row.UnsortedAmounts is not null;
 
     // Whether a row has something in a section. A category with nothing at all follows the rest of its group: the section
     // its group's lines are in, when they are all in one. A group with nothing anywhere is an expense group, unless the

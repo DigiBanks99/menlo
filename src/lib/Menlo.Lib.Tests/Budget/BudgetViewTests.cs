@@ -88,6 +88,34 @@ public sealed class BudgetViewTests
     }
 
     [Test]
+    public void AViewGivesWhatItsMembersHaveUnsortedOnEachCategoryByKind()
+    {
+        (BudgetAggregate budget, Line rates) = NewBudgetWithSharedLine();
+        MemberActuals actuals = MemberActuals.From(
+        [
+            new MemberSplit(Anna, new ActualSplit(PaymentKind.IncomePayment, 5, null, rates.CategoryId, 1_500m)),
+            new MemberSplit(Anna, new ActualSplit(PaymentKind.ExpensePayment, 5, null, rates.CategoryId, 300m)),
+            new MemberSplit(Anna, new ActualSplit(PaymentKind.Refund, 5, null, rates.CategoryId, 100m)),
+            new MemberSplit(Ben, new ActualSplit(PaymentKind.ExpensePayment, 5, null, rates.CategoryId, 50m)),
+            Payment(Ben, 6, rates, 4_000)
+        ]);
+
+        BudgetView anna = BudgetView.Personal(budget, Anna, actuals);
+        BudgetView ben = BudgetView.Personal(budget, Ben, actuals);
+        BudgetView household = BudgetView.Household([anna, ben]);
+
+        ItShouldGive(anna, 1_500m, 200m);
+        ItShouldGive(ben, null, 50m);
+        ItShouldGive(household, 1_500m, 250m);
+
+        void ItShouldGive(BudgetView view, decimal? income, decimal? expenses) => view.Unsorted.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            unsorted => unsorted.CategoryId.ShouldBe(rates.CategoryId),
+            unsorted => unsorted.Income[4].ShouldBe(income),
+            unsorted => unsorted.Expenses[4].ShouldBe(expenses),
+            unsorted => unsorted.Income.Concat(unsorted.Expenses).Count(amount => amount is not null).ShouldBe(income is null ? 1 : 2));
+    }
+
+    [Test]
     public void WhoPaysChangesFromAMonthOnwards()
     {
         (BudgetAggregate budget, Line rates) = NewBudgetWithSharedLine();

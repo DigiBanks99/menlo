@@ -134,7 +134,8 @@ public sealed class BudgetGridSectionsTests
             [],
             [new ViewLineDto(bond.Id, bond.Name, home, "Expense", Year(1500m), [.. Year(1500m).Select(amount => (decimal?)amount)])],
             new ViewTotalsDto(Year(0m), Year(0m), Year(1500m), Year(1500m), Year(-1500m), Year(-1500m)),
-            null);
+            null,
+            []);
 
         BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, View: member.ToString(), Open: BudgetQuery.AllOpen), exists: true, July2026, categories, plan: plan, view: personal);
 
@@ -171,7 +172,8 @@ public sealed class BudgetGridSectionsTests
             ],
             [],
             new ViewTotalsDto(Year(35500m), Year(35500m), Year(0m), Year(0m), Year(35500m), Year(35500m)),
-            null);
+            null,
+            []);
 
         BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Open: BudgetQuery.AllOpen), exists: true, July2026, categories, plan: plan, household: household);
 
@@ -216,7 +218,8 @@ public sealed class BudgetGridSectionsTests
             ],
             [],
             new ViewTotalsDto(Year(35500m), Year(35500m), Year(0m), Year(0m), Year(35500m), Year(35500m)),
-            null);
+            null,
+            []);
 
         BudgetPageModel model = BudgetPageModel.Create(new BudgetQuery(2026, Open: BudgetQuery.AllOpen), exists: true, July2026, categories, plan: plan, household: household);
 
