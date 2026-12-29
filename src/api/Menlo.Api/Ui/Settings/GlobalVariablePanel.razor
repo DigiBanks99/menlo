@@ -1,0 +1,14 @@
+@* The panel that adds a value to a global variable. *@
+<MnlPanel id="global-variable-panel" data-testid="global-variable-panel">
+    <Header>
+        <MnlHeading Level="2">@Model.Name</MnlHeading>
+    </Header>
+    <ChildContent>
+        <GlobalVariableForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public GlobalVariableFormModel Model { get; set; } = null!;
+}

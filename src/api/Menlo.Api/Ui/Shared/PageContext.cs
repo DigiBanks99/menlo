@@ -31,6 +31,7 @@ public sealed record PageContext(
     private static readonly MnlNavItem Home = new("Home", "/", MnlIconName.House);
     private static readonly MnlNavItem Budget = new("Budgets", "/budgets", MnlIconName.Wallet);
     private static readonly MnlNavItem Analytics = new("Analytics", "/analytics", MnlIconName.TrendingUp);
+    private static readonly MnlNavItem Settings = new("Settings", "/settings", MnlIconName.Settings);
 
     /// <summary>
     /// The app's primary navigation. The Budget item shows only while <see cref="BudgetFeatureFlag"/> is on, with the
@@ -38,8 +39,8 @@ public sealed record PageContext(
     /// </summary>
     public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration, ReceiptCountModel? receipts = null, int suggestions = 0) =>
         configuration.GetValue<bool>(BudgetFeatureFlag)
-            ? [Home, BudgetAgentNav.WithSuggestions(ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), suggestions), Analytics]
-            : [Home, Analytics];
+            ? [Home, BudgetAgentNav.WithSuggestions(ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), suggestions), Analytics, Settings]
+            : [Home, Analytics, Settings];
 
     /// <summary>
     /// Builds the context for a request. Reading the flash toasts also clears them, so call this once per page.

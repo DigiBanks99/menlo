@@ -1,0 +1,31 @@
+@*
+    Adds a value from a date. It answers 422 with itself and its errors; once saved, the section on the page is replaced
+    and the panel closes.
+*@
+<form method="post" action="@Model.Action" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="global-variable-form">
+    <MnlFormLayout>
+        <ChildContent>
+            <MnlFormField Label="Percentage" For="@GlobalVariableFormModel.PercentField" Required="true" Hint="For example 10.25"
+                          Error="@Model.Errors.For(GlobalVariableFormModel.PercentField)">
+                <MnlInput Name="@GlobalVariableFormModel.PercentField" Value="@Model.Percent" Required="true" autofocus="true"
+                          Invalid="@Model.Errors.Has(GlobalVariableFormModel.PercentField)"
+                          inputmode="decimal" autocomplete="off" data-testid="global-variable-percent" />
+            </MnlFormField>
+            <MnlFormField Label="Counts from" For="@GlobalVariableFormModel.CountsFromField" Required="true"
+                          Hint="It counts from this date until the next value starts."
+                          Error="@Model.Errors.For(GlobalVariableFormModel.CountsFromField)">
+                <MnlInput Name="@GlobalVariableFormModel.CountsFromField" Type="date" Value="@Model.CountsFrom" Required="true"
+                          Invalid="@Model.Errors.Has(GlobalVariableFormModel.CountsFromField)" data-testid="global-variable-counts-from" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" data-testid="global-variable-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public GlobalVariableFormModel Model { get; set; } = null!;
+}

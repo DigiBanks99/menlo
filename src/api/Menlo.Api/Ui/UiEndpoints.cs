@@ -5,6 +5,7 @@ using Menlo.Api.Ui.Design;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Home;
 using Menlo.Api.Ui.Receipts;
+using Menlo.Api.Ui.Settings;
 using Menlo.Api.Ui.Shared;
 using Menlo.Api.Ui.SignIn;
 using Menlo.Api.Ui.Statements;
@@ -58,6 +59,7 @@ internal static class UiEndpoints
         ui.MapBudgetPage();
         ui.MapReceiptPages();
         ui.MapStatementPages();
+        ui.MapSettingsPages();
 
         if (DesignEndpoints.IsEnabled(app))
         {

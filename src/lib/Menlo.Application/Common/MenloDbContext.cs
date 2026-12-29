@@ -1,6 +1,7 @@
 using Menlo.Application.Auth;
 using Menlo.Application.Budget;
 using Menlo.Application.Common.ValueConverters;
+using Menlo.Application.GlobalVariables;
 using Menlo.Application.Receipts;
 using Menlo.Application.Statements;
 using Menlo.Lib.Auth.Entities;
@@ -8,6 +9,8 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.GlobalVariables.Entities;
+using Menlo.Lib.GlobalVariables.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Lib.Receipts.ValueObjects;
 using Menlo.Lib.Statements.Entities;
@@ -20,7 +23,7 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Application.Common;
 
 public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
-    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext, IStatementContext
+    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext, IStatementContext, IGlobalVariableContext
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
@@ -33,6 +36,8 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<RentalUnit> RentalUnits => Set<RentalUnit>();
+
+    public DbSet<GlobalVariableValue> GlobalVariableValues => Set<GlobalVariableValue>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -143,6 +148,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<PayslipId>()
             .HaveConversion<PayslipIdValueConverter>();
+
+        configurationBuilder
+            .Properties<GlobalVariableValueId>()
+            .HaveConversion<GlobalVariableValueIdValueConverter>();
     }
 }
 

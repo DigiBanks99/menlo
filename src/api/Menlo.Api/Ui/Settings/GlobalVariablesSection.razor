@@ -1,0 +1,46 @@
+@*
+    The global variables with today's values. The form that adds a value answers with this section, which takes the
+    place of the one on the page.
+*@
+<section id="@GlobalVariablesModel.Id" aria-labelledby="global-variables-title" data-testid="global-variables">
+    <MnlStack>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2" id="global-variables-title">Global variables</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">Rates that every part of Menlo uses. Each value counts from its date until the next one starts.</MnlText>
+        </MnlStack>
+        @foreach (GlobalVariableRow variable in Model.Variables)
+        {
+            <MnlCard data-testid="@($"global-variable-{variable.Slug}")">
+                <MnlStack Gap="MnlGap.Xs">
+                    <MnlCluster Justify="MnlJustify.Between">
+                        <MnlHeading Level="3" Size="MnlTextSize.Lg">@variable.Name</MnlHeading>
+                        @if (variable.FormUrl is not null)
+                        {
+                            <MnlButton id="@variable.ButtonId" Variant="MnlButtonVariant.Secondary" aria-label="@variable.ActionLabel"
+                                       hx-get="@variable.FormUrl" hx-target="@MnlPanel.HostSelector" data-testid="global-variable-change">@variable.Action</MnlButton>
+                        }
+                    </MnlCluster>
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@variable.Purpose</MnlText>
+                    @if (variable.Value is not null)
+                    {
+                        <MnlText Size="MnlTextSize.Xxl" Weight="MnlWeight.Bold" data-testid="global-variable-value">@variable.Value</MnlText>
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="global-variable-since">@variable.Since</MnlText>
+                    }
+                    else
+                    {
+                        <MnlText Weight="MnlWeight.Semibold" data-testid="global-variable-none">No value yet</MnlText>
+                    }
+                    @if (variable.Coming is not null)
+                    {
+                        <MnlText Size="MnlTextSize.Sm" data-testid="global-variable-coming">@variable.Coming</MnlText>
+                    }
+                </MnlStack>
+            </MnlCard>
+        }
+    </MnlStack>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public GlobalVariablesModel Model { get; set; } = null!;
+}

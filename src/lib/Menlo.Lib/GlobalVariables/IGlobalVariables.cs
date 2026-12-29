@@ -1,0 +1,34 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.GlobalVariables.Errors;
+using Menlo.Lib.GlobalVariables.ValueObjects;
+
+namespace Menlo.Lib.GlobalVariables;
+
+/// <summary>
+/// The global variables, as every feature asks for them and changes them. What a value means for a budget, a payslip or a
+/// loan is decided by the feature that asks.
+/// </summary>
+public interface IGlobalVariables
+{
+    /// <summary>
+    /// Reads the value of one variable on a date: the latest one that counts from that date or before it.
+    /// </summary>
+    /// <typeparam name="T">The variable, such as <see cref="InterestRate"/>.</typeparam>
+    /// <param name="on">The date, or <see langword="null"/> for today in South Africa.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The value and the date it counts from, or <see langword="null"/> when no value counts on that date.</returns>
+    Task<Dated<T>?> GetAsync<T>(DateOnly? on, CancellationToken cancellationToken)
+        where T : IGlobalVariable;
+
+    /// <summary>
+    /// Adds a value that counts from a date, until the next one starts.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="countsFrom">The date it counts from, which may be in the past or the future.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The new value's ID, or why it can't be added: the variable has a value from that date.</returns>
+    Task<Result<GlobalVariableValueId, GlobalVariableError>> AddAsync(
+        GlobalVariable value,
+        DateOnly countsFrom,
+        CancellationToken cancellationToken);
+}

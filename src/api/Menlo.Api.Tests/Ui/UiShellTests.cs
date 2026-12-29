@@ -217,15 +217,16 @@ public sealed class UiShellTests : TestFixture
         IHtmlDocument document = await response.DocumentAsync();
 
         ItShouldShowTheBudgetItemOnlyWhileTheFlagIsOn();
-        ItShouldAlwaysShowHomeAndAnalytics();
+        ItShouldAlwaysShowHomeAnalyticsAndSettings();
 
         void ItShouldShowTheBudgetItemOnlyWhileTheFlagIsOn() =>
             (document.FindByTestId("mnl-nav-item-/budgets") is not null).ShouldBe(shown);
 
-        void ItShouldAlwaysShowHomeAndAnalytics()
+        void ItShouldAlwaysShowHomeAnalyticsAndSettings()
         {
             document.ByTestId("mnl-nav-item-/").ShouldNotBeNull();
             document.ByTestId("mnl-nav-item-/analytics").ShouldNotBeNull();
+            document.ByTestId("mnl-nav-item-/settings").ShouldNotBeNull();
         }
     }
 

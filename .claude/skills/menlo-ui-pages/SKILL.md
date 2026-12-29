@@ -62,6 +62,7 @@ Two components and an endpoint per action:
   2. Invalid: `return Render.Invalid<ThingForm>(model);` (422, the form alone, which replaces itself in the open panel).
   3. Call the handler. Refused: `Render.Invalid` again with `FormErrors().AddForm(outcome.Error)` - or `.Add("name", ...)` for a conflict on a field.
   4. Saved: `return new HxResponse().Toast("Thing created.").ClosePanel().Raise(UiEvents.ThingsChanged).NoContent(context);`
+     When the answer is the changed region itself, chain `.SwapInto("#region")`, call `.Apply(context.Response)` and return the region with `Render.Fragment`. Give the button that opened the panel a stable `id`, so it keeps focus.
   5. Saved and moving to another page: `Flash.Set(context, "...")` then `return Navigate.To(context, url);`
 
 Regions that show the changed data listen for the event (`hx-get=""`, `hx-trigger="things-changed from:body"`, `hx-select` the region). The endpoint never knows which regions show its data. Add new event names to `UiEvents`.

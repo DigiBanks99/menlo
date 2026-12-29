@@ -45,6 +45,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlCluster` | Lay children out in a row that wraps: buttons, a title beside a badge. |
 | `MnlGrid` | Lay out equal columns that collapse to one on small screens. |
 | `MnlSplit` | Put two regions side by side on wide screens and stack them on narrow ones. |
+| `MnlSettingsLayout` | Lay out a settings page: links to its sections, with the open one marked, beside the content on wide screens and above it on narrow ones. Each section is a page at its own address. |
 | `MnlAppShell` | Frame a signed-in page with navigation and a header. See [App Shell](app-shell.md). |
 | `MnlDocument` | Render the HTML document: head, stylesheets, scripts and body. |
 

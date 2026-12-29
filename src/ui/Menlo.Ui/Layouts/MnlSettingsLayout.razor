@@ -1,0 +1,40 @@
+@inherits MnlComponent
+@*
+    A settings page: links to its sections with the open one marked, and that section's content. The links are on the
+    left on wide screens and above the content on narrow ones. Each section is a page at its own address; a new section
+    only adds a link. For views of one thing use MnlSegmented.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-settings-layout")">
+    <nav class="mnl-settings-layout__nav" aria-label="@Label">
+        <ul class="mnl-settings-layout__list">
+            @foreach (MnlSettingsSection section in Sections)
+            {
+                <li>
+                    <a class="mnl-settings-layout__link"
+                       href="@section.Href"
+                       aria-current="@(section.IsCurrent(CurrentPath) ? "page" : null)"
+                       data-testid="@($"mnl-settings-section-{section.Href}")">@section.Label</a>
+                </li>
+            }
+        </ul>
+    </nav>
+    <div class="mnl-settings-layout__content">@ChildContent</div>
+</div>
+
+@code {
+    /// <summary>The sections, in the order shown.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlSettingsSection> Sections { get; set; } = [];
+
+    /// <summary>The path of the current request, used to mark the open section.</summary>
+    [Parameter, EditorRequired]
+    public string CurrentPath { get; set; } = string.Empty;
+
+    /// <summary>What the list of sections is, for screen readers.</summary>
+    [Parameter]
+    public string Label { get; set; } = "Settings sections";
+
+    /// <summary>The open section.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

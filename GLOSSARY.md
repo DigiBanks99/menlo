@@ -254,3 +254,17 @@ _Avoid_: Vendor, payee
 **Variance**:
 The difference between the actual and the planned amount for a budget line in a month.
 _Avoid_: Over-budget amount, delta
+
+## Global variables
+
+**Global variable**:
+A figure from outside the household that any feature can use, such as the interest rate. It has a value from a date until its next value starts, and one value for a date. What a value means for a budget or a loan is up to the feature that asks for it.
+_Avoid_: Setting, constant, parameter
+
+**Interest rate**:
+The percentage the bank charges on the home loan. It is never below 0.
+_Avoid_: Prime, repo rate
+
+**Inflation rate**:
+The percentage prices went up by in a year. It is below 0 when prices went down.
+_Avoid_: CPI, escalation

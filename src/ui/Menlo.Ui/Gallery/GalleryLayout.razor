@@ -44,9 +44,23 @@
             <div class="gallery-box">Side</div>
         </MnlSplit>
     </GalleryExample>
+
+    <GalleryExample Id="settings-layout" Title="Settings layout"
+                    Description="A settings page: links to its sections with the open one marked, beside the content on wide screens and above it on narrow ones."
+                    Code="@SettingsCode">
+        <MnlSettingsLayout Label="Example settings" CurrentPath="/design" Sections="ExampleSections">
+            <div class="gallery-box">The open section</div>
+        </MnlSettingsLayout>
+    </GalleryExample>
 </GallerySection>
 
 @code {
+    private static readonly MnlSettingsSection[] ExampleSections =
+    [
+        new("Household", "/design"),
+        new("Notifications", "/design#settings-layout")
+    ];
+
     private const string StackCode = """
         <MnlStack Gap="MnlGap.Lg">
             <MnlHeading Level="2">Summary</MnlHeading>
@@ -72,5 +86,11 @@
             <div>...main column...</div>
             <div>...side column...</div>
         </MnlSplit>
+        """;
+
+    private const string SettingsCode = """
+        <MnlSettingsLayout Sections="Model.Sections" CurrentPath="@Page.CurrentPath">
+            ...the open section...
+        </MnlSettingsLayout>
         """;
 }
