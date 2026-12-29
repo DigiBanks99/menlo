@@ -11,7 +11,7 @@ The shell is the `MnlAppShell` component in `Menlo.Ui`. Pages don't use it direc
 | `/sign-in`, `/design` | No shell. The page renders inside the document alone (`Bare="true"`). |
 | Everything else | The page renders inside the shell. |
 
-The signed-in pages are `/` ([Home](#home)) and `/analytics`. Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
+The signed-in pages are `/` ([Home](#home)), `/analytics` and `/settings` ([Settings](#settings)). Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
 
 ## Home
 
@@ -53,6 +53,14 @@ The addresses that open the budget page at a row come from `BudgetLinks`: they o
 
 Each kind is one small function in `HomeTasks.cs` that turns what a handler reads into `HomeTask` records. `HomeTaskPanel.Of` joins and sorts them, in the order `HomeEndpoints` passes the kinds.
 
+## Settings
+
+`/settings` opens the first section of Settings. Each section is a page at its own address, inside `MnlSettingsLayout`, which lists the sections and marks the open one. `SettingsSections` (`src/api/Menlo.Api/Ui/Settings`) holds the list. Settings works with `Features:Budget` on or off.
+
+| Section | Address |
+| --- | --- |
+| Global variables | `/settings/global-variables`. See [Global variables](global-variables.md#in-settings) |
+
 ## Layout
 
 ```mermaid
@@ -82,6 +90,7 @@ flowchart LR
 | Home | `/` | `House` |
 | Budgets | `/budgets` | `Wallet` (only while `Features:Budget` is on), with a count badge |
 | Analytics | `/analytics` | `TrendingUp` |
+| Settings | `/settings` | `Settings` |
 
 An `MnlNavItem` has a label, an address and an `MnlIconName`, and optionally a badge: content for a pill after the label (`Badge`) and attributes for its element (`BadgeAttributes`), so a host can keep it up to date. The badge hides itself while it has nothing inside. The Budgets item's badge holds the count of receipts waiting to be checked and statements with rows to decide, and its attributes make it listen for the `count` event of the receipts stream (see [The pages](receipts-api.md#the-pages)). An endpoint filter on the UI routes counts them once per page request and keeps the count for the page's context; if it can't be read, the badge is empty. An item is current when the request path matches its address: exactly for `/`, and the address or any path under it for the others. The current item is highlighted and has `aria-current="page"`.
 

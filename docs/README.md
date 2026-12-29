@@ -102,6 +102,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 - **[Authentication API](reference/authentication-api.md)** - Sign-in, session cookie, anti-forgery, roles, policies and user resolution
 - **[Receipts API](reference/receipts-api.md)** - Sending, listing, reading, checking and discarding receipts, and what happens to their photos
 - **[Statements](reference/statements.md)** - Uploading an FNB statement, how its rows are read, and what is kept
+- **[Global Variables](reference/global-variables.md)** - The interest rate and the inflation rate: asking for a value on a date, adding one, and a new variable
 - **[Money API](reference/money-api.md)** - The `Money` value object: rounding, allocation and currency rules
 - **[AI Services](reference/ai-services.md)** - Chat and vision services, their settings, and the llama.cpp server behind them
 - **[Persistence](reference/persistence.md)** - DbContext, schemas, auditing and soft-delete interceptors, migrations

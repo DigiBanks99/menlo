@@ -17,6 +17,7 @@ Reach for these before writing markup or CSS:
 | A row that wraps (buttons, title + badge) | `MnlCluster` (`Justify`, `StackOnMobile` for action rows) |
 | Equal columns | `MnlGrid Columns=` (`Auto`, `Two`, `Three`, `Four`) |
 | Main + side column | `MnlSplit Ratio=` |
+| A settings page with a list of sections | `MnlSettingsLayout Sections= CurrentPath=` |
 | A heading / body text / section label | `MnlHeading Level Size`, `MnlText Size Tone Weight`, `MnlEyebrow` |
 | A grouped surface | `MnlCard` (`Header`, `Footer`, `Interactive`) |
 | The banner at the top of a page | `MnlPageHeader` (`Hero`, overlap cards as child content; `Tone` for a banner that says how things are going) |

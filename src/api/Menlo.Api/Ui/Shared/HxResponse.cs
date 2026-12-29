@@ -16,6 +16,7 @@ namespace Menlo.Api.Ui.Shared;
 internal sealed class HxResponse
 {
     private readonly JsonObject _events = [];
+    private string? _region;
 
     /// <summary>Shows a toast.</summary>
     public HxResponse Toast(string message, MnlTone tone = MnlTone.Success)
@@ -43,6 +44,17 @@ internal sealed class HxResponse
     }
 
     /// <summary>
+    /// Swaps the response over a region of the page, in place of what the request aimed at. A form aims at itself, so
+    /// its errors come back to it, and uses this once it has saved to show the region that changed.
+    /// </summary>
+    /// <param name="selector">A CSS selector for the region, which the response replaces whole.</param>
+    public HxResponse SwapInto(string selector)
+    {
+        _region = selector;
+        return this;
+    }
+
+    /// <summary>
     /// Writes the headers and returns 204 No Content: nothing is swapped, the events do the work.
     /// </summary>
     public IResult NoContent(HttpContext context)
@@ -59,6 +71,12 @@ internal sealed class HxResponse
         if (_events.Count > 0)
         {
             response.Headers["HX-Trigger"] = _events.ToJsonString(JsonSerializerOptions.Default);
+        }
+
+        if (_region is not null)
+        {
+            response.Headers["HX-Retarget"] = _region;
+            response.Headers["HX-Reswap"] = "outerHTML";
         }
     }
 }

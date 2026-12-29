@@ -1,0 +1,53 @@
+.mnl-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mnl-space-6);
+  min-width: 0;
+}
+
+.mnl-settings-layout__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mnl-space-2);
+}
+
+.mnl-settings-layout__link {
+  display: block;
+  padding: var(--mnl-space-2) var(--mnl-space-3);
+  border-radius: var(--mnl-radius-md);
+  font-size: var(--mnl-text-sm);
+  font-weight: var(--mnl-weight-medium);
+  text-decoration: none;
+  color: var(--mnl-subtext);
+  transition:
+    background-color var(--mnl-duration),
+    color var(--mnl-duration);
+}
+
+.mnl-settings-layout__link:hover {
+  background-color: var(--mnl-surface-alt);
+  color: var(--mnl-text);
+}
+
+.mnl-settings-layout__link[aria-current='page'] {
+  background-color: var(--mnl-accent-soft);
+  font-weight: var(--mnl-weight-semibold);
+  color: var(--mnl-text);
+}
+
+.mnl-settings-layout__content {
+  min-width: 0;
+}
+
+/* Wide screens: the sections beside the content */
+@media (min-width: 64rem) {
+  .mnl-settings-layout {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .mnl-settings-layout__list {
+    flex-direction: column;
+    gap: var(--mnl-space-1);
+  }
+}

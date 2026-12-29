@@ -1,0 +1,17 @@
+@* Settings, open at the global variables. *@
+<AppPage Page="Page" Title="Global variables">
+    <MnlStack Gap="MnlGap.Lg" data-testid="settings-page">
+        <MnlHeading Level="1">Settings</MnlHeading>
+        <MnlSettingsLayout Sections="SettingsSections.All" CurrentPath="@Page.CurrentPath">
+            <GlobalVariablesSection Model="Model" />
+        </MnlSettingsLayout>
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public GlobalVariablesModel Model { get; set; } = null!;
+}

@@ -35,13 +35,15 @@ public sealed class PostgresApiFixture : IAsyncInitializer, IAsyncDisposable
     public string ConnectionString { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Creates an API host on the shared, already migrated database for one test, signed in as the test user.
+    /// Creates an API host on the shared, already migrated database for one test, signed in as the test user, who can
+    /// edit unless <paramref name="role"/> says otherwise.
     /// </summary>
     public PostgresTestWebApplicationFactory CreateFactory(
         IReadOnlyDictionary<string, string?>? configuration = null,
         DateTimeOffset? now = null,
         Action<IServiceCollection>? configureServices = null,
-        bool useRealStampFactories = false) =>
+        bool useRealStampFactories = false,
+        string role = "Menlo.User") =>
         new()
         {
             Now = now,
@@ -50,7 +52,7 @@ public sealed class PostgresApiFixture : IAsyncInitializer, IAsyncDisposable
             SkipMigration = true,
             UseRealUserProvisioning = true,
             UseRealStampFactories = useRealStampFactories,
-            UserRoles = ["Menlo.User"],
+            UserRoles = [role],
             ConfigurationOverrides = configuration ?? new Dictionary<string, string?>()
         };
 

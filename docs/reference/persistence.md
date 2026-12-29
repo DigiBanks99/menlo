@@ -30,12 +30,13 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | `IBudgetContext`    | `Budgets` (each loads with its categories and lines, which change only through it), `RentalUnits`, `BeneficiaryTags` |
 | `IReceiptContext`   | `Receipts`, `ReceiptPhotos`                                         |
 | `IStatementContext` | `Statements` (a statement's rows are included when needed, and change only through it) |
+| `IGlobalVariableContext` | `GlobalVariableValues`. Features read values through [`IGlobalVariables`](global-variables.md) instead |
 
 ### Schemas
 
 Each bounded context gets its own schema:
 
-- `shared`: users, shared by every context
+- `shared`: users and [global variables](global-variables.md), shared by every context
 - `budget`: budgeting
 - `financial`: receipts and statements
 
