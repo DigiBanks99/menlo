@@ -48,6 +48,10 @@
   gap: var(--mnl-space-1);
 }
 
+.mnl-app-shell__nav-pinned {
+  display: none;
+}
+
 .mnl-app-shell__nav-list > li {
   flex: 1;
   min-width: 0;
@@ -128,6 +132,39 @@
   overflow-wrap: anywhere;
 }
 
+/* The drawer: the items scroll in the space that is left, and the pinned ones stay at the bottom */
+.mnl-app-shell__drawer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--mnl-border);
+}
+
+.mnl-app-shell__drawer-list {
+  flex: 1;
+  min-height: 0;
+  /* Room for the focus ring, which a scrolling box would cut off */
+  margin-inline: calc(-1 * var(--mnl-space-1));
+  padding: var(--mnl-space-3) var(--mnl-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mnl-app-shell__drawer-pinned {
+  padding-top: var(--mnl-space-3);
+  border-top: 1px solid var(--mnl-border);
+}
+
+.mnl-app-shell__drawer .mnl-app-shell__nav-link {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: var(--mnl-space-3);
+  min-height: 0;
+  padding: var(--mnl-space-3) var(--mnl-space-4);
+  font-size: var(--mnl-text-sm);
+}
+
 .mnl-app-shell__content {
   flex: 1;
   width: 100%;
@@ -163,8 +200,28 @@
   }
 
   .mnl-app-shell__nav-list {
+    flex: 1;
     flex-direction: column;
     gap: var(--mnl-space-2);
+    min-height: 0;
+    /* Room for the focus ring, which a scrolling box would cut off */
+    margin: calc(-1 * var(--mnl-space-1));
+    padding: var(--mnl-space-1);
+    overflow-y: auto;
+  }
+
+  .mnl-app-shell__nav-list > li {
+    flex: none;
+  }
+
+  .mnl-app-shell__nav-pinned {
+    display: block;
+    padding-top: var(--mnl-space-3);
+    border-top: 1px solid var(--mnl-border);
+  }
+
+  .mnl-app-shell__drawer {
+    display: none;
   }
 
   .mnl-app-shell__nav-link {

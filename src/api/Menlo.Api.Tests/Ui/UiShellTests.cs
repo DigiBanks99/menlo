@@ -177,7 +177,7 @@ public sealed class UiShellTests : TestFixture
         {
             document.ByTestId("mnl-user-avatar").GetAttribute("aria-label").ShouldBe("Sam Example");
             IElement trigger = document.ByTestId("mnl-user-menu").QuerySelector("button")!;
-            trigger.GetAttribute("aria-label").ShouldBe("Account menu for Sam Example");
+            trigger.GetAttribute("aria-label").ShouldBe("Menu for Sam Example");
             trigger.QuerySelector("[data-testid='mnl-user-avatar']").ShouldNotBeNull();
             IElement menu = document.ByTestId("mnl-user-menu").QuerySelector("[popover]")!;
             document.ByTestId("mnl-user-name").Closest("[popover]").ShouldBe(menu);

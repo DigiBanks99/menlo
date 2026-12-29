@@ -4,6 +4,7 @@
     content, so a host can put anything in it: a heading, links, a form with a button.
     It is built on the native popover attribute, so it works without script: Enter or Space on the
     trigger opens it, Escape and a click outside close it, and Escape returns focus to the trigger.
+    With Drawer it opens on narrow screens as a drawer down the side of the screen, for a menu with a lot in it.
     Use MnlPicker to choose one thing from a list, MnlPanel for a modal task and
     MnlDisclosure for a row that expands in the page.
 *@
@@ -18,9 +19,18 @@
     <div id="@Id"
          class="mnl-menu__panel"
          popover="auto"
+         data-drawer="@Css.Flag(Drawer)"
          role="group"
          aria-label="@Label"
-         data-testid="mnl-menu-panel">@ChildContent</div>
+         data-testid="mnl-menu-panel">
+        @if (Drawer)
+        {
+            <button type="button" class="mnl-menu__close" popovertarget="@Id" popovertargetaction="hide" aria-label="Close menu" data-testid="mnl-menu-close">
+                <MnlIcon Name="MnlIconName.X" />
+            </button>
+        }
+        @ChildContent
+    </div>
 </div>
 
 @code {
@@ -42,6 +52,13 @@
     /// <summary>Extra attributes for the trigger, such as <c>data-testid</c>.</summary>
     [Parameter]
     public IReadOnlyDictionary<string, object>? TriggerAttributes { get; set; }
+
+    /// <summary>
+    /// Whether the menu is a drawer on narrow screens: as tall as the screen, with a button that closes it. Its content is
+    /// laid out in a column, so a part of it can take the space that is left and scroll.
+    /// </summary>
+    [Parameter]
+    public bool Drawer { get; set; }
 
     /// <summary>What the trigger shows: an avatar, an icon.</summary>
     [Parameter, EditorRequired]

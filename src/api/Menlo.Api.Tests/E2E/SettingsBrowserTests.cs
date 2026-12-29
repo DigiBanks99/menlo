@@ -30,7 +30,9 @@ public sealed class SettingsBrowserTests(PostgresApiFixture fixture, BrowserFixt
         ILocator percent = page.GetByTestId("global-variable-percent");
 
         await page.GotoAsync("/");
-        await page.GetByTestId("mnl-nav-item-/settings").FocusAsync();
+        await page.GetByTestId("mnl-user-menu").GetByTestId("mnl-menu-trigger").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await page.GetByTestId("mnl-drawer-item-/settings").FocusAsync();
         await page.Keyboard.PressAsync("Enter");
         await Expect(interest.GetByTestId("global-variable-none")).ToHaveTextAsync("No value yet");
         await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/settings/global-variables$"));

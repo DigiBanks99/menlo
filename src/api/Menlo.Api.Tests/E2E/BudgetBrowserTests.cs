@@ -1376,7 +1376,7 @@ public sealed class BudgetBrowserTests(PostgresApiFixture fixture, BrowserFixtur
 
         await page.GotoAsync($"/budgets?year={year}&panel=proposals&open=all");
 
-        await Expect(page.GetByTestId("agent-suggestion-count")).ToHaveTextAsync("1");
+        await Expect(page.GetByTestId("mnl-nav").GetByTestId("agent-suggestion-count")).ToHaveTextAsync("1");
         await Expect(page.GetByTestId("budget-agent-offline")).ToContainTextAsync("model is offline");
 
         await page.GetByTestId("budget-agent-check").ClickAsync();
