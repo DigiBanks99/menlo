@@ -1,4 +1,3 @@
-using Aspire.Hosting.Dotnet;
 using Menlo.AppHost;
 using Microsoft.Extensions.Hosting;
 
@@ -35,6 +34,7 @@ ReferenceExpression aiEndpoint = ReferenceExpression.Create($"{llamaEndpoint}/v1
 // Enable with `aspire secret set Menlo:BundledUi true` or the `Menlo__BundledUi` environment variable.
 bool bundledUi = bool.TryParse(builder.Configuration["Menlo:BundledUi"], out bool bundled) && bundled;
 
+#pragma warning disable ASPIREBROWSERLOGS001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
 if (bundledUi)
 {
     string repoRoot = Path.GetFullPath(Path.Join(builder.AppHostDirectory, "..", "..", ".."));
@@ -56,7 +56,7 @@ if (bundledUi)
 }
 
 // The API project serves the UI itself, so there is no separate front-end resource
-IResourceBuilder<DotnetProjectResource> api = builder
+builder
     .AddDotnetProject("api", Path.Join(builder.AppHostDirectory, "..", "Menlo.Api"))
     .WithHttpHealthCheck("health")
     .WithReference(db)
@@ -64,11 +64,10 @@ IResourceBuilder<DotnetProjectResource> api = builder
     .WithEnvironment("Menlo__AI__Endpoint", aiEndpoint)
     .WaitFor(llama)
     .WithEntraIdCredentials(builder)
-    .WithExternalHttpEndpoints();
+    .WithExternalHttpEndpoints()
+    .WithBrowserLogs();
 
-#pragma warning disable ASPIREBROWSERLOGS001 // Browser logs are experimental: Aspire.Hosting.Browsers 17.0.2 is a preview
-api.WithBrowserLogs();
-#pragma warning restore ASPIREBROWSERLOGS001
+#pragma warning restore ASPIREBROWSERLOGS001 // Type is for evaluation purposes only and is subject to change or removal in future updates.
 
 builder.Build().Run();
 

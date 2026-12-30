@@ -15,10 +15,10 @@ namespace Menlo.Api.Statements;
 public sealed record StatementReading(StatementLayout Layout, StatementPeriod? Period, IReadOnlyList<ReadStatementRow> Rows);
 
 /// <summary>
-/// Reads an FNB cheque account or credit card statement from its PDF. It works in memory and logs nothing, because
-/// everything it handles is private.
+/// Reads an FNB cheque account or credit card statement from its PDF. It works in memory. Only an error of
+/// PdfPig is logged, in full, and it can quote the statement.
 /// </summary>
-public sealed class StatementReader(IOptions<StatementOptions> options)
+public sealed class StatementReader(IOptions<StatementOptions> options, ILogger<StatementReader> logger)
 {
     /// <summary>
     /// Reads a statement.
@@ -29,7 +29,7 @@ public sealed class StatementReader(IOptions<StatementOptions> options)
     {
         string[] passwords = [.. options.Value.Passwords.Where(password => !string.IsNullOrWhiteSpace(password))];
 
-        return StatementPdf.Read(pdf, passwords).Bind(Read);
+        return StatementPdf.Read(pdf, passwords, logger).Bind(Read);
     }
 
     private static Result<StatementReading, StatementError> Read(IReadOnlyList<StatementPage> pages)

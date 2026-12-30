@@ -5,8 +5,11 @@ using Menlo.Lib.Statements.Entities;
 using Menlo.Lib.Statements.Enums;
 using Menlo.Lib.Statements.Errors;
 using Menlo.Lib.Statements.ValueObjects;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.Globalization;
+using UglyToad.PdfPig.Exceptions;
 
 namespace Menlo.Api.Tests.Statements;
 
@@ -18,7 +21,10 @@ public sealed class StatementReaderTests
     private static readonly UserId Member = UserId.NewId();
 
     private static Result<StatementReading, StatementError> Read(byte[] pdf, params string[] passwords) =>
-        new StatementReader(Options.Create(new StatementOptions { Passwords = passwords })).Read(pdf);
+        Read(pdf, NullLogger<StatementReader>.Instance, passwords);
+
+    private static Result<StatementReading, StatementError> Read(byte[] pdf, ILogger<StatementReader> logger, params string[] passwords) =>
+        new StatementReader(Options.Create(new StatementOptions { Passwords = passwords }), logger).Read(pdf);
 
     private static StatementReading Read(TestStatement statement) => Read(statement.ToPdf(), TestStatement.Password).Value;
 
@@ -239,5 +245,44 @@ public sealed class StatementReaderTests
         Read(TestStatement.ChequeSample().ToPdf(password: null)[..600]).Error.ShouldBeOfType<NotAPdfError>();
         Read(letter.ToArray(password: null)).Error.ShouldBeOfType<UnknownStatementLayoutError>();
         Read(TestStatement.Card()).Rows.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void AnErrorOfPdfPigIsLoggedInFull()
+    {
+        RecordingLogger logger = new();
+
+        Read(TestStatement.ChequeSample().ToPdf(password: null)[..600], logger);
+        Read(TestStatement.ChequeSample().ToPdf(), logger, "a wrong password");
+        Read(TestStatement.ChequeSample().ToPdf(password: null), logger);
+
+        logger.Entries.Count.ShouldBe(2);
+        ItShouldLogTheDamagedFile();
+        ItShouldLogTheLockedFileWithoutThePassword();
+
+        void ItShouldLogTheDamagedFile()
+        {
+            logger.Entries[0].Level.ShouldBe(LogLevel.Error);
+            logger.Entries[0].Exception.ShouldNotBeNull().StackTrace.ShouldNotBeNull().ShouldContain("UglyToad.PdfPig");
+        }
+
+        void ItShouldLogTheLockedFileWithoutThePassword()
+        {
+            logger.Entries[1].Level.ShouldBe(LogLevel.Warning);
+            logger.Entries[1].Exception.ShouldBeOfType<PdfDocumentEncryptedException>().ToString().ShouldNotContain("a wrong password");
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger<StatementReader>
+    {
+        public List<(LogLevel Level, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, exception));
     }
 }

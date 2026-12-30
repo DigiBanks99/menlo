@@ -33,7 +33,7 @@ An upload is refused, and leaves nothing behind, when:
 
 - The PDF is read straight from the request body and stays in memory (`StatementUpload`). It is never written to disk or to the database.
 - Masked card numbers are taken out of descriptions and unread rows before anything is saved.
-- Passwords, descriptions and amounts are never logged.
+- Passwords are never logged. When PdfPig can't unlock or read a file, its exception is logged in full, and it can quote descriptions and amounts. Nothing else logs them.
 - The rows are in the database, and so in its backups.
 
 ## Passwords
