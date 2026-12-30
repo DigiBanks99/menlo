@@ -49,6 +49,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
 
     public DbSet<Purchase> Purchases => Set<Purchase>();
 
+    public DbSet<YearInsights> YearInsights => Set<YearInsights>();
+
+    public DbSet<InsightsRun> InsightsRuns => Set<InsightsRun>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -174,6 +178,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<PurchaseId>()
             .HaveConversion<PurchaseIdValueConverter>();
+
+        configurationBuilder
+            .Properties<InsightsRunId>()
+            .HaveConversion<InsightsRunIdValueConverter>();
     }
 }
 

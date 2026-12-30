@@ -88,8 +88,10 @@ public sealed class InsightsPageModelTests
     {
         HouseholdHistory history = new(new DateOnly(2027, 7, 1), years, new StatementCoverage(statements));
         InsightsQuery query = new();
-        YearStories stories = new(InsightsPageModel.YearOf(history, query).ShouldNotBeNull(), [], [], [], Inflation: null);
-        return InsightsPageModel.Of(history, stories, [Anna, Ben], query, picked: false);
+        List<YearVerdict> verdicts = [.. history.CoveredYears.Select(covered => YearVerdict.Of(history, covered))];
+        HistoryYear year = InsightsPageModel.YearOf(history, query).ShouldNotBeNull();
+        YearStories stories = new(year, new YearResult(verdicts.Single(verdict => verdict.Year == year.Year), [], Inflation: null), [], []);
+        return InsightsPageModel.Of(history, new ShownYear(stories, verdicts, InsightsRunModel.Going(year.Year)), [Anna, Ben], query, picked: false);
     }
 
     private static HistoryYear Year(int year, decimal received, params int[] months) => new(

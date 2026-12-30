@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Insights;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
@@ -9,10 +10,13 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// Starts the agent once a night, at <see cref="BudgetAgentOptions.NightlyAt"/> local time, for the current year. There
 /// is no catch-up: a night the app was down for, or woke too late for, is missed. It only runs while
-/// <c>Features:Budget</c> is on, and checks the flag at the time.
+/// <c>Features:Budget</c> is on, and checks the flag at the time. Once the agent's run has ended, however it ended, it starts
+/// the night's run of Insights, so that the two never compete for the model.
 /// </summary>
 public sealed class BudgetAgentWorker(
     IServiceScopeFactory scopes,
+    BudgetAgent agent,
+    InsightsRuns insights,
     IConfiguration configuration,
     IOptions<BudgetAgentOptions> options,
     TimeProvider time,
@@ -58,20 +62,22 @@ public sealed class BudgetAgentWorker(
                 continue;
             }
 
-            await StartAsync(now, stoppingToken);
+            if (!configuration.GetValue(PageContext.BudgetFeatureFlag, defaultValue: false))
+            {
+                continue;
+            }
+
+            int year = BudgetCalendar.CurrentMonth(now).Year;
+            await StartAsync(year, stoppingToken);
+            await agent.WhenIdleAsync(year).WaitAsync(stoppingToken);
+            await insights.StartNightAsync(BudgetCalendar.Today(due), stoppingToken);
         }
     }
 
-    private async Task StartAsync(DateTimeOffset now, CancellationToken stoppingToken)
+    private async Task StartAsync(int year, CancellationToken stoppingToken)
     {
-        if (!configuration.GetValue(PageContext.BudgetFeatureFlag, defaultValue: false))
-        {
-            return;
-        }
-
         try
         {
-            int year = BudgetCalendar.CurrentMonth(now).Year;
             await using AsyncServiceScope scope = scopes.CreateAsyncScope();
             BudgetAgentHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetAgentHandlers>();
             Result<AgentRunDto, BudgetError> started = await handlers.StartRunAsync(year, stoppingToken);

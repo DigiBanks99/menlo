@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230163256_AddLineInflation";
+    public override string LastMigrationId => "20261230170935_AddYearInsightsAndRuns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1231,6 +1231,69 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("global_variable_values", "shared");
             });
 
+        modelBuilder.Entity("Menlo.Lib.Insights.Entities.InsightsRun", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int?>("AskedYear")
+                    .HasColumnType("integer")
+                    .HasColumnName("asked_year");
+
+                b.Property<DateTimeOffset>("EndedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("ended_at");
+
+                b.Property<DateOnly?>("Night")
+                    .HasColumnType("date")
+                    .HasColumnName("night");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("outcome");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.PrimitiveCollection<int[]>("Years")
+                    .IsRequired()
+                    .HasColumnType("integer[]")
+                    .HasColumnName("years");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Insights.Entities.InsightsRun.AuditInfo#AuditInfo", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<DateTimeOffset?>("CreatedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("created_at");
+
+                        b1.Property<Guid?>("CreatedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("created_by");
+
+                        b1.Property<DateTimeOffset?>("ModifiedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("modified_at");
+
+                        b1.Property<Guid?>("ModifiedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("modified_by");
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_runs");
+
+                b.HasIndex("StartedAt")
+                    .HasDatabaseName("ix_runs_started_at");
+
+                b.ToTable("runs", "insights");
+            });
+
         modelBuilder.Entity("Menlo.Lib.Insights.Entities.PutAwayInsight", b =>
             {
                 b.Property<Guid>("Id")
@@ -1279,6 +1342,54 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ux_put_away_year_key");
 
                 b.ToTable("put_away", "insights");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Insights.Entities.YearInsights", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("year");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("fingerprint");
+
+                b.Property<string>("Result")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("result");
+
+                b.Property<DateTimeOffset>("WorkedOutAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("worked_out_at");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Insights.Entities.YearInsights.AuditInfo#AuditInfo", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<DateTimeOffset?>("CreatedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("created_at");
+
+                        b1.Property<Guid?>("CreatedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("created_by");
+
+                        b1.Property<DateTimeOffset?>("ModifiedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("modified_at");
+
+                        b1.Property<Guid?>("ModifiedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("modified_by");
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_years");
+
+                b.ToTable("years", "insights");
             });
 
         modelBuilder.Entity("Menlo.Lib.Purchases.Entities.Purchase", b =>

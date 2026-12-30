@@ -325,7 +325,7 @@ From [Task: Publish the agent's suggestions as proposals](https://github.com/Dig
 
 From [Task: The nightly run and Check now](https://github.com/DigiBanks99/menlo/issues/756). A **run** is `FollowAgentRunner`, started by `BudgetAgent` (`Menlo.Api/Budget`). It makes the follow suggestions with `BudgetProposalHandlers.FollowAsync(year)`, which need no model, then runs the analysis agent and the proposal agent (see Passes 2 and 3 above) and publishes their candidates as suggestions.
 
-- `BudgetAgentWorker` is a hosted service. It starts a run for the current year (Africa/Johannesburg) once a night at `Menlo:Agent:NightlyAt` (local time, default `02:00`), and only while `Features:Budget` is on. There is no catch-up: a night the app was down for, or woke more than `Menlo:Agent:MissedAfter` (default 1 hour) late for, is missed.
+- `BudgetAgentWorker` is a hosted service. It starts a run for the current year (Africa/Johannesburg) once a night at `Menlo:Agent:NightlyAt` (local time, default `02:00`), and only while `Features:Budget` is on. There is no catch-up: a night the app was down for, or woke more than `Menlo:Agent:MissedAfter` (default 1 hour) late for, is missed. When the run has ended it starts the night's run of [Insights](#when-insights-is-worked-out).
 - `POST /api/budgets/{year}/agent/runs` ("Check now") answers `202` with the run, `AgentRunDto` (`year`, `startedAt`, `finishedAt`, `outcome`, `created`, `replaced`), and the run carries on in the background. While a run for that year is going it answers with that run instead of starting a second: one in-process lock, because prod is one container. A year with no budget answers `404`.
 - A run is stopped after `Menlo:Agent:RunTimeout` (default 30 minutes, enough for the analysis and proposal passes to each use their own timeout), and its `outcome` is `timedOut`. Whatever goes wrong in the model passes, an unreachable model, a timed-out or invalid pass or an unexpected error, is logged and the run still completes with the follow suggestions it already wrote. `outcome` is `running`, `completed`, `timedOut` or `failed`. Runs are kept in memory, so they are forgotten when the app restarts.
 - `GET /api/budgets/{year}/agent/status` answers `running`, `lastRun` (the latest run since the app started, or `null`), `modelAvailable` (whether llama-server answers `GET /models`; the rules need no model, so a run works while it is down) `openSuggestions` (the year's proposals that are suggestions) and `queuedProblems` (see "The queue" below). A year with no budget answers `404`.
@@ -651,7 +651,7 @@ What a month is heading for, from [Spec: Home says if the month is on plan](http
 
 ### The year's verdict
 
-How a year went against its plan, on [Insights](../reference/app-shell.md#insights), from [Spec: The Insights page and the year's verdict](https://github.com/DigiBanks99/menlo/issues/1197). `HouseholdHistory` (`Menlo.Lib.Insights`) holds every budget year with what was recorded in it and the statements' coverage. `YearVerdict.Of` works out one year from it, on each read, and nothing is stored.
+How a year went against its plan, on [Insights](../reference/app-shell.md#insights), from [Spec: The Insights page and the year's verdict](https://github.com/DigiBanks99/menlo/issues/1197). `HouseholdHistory` (`Menlo.Lib.Insights`) holds every budget year with what was recorded in it and the statements' coverage. `YearVerdict.Of` works out one year from it, and the result is [kept](#when-insights-is-worked-out).
 
 - **Only covered months count.** A month is [covered](../reference/statements.md#planned-but-not-found) when finished statements hold every day of it for every account the household imported.
 - **Recorded only.** Actuals are what was recorded, unsorted payments included. The plan never stands in, unlike in the grid: in a covered month, nothing recorded means nothing was paid.
@@ -661,7 +661,7 @@ How a year went against its plan, on [Insights](../reference/app-shell.md#insigh
 
 ### What stands out in a year
 
-From [Spec: Insights on price rises and what goes well](https://github.com/DigiBanks99/menlo/issues/1198) and [Spec: The other insights, joined into stories](https://github.com/DigiBanks99/menlo/issues/1199). `InsightFinder.Find(history, inflation, year)` (`Menlo.Lib.Insights`) finds the **stories** of a year, on each read, from what was recorded up to the end of it. A story holds one or more **findings**: a kind, what it is about, its effect in rand, the member behind it and the figures its sentences use. A finding is about a line, a category, a merchant, a member's income or all costs (`InsightSubject`). The numbers in the rules are constants in `InsightRules`.
+From [Spec: Insights on price rises and what goes well](https://github.com/DigiBanks99/menlo/issues/1198) and [Spec: The other insights, joined into stories](https://github.com/DigiBanks99/menlo/issues/1199). `InsightFinder.Find(history, inflation, year)` (`Menlo.Lib.Insights`) finds the **stories** of a year from what was recorded up to the end of it. A story holds one or more **findings**: a kind, what it is about, its effect in rand, the member behind it and the figures its sentences use. A finding is about a line, a category, a merchant, a member's income or all costs (`InsightSubject`). The numbers in the rules are constants in `InsightRules`. Raise `InsightRules.Version` with any change to what is found or how it is told, so that every year is worked out again.
 
 | Kind | A fixed cost | A variable cost |
 | --- | --- | --- |
@@ -716,6 +716,24 @@ From [Spec: Put an insight away](https://github.com/DigiBanks99/menlo/issues/120
 - **Bringing it back** deletes the row.
 
 A story links to the newest open suggestion of the agent's for any of its lines, in the current year's budget. `LineSuggestionsQuery` reads them each time the page is read. A story of an earlier year finds its line in the current budget by following both back to the year the line was added in. Putting a story away leaves the suggestion as it is.
+
+### When Insights is worked out
+
+From [Spec: Work out the insights at night](https://github.com/DigiBanks99/menlo/issues/1202). A **run** works out years in the background and keeps each one as a `YearResult`: its verdict, its stories and the inflation they are compared with. `InsightsRuns` (`Menlo.Api/Insights`) holds the runs, one at a time.
+
+- **At night.** `BudgetAgentWorker` waits for the [budget agent's run](#the-nightly-run-and-check-now) to end, however it ends, and then starts the night's run, so the two never compete for the model. With no budget to run the agent for, it starts at once. A night the agent misses is missed for Insights too.
+- **Which years.** Every year with a covered month whose fingerprint changed, the current year first and then the newest. `YearFingerprint` hashes everything a year is worked out from: its plan, what was recorded in its covered months, the same of the years before it, the members' names, the inflation, whether the year is over and the version of the rules. A change to an earlier year therefore also works out the years after it, which are compared with it. A payment in a month that isn't covered changes nothing.
+- **On request.** "Work it out again" on the page works out the chosen year, also when nothing changed. While any run is going it joins that one. A night waits for it to end.
+- **Keeping.** `YearInsights` holds a year's result, when it was worked out and its fingerprint. A year is saved as soon as it is done, so a run that fails or runs out of time leaves the last result of the years it didn't get to. A result that this version of the app can't read counts as none.
+- **The runs.** `InsightsRun` records when each run started and ended, how it ended (`Completed`, `TimedOut` or `Failed`) and which years it worked out. A run that ended is logged in one line with how long it took, how it ended, and how many years and stories it worked out, without names or amounts.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Menlo:Insights:Enabled` | `true` | Whether it runs at night. The button works either way |
+| `Menlo:Insights:EveryDays` | `1` | How many calendar days there are from one completed night to the next. It is counted from the saved runs, so a restart changes nothing, and a night that didn't complete is tried again the next night |
+| `Menlo:Insights:RunTimeout` | `02:00:00` | How long a run may take before it is stopped |
+
+They are checked when the app starts, and a wrong one stops it.
 
 ### What needs the household
 

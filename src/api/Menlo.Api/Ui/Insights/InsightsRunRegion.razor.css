@@ -1,0 +1,7 @@
+.insights-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mnl-space-2);
+  margin-top: var(--mnl-space-1);
+}

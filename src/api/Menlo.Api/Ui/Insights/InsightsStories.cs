@@ -60,7 +60,7 @@ public sealed record InsightsStories(
     public static InsightsStories Of(HouseholdHistory history, YearStories stories, InsightsQuery query)
     {
         int year = stories.Year.Year;
-        List<Story> shown = [.. stories.All.Where(story => stories.AwayBy(story) is null)];
+        List<Story> shown = [.. stories.Result.Stories.Where(story => stories.AwayBy(story) is null)];
         StoryTab open = query.Tab ?? (shown.Count == 0 ? Kinds[0].Tab : shown.Min(story => story.Tab));
         List<MnlStoryTab> tabs =
         [
@@ -72,10 +72,10 @@ public sealed record InsightsStories(
                 kind.Tone,
                 new InsightsQuery(year, kind.Tab).Url()))
         ];
-        string when = year < history.CurrentMonth.Year ? $"in {Text(year)}" : "so far this year";
+        string when = stories.Result.Verdict.IsOver ? $"in {Text(year)}" : "so far this year";
         List<MnlStory> away =
         [
-            .. stories.All
+            .. stories.Result.Stories
                 .Where(story => story.Tab == open)
                 .Select(story => (Story: story, Away: stories.AwayBy(story)))
                 .Where(story => story.Away is not null)
@@ -93,8 +93,8 @@ public sealed record InsightsStories(
             ],
             away,
             query with { Year = year, Tab = open },
-            stories.All.Count == 0 ? "Nothing stands out yet" : away.Count > 0 ? "Nothing left here" : "Nothing here",
-            stories.All.Count == 0
+            stories.Result.Stories.Count == 0 ? "Nothing stands out yet" : away.Count > 0 ? "Nothing left here" : "Nothing here",
+            stories.Result.Stories.Count == 0
                 ? $"Insights says what goes well after {InsightRules.GoingWellMonths} covered months. To see which prices rise, it needs the same months of two years."
                 : away.Count switch
                 {
@@ -102,10 +102,10 @@ public sealed record InsightsStories(
                     1 => "The only story was put away.",
                     var count => $"All {Text(count)} stories were put away."
                 },
-            stories.Inflation is null
+            stories.Result.Inflation is null
                 ? "Costs aren't compared with inflation, because Menlo doesn't have a figure for it."
-                : stories.Inflation.CountsFrom.Year < year ? $"Compared with inflation of {Text(stories.Inflation.CountsFrom.Year)}." : null,
-            stories.Inflation is null);
+                : stories.Result.Inflation.CountsFrom.Year < year ? $"Compared with inflation of {Text(stories.Result.Inflation.CountsFrom.Year)}." : null,
+            stories.Result.Inflation is null);
     }
 
     private static string PutAwayBy(PutAwayInsight away, HouseholdHistory history)

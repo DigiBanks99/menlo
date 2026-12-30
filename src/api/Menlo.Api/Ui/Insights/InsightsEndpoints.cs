@@ -1,6 +1,7 @@
 using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
+using Menlo.Api.Insights;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget.ValueObjects;
@@ -24,6 +25,8 @@ internal static class InsightsEndpoints
         app.MapGet($"{LineFiguresLink.Path}/{{lineId:guid}}", Line).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
         app.MapPost($"{InsightsQuery.Path}/{{year:int}}/put-away", PutAway).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
         app.MapPost($"{InsightsQuery.Path}/{{year:int}}/bring-back", BringBack).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
+        app.MapPost($"{InsightsQuery.Path}/{{year:int}}/runs", StartRun).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
+        app.MapGet(InsightsRunModel.LatestPath, LatestRun).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
         return app;
     }
 
@@ -40,7 +43,7 @@ internal static class InsightsEndpoints
             context,
             InsightsPageModel.Of(
                 history,
-                InsightsPageModel.YearOf(history, state) is { } year ? await reader.StoriesAsync(history, year, cancellationToken) : null,
+                InsightsPageModel.YearOf(history, state) is { } year ? await reader.ShowAsync(history, year, cancellationToken) : null,
                 await members.ListAsync(cancellationToken),
                 state,
                 InsightsRegion.IsPicked(context.Request)));
@@ -56,6 +59,33 @@ internal static class InsightsEndpoints
         return await reader.LineAsync(history, new LineId(lineId), cancellationToken) is { } figures
             ? Render.Page<LineFiguresPage>(context, LineFiguresPageModel.Of(figures, LineFiguresLink.BackFrom(context.Request)))
             : Render.Page<NotFoundPage>(context, statusCode: StatusCodes.Status404NotFound);
+    }
+
+    // Works the year out in the background and answers at once
+    private static IResult StartRun(HttpContext context, int year, [FromServices] InsightsRuns runs)
+    {
+        runs.StartOrJoin(year);
+
+        return HxRequest.IsFragment(context.Request)
+            ? Render.Fragment<InsightsRunRegion>(InsightsRunModel.Going(year))
+            : Results.LocalRedirect(new InsightsQuery(year).Url());
+    }
+
+    // The page asks this while a run is going, and keeps what it has until that has ended
+    private static async Task<IResult> LatestRun(
+        HttpContext context,
+        int year,
+        [FromServices] InsightsReader reader,
+        CancellationToken cancellationToken)
+    {
+        InsightsRunModel run = await reader.RunAsync(year, cancellationToken);
+        if (run.IsGoing)
+        {
+            return Results.NoContent();
+        }
+
+        new HxResponse().Raise(UiEvents.InsightsWorkedOut).Apply(context.Response);
+        return Render.Fragment<InsightsRunRegion>(run);
     }
 
     private static Task<IResult> PutAway(
@@ -91,7 +121,7 @@ internal static class InsightsEndpoints
         }
 
         YearStories stories = await reader.StoriesAsync(history, shown, cancellationToken);
-        Story? story = stories.All.FirstOrDefault(story => story.Key == form["key"] && PutAwayInsight.IsFor(story));
+        Story? story = stories.Result.Stories.FirstOrDefault(story => story.Key == form["key"] && PutAwayInsight.IsFor(story));
         if (story is not null)
         {
             stories = await reader.ChangeAsync(stories, story, away, cancellationToken);

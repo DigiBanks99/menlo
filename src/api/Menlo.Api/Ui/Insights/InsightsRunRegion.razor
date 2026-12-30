@@ -1,0 +1,17 @@
+@* When the year was worked out, and the button that does it again. While a run is going it asks how that stands. *@
+<div id="@InsightsRunModel.Id" class="insights-run" data-testid="insights-run" @attributes="Model.Attributes">
+    <div role="status">
+        @if (Model.Text is not null)
+        {
+            <MnlText Tone="MnlTextTone.Subtle" data-testid="insights-run-text">@Model.Text</MnlText>
+        }
+    </div>
+    <form method="post" action="@Model.StartUrl" @attributes="Model.FormAttributes">
+        <MnlButton Type="@(Model.IsGoing ? MnlButtonType.Button : MnlButtonType.Submit)" Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" data-testid="insights-run-start" @attributes="Model.ButtonAttributes">Work it out again</MnlButton>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public InsightsRunModel Model { get; set; } = null!;
+}

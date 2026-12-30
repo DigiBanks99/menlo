@@ -2,6 +2,7 @@ using Menlo.Application.Common;
 using Menlo.DemoHousehold;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using TUnit.Core.Interfaces;
@@ -42,18 +43,35 @@ public sealed class InsightsFixture : IAsyncInitializer
     /// <summary>The app on a copy, on the household's test date.</summary>
     /// <param name="copy">The name from <see cref="CopyAsync()"/>.</param>
     /// <param name="user">Who is signed in.</param>
-    public PostgresTestWebApplicationFactory CreateFactoryOn(string copy, string user = "Wilma") => new()
-    {
-        Now = Now,
-        MenloConnectionString = ConnectionStringOf(copy),
-        SkipMigration = true,
-        UseRealUserProvisioning = true,
-        UseRealStampFactories = true,
-        UserId = user,
-        UserEmail = $"{user}@menlo.app",
-        UserDisplayName = user,
-        ConfigurationOverrides = new Dictionary<string, string?> { ["Features:Budget"] = "true" }
-    };
+    /// <param name="clock">A clock in the place of one that stands still.</param>
+    /// <param name="configureServices">Replaces services.</param>
+    /// <param name="configuration">Settings besides the budget's flag.</param>
+    public PostgresTestWebApplicationFactory CreateFactoryOn(
+        string copy,
+        string user = "Wilma",
+        TimeProvider? clock = null,
+        Action<IServiceCollection>? configureServices = null,
+        IReadOnlyDictionary<string, string?>? configuration = null) => new()
+        {
+            Now = clock is null ? Now : null,
+            ConfigureTestServices = services =>
+            {
+                if (clock is not null)
+                {
+                    services.Replace(ServiceDescriptor.Singleton(clock));
+                }
+
+                configureServices?.Invoke(services);
+            },
+            MenloConnectionString = ConnectionStringOf(copy),
+            SkipMigration = true,
+            UseRealUserProvisioning = true,
+            UseRealStampFactories = true,
+            UserId = user,
+            UserEmail = $"{user}@menlo.app",
+            UserDisplayName = user,
+            ConfigurationOverrides = new Dictionary<string, string?>(configuration ?? new Dictionary<string, string?>()) { ["Features:Budget"] = "true" }
+        };
 
     /// <summary>The app on a database with no budgets and no statements.</summary>
     public PostgresTestWebApplicationFactory CreateEmptyFactory() => FactoryFor(EmptyDatabase, Now, "Menlo.User");
