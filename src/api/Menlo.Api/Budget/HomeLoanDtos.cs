@@ -22,6 +22,7 @@ public sealed record HomeLoanPageDto(int Year, HomeLoanDto? Loan, HomeLoanSetupD
 /// <param name="RepaymentMonth">The month of that repayment, as its first day.</param>
 /// <param name="MonthsLeft">The months left after <paramref name="OwedAtEndOf"/>.</param>
 /// <param name="LastMonth">The month that clears the loan, as its first day.</param>
+/// <param name="Lines">The lines it uses, in the order of their kinds.</param>
 /// <param name="Months">The loan's months in this year, the first one first.</param>
 public sealed record HomeLoanDto(
     decimal Owed,
@@ -32,7 +33,16 @@ public sealed record HomeLoanDto(
     DateOnly? RepaymentMonth,
     int MonthsLeft,
     DateOnly LastMonth,
+    IReadOnlyList<HomeLoanLineDto> Lines,
     IReadOnlyList<HomeLoanMonthDto> Months);
+
+/// <summary>
+/// A line the home loan uses.
+/// </summary>
+/// <param name="Kind">What it uses the line for.</param>
+/// <param name="LineId">The line's ID.</param>
+/// <param name="Name">The line's name.</param>
+public sealed record HomeLoanLineDto(HomeLoanLineKind Kind, Guid LineId, string Name);
 
 /// <summary>
 /// A month of the home loan.

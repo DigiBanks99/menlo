@@ -1,7 +1,9 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget.Errors;
 using ModelContextProtocol;
+using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
 namespace Menlo.Api.Mcp;
 
@@ -52,6 +54,24 @@ public sealed class BudgetImport(
 
     /// <summary>The refusal for a change made with a stale or missing version. Nothing was changed.</summary>
     public static McpException StaleVersionRefused() => new($"{new BudgetChangedError().Code}: {StaleVersion} Nothing was saved.");
+
+    /// <summary>
+    /// Loads a year's budget for a change, once the version the caller read turns out to be the budget's current one.
+    /// </summary>
+    /// <param name="context">The budgets.</param>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="version">The budget's version the caller read.</param>
+    /// <param name="cancellationToken">A token to cancel the call.</param>
+    /// <returns>The budget.</returns>
+    /// <exception cref="McpException">The year has no budget, or the version is missing or isn't the current one.</exception>
+    public static async Task<BudgetAggregate> LoadToChangeAsync(IBudgetContext context, int year, string? version, CancellationToken cancellationToken)
+    {
+        BudgetAggregate budget = await context.LoadBudgetAsync(year, cancellationToken) ?? throw NoBudget(year);
+
+        return !string.IsNullOrWhiteSpace(version) && string.Equals(context.VersionOf(budget), version.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? budget
+            : throw StaleVersionRefused();
+    }
 
     public async Task<IReadOnlyList<CategoryDto>> ListCategoriesAsync(int year, CancellationToken cancellationToken)
     {

@@ -44,11 +44,7 @@ public sealed class BudgetTools
         [Description("Required: the budget's version from get_budget, or from create_budget or the last write answer. If it is missing, or the budget has changed since, the call is refused and nothing is deleted.")] string? version = null,
         CancellationToken cancellationToken = default)
     {
-        BudgetAggregate budget = await context.LoadBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
-        if (string.IsNullOrWhiteSpace(version) || !string.Equals(context.VersionOf(budget), version.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            throw BudgetImport.StaleVersionRefused();
-        }
+        await BudgetImport.LoadToChangeAsync(context, year, version, cancellationToken);
 
         try
         {
