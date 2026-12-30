@@ -16,6 +16,7 @@ Menlo is an AI-enhanced household management application, built for one South Af
 - **Repo skills**: `.claude/skills/` (`.agents/skills` links to it; see its README for Windows setup). Use `menlo-ui-pages` for any page, fragment or form, and `menlo-ui-components` for anything in `Menlo.Ui`
 - **Hooks and permissions**: `.github/hooks/README.md`
 - **Testing guide**: `docs/guides/testing-howto.md`
+- **Global variables** (rates and other figures any feature can use): `docs/guides/global-variables-howto.md`
 - **Repo**: <https://github.com/DigiBanks99/menlo>
 
 ## Documentation

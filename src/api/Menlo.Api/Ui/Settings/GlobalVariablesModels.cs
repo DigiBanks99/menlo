@@ -1,10 +1,9 @@
 using Menlo.Api.Budget;
-using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
+using Menlo.Lib.GlobalVariables;
 using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using Menlo.Ui.Components;
-using System.Globalization;
 
 namespace Menlo.Api.Ui.Settings;
 
@@ -31,7 +30,8 @@ public sealed record GlobalVariablesModel(IReadOnlyList<GlobalVariableRow> Varia
 /// <param name="Slug">Its name in an address.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Purpose">What it is for.</param>
-/// <param name="Value">Today's value, or null when there is none.</param>
+/// <param name="Value">Today's value when it is a single figure, or null.</param>
+/// <param name="Members">Today's value for each member, when that is what the variable holds.</param>
 /// <param name="Since">Since when today's value counts, or null when there is none.</param>
 /// <param name="Coming">The next value and when it starts, or null when none is coming.</param>
 /// <param name="FormUrl">Where the form that adds a value is, or null for someone who can only view.</param>
@@ -44,6 +44,7 @@ public sealed record GlobalVariableRow(
     string Name,
     string Purpose,
     string? Value,
+    IReadOnlyList<GlobalVariableMember> Members,
     string? Since,
     string? Coming,
     string? FormUrl,
@@ -80,16 +81,29 @@ public sealed record GlobalVariableRow(
             GlobalVariablePresentation.Slug(kind),
             GlobalVariablePresentation.Name(kind),
             GlobalVariablePresentation.Purpose(kind),
-            current is null ? null : GlobalVariablePresentation.Text(current.Value),
+            current is null ? null : GlobalVariablePresentation.Figure(current.Value),
+            MembersOf(current?.Value, members),
             current is null ? null : $"Since {GlobalVariablePresentation.Date(current.CountsFrom)}",
-            next is null ? null : $"From {GlobalVariablePresentation.Date(next.CountsFrom)}: {GlobalVariablePresentation.Text(next.Value)}",
+            next is null ? null : $"From {GlobalVariablePresentation.Date(next.CountsFrom)}: {GlobalVariablePresentation.Text(next.Value, members)}",
             canEdit ? GlobalVariableFormModel.AddUrl(kind) : null,
             current is null ? "Add" : "Change",
             entries.Count == 0 ? null : GlobalVariablesModel.Url(historyOpen ? null : kind),
             historyOpen && entries.Count > 0 ? [.. entries.Select(entry => GlobalVariableHistoryRow.For(entry, current, members, today, canEdit))] : null,
             takesFocus);
     }
+
+    private static IReadOnlyList<GlobalVariableMember> MembersOf(GlobalVariable? value, IReadOnlyList<MemberDto> members) =>
+        value?.Value is SalaryIncrease salary
+            ? [.. members.Select(member => new GlobalVariableMember(member.DisplayName, GlobalVariablePresentation.Increases(salary, member.Id)))]
+            : [];
 }
+
+/// <summary>
+/// What a variable holds for one member.
+/// </summary>
+/// <param name="Name">The member.</param>
+/// <param name="Value">The member's part of the value, or "None".</param>
+public sealed record GlobalVariableMember(string Name, string Value);
 
 /// <summary>
 /// One value in a variable's history.
@@ -123,98 +137,13 @@ public sealed record GlobalVariableHistoryRow(Guid Id, string From, string Value
         return new GlobalVariableHistoryRow(
             entry.Id.Value,
             $"From {GlobalVariablePresentation.Date(entry.CountsFrom)}",
-            GlobalVariablePresentation.Text(entry.Value),
+            GlobalVariablePresentation.Text(entry.Value, members),
             state,
             tone,
             $"Changed by {who}{when}",
             canEdit ? GlobalVariableFormModel.EditUrl(entry.Id) : null,
-            $"Edit {GlobalVariablePresentation.Text(entry.Value)} from {GlobalVariablePresentation.Date(entry.CountsFrom)}");
+            $"Edit {GlobalVariablePresentation.Named(entry.Value)} from {GlobalVariablePresentation.Date(entry.CountsFrom)}");
     }
-}
-
-/// <summary>
-/// The form that adds a value to a variable, or corrects one.
-/// </summary>
-/// <param name="Name">The variable's name.</param>
-/// <param name="Action">Where the form posts.</param>
-/// <param name="Percent">The percentage, as typed.</param>
-/// <param name="CountsFrom">The date, as the form sends it.</param>
-/// <param name="Errors">What is wrong with what was typed.</param>
-/// <param name="Version">The version that is corrected, or null for a new value.</param>
-/// <param name="RemoveUrl">Where the question before a removal is, or null for a new value.</param>
-public sealed record GlobalVariableFormModel(
-    string Name,
-    string Action,
-    string Percent,
-    string CountsFrom,
-    FormErrors Errors,
-    uint? Version = null,
-    string? RemoveUrl = null)
-{
-    /// <summary>The name of the percentage's field.</summary>
-    public const string PercentField = "percent";
-
-    /// <summary>The name of the date's field.</summary>
-    public const string CountsFromField = "countsFrom";
-
-    /// <summary>The name of the hidden field with the version.</summary>
-    public const string VersionField = "version";
-
-    private const string DateFormat = "yyyy-MM-dd";
-
-    /// <summary>The address of the form that adds a value to a variable.</summary>
-    public static string AddUrl(GlobalVariableKind kind) => $"{Url(kind)}/new";
-
-    /// <summary>The address of the form that corrects a value.</summary>
-    public static string EditUrl(GlobalVariableValueId id) => $"{Url(id)}/edit";
-
-    /// <summary>An empty form, with the date on the first of next month.</summary>
-    /// <param name="kind">The variable.</param>
-    /// <param name="currentMonth">The first day of the current month in South Africa.</param>
-    public static GlobalVariableFormModel Empty(GlobalVariableKind kind, DateOnly currentMonth) =>
-        Typed(kind, string.Empty, Field(currentMonth.AddMonths(1)));
-
-    /// <summary>The form that adds a value, with what was typed.</summary>
-    public static GlobalVariableFormModel Typed(GlobalVariableKind kind, string? percent, string? countsFrom) =>
-        new(GlobalVariablePresentation.Name(kind), $"{Url(kind)}/values", percent ?? string.Empty, countsFrom ?? string.Empty, new FormErrors());
-
-    /// <summary>The form that corrects a value, filled in with it.</summary>
-    public static GlobalVariableFormModel Edit(GlobalVariableEntry entry) =>
-        EditTyped(entry, entry.Version, GlobalVariablePresentation.Editable(entry.Value), Field(entry.CountsFrom));
-
-    /// <summary>The form that corrects a value, with what was typed.</summary>
-    public static GlobalVariableFormModel EditTyped(GlobalVariableEntry entry, uint version, string? percent, string? countsFrom) =>
-        new(
-            GlobalVariablePresentation.Name(entry.Value.Kind),
-            Url(entry.Id),
-            percent ?? string.Empty,
-            countsFrom ?? string.Empty,
-            new FormErrors(),
-            version,
-            $"{EditUrl(entry.Id)}?remove=true");
-
-    /// <summary>Reads what was typed, and records what couldn't be read in <see cref="Errors"/>.</summary>
-    /// <returns>The percentage and the date, which only count while there are no errors.</returns>
-    public (decimal Percent, DateOnly CountsFrom) Read()
-    {
-        if (!GlobalVariablePresentation.TryParsePercentage(Percent, out decimal percent))
-        {
-            Errors.Add(PercentField, "Enter a percentage, such as 10.25.");
-        }
-
-        if (!DateOnly.TryParseExact(CountsFrom, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly countsFrom))
-        {
-            Errors.Add(CountsFromField, "Choose the date it counts from.");
-        }
-
-        return (percent, countsFrom);
-    }
-
-    internal static string Url(GlobalVariableValueId id) => $"{SettingsSections.GlobalVariables}/values/{id.Value:D}";
-
-    private static string Url(GlobalVariableKind kind) => $"{SettingsSections.GlobalVariables}/{GlobalVariablePresentation.Slug(kind)}";
-
-    private static string Field(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
 }
 
 /// <summary>
@@ -237,13 +166,13 @@ public sealed record GlobalVariableRemoveModel(string Question, string Afterward
         GlobalVariableEntry? after = history.LastOrDefault(other => other.CountsFrom > entry.CountsFrom);
         string afterwards = (before, after) switch
         {
-            ({ } earlier, _) => $"From then on, {GlobalVariablePresentation.Text(earlier.Value)} counts again.",
+            ({ } earlier, _) => $"From then on, {GlobalVariablePresentation.Figure(earlier.Value) ?? $"the one from {GlobalVariablePresentation.Date(earlier.CountsFrom)}"} counts again.",
             (null, { } later) => $"Before {GlobalVariablePresentation.Date(later.CountsFrom)} there will be no value.",
             _ => "It is the only value, so there will be none."
         };
 
         return new GlobalVariableRemoveModel(
-            $"Remove {GlobalVariablePresentation.Text(entry.Value)} from {GlobalVariablePresentation.Date(entry.CountsFrom)}?",
+            $"Remove {GlobalVariablePresentation.Named(entry.Value)} from {GlobalVariablePresentation.Date(entry.CountsFrom)}?",
             afterwards,
             $"{GlobalVariableFormModel.Url(entry.Id)}/remove",
             entry.Version,

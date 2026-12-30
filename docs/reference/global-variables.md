@@ -1,6 +1,14 @@
 # Global Variables
 
-A global variable is a figure from outside the household that any feature can use. There are two: the **interest rate**, which the bank charges on the home loan, and the **inflation rate**. A household member enters them in Settings.
+A global variable is a figure from outside the household that any feature can use. There are three:
+
+| Variable | Type | What a value holds |
+| --- | --- | --- |
+| **Interest rate** | `InterestRate` | The percentage the bank charges on the home loan |
+| **Inflation rate** | `InflationRate` | The percentage prices went up by in a year |
+| **Salary increase** | `SalaryIncrease` | For each member, the months in which their salary goes up, each with its percentage |
+
+A household member enters them in Settings. To add another variable, see [Add a global variable](../guides/global-variables-howto.md).
 
 A variable has values that each count from a date until the next one starts. A value has no end date, and there is one value for a date.
 
@@ -15,6 +23,15 @@ Dated<InterestRate>? inAugust = await variables.GetAsync<InterestRate>(new DateO
 
 The answer is the latest value that counts from the date or before it, with the date it counts from: `Value.Percent` is 10.25 for 10.25%. It is `null` when no value counts on that date. Without a date it is today in South Africa, by `BudgetCalendar.Today`.
 
+A salary increase answers for one member and month:
+
+```csharp
+Dated<SalaryIncrease>? salary = await variables.GetAsync<SalaryIncrease>(new DateOnly(2027, 7, 1), cancellationToken);
+decimal? inJuly = salary?.Value.For(member, 7);
+```
+
+`For` gives the percentage, or `null` when the member has no increase in that month. `Increases` lists them all. The months come back every year until a new value starts. An increase in a month before the value's own date isn't part of it, so ask for each month with a date in that month.
+
 What a value means is decided by the feature that asks. Adding, correcting or removing a value changes nothing else: no budget is worked out again.
 
 ## Adding a value
@@ -27,6 +44,10 @@ Result<GlobalVariableValueId, GlobalVariableError> added = await variables.AddAs
 | Rule | Error |
 | --- | --- |
 | The interest rate is from 0 to 100 and the inflation rate from -100 to 100, each with at most two decimals | `InvalidPercentageError` |
+| A salary increase has at least one increase | `NoIncreasesError` |
+| An increase is from -100 to 100 with at most two decimals, and isn't 0 | `InvalidPercentageError`, `ZeroIncreaseError` |
+| A month is from 1 to 12, and a member has it at most once | `InvalidMonthError`, `MonthTwiceError` |
+| Everyone in a salary increase is a member | `UnknownMemberError` |
 | A variable has one value for a date. A unique index keeps this when two people add one at the same time | `DateTakenError` |
 
 The date may be in the past or the future.
@@ -66,15 +87,7 @@ sequenceDiagram
   G-->>F: InterestRate 10.25, counts from 1 June
 ```
 
-`GlobalVariable` is a C# `union` with one type for each variable, and `GlobalVariableKind` names them. A row of `shared.global_variable_values` has the kind as text, the date in `counts_from`, the value as `jsonb` (`{"percent": 10.25}`), and who added and last changed it and when. The kind says which type to read the JSON as, so no type name is stored in it.
-
-## Adding a variable
-
-1. Add its kind to `GlobalVariableKind`, and a record for it in `ValueObjects` that implements `IGlobalVariable` and checks its own rules in `Create`.
-2. Add the record to the `GlobalVariable` union.
-3. Build. A `switch` over the union or the kind has no `_` arm and `CS8509` is an error, so the compiler shows every place that needs the new variable.
-
-A value that isn't a percentage needs its own field in the Settings form.
+`GlobalVariable` is a C# `union` with one type for each variable, and `GlobalVariableKind` names them. A row of `shared.global_variable_values` has the kind as text, the date in `counts_from`, the value as `jsonb` (`{"percent": 10.25}`, or `{"members": {"<member ID>": {"1": 5, "7": 6}}}`), and who added and last changed it and when. The kind says which type to read the JSON as, so no type name is stored in it.
 
 ## In Settings
 
@@ -84,10 +97,12 @@ A value that isn't a percentage needs its own field in the Settings form.
 | --- | --- | --- |
 | `GET /settings` | Redirects to the first section | `CanViewBudget` |
 | `GET /settings/global-variables` | The section. `?history={kind}` opens the history of that variable | `CanViewBudget` |
-| `GET /settings/global-variables/{kind}/new` | The form in a panel, with the date on the first of next month | `CanEditBudget` |
+| `GET /settings/global-variables/{kind}/new` | The form in a panel, with the date on the first of next month, or of next year for the salary increase | `CanEditBudget` |
 | `POST /settings/global-variables/{kind}/values` | Saves. Answers with the section and a toast, or 422 with the form and its errors | `CanEditBudget` |
 | `GET /settings/global-variables/values/{id}/edit` | The form for a value in a panel. `?remove=true` gives the question before a removal, which takes the form's place | `CanEditBudget` |
 | `POST /settings/global-variables/values/{id}` | Saves the correction, and answers like a new value | `CanEditBudget` |
 | `POST /settings/global-variables/values/{id}/remove` | Removes the value, and answers with the section and a toast | `CanEditBudget` |
 
-`{kind}` is `interest-rate` or `inflation-rate`; any other isn't found. A value that doesn't exist isn't found either, and a toast says so. The form and the question carry the version: when someone else changed the value, they come back with 422, a message and the value as it is now. The percentage is accepted with a decimal point or a decimal comma. Someone who can only view sees the values and the history without the buttons.
+The form of the salary increase has a list of months and percentages for each member, and starts with today's increases, so a change to one member keeps the others'. **Add an increase** and **Remove** post the form to the same address with `addTo` or `removeAt`. The answer is the form with that change, and nothing is saved. The page shows "None" for a member without an increase, and leaves out someone who isn't a member any more.
+
+`{kind}` is `interest-rate`, `inflation-rate` or `salary-increase`; any other isn't found. A value that doesn't exist isn't found either, and a toast says so. The form and the question carry the version: when someone else changed the value, they come back with 422, a message and the value as it is now. The percentage is accepted with a decimal point or a decimal comma. Someone who can only view sees the values and the history without the buttons.

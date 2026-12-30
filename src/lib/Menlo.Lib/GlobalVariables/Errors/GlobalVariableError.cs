@@ -1,4 +1,5 @@
 using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using System.Globalization;
@@ -61,4 +62,55 @@ public sealed class ValueNotFoundError(GlobalVariableValueId id)
 {
     /// <summary>Gets the value's ID.</summary>
     public GlobalVariableValueId Id { get; } = id;
+}
+
+/// <summary>
+/// Error indicating a month isn't one of the twelve.
+/// </summary>
+/// <param name="month">The month given.</param>
+public sealed class InvalidMonthError(int month)
+    : GlobalVariableError("GlobalVariable.InvalidMonth", "Choose a month.")
+{
+    /// <summary>Gets the month given.</summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating an increase of 0%, which is none.
+/// </summary>
+public sealed class ZeroIncreaseError()
+    : GlobalVariableError("GlobalVariable.ZeroIncrease", "0% is no increase. Enter another percentage, or remove the month.");
+
+/// <summary>
+/// Error indicating a member has two increases in the same month.
+/// </summary>
+/// <param name="member">The member.</param>
+/// <param name="month">The month, from 1 to 12.</param>
+public sealed class MonthTwiceError(UserId member, int month)
+    : GlobalVariableError(
+        "GlobalVariable.MonthTwice",
+        $"{CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month)} is here twice. Choose another month.")
+{
+    /// <summary>Gets the member.</summary>
+    public UserId Member { get; } = member;
+
+    /// <summary>Gets the month, from 1 to 12.</summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating a salary increase without a single increase in it.
+/// </summary>
+public sealed class NoIncreasesError()
+    : GlobalVariableError("GlobalVariable.NoIncreases", "Give at least one member an increase.");
+
+/// <summary>
+/// Error indicating a value names someone who isn't a member.
+/// </summary>
+/// <param name="member">The ID given.</param>
+public sealed class UnknownMemberError(UserId member)
+    : GlobalVariableError("GlobalVariable.UnknownMember", "One of the increases is for someone who isn't a member. Nothing was saved.")
+{
+    /// <summary>Gets the ID given.</summary>
+    public UserId Member { get; } = member;
 }

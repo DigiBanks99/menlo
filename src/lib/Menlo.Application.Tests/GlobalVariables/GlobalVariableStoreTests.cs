@@ -1,7 +1,11 @@
 using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
 using Menlo.Application.Common;
 using Menlo.Application.GlobalVariables;
 using Menlo.Application.Tests.Fixtures;
+using Menlo.Lib.Auth.Entities;
+using Menlo.Lib.Auth.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.GlobalVariables;
 using Menlo.Lib.GlobalVariables.Entities;
 using Menlo.Lib.GlobalVariables.Enums;
@@ -250,8 +254,50 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
         (await mine).Error.ShouldBeOfType(error);
     }
 
-    private Task<IReadOnlyList<GlobalVariableEntry>> HistoryAsync() =>
-        WithAsync<IGlobalVariables, IReadOnlyList<GlobalVariableEntry>>(variables => variables.HistoryAsync(GlobalVariableKind.InterestRate, Cancellation));
+    [Test]
+    public async Task ASalaryIncreaseKeepsEveryMembersMonthsAndPercentages()
+    {
+        UserId anna = await SaveMemberAsync();
+        UserId ben = await SaveMemberAsync();
+        SalaryIncrease first = Salary((anna, 1, 5m), (anna, 7, 6.25m), (ben, 3, 4m));
+        await AddAsync(first, January);
+        await AddAsync(Salary((anna, 1, 3m), (ben, 3, -2m)), January.AddYears(1));
+        await AddAsync(Interest(10.50m), January);
+
+        (await GetAsync<SalaryIncrease>(June)).ShouldBe(new Dated<SalaryIncrease>(first, January));
+        (await GetAsync<SalaryIncrease>(June.AddYears(1)))!.Value.For(ben, 3).ShouldBe(-2m);
+        (await GetAsync<SalaryIncrease>(January.AddDays(-1))).ShouldBeNull();
+        (await GetAsync<InterestRate>(June))!.Value.ShouldBe(Interest(10.50m));
+    }
+
+    [Test]
+    public async Task ASalaryIncreaseForSomeoneWhoIsntAMemberIsRefused()
+    {
+        UserId anna = await SaveMemberAsync();
+        UserId stranger = UserId.NewId();
+        SalaryIncrease wrong = Salary((anna, 1, 5m), (stranger, 1, 5m));
+
+        (await AddAsync(wrong, January)).Error.ShouldBeOfType<UnknownMemberError>().Member.ShouldBe(stranger);
+        await AddAsync(Salary((anna, 1, 5m)), January);
+        GlobalVariableEntry saved = (await HistoryAsync(GlobalVariableKind.SalaryIncrease)).ShouldHaveSingleItem();
+        (await CorrectAsync(saved, wrong, January)).Error.ShouldBeOfType<UnknownMemberError>();
+
+        (await HistoryAsync(GlobalVariableKind.SalaryIncrease)).ShouldBe([saved]);
+    }
+
+    private static SalaryIncrease Salary(params (UserId Member, int Month, decimal Percent)[] increases) =>
+        SalaryIncrease.Create([.. increases.Select(increase => MonthlyIncrease.Create(increase.Member, increase.Month, increase.Percent).Value)]).Value;
+
+    private Task<UserId> SaveMemberAsync() => WithAsync<IUserContext, UserId>(async users =>
+    {
+        User user = User.Create(new ExternalUserId($"external-{Guid.NewGuid():N}"), $"{Guid.NewGuid():N}@menlo.app", "Salary Test Member", TestClock.Start).Value;
+        users.Users.Add(user);
+        await users.SaveChangesAsync(Cancellation);
+        return user.Id;
+    });
+
+    private Task<IReadOnlyList<GlobalVariableEntry>> HistoryAsync(GlobalVariableKind kind = GlobalVariableKind.InterestRate) =>
+        WithAsync<IGlobalVariables, IReadOnlyList<GlobalVariableEntry>>(variables => variables.HistoryAsync(kind, Cancellation));
 
     private Task<UnitResult<GlobalVariableError>> CorrectAsync(GlobalVariableEntry entry, GlobalVariable value, DateOnly countsFrom) =>
         WithAsync<IGlobalVariables, UnitResult<GlobalVariableError>>(variables =>

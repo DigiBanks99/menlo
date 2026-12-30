@@ -1,0 +1,33 @@
+/* One member: their name, a row for each increase, and the button that adds one. */
+.salary-increase {
+    display: grid;
+    justify-items: start;
+    gap: var(--mnl-space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.salary-increase__name {
+    padding: 0;
+    margin-bottom: var(--mnl-space-2);
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+/* The month, the percentage and the remove button, on one line even on a phone. What is wrong goes below them. */
+.salary-increase__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 5.5rem auto auto;
+    align-items: center;
+    gap: var(--mnl-space-2);
+    width: 100%;
+}
+
+.salary-increase__error {
+    grid-column: 1 / -1;
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-medium);
+    color: var(--mnl-error-text);
+}

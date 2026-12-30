@@ -6,7 +6,7 @@
     <MnlStack>
         <MnlStack Gap="MnlGap.Xs">
             <MnlHeading Level="2" id="global-variables-title">Global variables</MnlHeading>
-            <MnlText Tone="MnlTextTone.Subtle">Rates that every part of Menlo uses. Each value counts from its date until the next one starts.</MnlText>
+            <MnlText Tone="MnlTextTone.Subtle">Figures that every part of Menlo uses. Each value counts from its date until the next one starts.</MnlText>
         </MnlStack>
         @foreach (GlobalVariableRow variable in Model.Variables)
         {
@@ -21,9 +21,24 @@
                         }
                     </MnlCluster>
                     <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@variable.Purpose</MnlText>
-                    @if (variable.Value is not null)
+                    @if (variable.Since is not null)
                     {
-                        <MnlText Size="MnlTextSize.Xxl" Weight="MnlWeight.Bold" data-testid="global-variable-value">@variable.Value</MnlText>
+                        @if (variable.Value is not null)
+                        {
+                            <MnlText Size="MnlTextSize.Xxl" Weight="MnlWeight.Bold" data-testid="global-variable-value">@variable.Value</MnlText>
+                        }
+                        @if (variable.Members.Count > 0)
+                        {
+                            <dl class="global-variable-members" data-testid="global-variable-members">
+                                @foreach (GlobalVariableMember member in variable.Members)
+                                {
+                                    <div class="global-variable-members__row" data-testid="global-variable-member">
+                                        <dt class="global-variable-members__name">@member.Name</dt>
+                                        <dd class="global-variable-members__value">@member.Value</dd>
+                                    </div>
+                                }
+                            </dl>
+                        }
                         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="global-variable-since">@variable.Since</MnlText>
                     }
                     else
