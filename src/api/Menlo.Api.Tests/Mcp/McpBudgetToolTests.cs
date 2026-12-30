@@ -2353,6 +2353,8 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
 
         public int Year { get; }
 
+        public IServiceProvider Services => _factory.Services;
+
         /// <summary>The clock the app reads, when the session was started with a time.</summary>
         public FakeTimeProvider? Clock { get; }
 

@@ -45,13 +45,13 @@ Anonymous. RFC 9728 metadata:
 
 ## Tools
 
-Menlo offers 52 tools. The ones that change a budget share one convention, described first; the proposal tools, the reads and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetProposalTools`, `BudgetTools`, `MenloTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
+Menlo offers 55 tools. The ones that change a budget share one convention, described first; the proposal tools, the reads, the home loan tools and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetProposalTools`, `BudgetTools`, `HomeLoanTools`, `MenloTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
 
 Call the `list_*` tools and `get_budget` first to get IDs. `direction` is `income` or `expense`, and `lineType` is `fixed`, `variable`, `provision` or `event`. A `fixed` line has the same amount every month, a `variable` line is spending that moves from month to month, a `provision` line is a yearly amount set aside, and an `event` line has amounts in only the months chosen for it. A line's direction, payers and beneficiary are not changed after it is added; `change_payers` changes who pays from a month.
 
 ### The list convention
 
-Every tool that changes a budget takes `{ year, version, items }`, with the tool's own fields in each item.
+Every tool that changes a budget, apart from the [home loan tools](#the-home-loan) and the two that [make and delete a budget](#making-and-deleting-a-budget), takes `{ year, version, items }`, with the tool's own fields in each item.
 
 - `year` is the calendar year of the budget. A year with no budget is refused with `Budget.NotFound`: make it with `create_budget`.
 - `version` is an opaque string: the `version` of `get_budget`, or the `version` the last write answered, so the next call needs no read in between. It is compared with the budget's version when the items are saved, in the same transaction. A `version` that is missing, or isn't the budget's current one, refuses the **whole call** with `Budget.Changed` ("The budget changed since you read it. Call get_budget again. Nothing was saved."), and nothing is saved.
@@ -195,6 +195,24 @@ The tools that write follow the list convention, and take the `version` of `list
 `get_budget` reads everything unless it is narrowed. `categoryIds` brings each category's lines, and its subcategories' too; `lineIds` brings only those lines (in their categories); when both are given a line must match both. An id that isn't in the year's budget is refused with the reason, and nothing is read. `triggers` and `version` always come back whole, and `version` is read in the same load as the rest.
 
 A read of a year with no budget, or of an unknown member or rental unit, is a failed call.
+
+### The home loan
+
+A budget has at most one [home loan](../explanations/budget-domain.md#the-home-loan), so these tools take plain fields and no list. They call the same handlers as the home loan page (`BudgetHomeLoanHandlers`).
+
+| Tool | Input | Result |
+| --- | --- | --- |
+| `get_home_loan` | `{ year }` | `{ year, version, loan, setup }`, where one of `loan` and `setup` is null |
+| `set_up_home_loan` | `{ year, version, owed, owedAtEndOf, monthsLeft, payers, lines?, categoryName?, rentalUnitId?, rentalPercent? }` | As `get_home_loan`, with the budget's new version |
+| `remove_home_loan` | `{ year, version }` | `{ year, version, removed: true }`. Marked destructive. |
+
+- `loan` is `{ owed, owedAtEndOf, rate, rateFrom, repayment, repaymentMonth, monthsLeft, lastMonth, lines: [{ kind, lineId, name }], months: [{ month, interest, capital, owedAtEnd }] }`. Amounts are rand strings with two decimals, and months are written as `"2026-12"`. `repayment` and `repaymentMonth` are null when the year has no repayment left.
+- `setup` is what the loan can be set up with: `{ months, problem, rates: [{ percent, countsFrom }], lines: [{ lineId, name }] }`. `months` are the months at the end of which the loan can be owed, and `problem` says why there are none.
+- `owed` is a decimal string and `owedAtEndOf` a month such as `"2026-12"`. `payers` is `[{ userId, percent }]`, who pays for the new lines.
+- `lines` is `[{ kind, lineId?, amount? }]`, each `kind` once: `interest`, `capital`, `extraPayments`, `homeownersInsurance`, `bondInsurance` or `monthlyFee`. With a `lineId` the loan uses that line; without one a new line is made, with `amount` each month. The interest and the capital are always there and take no `amount`. Another kind that is left out has no line.
+- `rentalUnitId` and `rentalPercent` go together.
+- `version` is checked as the list tools check it. A refusal is a failed call with the domain's code and reason, and an input that can't be read is a failed call that names the field. Nothing is saved then.
+- The interest rate is the one in Settings, which no tool changes. Without one the loan is refused with `Budget.HomeLoanRateMissing`.
 
 ### Making and deleting a budget
 

@@ -46,11 +46,7 @@ public sealed class ToolList(IBudgetContext context)
             throw new McpException("items must list at least one item, and none may be empty.");
         }
 
-        BudgetAggregate budget = await context.LoadBudgetAsync(year, cancellationToken) ?? throw BudgetImport.NoBudget(year);
-        if (string.IsNullOrWhiteSpace(version) || !string.Equals(context.VersionOf(budget), version.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            throw BudgetImport.StaleVersionRefused();
-        }
+        BudgetAggregate budget = await BudgetImport.LoadToChangeAsync(context, year, version, cancellationToken);
 
         List<ItemAnswer> answers = [];
         for (int position = 0; position < items.Count; position++)
@@ -106,6 +102,8 @@ public sealed class ToolList(IBudgetContext context)
         ProposalNotFoundError => "No such proposal in this year's budget. Use ids from list_proposals or add_proposals for this year.",
         ProposalChangeNotFoundError => "The proposal has no such change. Use the ids of its changes in list_proposals.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",
+        HomeLoanExistsError => $"{error.Message} Read it with get_home_loan. To change it, remove it with remove_home_loan and set it up again.",
+        HomeLoanRateMissingError => $"{error.Message} The member does that in the Menlo app; there is no tool for it.",
         _ => error.Message,
     };
 }

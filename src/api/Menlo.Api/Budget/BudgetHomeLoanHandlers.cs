@@ -138,6 +138,13 @@ public sealed class BudgetHomeLoanHandlers(
             next?.Month,
             Math.Max(0, MonthsBetween(owedAtEndOf, lastMonth)),
             lastMonth,
+            [
+                .. budget.Lines
+                    .Select(line => (Line: line, Kind: loan.KindOf(line.Id)))
+                    .Where(used => used.Kind is not null)
+                    .OrderBy(used => used.Kind)
+                    .Select(used => new HomeLoanLineDto(used.Kind!.Value, used.Line.Id.Value, used.Line.Name))
+            ],
             [.. months.Select(month => new HomeLoanMonthDto(month.Month, month.Interest.Amount, month.Capital.Amount, month.OwedAtEnd.Amount))]);
     }
 

@@ -617,6 +617,7 @@ From [Task: The home loan's setup and overview page](https://github.com/DigiBank
 - **Saving** posts to `POST /budgets/{year}/home-loan`, which saves the loan, its lines and the rental shares together and goes to the loan's page. What is wrong comes back on its field with a 422 that keeps what was typed. When the category name "Home loan" is taken, the form asks for another name.
 - **Removing** asks for confirmation, posts to `POST /budgets/{year}/home-loan/remove` and goes to the year's budget.
 - Both change the plan, also while the member works on a proposal.
+- **Through the connector** a member can read, set up and remove the loan with the [home loan tools](../reference/mcp-api.md#the-home-loan), which call the same handlers.
 - **In the grid** a month the loan works out has the layer letter **L**. The category form shows the interest and the capital as "Worked out by the home loan", without a field, and saving it leaves them alone. Their Adjust panel offers only "Only in one month", who pays and the rental share.
 
 ### Personal and household views
