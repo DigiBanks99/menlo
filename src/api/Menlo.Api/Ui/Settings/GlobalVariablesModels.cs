@@ -1,7 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.GlobalVariables;
-using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using Menlo.Ui.Components;
 
@@ -20,8 +19,8 @@ public sealed record GlobalVariablesModel(IReadOnlyList<GlobalVariableRow> Varia
     public const string Selector = "#" + Id;
 
     /// <summary>The address of the section, with one variable's history open or with none.</summary>
-    public static string Url(GlobalVariableKind? history) =>
-        history is { } kind ? $"{SettingsSections.GlobalVariables}?history={GlobalVariablePresentation.Slug(kind)}" : SettingsSections.GlobalVariables;
+    internal static string Url(GlobalVariableUi? history) =>
+        history is not null ? $"{SettingsSections.GlobalVariables}?history={history.Slug}" : SettingsSections.GlobalVariables;
 }
 
 /// <summary>
@@ -66,7 +65,7 @@ public sealed record GlobalVariableRow(
     public string HistoryLabel => $"History of the {Name.ToLowerInvariant()}";
 
     internal static GlobalVariableRow For(
-        GlobalVariableKind kind,
+        GlobalVariableUi variable,
         IReadOnlyList<GlobalVariableEntry> entries,
         IReadOnlyList<MemberDto> members,
         DateOnly today,
@@ -78,16 +77,16 @@ public sealed record GlobalVariableRow(
         GlobalVariableEntry? next = entries.Where(entry => entry.CountsFrom > today).MinBy(entry => entry.CountsFrom);
 
         return new GlobalVariableRow(
-            GlobalVariablePresentation.Slug(kind),
-            GlobalVariablePresentation.Name(kind),
-            GlobalVariablePresentation.Purpose(kind),
+            variable.Slug,
+            variable.Name,
+            variable.Purpose,
             current is null ? null : GlobalVariablePresentation.Figure(current.Value),
             MembersOf(current?.Value, members),
             current is null ? null : $"Since {GlobalVariablePresentation.Date(current.CountsFrom)}",
             next is null ? null : $"From {GlobalVariablePresentation.Date(next.CountsFrom)}: {GlobalVariablePresentation.Text(next.Value, members)}",
-            canEdit ? GlobalVariableFormModel.AddUrl(kind) : null,
+            canEdit ? GlobalVariableFormModel.AddUrl(variable) : null,
             current is null ? "Add" : "Change",
-            entries.Count == 0 ? null : GlobalVariablesModel.Url(historyOpen ? null : kind),
+            entries.Count == 0 ? null : GlobalVariablesModel.Url(historyOpen ? null : variable),
             historyOpen && entries.Count > 0 ? [.. entries.Select(entry => GlobalVariableHistoryRow.For(entry, current, members, today, canEdit))] : null,
             takesFocus);
     }

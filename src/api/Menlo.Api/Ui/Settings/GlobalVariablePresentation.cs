@@ -1,7 +1,6 @@
 using Menlo.Api.Budget;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.GlobalVariables;
-using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using Menlo.Ui.Utilities;
 using System.Globalization;
@@ -9,66 +8,10 @@ using System.Globalization;
 namespace Menlo.Api.Ui.Settings;
 
 /// <summary>
-/// How the global variables are named, written and read in Settings.
+/// How the values of the global variables are written and read in Settings.
 /// </summary>
 internal static class GlobalVariablePresentation
 {
-    /// <summary>Every variable, in the order shown.</summary>
-    public static IReadOnlyList<GlobalVariableKind> Kinds { get; } = Enum.GetValues<GlobalVariableKind>();
-
-    // No arm for a number that isn't a kind: CS8509 then makes a new kind without an arm an error
-#pragma warning disable CS8524
-    /// <summary>The variable's name in an address.</summary>
-    public static string Slug(GlobalVariableKind kind) => kind switch
-    {
-        GlobalVariableKind.InterestRate => "interest-rate",
-        GlobalVariableKind.InflationRate => "inflation-rate",
-        GlobalVariableKind.SalaryIncrease => "salary-increase"
-    };
-
-    /// <summary>The variable's name.</summary>
-    public static string Name(GlobalVariableKind kind) => kind switch
-    {
-        GlobalVariableKind.InterestRate => "Interest rate",
-        GlobalVariableKind.InflationRate => "Inflation rate",
-        GlobalVariableKind.SalaryIncrease => "Salary increase"
-    };
-
-    /// <summary>One line on what the variable is for.</summary>
-    public static string Purpose(GlobalVariableKind kind) => kind switch
-    {
-        GlobalVariableKind.InterestRate => "What the bank charges on the home loan.",
-        GlobalVariableKind.InflationRate => "How much prices went up by in a year.",
-        GlobalVariableKind.SalaryIncrease => "The months in which each member's salary goes up, and by how much."
-    };
-
-    /// <summary>
-    /// The date the form that adds a value starts with: the first of next month, or of next year when the value is for
-    /// whole years.
-    /// </summary>
-    /// <param name="kind">The variable.</param>
-    /// <param name="today">Today in South Africa.</param>
-    public static DateOnly SuggestedDate(GlobalVariableKind kind, DateOnly today) => kind switch
-    {
-        GlobalVariableKind.InterestRate or GlobalVariableKind.InflationRate => new DateOnly(today.Year, today.Month, 1).AddMonths(1),
-        GlobalVariableKind.SalaryIncrease => new DateOnly(today.Year + 1, 1, 1)
-    };
-#pragma warning restore CS8524
-
-    /// <summary>The variable an address names, or null when it names none.</summary>
-    public static GlobalVariableKind? Find(string? slug)
-    {
-        foreach (GlobalVariableKind kind in Kinds)
-        {
-            if (Slug(kind) == slug)
-            {
-                return kind;
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>
     /// A value that is a single figure, such as <c>10.50%</c>, or null for one that is more than that.
     /// </summary>
@@ -93,7 +36,7 @@ internal static class GlobalVariablePresentation
     };
 
     /// <summary>A value in a sentence, such as <c>10.50%</c> or <c>the salary increase</c>.</summary>
-    public static string Named(GlobalVariable value) => Figure(value) ?? $"the {Name(value.Kind).ToLowerInvariant()}";
+    public static string Named(GlobalVariable value) => Figure(value) ?? $"the {GlobalVariableUi.Of(value).Name.ToLowerInvariant()}";
 
     /// <summary>One member's increases, such as <c>January 5%, July 6%</c>, or <c>None</c>.</summary>
     public static string Increases(SalaryIncrease salary, Guid member)

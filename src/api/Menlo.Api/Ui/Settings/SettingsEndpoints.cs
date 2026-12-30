@@ -2,7 +2,6 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Auth.Policies;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.GlobalVariables;
-using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.Errors;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using Menlo.Ui.Components;
@@ -50,11 +49,11 @@ internal static class SettingsEndpoints
         AuthorizationResult edit = await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget);
         return Render.Page<GlobalVariablesPage>(
             context,
-            await variables.SectionAsync(GlobalVariablePresentation.Find(history), edit.Succeeded, focus: null, cancellationToken));
+            await variables.SectionAsync(GlobalVariableUi.Find(history), edit.Succeeded, focus: null, cancellationToken));
     }
 
     private static async Task<IResult> AddForm(string kind, [FromServices] GlobalVariablesUi variables, CancellationToken cancellationToken) =>
-        GlobalVariablePresentation.Find(kind) is { } variable
+        GlobalVariableUi.Find(kind) is { } variable
             ? Render.Fragment<GlobalVariablePanel>(await variables.AddFormAsync(variable, cancellationToken))
             : Results.NotFound();
 
@@ -65,19 +64,19 @@ internal static class SettingsEndpoints
         [FromServices] GlobalVariablesUi variables,
         CancellationToken cancellationToken)
     {
-        if (GlobalVariablePresentation.Find(kind) is not { } variable)
+        if (GlobalVariableUi.Find(kind) is not { } variable)
         {
             return Results.NotFound();
         }
 
-        GlobalVariableTyped typed = await GlobalVariableTyped.ReadAsync(context.Request, cancellationToken);
-        GlobalVariableFormModel form = await variables.AddFormAsync(variable, typed, cancellationToken);
-        if (typed.AsksForRows)
+        IFormCollection sent = await context.Request.ReadFormAsync(cancellationToken);
+        GlobalVariableFormModel form = await variables.AddFormAsync(variable, sent, cancellationToken);
+        if (form.Input.Asked() is { } asked)
         {
-            return Render.Fragment<GlobalVariableForm>(form);
+            return Render.Fragment<GlobalVariableForm>(form with { Input = asked });
         }
 
-        if (form.Read(variable, typed) is not var (value, date))
+        if (form.Read() is not var (value, date))
         {
             return Render.Invalid<GlobalVariableForm>(form);
         }
@@ -125,20 +124,19 @@ internal static class SettingsEndpoints
             return Gone(context);
         }
 
-        GlobalVariableKind kind = entry.Value.Kind;
-        GlobalVariableTyped typed = await GlobalVariableTyped.ReadAsync(context.Request, cancellationToken);
-        GlobalVariableFormModel form = await variables.EditFormAsync(entry, typed, cancellationToken);
-        if (typed.AsksForRows)
+        IFormCollection sent = await context.Request.ReadFormAsync(cancellationToken);
+        GlobalVariableFormModel form = await variables.EditFormAsync(entry, sent, cancellationToken);
+        if (form.Input.Asked() is { } asked)
         {
-            return Render.Fragment<GlobalVariableForm>(form);
+            return Render.Fragment<GlobalVariableForm>(form with { Input = asked });
         }
 
-        if (form.Read(kind, typed) is not var (value, date))
+        if (form.Read() is not var (value, date))
         {
             return Render.Invalid<GlobalVariableForm>(form);
         }
 
-        UnitResult<GlobalVariableError> corrected = await globalVariables.CorrectAsync(valueId, typed.Version, value, date, cancellationToken);
+        UnitResult<GlobalVariableError> corrected = await globalVariables.CorrectAsync(valueId, form.Version ?? 0, value, date, cancellationToken);
         if (corrected.IsFailure)
         {
             return corrected.Error switch
@@ -152,7 +150,7 @@ internal static class SettingsEndpoints
         return Changed(
             context,
             $"{form.Name} corrected{(GlobalVariablePresentation.Figure(value) is { } figure ? $": {figure}" : ",")} from {GlobalVariablePresentation.Date(date)}.",
-            await variables.SectionAsync(kind, canEdit: true, focus: null, cancellationToken));
+            await variables.SectionAsync(GlobalVariableUi.Of(value), canEdit: true, focus: null, cancellationToken));
 
         // The form starts again from what the other person saved
         async Task<IResult> ChangedByAnotherAsync(ValueChangedError changed)
@@ -190,17 +188,17 @@ internal static class SettingsEndpoints
                 : Render.Invalid<GlobalVariableRemove>(GlobalVariableRemoveModel.For(entry, history, $"{removed.Error.Message} This is the value now."));
         }
 
-        GlobalVariableKind kind = entry.Value.Kind;
+        GlobalVariableUi variable = GlobalVariableUi.Of(entry.Value);
         return Changed(
             context,
             $"{Titled(entry.Value)} removed.",
-            await variables.SectionAsync(kind, canEdit: true, focus: kind, cancellationToken));
+            await variables.SectionAsync(variable, canEdit: true, focus: variable, cancellationToken));
     }
 
     // Such as "Interest rate of 10.25%", or only the name of a variable that isn't a single figure
     private static string Titled(GlobalVariable value)
     {
-        string name = GlobalVariablePresentation.Name(value.Kind);
+        string name = GlobalVariableUi.Of(value).Name;
         return GlobalVariablePresentation.Figure(value) is { } figure ? $"{name} of {figure}" : name;
     }
 
@@ -232,8 +230,8 @@ internal static class SettingsEndpoints
     }
 
     // The history that is open on the page a form was sent from
-    private static GlobalVariableKind? OpenHistory(HttpRequest request) =>
+    private static GlobalVariableUi? OpenHistory(HttpRequest request) =>
         Uri.TryCreate(request.Headers["HX-Current-URL"], UriKind.Absolute, out Uri? page)
-            ? GlobalVariablePresentation.Find(QueryHelpers.ParseQuery(page.Query).GetValueOrDefault("history"))
+            ? GlobalVariableUi.Find(QueryHelpers.ParseQuery(page.Query).GetValueOrDefault("history"))
             : null;
 }

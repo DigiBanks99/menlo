@@ -1,7 +1,9 @@
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Ui.Settings;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using System.Net;
 
@@ -49,14 +51,21 @@ public sealed class SalaryIncreasePageTests(PostgresApiFixture fixture) : TestFi
 
     private static List<KeyValuePair<string, string>> Typed(string countsFrom, params (Guid Member, string Month, string Percent)[] increases) =>
     [
-        .. increases.SelectMany(increase => new[]
+        .. increases.SelectMany((increase, position) => new[]
         {
-            KeyValuePair.Create("member", increase.Member.ToString()),
-            KeyValuePair.Create("month", increase.Month),
-            KeyValuePair.Create("increase", increase.Percent)
+            KeyValuePair.Create($"increases[{position}].member", increase.Member.ToString()),
+            KeyValuePair.Create($"increases[{position}].month", increase.Month),
+            KeyValuePair.Create($"increases[{position}].percent", increase.Percent)
         }),
         KeyValuePair.Create("countsFrom", countsFrom)
     ];
+
+    // Types another percentage over the one there is
+    private static void Fill(List<KeyValuePair<string, string>> fields, string old, string percent)
+    {
+        int at = fields.FindIndex(field => field.Key.EndsWith("].percent", StringComparison.Ordinal) && field.Value == old);
+        fields[at] = KeyValuePair.Create(fields[at].Key, percent);
+    }
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string url, List<KeyValuePair<string, string>> fields)
     {
@@ -111,11 +120,11 @@ public sealed class SalaryIncreasePageTests(PostgresApiFixture fixture) : TestFi
         Rows(form, anna).ShouldBe(["January 5", "July 6"]);
         Rows(form, ben).ShouldBe(["March 4"]);
         form.ByTestId("global-variable-counts-from").GetAttribute("value").ShouldBe("2028-01-01");
-        form.QuerySelectorAll("[autofocus]").ShouldHaveSingleItem().Id.ShouldBe("month-0");
+        form.QuerySelectorAll("[autofocus]").ShouldHaveSingleItem().ShouldBe(form.QuerySelector("[data-testid='salary-increase-month']"));
 
         // Changing one member keeps the other's
         List<KeyValuePair<string, string>> fields = Fields(form);
-        fields[fields.IndexOf(KeyValuePair.Create("increase", "4"))] = KeyValuePair.Create("increase", "4,5");
+        Fill(fields, "4", "4,5");
         HttpResponseMessage response = await PostAsync(client, AddUrl, fields);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -230,7 +239,7 @@ public sealed class SalaryIncreasePageTests(PostgresApiFixture fixture) : TestFi
         IHtmlDocument form = await OpenAsync(client, $"{PageUrl}/values/{id}/edit");
         IHtmlDocument more = await (await PostAsync(client, $"{PageUrl}/values/{id}", Fields(form, ("addTo", ben.ToString())))).DocumentAsync();
         List<KeyValuePair<string, string>> fields = Fields(more);
-        fields[fields.IndexOf(KeyValuePair.Create("increase", string.Empty))] = KeyValuePair.Create("increase", "2");
+        Fill(fields, string.Empty, "2");
         HttpResponseMessage corrected = await PostAsync(client, $"{PageUrl}/values/{id}", fields);
 
         corrected.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -245,4 +254,8 @@ public sealed class SalaryIncreasePageTests(PostgresApiFixture fixture) : TestFi
         removed.Triggers().ShouldContain("Salary increase removed.");
         (await GlobalVariablesInTests.SalaryAsync(factory.Services, ThisYear))!.For(new UserId(anna), 1).ShouldBe(5m);
     }
+
+    [Test]
+    public void EveryVariableIsInSettingsOnce() =>
+        GlobalVariableUi.All.Select(variable => variable.Kind).ShouldBe(Enum.GetValues<GlobalVariableKind>());
 }

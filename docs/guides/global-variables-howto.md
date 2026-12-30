@@ -16,7 +16,7 @@ The set is closed. A new variable is a change to the code, with its own type, an
 
 ## 1. Write the type
 
-Add a kind to `Enums/GlobalVariableKind.cs` in `Menlo.Lib.GlobalVariables`. Its name is stored with every value, so don't rename it later. The order of the kinds is the order on the page.
+Add a kind to `Enums/GlobalVariableKind.cs` in `Menlo.Lib.GlobalVariables`. Its name is stored with every value, so don't rename it later.
 
 Add a record in `ValueObjects` that implements `IGlobalVariable`:
 
@@ -48,30 +48,43 @@ Add the type to `GlobalVariable`:
 public union GlobalVariable(InterestRate, InflationRate, SalaryIncrease)
 ```
 
-Now build. A `switch` over the union or the kind has no `_` arm, and `CS8509` is an error, so the compiler stops at every place that needs the new variable. A project only builds once the one below it does, so expect three rounds:
+Now build. A `switch` over the union has no `_` arm, and `CS8509` is an error, so the compiler stops at every place that needs the new variable. A project only builds once the one below it does, so expect three rounds:
 
 | Round | File | What it needs |
 | --- | --- | --- |
 | `Menlo.Lib` | `GlobalVariable.cs` | The kind of the type |
-| | `Entities/GlobalVariableJson.cs` | Writing it and reading it |
+| | `Entities/GlobalVariableJson.cs` | Writing it. Add reading it, just below: that goes by the kind |
 | `Menlo.Application` | `GlobalVariableStore.cs` | The members it names, or `[]` |
-| `Menlo.Api`, in `Ui/Settings` | `GlobalVariablePresentation.cs` | Its name, address, purpose and suggested date, and its value as text |
-| | `GlobalVariableFormModels.cs` | What the form shows for a value, and reading what was typed |
-| | `GlobalVariablesUi.cs` | Whether the form starts with today's value or empty |
+| `Menlo.Api`, in `Ui/Settings` | `GlobalVariableUi.cs` | The variable's own class, see step 3 |
+| | `GlobalVariableInputs.cs` | Its fields, filled in with a value |
+| | `GlobalVariablePresentation.cs` | A value as text |
 
 `Figure` in `GlobalVariablePresentation` gives a value that is a single figure, and `null` for any other. The messages then name the variable without the figure.
 
-The compiler doesn't find these:
-
-- **The union itself.** Without the type in it, `EveryKindHasOneTypeAndEveryTypeOfTheUnionHasAKind` fails.
-- **Fields of its own.** A variable that is one percentage uses the form as it is. Any other needs a branch in `GlobalVariableForm.razor`, a model like `SalaryIncreaseFields`, and its fields in `GlobalVariableTyped`.
-- **Its value on the page**, when it isn't a single figure: `GlobalVariableRow.For` and `GlobalVariablesSection.razor`.
+A test finds a type that isn't in the union (`EveryKindHasOneTypeAndEveryTypeOfTheUnionHasAKind`) or a variable that isn't in Settings (`EveryVariableIsInSettingsOnce`).
 
 There is no migration. Values of every kind are in one table.
 
 > **Watch out for null.** `null` converts to a union, and gives a value that no `switch` matches. Where an expression can be a `GlobalVariable` or nothing, cast it: `(GlobalVariable?)null`.
 
-## 3. Test it
+Go by the type and not by the kind. A kind is an enum, which can hold a number that has no name, so the compiler can't know that a `switch` over it is complete. Don't suppress that warning (`CS8524`): use the union, or a `_` arm that throws where only the kind is known, as when a row is read.
+
+## 3. Add it to Settings
+
+Two classes in `Ui/Settings` follow the type:
+
+- **`GlobalVariableUi`** has one class for each variable, with its name, address and purpose, what its form starts with, and how its fields are read. The compiler asks for each of these. Add an instance to `All`, which has the order of the page.
+- **`GlobalVariableInput`** has one record for each type, and holds the same things as the type. `ToValue` makes the type from it through `Create`, so the rules stay in one place.
+
+```csharp
+public sealed record MonthlyIncreaseInput(int Position, UserId Member, int Month, string Percent);
+```
+
+Only what a person types is text, so it can be shown again when it is wrong. The rest has the types of the backend. Fields that belong together share a name, such as `increases[2].member` and `increases[2].percent`, so they are read together.
+
+A variable that is a single percentage derives from `PercentageInput` and uses the form as it is. Any other needs its fields in `GlobalVariableForm.razor`, and its value on the page in `GlobalVariableRow.For` and `GlobalVariablesSection.razor`.
+
+## 4. Test it
 
 - **The type**, in `Menlo.Lib.Tests`: each limit, its own behaviour, equality, and the JSON written and read back.
 - **The store**, in `Menlo.Application.Tests`: a value saved and read back, and the value that counts on an earlier date.
@@ -80,7 +93,7 @@ There is no migration. Values of every kind are in one table.
 
 `GlobalVariablesInTests` has a method that adds a value of each variable a page test needs, so add one there. Mark tests that use the shared database `[NotInParallel(GlobalVariablesInTests.Key)]`.
 
-## 4. Update the docs
+## 5. Update the docs
 
 Add the variable to the table in [Global Variables](../reference/global-variables.md), its rules and its address, and its name to the [glossary](../../GLOSSARY.md).
 
