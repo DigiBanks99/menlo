@@ -256,8 +256,16 @@ An R0 payment on one budget line's month, recording that nothing was paid or rec
 _Avoid_: Skip, zero payment
 
 **Receipt**:
-One to three photos of a payment, such as a till slip, which the agent reads into a payment's details and splits for a household member to check. It is not a payment until it's saved, and it is deleted, photos and all, once it's saved as a payment or discarded.
+One to three photos of a payment, such as a till slip, which the agent reads into a payment's details and splits for a household member to check. It is not a payment until it's saved. Saving it keeps its items as a purchase and deletes the photos, and discarding it deletes everything.
 _Avoid_: Slip, scan, draft payment
+
+**Purchase**:
+What was bought with one payment: the shop, the date, the total and the purchased items, as they were when the receipt was saved. It doesn't change when its payment does, and it goes when its payment goes. A payment without one has items that aren't known.
+_Avoid_: Basket, order, saved receipt
+
+**Purchased item**:
+One line of a purchase, as the shop printed it: its text, the size found in the text, its price, and the budget line it landed on. What wasn't read stays empty. On a refund it was returned, and its price stays positive.
+_Avoid_: Product, article, receipt line
 
 **Statement**:
 What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It is finished when every row is decided. Until a row is confirmed it can be discarded, which deletes it for good, rows and all.

@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230133418_AddHomeLoan";
+    public override string LastMigrationId => "20261230160614_AddPurchases";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1273,6 +1273,113 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ux_put_away_year_key");
 
                 b.ToTable("put_away", "insights");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.Purchase", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date")
+                    .HasColumnName("date");
+
+                b.Property<bool>("IsRefund")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_refund");
+
+                b.Property<Guid>("PaymentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("payment_id");
+
+                b.Property<string>("Shop")
+                    .HasColumnType("text")
+                    .HasColumnName("shop");
+
+                b.Property<string>("ShopKey")
+                    .HasColumnType("text")
+                    .HasColumnName("shop_key");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("source");
+
+                b.Property<decimal>("Total")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("total");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Purchases.Entities.Purchase.AuditInfo#AuditInfo", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<DateTimeOffset?>("CreatedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("created_at");
+
+                        b1.Property<Guid?>("CreatedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("created_by");
+
+                        b1.Property<DateTimeOffset?>("ModifiedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("modified_at");
+
+                        b1.Property<Guid?>("ModifiedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("modified_by");
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_purchases");
+
+                b.HasIndex("PaymentId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_purchases_payment_id");
+
+                b.ToTable("purchases", "purchases");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.PurchasedItem", b =>
+            {
+                b.Property<Guid>("PurchaseId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("purchase_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.Property<Guid?>("LineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("line_id");
+
+                b.Property<decimal?>("Price")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("price");
+
+                b.Property<string>("Size")
+                    .HasColumnType("text")
+                    .HasColumnName("size");
+
+                b.Property<string>("Text")
+                    .HasColumnType("text")
+                    .HasColumnName("text");
+
+                b.HasKey("PurchaseId", "Position")
+                    .HasName("pk_purchased_items");
+
+                b.HasIndex("LineId")
+                    .HasDatabaseName("ix_purchased_items_line_id");
+
+                b.ToTable("purchased_items", "purchases", t =>
+                    {
+                        t.HasCheckConstraint("ck_purchased_items_text_or_price", "text IS NOT NULL OR price IS NOT NULL");
+                    });
             });
 
         modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>
@@ -2809,6 +2916,32 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_triggers_budgets_budget_id");
             });
 
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.Purchase", b =>
+            {
+                b.HasOne("Menlo.Lib.Budget.Entities.Payment", null)
+                    .WithOne()
+                    .HasForeignKey("Menlo.Lib.Purchases.Entities.Purchase", "PaymentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_purchases_payments_payment_id");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.PurchasedItem", b =>
+            {
+                b.HasOne("Menlo.Lib.Budget.Entities.Line", null)
+                    .WithMany()
+                    .HasForeignKey("LineId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_purchased_items_lines_line_id");
+
+                b.HasOne("Menlo.Lib.Purchases.Entities.Purchase", null)
+                    .WithMany("Items")
+                    .HasForeignKey("PurchaseId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_purchased_items_purchases_purchase_id");
+            });
+
         modelBuilder.Entity("Menlo.Lib.Receipts.Entities.ReceiptPhoto", b =>
             {
                 b.HasOne("Menlo.Lib.Receipts.Entities.Receipt", null)
@@ -2868,6 +3001,11 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Menlo.Lib.Budget.Entities.Proposal", b =>
             {
                 b.Navigation("Changes");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.Purchase", b =>
+            {
+                b.Navigation("Items");
             });
 
         modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>

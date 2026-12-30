@@ -4,6 +4,7 @@ using Menlo.Api.Ui.Design;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Home;
 using Menlo.Api.Ui.Insights;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Settings;
 using Menlo.Api.Ui.Shared;
@@ -60,6 +61,7 @@ internal static class UiEndpoints
         ui.MapBudgetPage();
         ui.MapInsightsPage();
         ui.MapReceiptPages();
+        ui.MapPurchasePages();
         ui.MapStatementPages();
         ui.MapSettingsPages();
 

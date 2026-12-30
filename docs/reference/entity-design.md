@@ -7,6 +7,7 @@
     - [Attribution Complexity Resolution](#attribution-complexity-resolution)
   - [Aggregate Design](#aggregate-design)
     - [Budget Aggregate](#budget-aggregate)
+    - [Purchase Aggregate](#purchase-aggregate)
     - [Planning \& Inventory Aggregate](#planning--inventory-aggregate)
     - [Household Bounded Context](#household-bounded-context)
       - [Household Configuration Aggregate](#household-configuration-aggregate)
@@ -52,6 +53,16 @@
 ### Budget Aggregate
 
 The budget is being rebuilt from [Requirement: Budgeting](https://github.com/DigiBanks99/menlo/issues/551); its terms are in [`GLOSSARY.md`](../../GLOSSARY.md). See [Budget Domain](../explanations/budget-domain.md) for where it stands.
+
+### Purchase Aggregate
+
+**Root**: `Purchase`, in `Menlo.Lib.Purchases`
+
+- **Belongs to** one payment, and is deleted with it. It refers to the payment, and its items to budget lines, by ID only.
+- **Holds** the source, the shop as printed and its merchant key, the date, whether it is a refund, the total, and at least one `PurchasedItem`: its position, text, size, price and the budget line it landed on.
+- **Never changes** once it is recorded, so a later change to the payment leaves it as the receipt was.
+
+Other features record and read purchases through `IPurchases`. See [Purchases](purchases.md).
 
 ### Planning & Inventory Aggregate
 

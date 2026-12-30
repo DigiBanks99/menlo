@@ -6,6 +6,7 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Purchases;
 using Microsoft.EntityFrameworkCore;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -16,7 +17,7 @@ namespace Menlo.Api.Budget;
 /// payments on a line or a category, and work out what the payment form fills in. The JSON endpoints call these, and
 /// so will the budget page.
 /// </summary>
-public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, CurrentUser currentUser)
+public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, CurrentUser currentUser, IPurchases purchases)
 {
     /// <summary>
     /// Records a payment on a year's budget.
@@ -561,6 +562,9 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
             .AsNoTracking()
             .Where(payment => payment.BudgetId == budget.Id && payment.Date >= from && payment.Date < to)
             .ToListAsync(cancellationToken);
+        payments = [.. payments.Where(payment => payment.Splits.Any(onTarget))];
+        IReadOnlyDictionary<PaymentId, ItemCount> items = await purchases.CountItemsAsync(
+            [.. payments.Select(payment => payment.Id)], cancellationToken);
 
         return
         [
@@ -578,7 +582,10 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
                     payment.Amount.Amount,
                     split.IsUnsorted,
                     payment.IsNothingThisMonth,
-                    split.Id.Value)))
+                    split.Id.Value,
+                    items.TryGetValue(payment.Id, out ItemCount? bought)
+                        ? new PaymentPurchaseDto(bought.PurchaseId.Value, bought.Items)
+                        : null)))
         ];
     }
 

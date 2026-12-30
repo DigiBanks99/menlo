@@ -32,6 +32,8 @@ internal sealed class StatementHousehold : IAsyncDisposable
 
     public HttpClient Client { get; }
 
+    public IServiceProvider Services => _factory.Services;
+
     public int Year { get; }
 
     public Guid Member { get; private set; }

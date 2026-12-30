@@ -531,7 +531,7 @@
 }
 
 /* The payments row under a line spans the grid and carries no cell padding of its own */
-.budget-grid__payments {
+.budget-grid__table .budget-grid__payments {
     padding: 0;
     text-align: start;
 }

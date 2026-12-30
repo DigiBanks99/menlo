@@ -82,7 +82,7 @@ internal static class BudgetPaymentsEndpoints
         [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
-        BudgetPaymentItem? row = await loader.RowAsync(year, lineId, month, paymentId, cancellationToken);
+        BudgetPaymentItem? row = await loader.RowAsync(year, lineId, month, paymentId, ViewOf(context, new BudgetPaymentsTarget(lineId, month), year), cancellationToken);
 
         return row is null ? Missing(context) : Render.Fragment<BudgetPaymentRow>(row);
     }
@@ -169,7 +169,8 @@ internal static class BudgetPaymentsEndpoints
         [FromServices] BudgetPaymentsLoader loader,
         CancellationToken cancellationToken)
     {
-        BudgetPaymentItem? row = await loader.CategoryRowAsync(year, categoryId, month, paymentId, splitId, cancellationToken);
+        BudgetPaymentItem? row = await loader.CategoryRowAsync(
+            year, categoryId, month, paymentId, splitId, ViewOf(context, new BudgetPaymentsTarget(categoryId, month, true), year), cancellationToken);
 
         return row is null ? GoneSplit(context) : Render.Fragment<BudgetPaymentRow>(row);
     }
@@ -259,6 +260,12 @@ internal static class BudgetPaymentsEndpoints
             : new HxResponse().Toast(recorded.Error.Message, MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
     }
 
+    // The budget page a row is put back in, with everything that is open on it, or else the page with only its payments open
+    private static string ViewOf(HttpContext context, BudgetPaymentsTarget target, int year) =>
+        Uri.TryCreate(context.Request.Headers["HX-Current-URL"], UriKind.Absolute, out Uri? page) && page.AbsolutePath == BudgetQuery.Path
+            ? page.PathAndQuery
+            : (new BudgetQuery(year) { Pay = target.Value }).Url();
+
     private static IResult GoneSplit(HttpContext context) =>
         new HxResponse().Toast("That payment has gone or is sorted already. The page has been refreshed.", MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
 
@@ -305,7 +312,7 @@ public sealed class BudgetPaymentsLoader(
                 target.Month,
                 title,
                 category.Name,
-                [.. inCategory.Select(payment => BudgetPaymentItem.ForCategory(payment, names, lines, query.Year, target.Id, target.Month))],
+                [.. inCategory.Select(payment => BudgetPaymentItem.ForCategory(payment, names, lines, query.Year, target.Id, target.Month, query.Url()))],
                 closeUrl,
                 null,
                 null);
@@ -327,14 +334,14 @@ public sealed class BudgetPaymentsLoader(
             target.Month,
             title,
             line.Name,
-            BudgetPaymentItem.From(listed, names, query.Year, target.Id, target.Month),
+            BudgetPaymentItem.From(listed, names, query.Year, target.Id, target.Month, query.Url()),
             closeUrl,
             listed.Count == 0 ? $"/budgets/{query.Year}/lines/{target.Id}/months/{target.Month}/nothing-this-month" : null,
             form);
     }
 
     /// <summary>A split's row under a category's month; null when it isn't there any more.</summary>
-    public async Task<BudgetPaymentItem?> CategoryRowAsync(int year, Guid categoryId, int month, Guid paymentId, Guid splitId, CancellationToken cancellationToken)
+    public async Task<BudgetPaymentItem?> CategoryRowAsync(int year, Guid categoryId, int month, Guid paymentId, Guid splitId, string view, CancellationToken cancellationToken)
     {
         (MonthPaymentDto Split, Dictionary<Guid, string> Lines)? found = await FindSplitAsync(year, categoryId, month, paymentId, splitId, cancellationToken);
         if (found is null)
@@ -344,7 +351,7 @@ public sealed class BudgetPaymentsLoader(
 
         Dictionary<Guid, string> names = (await members.ListAsync(cancellationToken)).ToDictionary(member => member.Id, member => member.DisplayName);
 
-        return BudgetPaymentItem.ForCategory(found.Value.Split, names, found.Value.Lines, year, categoryId, month);
+        return BudgetPaymentItem.ForCategory(found.Value.Split, names, found.Value.Lines, year, categoryId, month, view);
     }
 
     /// <summary>The form that sorts an unsorted split; null when the split has gone or is sorted already.</summary>
@@ -506,7 +513,7 @@ public sealed class BudgetPaymentsLoader(
     }
 
     /// <summary>A payment's row in a line's month; null when it isn't there any more.</summary>
-    public async Task<BudgetPaymentItem?> RowAsync(int year, Guid lineId, int month, Guid paymentId, CancellationToken cancellationToken)
+    public async Task<BudgetPaymentItem?> RowAsync(int year, Guid lineId, int month, Guid paymentId, string view, CancellationToken cancellationToken)
     {
         IReadOnlyList<MonthPaymentDto> listed = (await payments.ListForLineAsync(year, lineId, month, cancellationToken)).GetValueOrDefault() ?? [];
         if (listed.FirstOrDefault(payment => payment.PaymentId == paymentId) is not { } found)
@@ -516,7 +523,7 @@ public sealed class BudgetPaymentsLoader(
 
         Dictionary<Guid, string> names = (await members.ListAsync(cancellationToken)).ToDictionary(member => member.Id, member => member.DisplayName);
 
-        return BudgetPaymentItem.From(found, names, year, lineId, month);
+        return BudgetPaymentItem.From(found, names, year, lineId, month, view);
     }
 
     /// <summary>The warning for a possible duplicate: what it matches, who recorded it and on which line.</summary>

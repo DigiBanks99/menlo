@@ -40,7 +40,7 @@ flowchart LR
 | `Menlo.Api`             | `src/api/Menlo.Api`           | The ASP.NET host: endpoints and handlers by feature (`Auth`, `Budget`), the pages under `Ui`, plus anti-forgery, forwarded headers and OpenAPI. |
 | `Menlo.AppHost`         | `src/api/Menlo.AppHost`       | The Aspire AppHost for local development: the API, PostgreSQL and the llama.cpp server. |
 | `Menlo.DemoHousehold`   | `src/api/Menlo.DemoHousehold` | Two made-up households with years of history for the tests, and the command that saves one of them for local development (see [How to test](../guides/testing-howto.md#use-the-made-up-household)). It isn't in the production image. |
-| `Menlo.Lib`             | `src/lib/Menlo.Lib`           | The domain, by feature (`Auth`, `Budget`, `GlobalVariables`, `Insights`, `Users`), and the shared building blocks in `Common`. No infrastructure. |
+| `Menlo.Lib`             | `src/lib/Menlo.Lib`           | The domain, by feature (`Auth`, `Budget`, `GlobalVariables`, `Insights`, `Purchases`, `Users`), and the shared building blocks in `Common`. No infrastructure. |
 | `Menlo.Application`     | `src/lib/Menlo.Application`   | EF Core persistence: `MenloDbContext`, the slice context interfaces, entity configurations, interceptors and migrations (see [Persistence](persistence.md)). |
 | `Menlo.AI`              | `src/lib/Menlo.AI`            | Chat and vision services over the llama.cpp server.                                                                 |
 | `Menlo.ServiceDefaults` | `src/lib/Menlo.ServiceDefaults` | Aspire service defaults: service discovery, resilience, health checks and OpenTelemetry.                                             |
@@ -60,7 +60,7 @@ The UI is server-rendered HTML in two places (see [UI Architecture](../explanati
 | `src/ui/Menlo.Ui/Gallery` | The component gallery served at `/design`. |
 | `src/ui/Menlo.Ui/Utilities` | Pure helpers: money formatting and class names. |
 | `src/ui/Menlo.Ui/wwwroot` | Tokens and base styles, `menlo.js`, and the vendored htmx and fonts. |
-| `src/api/Menlo.Api/Ui/<Feature>` | A feature's pages, fragments, view models and endpoints (`Home`, `Budgets`, `Insights`, `Settings`, `SignIn`, `Errors`, `Design`). |
+| `src/api/Menlo.Api/Ui/<Feature>` | A feature's pages, fragments, view models and endpoints (`Home`, `Budgets`, `Insights`, `Purchases`, `Settings`, `SignIn`, `Errors`, `Design`). |
 | `src/api/Menlo.Api/Ui/Shared` | The page frame, rendering helpers, toasts, htmx response headers and form errors. |
 
 There is no Node toolchain: no `package.json`, bundler or frontend build step.

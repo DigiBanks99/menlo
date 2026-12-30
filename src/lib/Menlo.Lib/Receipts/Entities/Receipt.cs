@@ -10,7 +10,8 @@ namespace Menlo.Lib.Receipts.Entities;
 
 /// <summary>
 /// Aggregate root for a receipt: 1 to 3 photos of a payment that the agent reads for a member to check. It belongs
-/// to a budget year, and is deleted, photos and all, once it's saved as a payment or discarded.
+/// to a budget year, and is deleted, photos and all, once it's saved as a payment or discarded. Saving it keeps its items as
+/// a purchase.
 /// </summary>
 public sealed class Receipt : IAggregateRoot<ReceiptId>, IAuditable
 {

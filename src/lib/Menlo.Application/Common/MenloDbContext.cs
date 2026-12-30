@@ -3,6 +3,7 @@ using Menlo.Application.Budget;
 using Menlo.Application.Common.ValueConverters;
 using Menlo.Application.GlobalVariables;
 using Menlo.Application.Insights;
+using Menlo.Application.Purchases;
 using Menlo.Application.Receipts;
 using Menlo.Application.Statements;
 using Menlo.Lib.Auth.Entities;
@@ -14,6 +15,8 @@ using Menlo.Lib.GlobalVariables.Entities;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using Menlo.Lib.Insights.Entities;
 using Menlo.Lib.Insights.ValueObjects;
+using Menlo.Lib.Purchases.Entities;
+using Menlo.Lib.Purchases.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Lib.Receipts.ValueObjects;
 using Menlo.Lib.Statements.Entities;
@@ -26,7 +29,7 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Application.Common;
 
 public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
-    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext, IStatementContext, IGlobalVariableContext, IInsightsContext
+    : DbContext(options), IUserContext, IBudgetContext, IReceiptContext, IStatementContext, IGlobalVariableContext, IInsightsContext, IPurchaseContext
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
@@ -43,6 +46,8 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
     public DbSet<GlobalVariableValue> GlobalVariableValues => Set<GlobalVariableValue>();
 
     public DbSet<PutAwayInsight> PutAwayInsights => Set<PutAwayInsight>();
+
+    public DbSet<Purchase> Purchases => Set<Purchase>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -165,6 +170,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<PutAwayInsightId>()
             .HaveConversion<PutAwayInsightIdValueConverter>();
+
+        configurationBuilder
+            .Properties<PurchaseId>()
+            .HaveConversion<PurchaseIdValueConverter>();
     }
 }
 
