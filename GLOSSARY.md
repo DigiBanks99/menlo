@@ -141,10 +141,14 @@ A committed change to a budget line's baseline that applies from a given month o
 _Avoid_: Edit, fill forward, cascade
 
 **Yearly change**:
-A dated change that recurs in the same month every year, such as an annual rates increase. It moves the baseline and stays, unlike a seasonal variation. Copying a budget plans it again in the new year, with last year's amount or percentage until it is changed.
+A dated change that recurs in the same month every year, such as an annual rates increase. It moves the baseline and stays, unlike a seasonal variation. Copying a budget plans it again in the new year, with last year's amount or percentage until it is changed. A line that follows inflation doesn't carry its yearly changes.
+
+**Follows inflation**:
+Said of a budget line that goes up by inflation every January, when year copy makes the new year's budget, instead of by its own yearly changes. It is for a cost the household can only guess at.
+_Avoid_: Indexed, escalates, linked to CPI
 
 **Year copy**:
-Creating next year's budget from this year's: the baseline carries every dated change applied, while actuals and overrides are left behind. The copy is planned from the moment it is made. It asks whether each trigger is realized and whether to keep each event line.
+Creating next year's budget from this year's: the baseline carries every dated change applied, while actuals and overrides are left behind. The copy is planned from the moment it is made. It asks whether each trigger is realized, whether to keep each event line and which lines follow inflation.
 _Avoid_: Clone, rollover
 
 **Seasonal variation**:

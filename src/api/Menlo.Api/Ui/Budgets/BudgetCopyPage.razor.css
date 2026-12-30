@@ -6,3 +6,37 @@
     margin: 0;
     padding-inline-start: var(--mnl-space-5);
 }
+
+/* A line that can follow inflation: its checkbox, and its amount beside it, or beneath it where there is no room */
+.budget-copy__lines {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mnl-space-2);
+    max-inline-size: 40rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.budget-copy__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--mnl-space-4);
+}
+
+.budget-copy__amount {
+    margin-inline-start: auto;
+    color: var(--mnl-subtext);
+    font-size: var(--mnl-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.budget-copy__amount strong {
+    color: var(--mnl-text);
+}
+
+.budget-copy__yearly {
+    display: block;
+    text-align: end;
+}

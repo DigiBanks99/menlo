@@ -5,6 +5,8 @@ using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.GlobalVariables;
+using Menlo.Lib.GlobalVariables.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
@@ -14,7 +16,7 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with the household's budgets. The JSON endpoints call these, and so will the budget page.
 /// </summary>
-public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, ILineUsage lineUsage)
+public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, ILineUsage lineUsage, IGlobalVariables variables)
 {
     /// <summary>
     /// Creates the budget for a calendar year.
@@ -52,15 +54,16 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
 
     /// <summary>
     /// Copies a year's budget to next year: the same categories, lines and payslips, each line with its baseline from
-    /// December, from January, and all twelve months planned. Overrides and actuals stay behind.
+    /// December, from January, and all twelve months planned. The lines that follow inflation go up by the inflation that
+    /// counts on 1 January. Overrides and actuals stay behind.
     /// </summary>
     /// <param name="year">The calendar year to copy.</param>
     /// <param name="request">The checklist's answers, or <see langword="null"/> to take what the budget records: a
-    /// trigger that has happened folds into the baseline, one still expected carries, every event line is kept and no
-    /// line is dismissed.</param>
+    /// trigger that has happened folds into the baseline, one still expected carries, every event line is kept, no
+    /// line is dismissed and each line follows inflation or not as it did.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>Next year's budget, or why it can't be made: the year has no budget, next year isn't a budget year, a
-    /// choice names a trigger or event line the budget doesn't have, or next year already has a budget. There is no merging into
+    /// choice names a trigger or line the budget doesn't have, a chosen line can't follow inflation, or next year already has a budget. There is no merging into
     /// one.</returns>
     public async Task<Result<BudgetDto, BudgetError>> CopyToNextYearAsync(
         int year,
@@ -77,7 +80,9 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
             [.. (request?.Triggers ?? []).Select(t => new TriggerChoice(new TriggerId(t.Id), t.Realized))],
             BudgetCalendar.CurrentMonth(time.GetUtcNow()),
             [.. (request?.EventLines ?? []).Select(l => new EventLineChoice(new LineId(l.Id), l.Keep))],
-            request?.DismissZeroLines ?? false);
+            request?.DismissZeroLines ?? false,
+            await InflationAsync(year + 1, cancellationToken),
+            request?.InflationLines is { } followers ? [.. followers.Select(id => new LineId(id))] : null);
         if (copied.IsFailure)
         {
             return copied.Error;
@@ -105,7 +110,8 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
     }
 
     /// <summary>
-    /// Reads what a year copy asks about: the triggers, each with its month and whether it has happened, the event lines, and the lines planned at R0 all year.
+    /// Reads what a year copy asks about: the triggers, each with its month and whether it has happened, the event lines, the lines planned at R0 all year,
+    /// and the lines that can follow inflation.
     /// </summary>
     /// <param name="year">The calendar year to copy.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
@@ -113,19 +119,52 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
     public async Task<CopyChecklistDto?> GetCopyChecklistAsync(int year, CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
+        if (budget is null)
+        {
+            return null;
+        }
 
-        return budget is null
-            ? null
-            : new CopyChecklistDto(
-                [
-                    .. budget.Triggers
-                        .OrderBy(t => t.ExpectedMonth)
-                        .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
-                        .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
-                ],
-                ChecklistLines(budget, budget.Lines.Where(l => l.LineType == LineType.Event)),
-                ChecklistLines(budget, budget.LinesPlannedAtZeroAllYear()));
+        decimal? inflation = await InflationAsync(year + 1, cancellationToken);
+        return new CopyChecklistDto(
+            [
+                .. budget.Triggers
+                    .OrderBy(t => t.ExpectedMonth)
+                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
+            ],
+            ChecklistLines(budget, budget.Lines.Where(l => l.LineType == LineType.Event)),
+            ChecklistLines(budget, budget.LinesPlannedAtZeroAllYear()),
+            inflation,
+            [
+                .. budget.PreviewInflation(inflation)
+                    .Select(preview => ToDto(preview, budget, inflation))
+                    .OrderBy(l => l.CategoryName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(l => l.CategoryId)
+                    .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+            ]);
     }
+
+    // The inflation that counts on 1 January of a year, or null when no figure does
+    private async Task<decimal?> InflationAsync(int year, CancellationToken cancellationToken) =>
+        year <= DateOnly.MaxValue.Year
+        && await variables.GetAsync<InflationRate>(new DateOnly(year, 1, 1), cancellationToken) is { } inflation
+            ? inflation.Value.Percent
+            : null;
+
+    private static CopyInflationLineDto ToDto(InflationPreview preview, BudgetAggregate budget, decimal? inflation) => new(
+        preview.Line.Id.Value,
+        preview.Line.Name,
+        budget.Categories.Single(c => c.Id == preview.Line.CategoryId).Name,
+        preview.Line.CategoryId.Value,
+        preview.Line.LineType == LineType.Event,
+        preview.Line.FollowsInflation,
+        preview.Amount.Amount,
+        inflation is null ? null : preview.Raised.Amount,
+        [
+            .. preview.Line.YearlyChanges
+                .OrderBy(y => y.FromMonth)
+                .Select(y => new CopyYearlyChangeDto(y.FromMonth, y.Percent, y.Amount?.Amount))
+        ]);
 
     private static List<CopyChecklistLineDto> ChecklistLines(BudgetAggregate budget, IEnumerable<Line> lines) =>
     [

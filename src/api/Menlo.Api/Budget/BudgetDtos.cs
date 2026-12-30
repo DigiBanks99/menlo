@@ -71,10 +71,13 @@ public sealed record CategoryDto(Guid Id, string Name, Guid? ParentId, IReadOnly
 /// <param name="EventLines">Which event lines to keep. One left out is kept.</param>
 /// <param name="DismissZeroLines">Whether to dismiss the lines planned at R0 in every month of this year. Left out, they
 /// carry.</param>
+/// <param name="InflationLines">The IDs of the lines that follow inflation: they go up in January, and every other line
+/// stops following. The choice is kept on this year's lines and next year's. Left out, each line keeps its own.</param>
 public sealed record CopyBudgetRequest(
     IReadOnlyList<CopyTriggerChoiceDto>? Triggers,
     IReadOnlyList<CopyEventLineChoiceDto>? EventLines = null,
-    bool DismissZeroLines = false);
+    bool DismissZeroLines = false,
+    IReadOnlyList<Guid>? InflationLines = null);
 
 /// <summary>
 /// One event line's answer on the checklist.
@@ -105,10 +108,47 @@ public sealed record CopyTriggerChoiceDto(Guid Id, bool Realized);
 /// <param name="EventLines">The year's event lines, to keep or dismiss, by name.</param>
 /// <param name="ZeroLines">The lines planned at R0 in every month of the year, to dismiss or keep, by name. An event line
 /// isn't one.</param>
+/// <param name="Inflation">The inflation that counts on 1 January of next year, as a percentage such as 5, or
+/// <see langword="null"/> when there is no figure.</param>
+/// <param name="InflationLines">The lines that can follow inflation, by category and then by name.</param>
 public sealed record CopyChecklistDto(
     IReadOnlyList<TriggerDto> Triggers,
     IReadOnlyList<CopyChecklistLineDto> EventLines,
-    IReadOnlyList<CopyChecklistLineDto> ZeroLines);
+    IReadOnlyList<CopyChecklistLineDto> ZeroLines,
+    decimal? Inflation,
+    IReadOnlyList<CopyInflationLineDto> InflationLines);
+
+/// <summary>
+/// A line that can follow inflation, on the checklist. Its amounts go by the triggers as the budget records them.
+/// </summary>
+/// <param name="Id">The line's ID.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="CategoryName">The name of the category it sits in.</param>
+/// <param name="CategoryId">The ID of that category.</param>
+/// <param name="IsEventLine">Whether it is an event line, whose amounts are for the year instead of for a month.</param>
+/// <param name="Follows">Whether it follows inflation.</param>
+/// <param name="Amount">Its December baseline, or the total of an event line's amounts.</param>
+/// <param name="RaisedAmount">The amount raised by inflation, or <see langword="null"/> when there is no figure.</param>
+/// <param name="YearlyChanges">Its own yearly changes, earliest month first. They stay behind when it follows
+/// inflation.</param>
+public sealed record CopyInflationLineDto(
+    Guid Id,
+    string Name,
+    string CategoryName,
+    Guid CategoryId,
+    bool IsEventLine,
+    bool Follows,
+    decimal Amount,
+    decimal? RaisedAmount,
+    IReadOnlyList<CopyYearlyChangeDto> YearlyChanges);
+
+/// <summary>
+/// A yearly change of a line on the checklist: a percentage or an amount.
+/// </summary>
+/// <param name="FromMonth">The month, from 1 to 12, it starts in.</param>
+/// <param name="Percent">The percentage, or <see langword="null"/> when it is an amount.</param>
+/// <param name="Amount">The amount in rand, or <see langword="null"/> when it is a percentage.</param>
+public sealed record CopyYearlyChangeDto(int FromMonth, decimal? Percent, decimal? Amount);
 
 /// <summary>
 /// What deleting a year's budget takes with it, for the page to show before anyone confirms.

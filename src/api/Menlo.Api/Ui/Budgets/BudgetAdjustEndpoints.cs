@@ -1,4 +1,5 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
@@ -7,6 +8,7 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using static Menlo.Api.Ui.Budgets.BudgetResponses;
@@ -39,6 +41,8 @@ internal static partial class BudgetAdjustEndpoints
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/yearly", YearlyForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/yearly", Yearly);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/yearly/{changeId:guid}", RemoveYearly);
+        budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/inflation", InflationForm).RequireAuthorization(MenloPolicies.CanEditBudget);
+        budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/inflation", Inflation).RequireAuthorization(MenloPolicies.CanEditBudget);
         budgets.MapGet("{year:int}/lines/{lineId:guid}/adjust/seasonal", SeasonalForm);
         budgets.MapPost("{year:int}/lines/{lineId:guid}/adjust/seasonal", Seasonal);
         budgets.MapDelete("{year:int}/lines/{lineId:guid}/adjust/seasonal/{variationId:guid}", RemoveSeasonal);
@@ -67,12 +71,17 @@ internal static partial class BudgetAdjustEndpoints
         HttpContext context,
         [FromServices] BudgetPlanHandlers planHandlers,
         [FromServices] BudgetProposalHandlers proposalHandlers,
+        [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
         (PlanDto? plan, PlanLineDto? line, ProposalDto? working, bool lost) = await FindAsync(context, year, lineId, planHandlers, proposalHandlers, cancellationToken);
-        return line is null
-            ? Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)))
-            : Render.Fragment<BudgetAdjustPanel>(BudgetAdjustPanelModel.For(year, line));
+        if (line is null)
+        {
+            return Gone(context, plan is null ? new BudgetNotFoundError(year) : new LineNotFoundError(new LineId(lineId)));
+        }
+
+        AuthorizationResult edit = await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget);
+        return Render.Fragment<BudgetAdjustPanel>(BudgetAdjustPanelModel.For(year, line, edit.Succeeded));
     }
 
     private static async Task<IResult> FromMonthForm(

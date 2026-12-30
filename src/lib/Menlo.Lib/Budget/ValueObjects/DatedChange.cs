@@ -26,5 +26,40 @@ public sealed class DatedChange
     /// <summary>
     /// Gets the baseline amount from <see cref="Month"/> onwards.
     /// </summary>
-    public Money Amount { get; internal set; }
+    public Money Amount { get; private set; }
+
+    /// <summary>
+    /// Gets how year copy raised the amount, when the line followed inflation then and nobody has typed another amount
+    /// since; otherwise <see langword="null"/>.
+    /// </summary>
+    public InflationRise? Rise { get; private set; }
+
+    /// <summary>
+    /// Makes an amount year copy raises with inflation.
+    /// </summary>
+    internal static DatedChange RaisedFrom(int month, InflationRise rise) => new(month, rise.Raised) { Rise = rise };
+
+    /// <summary>
+    /// Replaces the amount with a typed one, which takes the place of any rise. The same amount again changes nothing.
+    /// </summary>
+    internal void Type(Money amount)
+    {
+        if (amount == Amount)
+        {
+            return;
+        }
+
+        Amount = amount;
+        Rise = null;
+    }
+
+    /// <summary>
+    /// Replaces the amount year copy wrote with another starting point, raised by the same percentage when the line
+    /// followed inflation.
+    /// </summary>
+    internal void StartFrom(Money amount)
+    {
+        Rise = Rise is { } rise ? InflationRise.Of(amount, rise.Percent) : null;
+        Amount = Rise?.Raised ?? amount;
+    }
 }

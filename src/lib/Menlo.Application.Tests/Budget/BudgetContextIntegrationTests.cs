@@ -707,6 +707,70 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         [new NewPaymentSplit(line.Id, null, Money.Create(amount, "ZAR").Value)]);
 
     [Test]
+    public async Task HowYearCopyRaisedALineIsSavedWithNextYearsBudgetAndLoadedWithIt()
+    {
+        int year = fixture.TakeYears(2);
+        User anna = await SaveUserAsync();
+        HashSet<UserId> members = [anna.Id];
+        DateOnly january = new(year, 1, 1);
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Category home = budget.AddCategory("Home", parentId: null).Value;
+        Line groceries = AddLine("Groceries", LineType.Fixed);
+        Line service = AddLine("Car service", LineType.Event);
+        Line insurance = AddLine("Insurance", LineType.Fixed);
+        budget.Commit(1, [new LineAmount(groceries.Id, Rand(6000m)), new LineAmount(insurance.Id, Rand(1200m))], january);
+        budget.SetEventAmount(service.Id, 3, Rand(4000m), january);
+        Trigger school = budget.AddTrigger("New school", 8, january).Value;
+        budget.AddConditionalChange(groceries.Id, school.Id, null, Rand(200m), january);
+        budget.FollowInflation(groceries.Id, true).IsSuccess.ShouldBeTrue();
+        budget.FollowInflation(service.Id, true).IsSuccess.ShouldBeTrue();
+        await SaveAsync(budget);
+
+        await SaveAsync(budget.CopyToNextYear([new TriggerChoice(school.Id, true)], inflation: 5.25m).Value);
+        BudgetAggregate thisYear = (await LoadAsync(year)).ShouldNotBeNull();
+        BudgetAggregate next = (await LoadAsync(year + 1)).ShouldNotBeNull();
+
+        thisYear.Lines.Where(l => l.FollowsInflation).Select(l => l.Name).ShouldBe(["Groceries", "Car service"], ignoreOrder: true);
+        next.Lines.Where(l => l.FollowsInflation).Select(l => l.Name).ShouldBe(["Groceries", "Car service"], ignoreOrder: true);
+        Line raised = next.Lines.Single(l => l.Name == "Groceries");
+        raised.Changes.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            c => c.Amount.ShouldBe(Rand(6525.50m)),
+            c => c.Rise.ShouldNotBeNull().From.ShouldBe(Rand(6200m)),
+            c => c.Rise!.Percent.ShouldBe(5.25m));
+        raised.FoldedBase.ShouldNotBeNull().FollowedInflation.ShouldBeTrue();
+        next.Lines.Single(l => l.Name == "Car service").EventAmounts.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.Amount.ShouldBe(Rand(4210m)),
+            e => e.Rise.ShouldNotBeNull().From.ShouldBe(Rand(4000m)));
+        next.Lines.Single(l => l.Name == "Insurance").Changes.Single().Rise.ShouldBeNull();
+
+        Line AddLine(string name, LineType type) => budget.AddLine(
+            new NewLine(home.Id, name, LineDirection.Expense, type, [new Payer(anna.Id, 100)], Beneficiary.Household),
+            members,
+            new HashSet<BeneficiaryTagId>()).Value;
+
+        static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
+    }
+
+    [Test]
+    public async Task ALineCopiedWithoutAnInflationFigureIsLoadedAsOneThatFollowed()
+    {
+        int year = fixture.TakeYears(2);
+        User anna = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Category home = budget.AddCategory("Home", parentId: null).Value;
+        Line groceries = budget.AddLine(
+            new NewLine(home.Id, "Groceries", LineDirection.Expense, LineType.Fixed, [new Payer(anna.Id, 100)], Beneficiary.Household),
+            new HashSet<UserId> { anna.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        budget.FollowInflation(groceries.Id, true);
+        await SaveAsync(budget);
+
+        await SaveAsync(budget.CopyToNextYear().Value);
+
+        (await LoadAsync(year + 1)).ShouldNotBeNull().Lines.Single().Changes.Single().Rise.ShouldNotBeNull().Percent.ShouldBeNull();
+    }
+
+    [Test]
     public async Task WhatYearCopyFoldedIsSavedWithNextYearsBudgetLoadedWithItAndDeletedWithIt()
     {
         int year = fixture.TakeYears(2);

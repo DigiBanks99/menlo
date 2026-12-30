@@ -135,6 +135,11 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             .HasForeignKey(line => line.PercentageBasePayslipId)
             .OnDelete(DeleteBehavior.NoAction);
 
+        // Year copy raises a line that follows inflation; no line does until it is chosen
+        builder.Property(line => line.FollowsInflation)
+            .HasDefaultValue(false)
+            .IsRequired();
+
         // A line copied from last year's budget points at the line it came from, so it can be followed across years.
         // That line may go later; the copy stays, and only forgets where it came from
         builder.Property(line => line.CopiedFromLineId)
@@ -185,6 +190,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             changes.HasKey("LineId", nameof(DatedChange.Month));
             changes.Property(change => change.Month).ValueGeneratedNever();
             changes.Property(change => change.Amount).HasRandAmount();
+            changes.OwnsOne(change => change.Rise, ConfigureRise);
         });
 
         // A rental share is the part of an expense line that a rental unit carries from a month; a unit can't be removed while it shares a line
@@ -317,6 +323,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             folded.HasKey("LineId").HasName("pk_line_folded_bases");
             folded.Property(item => item.UnfoldedBaseline).HasRandAmount().IsRequired(false);
             folded.Property(item => item.FoldedBaseline).HasRandAmount().IsRequired(false);
+            folded.Property(item => item.FollowedInflation).HasDefaultValue(false).IsRequired();
 
             folded.OwnsMany(item => item.Payers, payers =>
             {
@@ -422,6 +429,7 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             eventAmounts.HasKey("LineId", nameof(EventAmount.Month));
             eventAmounts.Property(e => e.Month).ValueGeneratedNever();
             eventAmounts.Property(e => e.Amount).HasRandAmount();
+            eventAmounts.OwnsOne(e => e.Rise, ConfigureRise);
         });
 
         builder.HasAuditInfo(line => line.AuditInfo);
@@ -429,5 +437,15 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
         builder.Ignore(line => line.Beneficiary);
         builder.Ignore(line => line.TriggeredPayerChanges);
         builder.Ignore(line => line.HasRentalShares);
+    }
+
+    // How year copy raised an amount, in the amount's own row. The amount before the rise is there when there is one,
+    // while the percentage is missing when there was no figure
+    private static void ConfigureRise<TAmount>(OwnedNavigationBuilder<TAmount, InflationRise> rise)
+        where TAmount : class
+    {
+        rise.Property(item => item.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired(false);
+        rise.Property(item => item.From).HasRandAmount().IsRequired();
+        rise.Ignore(item => item.Raised);
     }
 }

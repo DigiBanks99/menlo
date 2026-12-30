@@ -287,6 +287,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
         : null;
 
     /// <summary>
+    /// Gets whether the line follows inflation: year copy then raises it in January, in place of its own yearly changes. It
+    /// changes nothing in this year. Off by default.
+    /// </summary>
+    public bool FollowsInflation { get; private set; }
+
+    /// <summary>
     /// Gets the line of last year's budget this line was copied from, so a line can be followed across years, or
     /// <see langword="null"/> when it was added to this year's budget.
     /// </summary>
@@ -421,8 +427,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <summary>
     /// Makes next year's copy of this line, in next year's budget: the same line, under a new ID that points back at
     /// this one. Its baseline is this line's December baseline, with every dated change and yearly change applied, and
-    /// the conditional changes of triggers that have happened folded in, from January. Its yearly changes are planned
-    /// again at the same rate, and the conditional changes of triggers still expected carry, following next year's
+    /// the conditional changes of triggers that have happened folded in, from January. A line that follows inflation is
+    /// raised from there, as each amount of an event line is, and its yearly changes stay behind. Any other line's are planned
+    /// again at the same rate. The conditional changes of triggers still expected carry, following next year's
     /// copy of the trigger. Its seasonal variations are carried, in the same months at the same rate. All twelve months are planned, since next year is entirely open. Overrides and actuals stay
     /// behind. Only the budget calls this.
     /// </summary>
@@ -430,8 +437,10 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <param name="categoryId">Next year's copy of this line's category.</param>
     /// <param name="payslipId">Next year's copy of this line's payslip, when it is a payslip line.</param>
     /// <param name="triggers">What year copy decided about the triggers.</param>
+    /// <param name="inflation">The inflation that counts on 1 January of next year, or <see langword="null"/> when there is
+    /// no figure. It only counts for a line that follows inflation.</param>
     /// <param name="workedOut">Whether the home loan works out the line.</param>
-    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId, TriggerCopy triggers, bool workedOut = false)
+    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId, TriggerCopy triggers, decimal? inflation, bool workedOut = false)
     {
         Line copy = new(
             id: LineId.NewId(),
@@ -448,13 +457,18 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryTagId: BeneficiaryTagId,
             payslipId: payslipId,
             payslipKind: PayslipKind,
-            copiedFromLineId: Id);
+            copiedFromLineId: Id)
+        {
+            FollowsInflation = FollowsInflation
+        };
         copy._payers.AddRange(PayersFor(PlanCalculator.MonthsInYear, triggers.RealizedMonths).Select(payer => payer with { }));
 
         // An event line has no baseline: it keeps its amounts in their months, and plans R0 in every other
         if (LineType == LineType.Event)
         {
-            copy._eventAmounts.AddRange(_eventAmounts.Select(e => new EventAmount(e.Month, e.Amount)));
+            copy._eventAmounts.AddRange(_eventAmounts.Select(e => FollowsInflation
+                ? EventAmount.RaisedFrom(e.Month, InflationRise.Of(e.Amount, inflation))
+                : new EventAmount(e.Month, e.Amount)));
             copy.RecordFolded(this, triggers, unfoldedBaseline: null, foldedBaseline: null);
             for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
             {
@@ -472,13 +486,18 @@ public sealed class Line : IEntity<LineId>, IAuditable
         // A trigger that has happened is part of the baseline now; one still expected carries with its changes
         Money baseline = followed
             ? _plannedAmounts.Find(p => p.Month == PlanCalculator.MonthsInYear)?.CalculatedAmount ?? Money.Zero(PlanCalculator.Currency)
-            : PlanCalculator.BaselineFor(
-                _changes,
-                _yearlyChanges,
-                [.. _conditionalChanges.Where(c => triggers.Realized.Contains(c.TriggerId))],
-                triggers.Months,
-                PlanCalculator.MonthsInYear);
-        copy._changes.Add(new DatedChange(1, baseline));
+            : DecemberBaseline(triggers.Realized, triggers.Months);
+        if (FollowsInflation)
+        {
+            InflationRise rise = InflationRise.Of(baseline, inflation);
+            baseline = rise.From;
+            copy._changes.Add(DatedChange.RaisedFrom(1, rise));
+        }
+        else
+        {
+            copy._changes.Add(new DatedChange(1, baseline));
+        }
+
         copy.RecordFolded(
             this,
             triggers,
@@ -497,7 +516,11 @@ public sealed class Line : IEntity<LineId>, IAuditable
 
         if (!followed)
         {
-            copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
+            if (!FollowsInflation)
+            {
+                copy._yearlyChanges.AddRange(_yearlyChanges.Select(yearly => yearly.CopyToNextYear()));
+            }
+
             copy._conditionalChanges.AddRange(_conditionalChanges
                 .Where(c => triggers.Carried.ContainsKey(c.TriggerId))
                 .Select(c => c.CopyToNextYear(triggers.Carried[c.TriggerId].Id)));
@@ -535,6 +558,39 @@ public sealed class Line : IEntity<LineId>, IAuditable
         }
 
         return copy;
+    }
+
+    // The baseline year copy starts from: December's, with the conditional changes of the triggers that have happened
+    private Money DecemberBaseline(IReadOnlySet<TriggerId> happened, IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
+        PlanCalculator.BaselineFor(
+            _changes,
+            _yearlyChanges,
+            [.. _conditionalChanges.Where(c => happened.Contains(c.TriggerId))],
+            triggerMonths,
+            PlanCalculator.MonthsInYear);
+
+    /// <summary>
+    /// Chooses whether the line follows inflation. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal void FollowInflation(bool follows) => FollowsInflation = follows;
+
+    /// <summary>
+    /// What following inflation would do to the line at year copy, as <see cref="CopyToNextYear"/> does it.
+    /// </summary>
+    internal InflationPreview PreviewInflation(
+        decimal? inflation,
+        IReadOnlySet<TriggerId> happened,
+        IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        List<InflationRise> rises = LineType == LineType.Event
+            ? [.. _eventAmounts.Select(e => InflationRise.Of(e.Amount, inflation))]
+            : [InflationRise.Of(DecemberBaseline(happened, triggerMonths), inflation)];
+        Money none = Money.Zero(PlanCalculator.Currency);
+
+        return new InflationPreview(
+            this,
+            rises.Aggregate(none, (total, rise) => total.Add(rise.From).Value),
+            rises.Aggregate(none, (total, rise) => total.Add(rise.Raised).Value));
     }
 
     // Remembers what each trigger folded into this copy did on the line, and what the line started from with and without
@@ -579,7 +635,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             return;
         }
 
-        FoldedLineBase folding = new(unfoldedBaseline, foldedBaseline);
+        FoldedLineBase folding = new(unfoldedBaseline, foldedBaseline, FollowsInflation);
         foreach (Payer payer in source.PayersFor(PlanCalculator.MonthsInYear, triggers.RealizedMonths))
         {
             folding.Add(new FoldedBasePayer(true, payer.UserId, payer.Percent));
@@ -638,17 +694,20 @@ public sealed class Line : IEntity<LineId>, IAuditable
         List<FoldedLineEffect> remaining = [.. _foldedEffects.Where(e => e != effect && foldedMonths.ContainsKey(e.FoldedTriggerId))];
         FoldedLineBase? folding = FoldedBase;
 
-        // The baseline year copy wrote is worked out again without this trigger. It only replaces the January baseline when
-        // the household hasn't changed that since
+        // The baseline year copy wrote is worked out again without this trigger, and raised again when the line followed
+        // inflation. It only replaces the January baseline when the household hasn't changed that since
         Money? foldedBaseline = folding?.FoldedBaseline;
         if (folding is { UnfoldedBaseline: { } unfolded, FoldedBaseline: { } wasFolded })
         {
             Money recomputed = BaselineWith(unfolded, remaining, foldedMonths);
             foldedBaseline = recomputed;
             DatedChange? january = _changes.Find(change => change.Month == 1);
-            if (effect.ConditionalChanges.Count > 0 && january is not null && january.Amount.Amount == wasFolded.Amount)
+            if (effect.ConditionalChanges.Count > 0 && january is not null
+                && (january.Rise is not null) == folding.FollowedInflation
+                && (january.Rise?.From ?? january.Amount).Amount == wasFolded.Amount)
             {
-                january.Amount = recomputed;
+                january.StartFrom(recomputed);
+                foldedBaseline = january.Rise?.From ?? recomputed;
             }
         }
 
@@ -762,7 +821,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         IReadOnlyList<Payer> foldedPayers,
         IReadOnlyDictionary<RentalUnitId, decimal> foldedShares)
     {
-        FoldedLineBase refolded = new(folding.UnfoldedBaseline, foldedBaseline);
+        FoldedLineBase refolded = new(folding.UnfoldedBaseline, foldedBaseline, folding.FollowedInflation);
         foreach (Payer payer in foldedPayers)
         {
             refolded.Add(new FoldedBasePayer(true, payer.UserId, payer.Percent));
@@ -782,10 +841,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
-    /// Sets or clears the percentage. Only the budget calls this, once it has checked its rules.
+    /// Sets or clears the percentage. A line with one is worked out, so it stops following inflation. Only the budget calls
+    /// this, once it has checked its rules.
     /// </summary>
     internal void SetPercentage(Percentage? percentage)
     {
+        FollowsInflation = FollowsInflation && percentage is null;
         PercentageRate = percentage?.Rate;
         PercentageBaseLineId = percentage?.Base.LineId;
         PercentageBasePayslipId = percentage?.Base.PayslipId;
@@ -910,7 +971,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         }
         else
         {
-            existing.Amount = amount;
+            existing.Type(amount);
         }
     }
 
@@ -1161,12 +1222,14 @@ public sealed class Line : IEntity<LineId>, IAuditable
         IReadOnlyDictionary<RentalUnitId, Dictionary<int, decimal>> Shares);
 
     /// <summary>
-    /// Adds a yearly change. Only the budget calls this, once it has checked its rules.
+    /// Adds a yearly change. The line stops following inflation: it has one or the other. Only the budget calls this, once
+    /// it has checked its rules.
     /// </summary>
     internal YearlyChange AddYearlyChange(YearlyChangeId id, int fromMonth, decimal? percent, Money? amount)
     {
         YearlyChange yearly = new(id, fromMonth, percent, amount);
         _yearlyChanges.Add(yearly);
+        FollowsInflation = false;
         return yearly;
     }
 
@@ -1327,7 +1390,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         }
         else
         {
-            existing.Amount = amount;
+            existing.Type(amount);
         }
     }
 

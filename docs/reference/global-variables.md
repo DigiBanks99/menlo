@@ -8,6 +8,8 @@ A global variable is a figure from outside the household that any feature can us
 | **Inflation rate** | `InflationRate` | The percentage prices went up by in a year |
 | **Salary increase** | `SalaryIncrease` | For each member, the months in which their salary goes up, each with its percentage |
 
+Year copy raises the budget lines that [follow inflation](../explanations/budget-domain.md#lines-that-follow-inflation) by the inflation rate.
+
 A household member enters them in Settings. To add another variable, see [Add a global variable](../guides/global-variables-howto.md).
 
 A variable has values that each count from a date until the next one starts. A value has no end date, and there is one value for a date.

@@ -254,7 +254,7 @@ public sealed class MigrationTests : IAsyncDisposable
         void ItShouldHaveTheLineColumns() => lineColumns.ShouldBe(
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
-            "copied_from_line_id", "created_at", "created_by", "direction", "id", "line_type", "modified_at",
+            "copied_from_line_id", "created_at", "created_by", "direction", "follows_inflation", "id", "line_type", "modified_at",
             "modified_by", "name", "payslip_id", "payslip_kind", "percentage_base_line_id", "percentage_base_payslip_id",
             "percentage_rate", "rental_unit_id", "takes_payments"
         ]);
@@ -295,7 +295,7 @@ public sealed class MigrationTests : IAsyncDisposable
         ItShouldHaveThePlannedAmountColumns();
         ItShouldPointEachPlannedAmountToItsLine();
 
-        void ItShouldHaveTheDatedChangeColumns() => changeColumns.ShouldBe(["amount", "line_id", "month"]);
+        void ItShouldHaveTheDatedChangeColumns() => changeColumns.ShouldBe(["amount", "line_id", "month", "rise_from", "rise_percent"]);
 
         void ItShouldPointEachDatedChangeToItsLine() => changeForeignKeys.ShouldBe(["fk_line_changes_lines_line_id"]);
 
@@ -621,7 +621,7 @@ public sealed class MigrationTests : IAsyncDisposable
 
         void ItShouldHaveTheBaseColumns()
         {
-            bases.ShouldBe(["folded_baseline", "id", "unfolded_baseline"]);
+            bases.ShouldBe(["folded_baseline", "followed_inflation", "id", "unfolded_baseline"]);
             basePayers.ShouldBe(["folded", "line_id", "percent", "user_id"]);
             baseShares.ShouldBe(["folded_percent", "line_id", "rental_unit_id", "unfolded_percent"]);
         }

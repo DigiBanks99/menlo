@@ -68,7 +68,7 @@ public static class BudgetEndpoints
         budgets
             .MapPost("/{year:int}/copy", CopyToNextYear)
             .WithName("CopyBudgetToNextYear")
-            .WithSummary("Copies a year's budget to next year: its categories and lines, each line's baseline from December, and all twelve months planned. A trigger that has happened folds into the baseline; one still expected carries. Overrides and actuals stay behind.")
+            .WithSummary("Copies a year's budget to next year: its categories and lines, each line's baseline from December, and all twelve months planned. A trigger that has happened folds into the baseline; one still expected carries. The lines that follow inflation go up by the inflation that counts on 1 January. Overrides and actuals stay behind.")
             .Produces<BudgetDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -77,7 +77,7 @@ public static class BudgetEndpoints
         budgets
             .MapGet("/{year:int}/copy-checklist", GetCopyChecklist)
             .WithName("GetBudgetCopyChecklist")
-            .WithSummary("Reads what copying a year to next year asks about: the triggers, the event lines, and the lines planned at R0 all year.")
+            .WithSummary("Reads what copying a year to next year asks about: the triggers, the event lines, the lines planned at R0 all year, and the lines that can follow inflation, with the inflation that counts on 1 January.")
             .Produces<CopyChecklistDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 

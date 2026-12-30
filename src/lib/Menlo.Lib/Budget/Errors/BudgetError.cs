@@ -1053,3 +1053,17 @@ public sealed class LineIsCalculatedError(LineId lineId)
     /// </summary>
     public LineId LineId { get; } = lineId;
 }
+
+/// <summary>
+/// Error indicating a line whose amount Menlo works out was chosen to follow inflation: a percentage line, a payslip's
+/// net pay, or the home loan's interest or capital.
+/// </summary>
+/// <param name="lineId">The line given.</param>
+public sealed class LineCannotFollowInflationError(LineId lineId)
+    : BudgetError("Budget.LineCannotFollowInflation", "Menlo works out this line's amount, so it can't follow inflation.")
+{
+    /// <summary>
+    /// Gets the line given.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}

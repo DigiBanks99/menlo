@@ -16,10 +16,11 @@ public sealed class FoldedLineBase
     /// <summary>
     /// Private constructor for EF Core hydration.
     /// </summary>
-    internal FoldedLineBase(Money? unfoldedBaseline, Money? foldedBaseline)
+    internal FoldedLineBase(Money? unfoldedBaseline, Money? foldedBaseline, bool followedInflation)
     {
         UnfoldedBaseline = unfoldedBaseline;
         FoldedBaseline = foldedBaseline;
+        FollowedInflation = followedInflation;
     }
 
     /// <summary>
@@ -29,10 +30,16 @@ public sealed class FoldedLineBase
     public Money? UnfoldedBaseline { get; }
 
     /// <summary>
-    /// Gets the January baseline year copy wrote, with the folded conditional changes applied.
-    /// <see langword="null"/> for an event line, which has no baseline.
+    /// Gets the January baseline year copy worked out, with the folded conditional changes applied and before any rise by
+    /// inflation. <see langword="null"/> for an event line, which has no baseline.
     /// </summary>
     public Money? FoldedBaseline { get; }
+
+    /// <summary>
+    /// Gets whether the line followed inflation at year copy. Its January baseline then keeps its
+    /// <see cref="InflationRise"/> until someone types another amount.
+    /// </summary>
+    public bool FollowedInflation { get; }
 
     /// <summary>
     /// Gets the rows of the two splits, one per payer.

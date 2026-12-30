@@ -17,6 +17,13 @@ namespace Menlo.Api.Ui.Budgets;
 /// <param name="Actions">The kinds of change on offer.</param>
 public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IReadOnlyList<BudgetAdjustAction> Actions)
 {
+    /// <summary>That the line follows inflation, or null when it doesn't.</summary>
+    public string? Follows { get; init; }
+
+    /// <summary>Where each amount year copy raised comes from, such as "January 2028: R 6 300.00, from R 6 000.00 and 5%
+    /// inflation".</summary>
+    public IReadOnlyList<string> Rises { get; init; } = [];
+
     /// <summary>The id of the element a chosen action's form loads into.</summary>
     public const string SlotId = "budget-adjust-slot";
 
@@ -27,8 +34,25 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
     public static string Url(int year, Guid lineId) => $"{BudgetLineFormModel.LineUrl(year, lineId)}/adjust";
 
     /// <summary>The panel for a line.</summary>
-    public static BudgetAdjustPanelModel For(int year, PlanLineDto line)
+    /// <param name="year">The calendar year.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="canFollowInflation">Whether to offer following inflation, on a line that can.</param>
+    public static BudgetAdjustPanelModel For(int year, PlanLineDto line, bool canFollowInflation) => Choices(year, line, canFollowInflation) with
     {
+        Follows = line.Inflation?.Follows == true ? "Follows inflation: it goes up every January." : null,
+        Rises =
+        [
+            .. (line.Inflation?.Rises ?? []).Select(rise =>
+                $"{BudgetPlanFormModel.MonthName(year, rise.Month)}: {MoneyFormat.Rand(rise.Amount)}, from {MoneyFormat.Rand(rise.From)} and {MoneyFormat.Editable(rise.Percent)}% inflation")
+        ]
+    };
+
+    private static BudgetAdjustPanelModel Choices(int year, PlanLineDto line, bool canFollowInflation)
+    {
+        BudgetAdjustAction[] inflation = canFollowInflation && line.Inflation?.CanFollow == true
+            ? [new BudgetAdjustAction("Follows inflation", "inflation", BudgetAdjustInflationFormModel.FormUrl(year, line.Id))]
+            : [];
+
         // Every line can have other payers; a rental unit carries a share of an expense, never of income
         BudgetAdjustAction[] whoPays =
         [
@@ -65,6 +89,7 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                 "Choose how to change this line's plan.",
                 [
                     new BudgetAdjustAction("Event amounts", "event-amounts", BudgetAdjustEventAmountsFormModel.FormUrl(year, line.Id)),
+                    .. inflation,
                     .. whoPays,
                     .. rental
                 ])
@@ -75,6 +100,7 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                     new BudgetAdjustAction("From a month onwards", "from-month", BudgetAdjustFromFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Every year from a month", "yearly", BudgetAdjustYearlyFormModel.FormUrl(year, line.Id)),
+                    .. inflation,
                     new BudgetAdjustAction("In the same months every year", "seasonal", BudgetAdjustSeasonalFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("Once something happens", "conditional", BudgetAdjustConditionalFormModel.FormUrl(year, line.Id)),
                     new BudgetAdjustAction("As a percentage of another line", "percentage", BudgetAdjustPercentageFormModel.FormUrl(year, line.Id)),
@@ -89,6 +115,28 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
 /// <param name="Key">A short name for the action, used in test ids.</param>
 /// <param name="Url">The address of the action's form.</param>
 public sealed record BudgetAdjustAction(string Label, string Key, string Url);
+
+/// <summary>
+/// The "Follows inflation" form: whether year copy raises the line in January.
+/// </summary>
+/// <param name="Action">Where the form posts.</param>
+/// <param name="Follows">Whether it is ticked.</param>
+/// <param name="YearlyNote">What happens to the line's own yearly changes, or null when it has none.</param>
+/// <param name="Error">Why it couldn't be saved, or null.</param>
+public sealed record BudgetAdjustInflationFormModel(string Action, bool Follows, string? YearlyNote, string? Error)
+{
+    /// <summary>The address of the form.</summary>
+    public static string FormUrl(int year, Guid lineId) => $"{BudgetAdjustPanelModel.Url(year, lineId)}/inflation";
+
+    /// <summary>The form for a line, with what was ticked and what was wrong with it.</summary>
+    public static BudgetAdjustInflationFormModel For(int year, PlanLineDto line, bool? follows = null, string? error = null) => new(
+        FormUrl(year, line.Id),
+        follows ?? line.Inflation?.Follows == true,
+        line.YearlyChanges is { Count: > 0 }
+            ? $"Its own yearly changes stay in {year.ToString(CultureInfo.InvariantCulture)} and don't carry to next year while it follows inflation."
+            : null,
+        error);
+}
 
 /// <summary>
 /// The "From a month onwards" form: a dated change to one line alone, the amount it plans from a month to December.
@@ -313,6 +361,7 @@ public sealed record BudgetAdjustEventAmount(string MonthName, string Amount, st
 /// <param name="Message">Why there is nothing to save, or null.</param>
 /// <param name="Errors">What is wrong with the form.</param>
 /// <param name="Changes">The line's yearly changes, earliest month first.</param>
+/// <param name="InflationNote">That saving stops the line following inflation, or null when it doesn't follow.</param>
 public sealed record BudgetAdjustYearlyFormModel(
     string Action,
     IReadOnlyList<MnlOption> Months,
@@ -322,7 +371,8 @@ public sealed record BudgetAdjustYearlyFormModel(
     string Value,
     string? Message,
     FormErrors Errors,
-    IReadOnlyList<BudgetAdjustYearlyChange> Changes)
+    IReadOnlyList<BudgetAdjustYearlyChange> Changes,
+    string? InflationNote)
 {
     /// <summary>The form value of a percentage.</summary>
     public const string Percent = BudgetAdjustRate.Percent;
@@ -375,7 +425,10 @@ public sealed record BudgetAdjustYearlyFormModel(
                             BudgetAdjustRemoval.Label($"the yearly change from {month}", inProposal),
                             inProposal);
                     })
-            ]);
+            ],
+            line.Inflation?.Follows == true
+                ? "This line follows inflation. With a yearly change it stops following it, from next year."
+                : null);
     }
 }
 
