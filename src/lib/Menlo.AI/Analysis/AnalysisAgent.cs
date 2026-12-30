@@ -176,26 +176,26 @@ public sealed class AnalysisAgent(
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("The year analysis for {Year} took longer than {Timeout}.", input.Budget.Year, _timeout);
+            logger.AnalysisTimedOut(input.Budget.Year, _timeout);
             return new ModelPassError(ModelPassFailure.TimedOut);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "The model could not be asked for the year analysis for {Year}.", input.Budget.Year);
+            logger.AnalysisModelUnavailable(ex, input.Budget.Year);
             return new ModelPassError(ModelPassFailure.Unavailable);
         }
 
         // No analysis of a year the agent didn't read whole, however sure the reply sounds
         if (!order.WholeYearRead)
         {
-            logger.LogWarning("The agent answered the year analysis for {Year} without reading the whole year.", input.Budget.Year);
+            logger.AnalysisWithoutWholeYear(input.Budget.Year);
             return new ModelPassError(ModelPassFailure.Invalid);
         }
 
         YearNets wholeYear = YearNets.Read(input.Budget, input.CurrentMonth, input.MemberActuals, input.Members);
         if (Parse(response.Text, wholeYear, lines) is not { } analysis)
         {
-            logger.LogWarning("The agent's year analysis for {Year} was not in the structure asked for.", input.Budget.Year);
+            logger.AnalysisNotInStructure(input.Budget.Year);
             return new ModelPassError(ModelPassFailure.Invalid);
         }
 
@@ -394,4 +394,19 @@ public sealed class AnalysisAgent(
 
         return -1;
     }
+}
+
+internal static partial class AnalysisAgentLog
+{
+    [LoggerMessage(LogLevel.Warning, "The year analysis for {Year} took longer than {Timeout}.")]
+    public static partial void AnalysisTimedOut(this ILogger logger, int year, TimeSpan timeout);
+
+    [LoggerMessage(LogLevel.Warning, "The model could not be asked for the year analysis for {Year}.")]
+    public static partial void AnalysisModelUnavailable(this ILogger logger, Exception exception, int year);
+
+    [LoggerMessage(LogLevel.Warning, "The agent answered the year analysis for {Year} without reading the whole year.")]
+    public static partial void AnalysisWithoutWholeYear(this ILogger logger, int year);
+
+    [LoggerMessage(LogLevel.Warning, "The agent's year analysis for {Year} was not in the structure asked for.")]
+    public static partial void AnalysisNotInStructure(this ILogger logger, int year);
 }

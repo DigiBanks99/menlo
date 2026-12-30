@@ -124,19 +124,19 @@ public sealed class ProposalAgent(
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("The proposals for {Year} took longer than {Timeout}.", year.Budget.Year, _timeout);
+            logger.ProposalsTimedOut(year.Budget.Year, _timeout);
             return new ModelPassError(ModelPassFailure.TimedOut);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "The model could not be asked for the proposals for {Year}.", year.Budget.Year);
+            logger.ProposalsModelUnavailable(ex, year.Budget.Year);
             return new ModelPassError(ModelPassFailure.Unavailable);
         }
 
         // No suggestions from an agent that never read the analysis, however sure the reply sounds
         if (!read.WasRead || !IsSummary(response.Text))
         {
-            logger.LogWarning("The agent's proposals for {Year} were not in the structure asked for.", year.Budget.Year);
+            logger.ProposalsNotInStructure(year.Budget.Year);
             return new ModelPassError(ModelPassFailure.Invalid);
         }
 
@@ -204,4 +204,16 @@ public sealed class ProposalAgent(
             return false;
         }
     }
+}
+
+internal static partial class ProposalAgentLog
+{
+    [LoggerMessage(LogLevel.Warning, "The proposals for {Year} took longer than {Timeout}.")]
+    public static partial void ProposalsTimedOut(this ILogger logger, int year, TimeSpan timeout);
+
+    [LoggerMessage(LogLevel.Warning, "The model could not be asked for the proposals for {Year}.")]
+    public static partial void ProposalsModelUnavailable(this ILogger logger, Exception exception, int year);
+
+    [LoggerMessage(LogLevel.Warning, "The agent's proposals for {Year} were not in the structure asked for.")]
+    public static partial void ProposalsNotInStructure(this ILogger logger, int year);
 }

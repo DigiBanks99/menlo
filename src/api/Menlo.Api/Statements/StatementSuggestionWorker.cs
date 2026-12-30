@@ -82,7 +82,7 @@ public sealed class StatementSuggestionWorker(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Suggesting lines for a statement failed. Trying again in {Interval}.", settings.RetryInterval);
+                logger.SuggestingLinesFailed(ex, settings.RetryInterval);
                 wait = settings.RetryInterval;
             }
 
@@ -177,14 +177,14 @@ public sealed class StatementSuggestionWorker(
         }
         catch (TimeoutException)
         {
-            logger.LogWarning("Suggesting lines for statement {StatementId} ran out of time.", question.Statement.Value);
+            logger.SuggestingLinesTimedOut(question.Statement.Value);
             await ChangeAsync(question.Statement, statement => statement.TimeOutSuggesting(), cancellationToken);
             return true;
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             // The model is down, or the call failed: it doesn't count, and the statement waits for the model
-            logger.LogWarning(ex, "The model couldn't suggest lines for statement {StatementId}. Trying again later.", question.Statement.Value);
+            logger.ModelSuggestedNoLines(ex, question.Statement.Value);
             return false;
         }
 
@@ -193,7 +193,7 @@ public sealed class StatementSuggestionWorker(
             .SelectMany(rows => rows)
             .ToDictionary(row => row.row, row => row.line);
         await ChangeAsync(question.Statement, statement => statement.Suggest(suggested), cancellationToken);
-        logger.LogInformation("Asked about {Count} merchants of statement {StatementId}.", question.Merchants.Count, question.Statement.Value);
+        logger.MerchantsAskedAbout(question.Merchants.Count, question.Statement.Value);
         return true;
     }
 
@@ -220,8 +220,26 @@ public sealed class StatementSuggestionWorker(
             }
             catch (DbUpdateException exception) when (StatementConflicts.IsConflict(exception))
             {
-                logger.LogInformation("Statement {StatementId} changed while lines were suggested for it.", id.Value);
+                logger.StatementChangedWhileSuggesting(id.Value);
             }
         }
     }
+}
+
+internal static partial class StatementSuggestionLog
+{
+    [LoggerMessage(LogLevel.Error, "Suggesting lines for a statement failed. Trying again in {Interval}.")]
+    public static partial void SuggestingLinesFailed(this ILogger logger, Exception exception, TimeSpan interval);
+
+    [LoggerMessage(LogLevel.Warning, "Suggesting lines for statement {StatementId} ran out of time.")]
+    public static partial void SuggestingLinesTimedOut(this ILogger logger, Guid statementId);
+
+    [LoggerMessage(LogLevel.Warning, "The model couldn't suggest lines for statement {StatementId}. Trying again later.")]
+    public static partial void ModelSuggestedNoLines(this ILogger logger, Exception exception, Guid statementId);
+
+    [LoggerMessage(LogLevel.Information, "Asked about {Count} merchants of statement {StatementId}.")]
+    public static partial void MerchantsAskedAbout(this ILogger logger, int count, Guid statementId);
+
+    [LoggerMessage(LogLevel.Information, "Statement {StatementId} changed while lines were suggested for it.")]
+    public static partial void StatementChangedWhileSuggesting(this ILogger logger, Guid statementId);
 }

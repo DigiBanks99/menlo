@@ -86,7 +86,7 @@ public sealed class ReceiptReadingWorker(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Reading receipts failed. Trying again in {Interval}.", settings.RetryInterval);
+                logger.ReadingReceiptsFailed(ex, settings.RetryInterval);
                 outcome = Outcome.TryAgainLater;
             }
 
@@ -131,7 +131,7 @@ public sealed class ReceiptReadingWorker(
 
         await TrySaveAsync(receipts, cancellationToken);
         events.Changed();
-        logger.LogInformation("Put {Count} receipts left in Reading back to Waiting.", interrupted.Count);
+        logger.ReceiptsPutBackToWaiting(interrupted.Count);
     }
 
     private async Task<Outcome> ReadOldestAsync(CancellationToken stoppingToken)
@@ -174,13 +174,13 @@ public sealed class ReceiptReadingWorker(
             receipt.Read(read);
             await receipts.SaveChangesAsync(stoppingToken);
             events.Changed();
-            logger.LogInformation("Read receipt {ReceiptId}: {Status}.", receipt.Id.Value, receipt.Status);
+            logger.ReceiptRead(receipt.Id.Value, receipt.Status);
             return Outcome.Done;
         }
         catch (DbUpdateConcurrencyException)
         {
             // A member discarded the receipt while it was being read
-            logger.LogInformation("Receipt {ReceiptId} was discarded while it was being read.", receipt.Id.Value);
+            logger.ReceiptDiscardedWhileRead(receipt.Id.Value);
             return Outcome.Done;
         }
         catch (TimeoutException) when (reading)
@@ -188,9 +188,7 @@ public sealed class ReceiptReadingWorker(
             receipt.TimeOut();
             await TrySaveAsync(receipts, CancellationToken.None);
             events.Changed();
-            logger.LogWarning(
-                "Reading receipt {ReceiptId} ran out of time (attempt {Attempts}): {Status}.",
-                receipt.Id.Value, receipt.Attempts, receipt.Status);
+            logger.ReadingReceiptTimedOut(receipt.Id.Value, receipt.Attempts, receipt.Status);
             return Outcome.Done;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -208,7 +206,7 @@ public sealed class ReceiptReadingWorker(
         catch (Exception ex)
         {
             // The model is down, or the call failed: the read doesn't count, and the receipt waits for the model
-            logger.LogWarning(ex, "Reading receipt {ReceiptId} failed. Putting it back to Waiting.", receipt.Id.Value);
+            logger.ReadingReceiptFailed(ex, receipt.Id.Value);
             if (reading)
             {
                 receipt.ReturnToWaiting();
@@ -228,7 +226,31 @@ public sealed class ReceiptReadingWorker(
         }
         catch (DbUpdateConcurrencyException)
         {
-            logger.LogInformation("A receipt was discarded while it was being read.");
+            logger.UnsavedReceiptDiscarded();
         }
     }
+}
+
+internal static partial class ReceiptReadingLog
+{
+    [LoggerMessage(LogLevel.Error, "Reading receipts failed. Trying again in {Interval}.")]
+    public static partial void ReadingReceiptsFailed(this ILogger logger, Exception exception, TimeSpan interval);
+
+    [LoggerMessage(LogLevel.Information, "Put {Count} receipts left in Reading back to Waiting.")]
+    public static partial void ReceiptsPutBackToWaiting(this ILogger logger, int count);
+
+    [LoggerMessage(LogLevel.Information, "Read receipt {ReceiptId}: {Status}.")]
+    public static partial void ReceiptRead(this ILogger logger, Guid receiptId, ReceiptStatus status);
+
+    [LoggerMessage(LogLevel.Information, "Receipt {ReceiptId} was discarded while it was being read.")]
+    public static partial void ReceiptDiscardedWhileRead(this ILogger logger, Guid receiptId);
+
+    [LoggerMessage(LogLevel.Warning, "Reading receipt {ReceiptId} ran out of time (attempt {Attempts}): {Status}.")]
+    public static partial void ReadingReceiptTimedOut(this ILogger logger, Guid receiptId, int attempts, ReceiptStatus status);
+
+    [LoggerMessage(LogLevel.Warning, "Reading receipt {ReceiptId} failed. Putting it back to Waiting.")]
+    public static partial void ReadingReceiptFailed(this ILogger logger, Exception exception, Guid receiptId);
+
+    [LoggerMessage(LogLevel.Information, "A receipt was discarded while it was being read.")]
+    public static partial void UnsavedReceiptDiscarded(this ILogger logger);
 }

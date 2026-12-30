@@ -113,7 +113,7 @@ public static class AuthServiceCollectionExtensions
                 .GetRequiredService<ILoggerFactory>()
                 .CreateLogger(typeof(AuthServiceCollectionExtensions).FullName!);
 
-            logger.LogError(context.Failure, "OIDC authentication failed: {Error}", context.Failure?.Message);
+            logger.SignInFailed(context.Failure, context.Failure?.Message);
 
             context.Response.Redirect("/sign-in?error=auth_failed");
             context.HandleResponse();
@@ -169,4 +169,10 @@ internal sealed class MenloOpenIdConnectPostConfigure(IServiceProvider servicePr
 
         AuthServiceCollectionExtensions.ConfigureOidcOptions(options, serviceProvider);
     }
+}
+
+internal static partial class AuthLog
+{
+    [LoggerMessage(LogLevel.Error, "OIDC authentication failed: {Error}")]
+    public static partial void SignInFailed(this ILogger logger, Exception? exception, string? error);
 }

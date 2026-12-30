@@ -43,7 +43,7 @@ public sealed class ReceiptSplitProposer(IBudgetContext budgets, IReceiptItemMap
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Mapping the items of a receipt to budget lines failed. Leaving every item unsorted.");
+            logger.MappingItemsFailed(ex);
             placements = [.. items.Select(_ => ItemPlacement.Unsorted)];
         }
 
@@ -63,4 +63,10 @@ public sealed class ReceiptSplitProposer(IBudgetContext budgets, IReceiptItemMap
             ? ([], [])
             : (LineOptions.LinesOf(budget, line => line.Direction == LineDirection.Expense), LineOptions.CategoriesOf(budget));
     }
+}
+
+internal static partial class ReceiptSplitLog
+{
+    [LoggerMessage(LogLevel.Warning, "Mapping the items of a receipt to budget lines failed. Leaving every item unsorted.")]
+    public static partial void MappingItemsFailed(this ILogger logger, Exception exception);
 }
