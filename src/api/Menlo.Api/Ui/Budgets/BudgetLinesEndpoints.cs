@@ -82,7 +82,7 @@ internal static class BudgetLinesEndpoints
                     working.Id,
                     new StageProposalChangeRequest(
                         ProposalChangeKind.NewLine,
-                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind, RentalUnitId: values.RentalUnitId)),
+                        Line: new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind, RentalUnitId: values.RentalUnitId, IsTaxed: values.IsTaxed ?? true)),
                     cancellationToken),
                 cancellationToken);
             if (staged.IsSuccess)
@@ -103,7 +103,7 @@ internal static class BudgetLinesEndpoints
                 values,
                 beneficiary => services.Lines.AddLineAsync(
                     year,
-                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind, RentalUnitId: values.RentalUnitId),
+                    new AddLineRequest(values.CategoryId, values.Name, values.Direction, values.LineType, values.Payers, beneficiary, values.CanBeCut, PayslipId: values.PayslipId, PayslipKind: values.PayslipKind, RentalUnitId: values.RentalUnitId, IsTaxed: values.IsTaxed ?? true),
                     cancellationToken),
                 cancellationToken);
             if (added.IsSuccess)
@@ -182,7 +182,7 @@ internal static class BudgetLinesEndpoints
                 beneficiary => services.Lines.EditLineAsync(
                     year,
                     lineId,
-                    new EditLineRequest(values.CategoryId, values.Name, values.LineType, values.Payers, beneficiary, values.CanBeCut, values.PayslipId, values.PayslipKind),
+                    new EditLineRequest(values.CategoryId, values.Name, values.LineType, values.Payers, beneficiary, values.CanBeCut, values.PayslipId, values.PayslipKind, IsTaxed: values.IsTaxed),
                     cancellationToken),
                 cancellationToken);
             if (edited.IsSuccess)

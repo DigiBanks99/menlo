@@ -39,11 +39,11 @@ public sealed partial class Budget
 
     /// <summary>
     /// Whether a line can follow inflation. One that Menlo works out can't, since it follows something else: a percentage
-    /// line, a payslip's net pay, and the home loan's interest and capital.
+    /// line, a payslip's net pay, a tax worked out from the last known tax, and the home loan's interest and capital.
     /// </summary>
     /// <param name="line">A line of this budget.</param>
     public bool CanFollowInflation(Line line) =>
-        line.Percentage is null && !IsWorkedOutByHomeLoan(line.Id) && !_payslips.Exists(p => p.NetPayLineId == line.Id);
+        line.Percentage is null && !IsWorkedOutByHomeLoan(line.Id) && !FollowsKnownTax(line.Id) && !_payslips.Exists(p => p.NetPayLineId == line.Id);
 
     /// <summary>
     /// Shows what year copy would do to each line that can follow inflation, with the triggers as this budget records them.

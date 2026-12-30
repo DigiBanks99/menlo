@@ -1,0 +1,17 @@
+@* The panel that adds a known tax to a payslip. *@
+<MnlPanel data-testid="known-tax-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2">Add a known tax</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">Copy it from a real payslip.</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <BudgetKnownTaxForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetKnownTaxFormModel Model { get; set; } = null!;
+}

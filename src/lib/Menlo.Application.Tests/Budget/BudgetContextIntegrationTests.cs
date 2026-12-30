@@ -581,6 +581,63 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
+    public async Task AKnownTaxIsSavedWithItsPayslipReplacedRemovedAndCarriedToNextYear()
+    {
+        int year = fixture.TakeYears(2);
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Payslip payslip = budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id }).Value;
+        Category pay = budget.AddCategory("Pay", parentId: null).Value;
+        Line AddPayslipLine(string name, PayslipKind kind, bool isTaxed = true) => budget.AddLine(
+            new NewLine(pay.Id, name, kind == PayslipKind.Earning ? LineDirection.Income : LineDirection.Expense, LineType.Fixed, [], Beneficiary.Household, PayslipId: payslip.Id, PayslipKind: kind, IsTaxed: isTaxed),
+            new HashSet<UserId> { wilma.Id },
+            new HashSet<BeneficiaryTagId>()).Value;
+        Line salary = AddPayslipLine("Salary", PayslipKind.Earning);
+        Line medical = AddPayslipLine("Company medical", PayslipKind.CompanyContribution, isTaxed: false);
+        Line paye = AddPayslipLine("PAYE", PayslipKind.Tax);
+        DateOnly january = new(year, 1, 1);
+        budget.Commit(1, [new LineAmount(salary.Id, Rand(50_865.50m)), new LineAmount(medical.Id, Rand(2_000m))], january);
+        budget.SetKnownTax(payslip.Id, 0, Rand(1m), Rand(48_500m), 18m, null, january);
+        budget.SetKnownTax(payslip.Id, 3, Rand(15_000m), Rand(48_500m), 39.1234m, null, january);
+        await SaveAsync(budget);
+        (await ChangeAsync(year, b => b.SetKnownTax(payslip.Id, 3, Rand(15_000m), Rand(48_500m), 40m, null, january))).IsSuccess.ShouldBeTrue();
+        (await ChangeAsync(year, b => b.RemoveKnownTax(payslip.Id, 0, january))).IsSuccess.ShouldBeTrue();
+
+        BudgetAggregate? stored = await LoadAsync(year);
+        await SaveAsync(stored.ShouldNotBeNull().CopyToNextYear().Value);
+        BudgetAggregate? next = await LoadAsync(year + 1);
+
+        ItShouldKeepTheKnownTaxAndWhatItPlans();
+        ItShouldCarryIt();
+
+        void ItShouldKeepTheKnownTaxAndWhatItPlans()
+        {
+            Payslip kept = stored.Payslips.Single();
+            kept.KnownTaxLineId.ShouldBe(paye.Id);
+            ItShouldBeFrom(3, kept);
+            stored.Lines.Single(l => l.Id == medical.Id).IsTaxed.ShouldBeFalse();
+            stored.Lines.Single(l => l.Id == paye.Id).PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 15_946.20m);
+        }
+
+        void ItShouldCarryIt()
+        {
+            Payslip carried = next.ShouldNotBeNull().Payslips.Single();
+            Line tax = next.Lines.Single(l => l.Id == carried.KnownTaxLineId);
+            tax.CopiedFromLineId.ShouldBe(paye.Id);
+            ItShouldBeFrom(KnownTax.DecemberBefore, carried);
+            tax.PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == 15_946.20m);
+        }
+
+        static void ItShouldBeFrom(int month, Payslip of) => of.KnownTaxes.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            k => k.Month.ShouldBe(month),
+            k => k.Tax.Amount.ShouldBe(15_000m),
+            k => k.TaxableIncome.Amount.ShouldBe(48_500m),
+            k => k.TopRate.ShouldBe(40m));
+
+        static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
+    }
+
+    [Test]
     public async Task APercentageOfAnotherLineIsSavedWithItsLineAndFollowsItsBaseInNextYear()
     {
         int year = fixture.TakeYears(2);

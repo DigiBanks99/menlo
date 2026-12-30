@@ -4,8 +4,8 @@ namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
 /// What each line's amount is worked out from: a percentage line follows its base (another line, or the earnings lines
-/// of a payslip, whose sum is its gross), and a payslip's net pay follows every line of the payslip. It finds the lines
-/// to replan after a change, in the order they must be replanned in, and the cycles a change would make.
+/// of a payslip, whose sum is its gross), a tax line with a known tax follows its payslip's taxable income, and a payslip's
+/// net pay follows every line of the payslip. It finds the lines to replan after a change, in the order they must be replanned in, and the cycles a change would make.
 /// </summary>
 /// <param name="lines">The lines, as they are or as a change that isn't made yet would leave them.</param>
 /// <param name="payslips">The budget's payslips.</param>
@@ -22,10 +22,11 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
     /// <param name="Percentage">The line's percentage.</param>
     internal sealed record Shape(LineId LineId, string Name, PayslipId? PayslipId, PayslipKind? PayslipKind, Percentage? Percentage)
     {
-        /// <summary>
-        /// Gets a line of the plan as it is.
-        /// </summary>
-        public static Shape Of(Line line) => new(line.Id, line.Name, line.PayslipId, line.PayslipKind, line.Percentage);
+        /// <summary>Gets whether the line, as a company contribution, is taxed.</summary>
+        public bool IsTaxed { get; init; } = true;
+
+        /// <summary>Gets whether the line is a tax line worked out from its payslip's last known tax.</summary>
+        public bool FollowsTaxableIncome { get; init; }
     }
 
     /// <summary>
@@ -126,6 +127,7 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
             && ((lineId is not null && p.Base.LineId == lineId) || (payslipId is not null && p.Base.PayslipId == payslipId)))];
 
     // The lines a line follows, each with the name of what it follows when that isn't the line itself: a payslip's gross
+    // or taxable income
     private IEnumerable<(string? Via, Shape Followed)> Follows(Shape line)
     {
         Payslip? ownNetPay = payslips.FirstOrDefault(p => p.NetPayLineId == line.LineId);
@@ -134,6 +136,17 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
             foreach (Shape member in lines.Where(l => l.PayslipId == ownNetPay.Id))
             {
                 yield return (null, member);
+            }
+
+            yield break;
+        }
+
+        if (line.FollowsTaxableIncome)
+        {
+            string taxable = payslips.FirstOrDefault(p => p.Id == line.PayslipId) is { } taxed ? $"{taxed.Name} taxable income" : "taxable income";
+            foreach (Shape member in lines.Where(l => l.PayslipId == line.PayslipId && CountsAsTaxable(l)))
+            {
+                yield return (taxable, member);
             }
 
             yield break;
@@ -161,6 +174,10 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
             yield return (gross, earning);
         }
     }
+
+    private static bool CountsAsTaxable(Shape line) =>
+        line.PayslipKind is PayslipKind.Earning or PayslipKind.DeductionBeforeTax
+        || (line.PayslipKind is PayslipKind.CompanyContribution && line.IsTaxed);
 
     private bool Walk(Shape current, LineId start, HashSet<LineId> visited, List<string> trail)
     {

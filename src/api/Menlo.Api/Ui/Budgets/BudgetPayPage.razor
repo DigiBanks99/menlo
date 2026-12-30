@@ -1,0 +1,120 @@
+@*
+    A payslip's page: how its tax is worked out, a percentage of its gross or the last known tax, and what that makes its
+    taxable earnings, tax and net pay in each month. The region reloads itself when the budget changes.
+*@
+<AppPage Page="Page" Title="@Model.Title">
+    <div id="@BudgetPayModel.RegionId" data-testid="budget-pay"
+         hx-get="@Model.Url" hx-trigger="@($"{UiEvents.BudgetChanged} from:body")" hx-target="this" hx-select="@($"#{BudgetPayModel.RegionId}")"
+         hx-swap="outerHTML">
+        <MnlStack Gap="MnlGap.Lg">
+            <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+                <MnlStack Gap="MnlGap.Xs">
+                    <MnlEyebrow Tone="MnlTextTone.Subtle">@Model.Eyebrow</MnlEyebrow>
+                    <MnlHeading Level="1" data-testid="budget-pay-title">@Model.Title</MnlHeading>
+                    <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-pay-owner">@Model.Owner</MnlText>
+                </MnlStack>
+                <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.ChevronLeft" data-testid="budget-pay-close">Back to the budget</MnlButton>
+            </MnlCluster>
+            <MnlStack Gap="MnlGap.Md">
+                <MnlHeading Level="2" Size="MnlTextSize.Lg">Tax</MnlHeading>
+                <MnlSegmented Id="budget-pay-way" Label="How the tax is worked out" Segments="Model.Ways" Value="@Model.Way" data-testid="budget-pay-way" />
+                @if (Model.NoTaxLine is { } none)
+                {
+                    <MnlEmptyState Title="No tax line" Bordered="true" data-testid="budget-pay-no-tax-line">@none</MnlEmptyState>
+                }
+                @if (Model.Percentages is { } percentages)
+                {
+                    @foreach (BudgetPayPercentageLine line in percentages.Lines)
+                    {
+                        BudgetPayPercentageLine current = line;
+                        <MnlListItem data-testid="budget-pay-percentage">
+                            <ChildContent>
+                                <MnlText Weight="MnlWeight.Semibold">@current.Name</MnlText>
+                                <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-pay-follows">@current.Follows</MnlText>
+                            </ChildContent>
+                            <Trailing>
+                                @if (current.AdjustUrl is { } adjust)
+                                {
+                                    <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" aria-label="@current.AdjustLabel"
+                                               hx-get="@adjust" hx-target="@MnlPanel.HostSelector" data-testid="budget-pay-adjust">Change</MnlButton>
+                                }
+                            </Trailing>
+                        </MnlListItem>
+                    }
+                    @if (percentages.Note is { } note)
+                    {
+                        <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-pay-note">@note</MnlText>
+                    }
+                }
+                @if (Model.KnownTaxes is { } known)
+                {
+                    @if (known.Empty is { } empty)
+                    {
+                        <MnlEmptyState Title="No known tax yet" Bordered="true" data-testid="budget-pay-empty">@empty</MnlEmptyState>
+                    }
+                    @foreach (BudgetPayKnownTax item in known.Items)
+                    {
+                        BudgetPayKnownTax current = item;
+                        <MnlListItem data-testid="known-tax">
+                            <ChildContent>
+                                <MnlText Weight="MnlWeight.Semibold" data-testid="known-tax-month">@current.Month</MnlText>
+                                <MnlCluster Gap="MnlGap.Sm">
+                                    <MnlText Numeric="true" data-testid="known-tax-tax">@current.Tax</MnlText>
+                                    <MnlText Numeric="true" Tone="MnlTextTone.Subtle" data-testid="known-tax-taxable">@current.TaxableIncome</MnlText>
+                                    <MnlText Numeric="true" Tone="MnlTextTone.Subtle" data-testid="known-tax-rate">@current.TopRate</MnlText>
+                                </MnlCluster>
+                            </ChildContent>
+                            <Trailing>
+                                @if (current.RemoveUrl is { } remove)
+                                {
+                                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                               aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                               hx-post="@remove" hx-confirm="@current.RemoveConfirm" hx-swap="none"
+                                               data-testid="known-tax-remove" />
+                                }
+                            </Trailing>
+                        </MnlListItem>
+                    }
+                    @if (known.AddUrl is { } add)
+                    {
+                        <MnlCluster>
+                            <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" id="known-tax-add"
+                                       hx-get="@add" hx-target="@MnlPanel.HostSelector" data-testid="known-tax-add">Add a known tax</MnlButton>
+                        </MnlCluster>
+                    }
+                }
+            </MnlStack>
+            <div class="budget-pay__scroll" role="region" aria-label="Pay by month" tabindex="0">
+                <table class="budget-pay__table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Month</th>
+                            <th scope="col">Taxable earnings</th>
+                            <th scope="col">Tax</th>
+                            <th scope="col">Net pay</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (BudgetPayMonth month in Model.Months)
+                        {
+                            <tr data-testid="budget-pay-month">
+                                <th scope="row">@month.Month</th>
+                                <td data-testid="budget-pay-taxable">@month.TaxableIncome</td>
+                                <td data-testid="budget-pay-tax">@month.Tax</td>
+                                <td data-testid="budget-pay-net">@month.NetPay</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </MnlStack>
+    </div>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public BudgetPayModel Model { get; set; } = null!;
+}

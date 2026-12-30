@@ -38,7 +38,8 @@ public sealed record ViewLine(
 /// recorded like any line.</param>
 /// <param name="Kind">The line's payslip kind, or <see langword="null"/> for net pay, which has none.</param>
 /// <param name="IsNetPay">Whether this is the payslip's net pay line.</param>
-public sealed record ViewPayslipLine(ViewLine Line, PayslipKind? Kind, bool IsNetPay);
+/// <param name="IsTaxed">Whether a company contribution is taxed.</param>
+public sealed record ViewPayslipLine(ViewLine Line, PayslipKind? Kind, bool IsNetPay, bool IsTaxed = true);
 
 /// <summary>
 /// A payslip in a view.
@@ -264,14 +265,15 @@ public sealed record BudgetView(
             lines.Add(new ViewPayslipLine(
                 new ViewLine(line.Id, line.Name, line.CategoryId, line.Direction, line.LineType, planned, actual, standIn, stored),
                 line.PayslipKind,
-                isNetPay));
+                isNetPay,
+                line.IsTaxed));
         }
 
         decimal[] taxable =
         [
             .. Enumerable.Range(0, Months).Select(i => PayslipCalculator.TaxableIncome(
                 lines.Where(l => l.Kind is not null)
-                    .Select(l => (l.Kind!.Value, Money.Create(l.Line.Planned[i], PlanCalculator.Currency).Value))).Amount)
+                    .Select(l => new PayslipAmount(l.Kind!.Value, Money.Create(l.Line.Planned[i], PlanCalculator.Currency).Value, l.IsTaxed))).Amount)
         ];
 
         return new ViewPayslip(

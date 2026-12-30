@@ -57,6 +57,7 @@ public sealed record BudgetPayslipToolsModel(IReadOnlyList<BudgetPayslipToolsIte
 /// <param name="RemoveUrl">The address that removes it.</param>
 /// <param name="RemoveLabel">The remove button's accessible name.</param>
 /// <param name="RemoveConfirm">What the browser asks before removing it.</param>
+/// <param name="PayUrl">The address of its page: its tax and net pay.</param>
 public sealed record BudgetPayslipToolsItem(
     Guid Id,
     string Name,
@@ -65,7 +66,8 @@ public sealed record BudgetPayslipToolsItem(
     string EditLabel,
     string RemoveUrl,
     string RemoveLabel,
-    string RemoveConfirm)
+    string RemoveConfirm,
+    string PayUrl)
 {
     /// <summary>The list item for a payslip.</summary>
     public static BudgetPayslipToolsItem For(int year, Guid id, string name, Guid ownerId, IReadOnlyList<MemberDto> members)
@@ -80,7 +82,8 @@ public sealed record BudgetPayslipToolsItem(
             $"Rename {name}",
             url,
             $"Remove {name}",
-            $"Remove {name}? Its net pay line goes too.");
+            $"Remove {name}? Its net pay line goes too.",
+            BudgetPayModel.PageUrl(year, id));
     }
 }
 

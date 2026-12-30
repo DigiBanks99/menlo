@@ -82,6 +82,9 @@ public sealed class ToolList(IBudgetContext context)
         return new ListAnswer(context.VersionOf(budget), saved, answers.Count - saved, answers);
     }
 
+    /// <summary>Why a tax line worked out from a known tax takes no typed amounts and no percentage, and who can change that.</summary>
+    private const string FollowsKnownTax = "The line's tax is worked out from its payslip's last known tax, so it takes no typed amounts and no percentage, and stays the payslip's tax. A member can remove the known tax in Menlo, on the payslip's page. No tool can.";
+
     /// <summary>
     /// Turns a domain refusal into the words of an item's refusal: what was refused, and how to correct it.
     /// </summary>
@@ -99,6 +102,7 @@ public sealed class ToolList(IBudgetContext context)
         TriggerHasEffectsError => $"{error.Message} On a line, use remove_conditional_changes, remove_triggered_payers and remove_triggered_rental_shares, with the ids get_budget lists on it; in a proposal, use remove_proposal_changes. Make those calls before this one.",
         TriggerEffectNotFoundError => $"{error.Message} Use ids from a line's triggeredPayers or triggeredRentalShares in get_budget for this year.",
         LineIsCalculatedError => $"{error.Message} Change its percentage with change_lines (percentage), or clear it (percentage: null), then set the amount.",
+        LineFollowsKnownTaxError => FollowsKnownTax,
         ProposalNotFoundError => "No such proposal in this year's budget. Use ids from list_proposals or add_proposals for this year.",
         ProposalChangeNotFoundError => "The proposal has no such change. Use the ids of its changes in list_proposals.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",

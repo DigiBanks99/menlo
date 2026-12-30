@@ -254,7 +254,7 @@ public sealed class MigrationTests : IAsyncDisposable
         void ItShouldHaveTheLineColumns() => lineColumns.ShouldBe(
         [
             "beneficiary_kind", "beneficiary_member_id", "beneficiary_tag_id", "budget_id", "can_be_cut", "category_id",
-            "copied_from_line_id", "created_at", "created_by", "direction", "follows_inflation", "id", "line_type", "modified_at",
+            "copied_from_line_id", "created_at", "created_by", "direction", "follows_inflation", "id", "is_taxed", "line_type", "modified_at",
             "modified_by", "name", "payslip_id", "payslip_kind", "percentage_base_line_id", "percentage_base_payslip_id",
             "percentage_rate", "rental_unit_id", "takes_payments"
         ]);
@@ -379,7 +379,7 @@ public sealed class MigrationTests : IAsyncDisposable
 
         void ItShouldHaveThePayslipColumns() => columns.ShouldBe(
         [
-            "budget_id", "created_at", "created_by", "id", "modified_at", "modified_by", "name", "net_pay_line_id",
+            "budget_id", "created_at", "created_by", "id", "known_tax_line_id", "modified_at", "modified_by", "name", "net_pay_line_id",
             "owner_id"
         ]);
 

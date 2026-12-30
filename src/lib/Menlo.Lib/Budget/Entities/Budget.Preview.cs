@@ -397,6 +397,7 @@ public sealed partial class Budget
     // The layer that takes the place of a line's typed ones in an open month; nothing when it plans typed amounts
     private PlanLayer? WorkedOutLayer(Line line, Percentage? percentage, int month) =>
         HomeLoan is { } loan && loan.WorksOut(line.Id, new DateOnly(Year, month, 1)) ? PlanLayer.HomeLoan
+        : FollowsKnownTax(line.Id) ? PlanLayer.WorkedOut
         : percentage is not null ? PlanLayer.Percentage
         : null;
 
@@ -410,13 +411,18 @@ public sealed partial class Budget
             ? WorkedOutByHomeLoan(loan, line, loanMonths)
             : WorkedOut(line.Id, percentage, amountOf);
 
-    // What a line that isn't typed plans for a month, as a replan works it out: net pay from its payslip's lines, or a
-    // percentage of its base. Nothing for a line that plans its own layers
+    // What a line that isn't typed plans for a month, as a replan works it out: net pay from its payslip's lines, tax
+    // from its payslip's last known tax, or a percentage of its base. Nothing for a line that plans its own layers
     private Func<int, Money>? WorkedOut(LineId lineId, Percentage? percentage, Func<LineId, int, Money> amountOf)
     {
         if (_payslips.Find(p => p.NetPayLineId == lineId) is { } ownNetPay)
         {
             return month => PayslipCalculator.NetPay(PayslipLinesFor(ownNetPay, month, amountOf));
+        }
+
+        if (_payslips.Find(p => p.KnownTaxLineId == lineId) is { } taxed)
+        {
+            return month => TaxFor(taxed, month, amountOf);
         }
 
         return percentage is not null

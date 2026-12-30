@@ -25,3 +25,12 @@
     background-color: var(--mnl-success-soft);
     color: var(--mnl-success-text);
 }
+
+/* Only a company contribution can be left out of the taxable income. */
+.budget-line-form__taxed {
+    display: none;
+}
+
+form:has(option[value='CompanyContribution']:checked) .budget-line-form__taxed {
+    display: block;
+}

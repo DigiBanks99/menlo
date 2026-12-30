@@ -73,6 +73,9 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
         private readonly Lazy<Dictionary<LineId, BudgetId>> _lines = new(() =>
             tracker.Entries<Line>().ToDictionary(entry => entry.Entity.Id, entry => entry.Entity.BudgetId));
 
+        private readonly Lazy<Dictionary<PayslipId, BudgetId>> _payslips = new(() =>
+            tracker.Entries<Payslip>().ToDictionary(entry => entry.Entity.Id, entry => entry.Entity.BudgetId));
+
         private readonly Lazy<Dictionary<ProposalId, BudgetId>> _proposals = new(() =>
             tracker.Entries<Proposal>().ToDictionary(entry => entry.Entity.Id, entry => entry.Entity.BudgetId));
 
@@ -97,7 +100,7 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
             _ => OwnedBy(entry)
         };
 
-        // What a line, a proposal change or the home loan owns: payers, amounts, changes, rates and the like
+        // What a line, a payslip, a proposal change or the home loan owns: payers, amounts, changes, known taxes, rates and the like
         private BudgetId? OwnedBy(EntityEntry entry)
         {
             IForeignKey? ownership = entry.Metadata.FindOwnership();
@@ -111,6 +114,7 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
             {
                 LineId lineId => _lines.Value.TryGetValue(lineId, out BudgetId lineBudget) ? lineBudget : null,
                 HomeLoanId loanId => _homeLoans.Value.TryGetValue(loanId, out BudgetId loanBudget) ? loanBudget : null,
+                PayslipId payslipId => _payslips.Value.TryGetValue(payslipId, out BudgetId payslipBudget) ? payslipBudget : null,
                 ProposalChangeId changeId when _proposalChanges.Value.TryGetValue(changeId, out ProposalId proposalId) => BudgetOfProposal(proposalId),
                 _ => null
             };

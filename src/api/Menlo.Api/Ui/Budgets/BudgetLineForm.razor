@@ -111,6 +111,12 @@
                     <MnlSelect Name="payslipKind" Id="line-payslip-kind" Value="@Model.Input.PayslipKind" Options="BudgetPayslipBlockModel.KindOptions"
                                Placeholder="Choose a kind" Invalid="@Model.Errors.Has("payslipKind")" data-testid="line-payslip-kind" />
                 </MnlFormField>
+                <div class="budget-line-form__taxed">
+                    <input type="hidden" name="isTaxed" value="false" />
+                    <MnlCheckbox Name="isTaxed" Id="line-is-taxed" Label="Taxed"
+                                 Checked="@(Model.Input.IsTaxed ?? true)" data-testid="line-is-taxed" />
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">The company's part counts towards the taxable income.</MnlText>
+                </div>
             }
             <MnlCheckbox Name="canBeCut" Id="line-can-be-cut" Label="Can be cut: the agent may suggest cutting it"
                          Checked="@Model.Input.CanBeCut" data-testid="line-can-be-cut" />

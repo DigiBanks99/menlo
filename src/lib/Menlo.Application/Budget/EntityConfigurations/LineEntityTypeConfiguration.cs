@@ -78,6 +78,10 @@ public sealed class LineEntityTypeConfiguration : IEntityTypeConfiguration<Line>
             .HasDefaultValue(true)
             .IsRequired();
 
+        builder.Property(line => line.IsTaxed)
+            .HasDefaultValue(true)
+            .IsRequired();
+
         builder.Property(line => line.BeneficiaryKind)
             .HasConversion<string>()
             .HasMaxLength(EnumColumnLength);

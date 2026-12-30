@@ -1056,7 +1056,7 @@ public sealed class LineIsCalculatedError(LineId lineId)
 
 /// <summary>
 /// Error indicating a line whose amount Menlo works out was chosen to follow inflation: a percentage line, a payslip's
-/// net pay, or the home loan's interest or capital.
+/// net pay, a tax worked out from the last known tax, or the home loan's interest or capital.
 /// </summary>
 /// <param name="lineId">The line given.</param>
 public sealed class LineCannotFollowInflationError(LineId lineId)
@@ -1066,4 +1066,43 @@ public sealed class LineCannotFollowInflationError(LineId lineId)
     /// Gets the line given.
     /// </summary>
     public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a typed amount, a percentage or another kind was asked of a tax line that is worked out from its
+/// payslip's last known tax.
+/// </summary>
+/// <param name="lineId">The tax line.</param>
+public sealed class LineFollowsKnownTaxError(LineId lineId)
+    : BudgetError("Budget.LineFollowsKnownTax", "The line's tax is worked out from its payslip's last known tax, so it takes no typed amounts, percentage or other changes to its plan, and stays the payslip's tax. Remove the known tax on the payslip's page first.")
+{
+    /// <summary>
+    /// Gets the tax line.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a known tax can't be kept: its tax line, month, amounts or top rate are wrong.
+/// </summary>
+/// <param name="reason">What is wrong, for the member.</param>
+public sealed class InvalidKnownTaxError(string reason) : BudgetError("Budget.InvalidKnownTax", reason);
+
+/// <summary>
+/// Error indicating a payslip has no known tax from the month given.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+/// <param name="month">The month given.</param>
+public sealed class KnownTaxNotFoundError(PayslipId payslipId, int month)
+    : BudgetError("Budget.KnownTaxNotFound", "The payslip has no known tax from that month.")
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
 }

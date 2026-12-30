@@ -13,8 +13,18 @@ namespace Menlo.Api.Ui.Budgets;
 /// "taxable" or "net" for a total. The CSS styles a total.</param>
 /// <param name="Months">The amount in each month, January first.</param>
 /// <param name="Total">The amount for the year.</param>
-public sealed record BudgetPayslipRow(string Label, string Kind, IReadOnlyList<string> Months, string Total)
+/// <param name="Layers">For each month, the letters naming the layers that shaped a line's amount, or null; null for a
+/// total.</param>
+public sealed record BudgetPayslipRow(
+    string Label,
+    string Kind,
+    IReadOnlyList<string> Months,
+    string Total,
+    IReadOnlyList<BudgetLayerLetters?>? Layers = null)
 {
+    /// <summary>The letters of a month, or null when there are none.</summary>
+    public BudgetLayerLetters? LayersIn(int index) => Layers is { } layers && index < layers.Count ? layers[index] : null;
+
     /// <summary>Whether the row is a total, taxable income or net pay, not a line.</summary>
     public bool IsTotal => Kind is "taxable" or "net";
 }
@@ -52,11 +62,15 @@ public sealed record BudgetPayslipBlockModel(Guid Id, string Name, IReadOnlyList
     /// <summary>The block for a payslip of a view.</summary>
     /// <param name="payslip">The payslip, with its lines and what they plan.</param>
     /// <param name="monthNames">The short names of the year's months.</param>
-    public static BudgetPayslipBlockModel For(ViewPayslipDto payslip, IReadOnlyList<string> monthNames)
+    /// <param name="layers">The letters of each line's months, by the line's ID.</param>
+    public static BudgetPayslipBlockModel For(
+        ViewPayslipDto payslip,
+        IReadOnlyList<string> monthNames,
+        IReadOnlyDictionary<Guid, IReadOnlyList<BudgetLayerLetters?>> layers)
     {
-        List<BudgetPayslipGroup> groups = [.. Of(payslip, Before)];
+        List<BudgetPayslipGroup> groups = [.. Of(payslip, Before, layers)];
         groups.Add(new BudgetPayslipGroup("Taxable income", [Total("Taxable income", "taxable", payslip.TaxableIncome)]));
-        groups.AddRange(Of(payslip, After));
+        groups.AddRange(Of(payslip, After, layers));
         groups.Add(new BudgetPayslipGroup("Net pay", [Total("Net pay", "net", payslip.NetPay)]));
 
         return new BudgetPayslipBlockModel(payslip.Id, payslip.Name, monthNames, groups);
@@ -78,7 +92,10 @@ public sealed record BudgetPayslipBlockModel(Guid Id, string Name, IReadOnlyList
         _ => "Deduction after tax"
     };
 
-    private static IEnumerable<BudgetPayslipGroup> Of(ViewPayslipDto payslip, (PayslipKind Kind, string Key, string Heading)[] kinds)
+    private static IEnumerable<BudgetPayslipGroup> Of(
+        ViewPayslipDto payslip,
+        (PayslipKind Kind, string Key, string Heading)[] kinds,
+        IReadOnlyDictionary<Guid, IReadOnlyList<BudgetLayerLetters?>> layers)
     {
         foreach ((PayslipKind kind, string key, string heading) in kinds)
         {
@@ -86,7 +103,7 @@ public sealed record BudgetPayslipBlockModel(Guid Id, string Name, IReadOnlyList
             [
                 .. payslip.Lines
                     .Where(line => !line.IsNetPay && line.Kind == kind.ToString())
-                    .Select(line => Total(line.Line.Name, key, line.Line.Planned))
+                    .Select(line => Total(line.Line.Name, key, line.Line.Planned) with { Layers = layers.GetValueOrDefault(line.Line.LineId) })
             ];
 
             if (rows.Length > 0)
