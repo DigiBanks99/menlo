@@ -12,6 +12,19 @@
     </Header>
     <ChildContent>
         <MnlStack Gap="MnlGap.Lg">
+            @if (Model.Follows is not null || Model.Rises.Count > 0)
+            {
+                <MnlStack Gap="MnlGap.Xs" data-testid="budget-adjust-inflation">
+                    @if (Model.Follows is { } follows)
+                    {
+                        <MnlText Size="MnlTextSize.Sm" data-testid="budget-adjust-follows">@follows</MnlText>
+                    }
+                    @foreach (string rise in Model.Rises)
+                    {
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-adjust-rise">@rise</MnlText>
+                    }
+                </MnlStack>
+            }
             <MnlCluster>
                 @foreach (BudgetAdjustAction action in Model.Actions)
                 {

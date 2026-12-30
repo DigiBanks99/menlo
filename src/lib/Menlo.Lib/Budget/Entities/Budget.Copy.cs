@@ -14,7 +14,8 @@ public sealed partial class Budget
     /// Makes next year's budget from this one. It has the same categories, set up where these are, and the same lines,
     /// each pointing back at the line it came from. A line's baseline is its December baseline here, with every dated
     /// change applied, from January, and all twelve months are planned at it: next year is entirely open. Payslips
-    /// carry with their lines. Proposals carry with their changes, except their overrides. Overrides and actuals stay behind. This budget doesn't change. Whether next year
+    /// carry with their lines. Proposals carry with their changes, except their overrides. Overrides and actuals stay behind. This budget doesn't change, except that
+    /// it remembers which lines were chosen to follow inflation. Whether next year
     /// already has a budget is checked where budgets are stored, since one budget can't see the others.
     /// </summary>
     /// <remarks>
@@ -31,13 +32,20 @@ public sealed partial class Budget
     /// <param name="dismissZeroLines">Whether to dismiss the lines planned at R0 in every month of this year. An event line
     /// isn't one of them: its own choice decides it. A payslip's net pay line isn't either, since the payslip stands on
     /// it.</param>
+    /// <param name="inflation">The inflation that counts on 1 January of next year, or <see langword="null"/> when there is
+    /// no figure. The lines that follow inflation are raised by it, and copied as they are without one.</param>
+    /// <param name="inflationLines">The lines that follow inflation, from the checklist: every other line doesn't. The
+    /// choice is kept on this year's lines and next year's. <see langword="null"/> when each line keeps its own.</param>
     /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year, a choice names a trigger
-    /// the budget doesn't have, or a choice names a line that isn't an event line of this budget.</returns>
+    /// the budget doesn't have, a choice names a line that isn't an event line of this budget, or a line chosen to follow
+    /// inflation can't.</returns>
     public Result<Budget, BudgetError> CopyToNextYear(
         IReadOnlyCollection<TriggerChoice>? triggerChoices = null,
         DateOnly? currentMonth = null,
         IReadOnlyCollection<EventLineChoice>? eventLineChoices = null,
-        bool dismissZeroLines = false)
+        bool dismissZeroLines = false,
+        decimal? inflation = null,
+        IReadOnlyCollection<LineId>? inflationLines = null)
     {
         foreach (TriggerChoice choice in triggerChoices ?? [])
         {
@@ -61,6 +69,11 @@ public sealed partial class Budget
             }
         }
 
+        if (InflationProblem(inflationLines ?? []) is { } problem)
+        {
+            return problem;
+        }
+
         // Event lines are kept unless the checklist says to dismiss them
         HashSet<LineId> dismissed = [.. (eventLineChoices ?? []).Where(c => !c.Keep).Select(c => c.LineId)];
         if (dismissZeroLines)
@@ -75,6 +88,11 @@ public sealed partial class Budget
         }
 
         Budget next = created.Value;
+        if (inflationLines is not null)
+        {
+            HashSet<LineId> chosen = [.. inflationLines];
+            _lines.ForEach(line => SetFollowsInflation(line, chosen.Contains(line.Id)));
+        }
 
         // Triggers that have happened fold into the baseline; the rest carry, a passed month moving to January
         Dictionary<TriggerId, bool> happened = _triggers.ToDictionary(t => t.Id, t => t.State == TriggerState.Realized);
@@ -124,7 +142,7 @@ public sealed partial class Budget
         HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
         foreach (Line line in _lines.Where(l => netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId: null, triggers);
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId: null, triggers, inflation);
         }
 
         Dictionary<PayslipId, PayslipId> payslips = [];
@@ -138,7 +156,7 @@ public sealed partial class Budget
         foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, IsWorkedOutByHomeLoan(line.Id));
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, inflation, IsWorkedOutByHomeLoan(line.Id));
         }
 
         // In the order this budget holds them

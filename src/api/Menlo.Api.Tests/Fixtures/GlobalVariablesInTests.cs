@@ -34,6 +34,15 @@ internal static class GlobalVariablesInTests
             .AddAsync(InterestRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Value;
     }
 
+    /// <summary>Adds an inflation.</summary>
+    /// <returns>Its ID.</returns>
+    public static async Task<Guid> AddInflationAsync(IServiceProvider services, decimal percent, DateOnly countsFrom)
+    {
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>()
+            .AddAsync(InflationRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Value;
+    }
+
     /// <summary>Adds a salary increase.</summary>
     /// <returns>Its ID.</returns>
     public static async Task<Guid> AddSalaryAsync(IServiceProvider services, DateOnly countsFrom, params (Guid Member, int Month, decimal Percent)[] increases)

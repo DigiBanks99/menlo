@@ -40,6 +40,10 @@
             }
             else
             {
+                @if (Model.InflationNote is { } note)
+                {
+                    <MnlAlert Tone="MnlTone.Info" data-testid="adjust-yearly-inflation">@note</MnlAlert>
+                }
                 <MnlFormField Label="From" For="adjust-yearly-month" Error="@Model.Errors.For("fromMonth")"
                               Hint="The change starts in this month and is planned again every year.">
                     <MnlSelect Name="fromMonth" Id="adjust-yearly-month" Value="@Model.FromMonth" Options="Model.Months"

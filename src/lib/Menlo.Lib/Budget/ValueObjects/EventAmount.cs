@@ -26,5 +26,30 @@ public sealed class EventAmount
     /// <summary>
     /// Gets the amount the month plans.
     /// </summary>
-    public Money Amount { get; internal set; }
+    public Money Amount { get; private set; }
+
+    /// <summary>
+    /// Gets how year copy raised the amount, when the line followed inflation then and nobody has typed another amount
+    /// since; otherwise <see langword="null"/>.
+    /// </summary>
+    public InflationRise? Rise { get; private set; }
+
+    /// <summary>
+    /// Makes an amount year copy raises with inflation.
+    /// </summary>
+    internal static EventAmount RaisedFrom(int month, InflationRise rise) => new(month, rise.Raised) { Rise = rise };
+
+    /// <summary>
+    /// Replaces the amount with a typed one, which takes the place of any rise. The same amount again changes nothing.
+    /// </summary>
+    internal void Type(Money amount)
+    {
+        if (amount == Amount)
+        {
+            return;
+        }
+
+        Amount = amount;
+        Rise = null;
+    }
 }

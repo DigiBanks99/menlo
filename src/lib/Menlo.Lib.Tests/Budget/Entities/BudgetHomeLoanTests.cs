@@ -414,6 +414,27 @@ public sealed class BudgetHomeLoanTests
     }
 
     [Test]
+    public void TheTwoLinesStopFollowingInflationAndCannotFollowIt()
+    {
+        BudgetAggregate budget = NewBudget();
+        Category home = budget.AddCategory("Home", null).Value;
+        Line bond = budget.AddLine(
+            new NewLine(home.Id, "Bond", LineDirection.Expense, LineType.Fixed, [new Payer(Wilma, 100)], Beneficiary.Household),
+            Members,
+            new HashSet<BeneficiaryTagId>()).Value;
+        budget.FollowInflation(bond.Id, true).IsSuccess.ShouldBeTrue();
+
+        HomeLoan loan = budget.SetUpHomeLoan(
+            Setup() with { Interest = new ExistingHomeLoanLine(bond.Id), MonthlyFee = new NewHomeLoanLine(Rand(69)) }, Members, May).Value;
+
+        bond.FollowsInflation.ShouldBeFalse();
+        budget.FollowInflation(loan.InterestLineId, true).Error.ShouldBeOfType<LineCannotFollowInflationError>();
+        budget.FollowInflation(loan.CapitalLineId, true).Error.ShouldBeOfType<LineCannotFollowInflationError>();
+        budget.CopyToNextYear(inflationLines: [loan.CapitalLineId]).Error.ShouldBeOfType<LineCannotFollowInflationError>();
+        budget.PreviewInflation(5m).ShouldHaveSingleItem().Line.Name.ShouldBe("Bank's monthly fee");
+    }
+
+    [Test]
     public void TheAgentMakesNoSuggestionsForTheTwoLines()
     {
         BudgetAggregate budget = NewBudget();

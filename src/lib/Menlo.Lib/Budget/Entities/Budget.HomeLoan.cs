@@ -28,8 +28,8 @@ public sealed partial class Budget
     /// Sets up the home loan, and plans its interest and capital in every open month after the month at the end of which
     /// it is owed. The new lines are made in a "Home loan" category, under "Repayment" and "Costs". A line the budget has
     /// keeps its category, history and payers. One used for the interest or the capital loses its typed changes and its
-    /// overrides from the first month the loan plans, or the current month when that is later. Nothing changes when it is
-    /// refused.
+    /// overrides from the first month the loan plans, or the current month when that is later, and stops following
+    /// inflation. Nothing changes when it is refused.
     /// </summary>
     /// <param name="setup">What to set up.</param>
     /// <param name="members">The members, among those the payers name, who have signed in.</param>
@@ -109,7 +109,9 @@ public sealed partial class Budget
         int plansFrom = firstMonth.Year > Year ? PlanCalculator.MonthsInYear + 1 : Math.Max(firstOpenMonth, firstMonth.Month);
         foreach (LineId workedOut in new[] { loan.InterestLineId, loan.CapitalLineId })
         {
-            _lines.Find(l => l.Id == workedOut)!.ClearTypedFrom(plansFrom);
+            Line line = _lines.Find(l => l.Id == workedOut)!;
+            line.ClearTypedFrom(plansFrom);
+            SetFollowsInflation(line, false);
         }
 
         HomeLoan = loan;

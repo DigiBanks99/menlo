@@ -1,6 +1,6 @@
 @*
-    The year copy checklist: which triggers happened, which event lines to keep, whether to dismiss the lines planned at
-    R0 all year, and a summary of what carries. Confirming makes next year's budget and opens it.
+    The year copy checklist: which triggers happened, which event lines to keep, which lines follow inflation, whether to
+    dismiss the lines planned at R0 all year, and a summary of what carries. Confirming makes next year's budget and opens it.
 *@
 <AppPage Page="Page" Title="@Model.Title">
     <MnlStack Gap="MnlGap.Lg" data-testid="budget-copy-page">
@@ -52,6 +52,58 @@
                                 <MnlCheckbox Name="keep" Id="@($"copy-event-{current.Id}")" Value="@current.Id.ToString()"
                                              Label="@($"{current.Name} ({current.CategoryName})")" Checked="true"
                                              data-testid="budget-copy-event" />
+                            }
+                        }
+                    </MnlStack>
+
+                    <MnlStack Gap="MnlGap.Sm" data-testid="budget-copy-inflation">
+                        <MnlHeading Level="2" Size="MnlTextSize.Md">Lines that follow inflation</MnlHeading>
+                        @if (Model.Inflation.Groups.Count == 0)
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">There are no lines that can follow inflation.</MnlText>
+                        }
+                        else
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-copy-inflation-text">
+                                @($"{Model.Inflation.Text} ")
+                                @if (Model.Inflation.SettingsUrl is { } settings)
+                                {
+                                    <a href="@settings" data-testid="budget-copy-inflation-settings">Enter it in Settings</a>
+                                }
+                            </MnlText>
+                            @foreach (string note in Model.Inflation.Notes)
+                            {
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="budget-copy-inflation-note">@note</MnlText>
+                            }
+                            @foreach (BudgetCopyInflationGroup group in Model.Inflation.Groups)
+                            {
+                                BudgetCopyInflationGroup current = group;
+                                <MnlStack Gap="MnlGap.Xs" data-testid="budget-copy-inflation-group">
+                                    <MnlHeading Level="3" Size="MnlTextSize.Md" Tone="MnlTextTone.Subtle">@current.Name</MnlHeading>
+                                    <ul class="budget-copy__lines">
+                                        @foreach (BudgetCopyInflationItem line in current.Lines)
+                                        {
+                                            BudgetCopyInflationItem item = line;
+                                            <li class="budget-copy__line" data-testid="budget-copy-inflation-line">
+                                                <MnlCheckbox Name="follows" Id="@($"copy-follows-{item.Id}")" Value="@item.Id.ToString()"
+                                                             Label="@item.Name" Checked="item.Follows"
+                                                             aria-describedby="@($"copy-follows-{item.Id}-amount")"
+                                                             data-testid="budget-copy-follows" />
+                                                <span class="budget-copy__amount" id="@($"copy-follows-{item.Id}-amount")" data-testid="budget-copy-inflation-amount">
+                                                    @($"{item.Amount} ")
+                                                    @if (item.Raised is { } raised)
+                                                    {
+                                                        <span aria-hidden="true">→</span><span class="mnl-visually-hidden">to</span>@(" ")<strong>@raised</strong>
+                                                    }
+                                                    @if (item.Yearly is { } yearly)
+                                                    {
+                                                        @(" ")<span class="budget-copy__yearly" data-testid="budget-copy-inflation-yearly">@yearly</span>
+                                                    }
+                                                </span>
+                                            </li>
+                                        }
+                                    </ul>
+                                </MnlStack>
                             }
                         }
                     </MnlStack>

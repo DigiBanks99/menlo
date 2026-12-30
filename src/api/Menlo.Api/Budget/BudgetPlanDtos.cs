@@ -176,6 +176,8 @@ public sealed record PlanCategoryDto(
 /// each rental unit carries in each of the twelve months, January first; otherwise <see langword="null"/>.</param>
 /// <param name="Stored">The changes the stored plan has on the line, or <see langword="null"/> for a line a proposal
 /// stages. Not part of the JSON.</param>
+/// <param name="Inflation">Whether the line follows inflation and how year copy raised it, or <see langword="null"/> for a
+/// line a proposal stages. Not part of the JSON.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -197,7 +199,26 @@ public sealed record PlanLineDto(
     IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
     PercentageDto? Percentage = null,
     IReadOnlyList<PlanRentalSharesDto>? RentalShares = null,
-    [property: JsonIgnore] StoredChangesDto? Stored = null);
+    [property: JsonIgnore] StoredChangesDto? Stored = null,
+    [property: JsonIgnore] LineInflationDto? Inflation = null);
+
+/// <summary>
+/// How a line stands with inflation.
+/// </summary>
+/// <param name="CanFollow">Whether it can follow inflation. A line that Menlo works out can't.</param>
+/// <param name="Follows">Whether it does: year copy raises it in January.</param>
+/// <param name="Rises">The amounts year copy raised that nobody has typed over, by month: January's for a line with a
+/// baseline, one for each amount of an event line.</param>
+public sealed record LineInflationDto(bool CanFollow, bool Follows, IReadOnlyList<LineRiseDto> Rises);
+
+/// <summary>
+/// An amount year copy raised with inflation.
+/// </summary>
+/// <param name="Month">The month it starts in, or the month of an event line's amount.</param>
+/// <param name="Amount">The amount after the rise.</param>
+/// <param name="From">The amount before it.</param>
+/// <param name="Percent">The inflation, such as 5 for 5%.</param>
+public sealed record LineRiseDto(int Month, decimal Amount, decimal From, decimal Percent);
 
 /// <summary>
 /// The changes the stored plan has on a line, whatever the proposals of a preview add or remove.

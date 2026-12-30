@@ -109,7 +109,7 @@ public sealed record RentalTaxYearReport(
 
     // A month beyond the last budget: each line's December plan, raised or lowered by the yearly changes that have
     // started by the month, as year copy would plan them again. Event lines plan their own amounts, so they have no
-    // December amount to carry.
+    // December amount to carry, and a line that follows inflation leaves its yearly changes behind.
     private static readonly IReadOnlyDictionary<TriggerId, int> NoTriggers = new Dictionary<TriggerId, int>();
 
     private static decimal ProjectedProfit(TaxYearBudget last, RentalUnitId rentalUnitId, int month)
@@ -127,7 +127,7 @@ public sealed record RentalTaxYearReport(
 
             decimal december = line.PlannedAmounts.FirstOrDefault(p => p.Month == PlanCalculator.MonthsInYear)?.Amount.Amount ?? 0m;
             Money projected = Money.Create(december, Currency).Value;
-            foreach (YearlyChange yearly in line.YearlyChanges.Where(y => y.FromMonth <= month).OrderBy(y => y.FromMonth))
+            foreach (YearlyChange yearly in line.YearlyChanges.Where(y => !line.FollowsInflation && y.FromMonth <= month).OrderBy(y => y.FromMonth))
             {
                 projected = yearly.Apply(projected);
             }

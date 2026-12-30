@@ -1,0 +1,31 @@
+@*
+    Whether a line follows inflation: year copy then raises it in January. It answers 422 with this form again, and why it
+    couldn't be saved.
+*@
+<form class="budget-adjust-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate
+      data-testid="budget-adjust-inflation-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Error is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="budget-adjust-form-error">@problem</MnlAlert>
+            }
+            <MnlCheckbox Name="follows" Id="adjust-inflation-follows" Label="Follows inflation" Checked="Model.Follows"
+                         aria-describedby="adjust-inflation-hint" data-testid="adjust-inflation-follows" />
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" id="adjust-inflation-hint" data-testid="adjust-inflation-hint">Goes up every January. Nothing changes this year.</MnlText>
+            @if (Model.YearlyNote is { } note)
+            {
+                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="adjust-inflation-yearly">@note</MnlText>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="adjust-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetAdjustInflationFormModel Model { get; set; } = null!;
+}

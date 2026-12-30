@@ -133,7 +133,7 @@ Payslip lines are added with `add_lines` and joined to a payslip with `change_li
 | `remove_event_amounts` | `{ lineId, month }` | The month is R0 again; a month with no amount is refused. |
 | `set_overrides` | `{ lineId, month, amount }` | One month's amount, whatever the line's other amounts and changes would make it. |
 | `remove_overrides` | `{ lineId, month }` | The month has its calculated amount again; a month with no override is refused. |
-| `add_yearly_changes` | `{ lineId, fromMonth, percent or amount }` | A change the line gets every year from a month, such as +7% from July. |
+| `add_yearly_changes` | `{ lineId, fromMonth, percent or amount }` | A change the line gets every year from a month, such as +7% from July. A line that follows inflation stops following it. |
 | `remove_yearly_changes` | yearly change id | Ids from a line's `yearlyChanges` in `get_budget`. |
 | `add_seasonal_variations` | `{ lineId, months, percent or amount }` | For a line that differs from its monthly amount in only some months (`months` 1 to 12, none twice). A month before the current month is left alone, and an item whose months are all before it is refused. The same months at the same rate as a variation on the line answers `created: false`; a different rate stacks. The answer's `id` is the variation's. |
 | `remove_seasonal_variations` | variation id | Ids from a line's `seasonalVariations`. |

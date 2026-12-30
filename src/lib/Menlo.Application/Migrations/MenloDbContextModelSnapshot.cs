@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230160614_AddPurchases";
+    public override string LastMigrationId => "20261230163256_AddLineInflation";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -551,6 +551,12 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)")
                     .HasColumnName("direction");
+
+                b.Property<bool>("FollowsInflation")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("follows_inflation");
 
                 b.Property<string>("LineType")
                     .IsRequired()
@@ -1898,6 +1904,12 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                             .HasColumnType("numeric(18,2)")
                             .HasColumnName("folded_baseline");
 
+                        b1.Property<bool>("FollowedInflation")
+                            .ValueGeneratedOnAdd()
+                            .HasColumnType("boolean")
+                            .HasDefaultValue(false)
+                            .HasColumnName("followed_inflation");
+
                         b1.Property<decimal?>("UnfoldedBaseline")
                             .HasPrecision(18, 2)
                             .HasColumnType("numeric(18,2)")
@@ -2274,6 +2286,37 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                         b1.WithOwner()
                             .HasForeignKey("LineId")
                             .HasConstraintName("fk_line_changes_lines_line_id");
+
+                        b1.OwnsOne("Menlo.Lib.Budget.ValueObjects.InflationRise", "Rise", b2 =>
+                            {
+                                b2.Property<Guid>("DatedChangeLineId")
+                                    .HasColumnType("uuid")
+                                    .HasColumnName("line_id");
+
+                                b2.Property<int>("DatedChangeMonth")
+                                    .HasColumnType("integer")
+                                    .HasColumnName("month");
+
+                                b2.Property<decimal>("From")
+                                    .HasPrecision(18, 2)
+                                    .HasColumnType("numeric(18,2)")
+                                    .HasColumnName("rise_from");
+
+                                b2.Property<decimal?>("Percent")
+                                    .HasPrecision(9, 4)
+                                    .HasColumnType("numeric(9,4)")
+                                    .HasColumnName("rise_percent");
+
+                                b2.HasKey("DatedChangeLineId", "DatedChangeMonth");
+
+                                b2.ToTable("line_changes", "budget");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("DatedChangeLineId", "DatedChangeMonth")
+                                    .HasConstraintName("fk_line_changes_line_changes_line_id_month");
+                            });
+
+                        b1.Navigation("Rise");
                     });
 
                 b.OwnsMany("Menlo.Lib.Budget.ValueObjects.EventAmount", "EventAmounts", b1 =>
@@ -2299,6 +2342,37 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                         b1.WithOwner()
                             .HasForeignKey("LineId")
                             .HasConstraintName("fk_line_event_amounts_lines_line_id");
+
+                        b1.OwnsOne("Menlo.Lib.Budget.ValueObjects.InflationRise", "Rise", b2 =>
+                            {
+                                b2.Property<Guid>("EventAmountLineId")
+                                    .HasColumnType("uuid")
+                                    .HasColumnName("line_id");
+
+                                b2.Property<int>("EventAmountMonth")
+                                    .HasColumnType("integer")
+                                    .HasColumnName("month");
+
+                                b2.Property<decimal>("From")
+                                    .HasPrecision(18, 2)
+                                    .HasColumnType("numeric(18,2)")
+                                    .HasColumnName("rise_from");
+
+                                b2.Property<decimal?>("Percent")
+                                    .HasPrecision(9, 4)
+                                    .HasColumnType("numeric(9,4)")
+                                    .HasColumnName("rise_percent");
+
+                                b2.HasKey("EventAmountLineId", "EventAmountMonth");
+
+                                b2.ToTable("line_event_amounts", "budget");
+
+                                b2.WithOwner()
+                                    .HasForeignKey("EventAmountLineId", "EventAmountMonth")
+                                    .HasConstraintName("fk_line_event_amounts_line_event_amounts_line_id_month");
+                            });
+
+                        b1.Navigation("Rise");
                     });
 
                 b.OwnsMany("Menlo.Lib.Budget.ValueObjects.KeptPayer", "KeptPayers", b1 =>
