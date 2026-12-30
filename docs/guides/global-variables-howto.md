@@ -108,4 +108,12 @@ decimal? percent = salary?.Value.For(member, month);
 
 - **Ask with the date you work on.** Without a date the answer is today's.
 - **Handle none.** `null` means that nobody entered a value for that date, and it isn't 0%. Say so to the person, or leave out what depends on it.
-- **The feature decides what a value does.** A new value changes nothing by itself, and a frozen month never changes.
+- **The feature decides what a value does.** A frozen month never changes.
+
+When the feature keeps what it works out, such as a planned amount, that has to follow a corrected value. Implement `IGlobalVariableObserver` and register it beside `InflationObserver` in `AddMenloApplication()`:
+
+- **Go by the figure and not by the date.** Compare `change.Before<T>(date)` with `change.After<T>(date)` for the date your feature uses, and do nothing when they are the same.
+- **Don't save.** Change tracked entities: the store saves them with the value.
+- **Answer with whole sentences** that a person understands without the page beside them, one for each result that changed.
+
+[When a value changes](../reference/global-variables.md#when-a-value-changes) has the contract.

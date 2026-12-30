@@ -388,6 +388,23 @@ public sealed class BudgetKnownTaxTests
         f.Budget.PreviewInflation(5m).ShouldNotContain(preview => preview.Line.Id == f.Tax.Id);
     }
 
+    [Test]
+    public void ACorrectedInflationMovesTheTaxAndNetPayOfARaisedEarning()
+    {
+        Fixture f = NewFixture();
+        Know(f, 0, 15_000m, 48_500m, 40m);
+        BudgetAggregate next = f.Budget.CopyToNextYear(currentMonth: January, inflation: 5m, inflationLines: [f.Cash.Id]).Value;
+        Line tax = next.Lines.Single(line => line.Name == "Tax");
+        Planned(tax).ShouldAllBe(planned => planned == 16_700m);
+
+        AppliedInflation applied = next.ApplyInflation(4.5m, January);
+
+        Planned(tax).ShouldAllBe(planned => planned == 16_610m);
+        Planned(next.Lines.Single(line => line.CopiedFromLineId == f.NetPay.Id)).ShouldAllBe(net => net == 47_025m + 4_500m - 1_000m - 16_610m);
+        applied.LinesChanged.ShouldBe(3);
+        applied.Difference.Amount.ShouldBe(135m * 12);
+    }
+
     private static Result<KnownTax, BudgetError> Know(Fixture f, int month, decimal tax, decimal taxable, decimal rate, DateOnly? now = null) =>
         f.Budget.SetKnownTax(f.Payslip.Id, month, Rand(tax), Rand(taxable), rate, null, now ?? January);
 

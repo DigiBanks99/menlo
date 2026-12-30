@@ -27,13 +27,13 @@ public sealed class FoldedLineBase
     /// Gets the line's December baseline in the year it came from, with its dated and yearly changes applied and none of
     /// the folded conditional changes. <see langword="null"/> for an event line, which has no baseline.
     /// </summary>
-    public Money? UnfoldedBaseline { get; }
+    public Money? UnfoldedBaseline { get; private set; }
 
     /// <summary>
     /// Gets the January baseline year copy worked out, with the folded conditional changes applied and before any rise by
     /// inflation. <see langword="null"/> for an event line, which has no baseline.
     /// </summary>
-    public Money? FoldedBaseline { get; }
+    public Money? FoldedBaseline { get; private set; }
 
     /// <summary>
     /// Gets whether the line followed inflation at year copy. Its January baseline then keeps its
@@ -70,6 +70,15 @@ public sealed class FoldedLineBase
     /// Gets each rental unit's share year copy wrote, with the folded triggers, a unit with none at 0.
     /// </summary>
     public IReadOnlyDictionary<RentalUnitId, decimal> FoldedRentalShares => _rentalShares.ToDictionary(s => s.RentalUnitId, s => s.FoldedPercent);
+
+    /// <summary>
+    /// Replaces the baselines, when a corrected inflation moved the one the line came from.
+    /// </summary>
+    internal void StartFrom(Money unfoldedBaseline, Money foldedBaseline)
+    {
+        UnfoldedBaseline = unfoldedBaseline;
+        FoldedBaseline = foldedBaseline;
+    }
 
     internal void Add(FoldedBasePayer payer) => _payers.Add(payer);
 

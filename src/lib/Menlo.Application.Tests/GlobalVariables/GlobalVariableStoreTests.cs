@@ -91,7 +91,7 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
     [Test]
     public async Task AValueIsStoredAsItsKindAndItsJsonWithWhoAddedIt()
     {
-        GlobalVariableValueId id = (await AddAsync(Interest(10.25m), June)).Value;
+        GlobalVariableValueId id = (await AddAsync(Interest(10.25m), June)).Value.Id;
 
         string stored = await WithAsync<MenloDbContext, string>(context => context.Database
             .SqlQuery<string>($"""SELECT kind || ' ' || value::text AS "Value" FROM shared.global_variable_values WHERE id = {id.Value}""")
@@ -109,7 +109,7 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
     {
         await AddAsync(Interest(10.50m), January);
 
-        Result<GlobalVariableValueId, GlobalVariableError> second = await AddAsync(Interest(9m), January);
+        Result<GlobalVariableSaved, GlobalVariableError> second = await AddAsync(Interest(9m), January);
 
         ItShouldSayThatTheDateIsTaken(second);
         (await GetAsync<InterestRate>(January))!.Value.ShouldBe(Interest(10.50m));
@@ -128,7 +128,7 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
             transaction);
         await insert.ExecuteNonQueryAsync(Cancellation);
 
-        Task<Result<GlobalVariableValueId, GlobalVariableError>> second = AddAsync(Interest(9m), January);
+        Task<Result<GlobalVariableSaved, GlobalVariableError>> second = AddAsync(Interest(9m), January);
         await UntilASaveWaitsAsync();
         await transaction.CommitAsync(Cancellation);
 
@@ -139,8 +139,8 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
     [Test]
     public async Task TheHistoryHasEveryValueOfTheVariableTheLatestDateFirst()
     {
-        GlobalVariableValueId january = (await AddAsync(Interest(10.50m), January)).Value;
-        GlobalVariableValueId june = (await AddAsync(Interest(10.25m), June)).Value;
+        GlobalVariableValueId january = (await AddAsync(Interest(10.50m), January)).Value.Id;
+        GlobalVariableValueId june = (await AddAsync(Interest(10.25m), June)).Value.Id;
         await AddAsync(Inflation(4m), January);
 
         IReadOnlyList<GlobalVariableEntry> history = await HistoryAsync();
@@ -185,8 +185,8 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
         await AddAsync(Interest(10.50m), January);
         await AddAsync(Interest(10.25m), June);
 
-        UnitResult<GlobalVariableError> taken = await CorrectAsync((await HistoryAsync())[0], Interest(10.25m), January);
-        UnitResult<GlobalVariableError> free = await CorrectAsync((await HistoryAsync())[0], Interest(10.25m), June.AddMonths(1));
+        Result<GlobalVariableSaved, GlobalVariableError> taken = await CorrectAsync((await HistoryAsync())[0], Interest(10.25m), January);
+        Result<GlobalVariableSaved, GlobalVariableError> free = await CorrectAsync((await HistoryAsync())[0], Interest(10.25m), June.AddMonths(1));
 
         taken.Error.ShouldBeOfType<DateTakenError>().Message.ShouldBe("There is already a value from 1 January 2027. Choose another date.");
         free.IsSuccess.ShouldBeTrue();
@@ -247,7 +247,7 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
         await using NpgsqlCommand command = new(change, other, transaction);
         await command.ExecuteNonQueryAsync(Cancellation);
 
-        Task<UnitResult<GlobalVariableError>> mine = CorrectAsync(read, Interest(12m), January);
+        Task<Result<GlobalVariableSaved, GlobalVariableError>> mine = CorrectAsync(read, Interest(12m), January);
         await UntilASaveWaitsAsync();
         await transaction.CommitAsync(Cancellation);
 
@@ -299,14 +299,14 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
     private Task<IReadOnlyList<GlobalVariableEntry>> HistoryAsync(GlobalVariableKind kind = GlobalVariableKind.InterestRate) =>
         WithAsync<IGlobalVariables, IReadOnlyList<GlobalVariableEntry>>(variables => variables.HistoryAsync(kind, Cancellation));
 
-    private Task<UnitResult<GlobalVariableError>> CorrectAsync(GlobalVariableEntry entry, GlobalVariable value, DateOnly countsFrom) =>
-        WithAsync<IGlobalVariables, UnitResult<GlobalVariableError>>(variables =>
+    private Task<Result<GlobalVariableSaved, GlobalVariableError>> CorrectAsync(GlobalVariableEntry entry, GlobalVariable value, DateOnly countsFrom) =>
+        WithAsync<IGlobalVariables, Result<GlobalVariableSaved, GlobalVariableError>>(variables =>
             variables.CorrectAsync(entry.Id, entry.Version, value, countsFrom, Cancellation));
 
-    private Task<UnitResult<GlobalVariableError>> RemoveAsync(GlobalVariableEntry entry) =>
-        WithAsync<IGlobalVariables, UnitResult<GlobalVariableError>>(variables => variables.RemoveAsync(entry.Id, entry.Version, Cancellation));
+    private Task<Result<GlobalVariableSaved, GlobalVariableError>> RemoveAsync(GlobalVariableEntry entry) =>
+        WithAsync<IGlobalVariables, Result<GlobalVariableSaved, GlobalVariableError>>(variables => variables.RemoveAsync(entry.Id, entry.Version, Cancellation));
 
-    private static void ItShouldSayThatTheDateIsTaken(Result<GlobalVariableValueId, GlobalVariableError> added)
+    private static void ItShouldSayThatTheDateIsTaken(Result<GlobalVariableSaved, GlobalVariableError> added)
     {
         DateTakenError error = added.Error.ShouldBeOfType<DateTakenError>();
         error.Kind.ShouldBe(GlobalVariableKind.InterestRate);
@@ -324,8 +324,8 @@ public sealed class GlobalVariableStoreTests(PersistenceFixture fixture)
         }
     }
 
-    private Task<Result<GlobalVariableValueId, GlobalVariableError>> AddAsync(GlobalVariable value, DateOnly countsFrom) =>
-        WithAsync<IGlobalVariables, Result<GlobalVariableValueId, GlobalVariableError>>(variables => variables.AddAsync(value, countsFrom, Cancellation));
+    private Task<Result<GlobalVariableSaved, GlobalVariableError>> AddAsync(GlobalVariable value, DateOnly countsFrom) =>
+        WithAsync<IGlobalVariables, Result<GlobalVariableSaved, GlobalVariableError>>(variables => variables.AddAsync(value, countsFrom, Cancellation));
 
     private Task<Dated<T>?> GetAsync<T>(DateOnly? on = null) where T : IGlobalVariable =>
         WithAsync<IGlobalVariables, Dated<T>?>(variables => variables.GetAsync<T>(on, Cancellation));

@@ -41,7 +41,12 @@ public sealed class InflationRise
     /// </summary>
     /// <param name="from">The amount before the rise. It is rounded to the cent first, as it is stored.</param>
     /// <param name="percent">The inflation, or <see langword="null"/> when there is no figure.</param>
-    internal static InflationRise Of(Money from, decimal? percent) => new(percent, ToTheCent(from.Amount, from.Currency));
+    internal static InflationRise Of(Money from, decimal? percent) => new(percent, ToTheCent(from));
+
+    /// <summary>
+    /// Rounds an amount to the cent, as it is stored.
+    /// </summary>
+    internal static Money ToTheCent(Money amount) => ToTheCent(amount.Amount, amount.Currency);
 
     private static Money ToTheCent(decimal amount, string currency) =>
         Money.Create(Math.Round(amount, Cents, MidpointRounding.AwayFromZero), currency).Value;

@@ -54,6 +54,12 @@ public sealed class ValueChangedError()
     : GlobalVariableError("GlobalVariable.ValueChanged", "Someone else changed this value. Nothing of yours was saved.");
 
 /// <summary>
+/// Error indicating someone else changed a budget that the value changes, at the same time.
+/// </summary>
+public sealed class PlanChangedError()
+    : GlobalVariableError("GlobalVariable.PlanChanged", "Someone else changed the budget at the same time. Nothing was saved. Try again.");
+
+/// <summary>
 /// Error indicating the value doesn't exist, or doesn't any more.
 /// </summary>
 /// <param name="id">The value's ID.</param>

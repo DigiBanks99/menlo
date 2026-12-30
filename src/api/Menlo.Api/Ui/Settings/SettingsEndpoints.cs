@@ -81,7 +81,7 @@ internal static class SettingsEndpoints
             return Render.Invalid<GlobalVariableForm>(form);
         }
 
-        Result<GlobalVariableValueId, GlobalVariableError> added = await globalVariables.AddAsync(value, date, cancellationToken);
+        Result<GlobalVariableSaved, GlobalVariableError> added = await globalVariables.AddAsync(value, date, cancellationToken);
         if (added.IsFailure)
         {
             return Refused(form, added.Error);
@@ -90,6 +90,7 @@ internal static class SettingsEndpoints
         return Changed(
             context,
             $"{Titled(value)} saved, from {GlobalVariablePresentation.Date(date)}.",
+            added.Value,
             await variables.SectionAsync(OpenHistory(context.Request), canEdit: true, focus: null, cancellationToken));
     }
 
@@ -136,7 +137,7 @@ internal static class SettingsEndpoints
             return Render.Invalid<GlobalVariableForm>(form);
         }
 
-        UnitResult<GlobalVariableError> corrected = await globalVariables.CorrectAsync(valueId, form.Version ?? 0, value, date, cancellationToken);
+        Result<GlobalVariableSaved, GlobalVariableError> corrected = await globalVariables.CorrectAsync(valueId, form.Version ?? 0, value, date, cancellationToken);
         if (corrected.IsFailure)
         {
             return corrected.Error switch
@@ -150,6 +151,7 @@ internal static class SettingsEndpoints
         return Changed(
             context,
             $"{form.Name} corrected{(GlobalVariablePresentation.Figure(value) is { } figure ? $": {figure}" : ",")} from {GlobalVariablePresentation.Date(date)}.",
+            corrected.Value,
             await variables.SectionAsync(GlobalVariableUi.Of(value), canEdit: true, focus: null, cancellationToken));
 
         // The form starts again from what the other person saved
@@ -180,18 +182,23 @@ internal static class SettingsEndpoints
             return Gone(context);
         }
 
-        UnitResult<GlobalVariableError> removed = await globalVariables.RemoveAsync(valueId, version ?? 0, cancellationToken);
+        Result<GlobalVariableSaved, GlobalVariableError> removed = await globalVariables.RemoveAsync(valueId, version ?? 0, cancellationToken);
         if (removed.IsFailure)
         {
-            return removed.Error is ValueNotFoundError
-                ? Gone(context)
-                : Render.Invalid<GlobalVariableRemove>(GlobalVariableRemoveModel.For(entry, history, $"{removed.Error.Message} This is the value now."));
+            return removed.Error switch
+            {
+                ValueNotFoundError => Gone(context),
+                ValueChangedError changed => Render.Invalid<GlobalVariableRemove>(
+                    GlobalVariableRemoveModel.For(entry, history, $"{changed.Message} This is the value now.")),
+                _ => Render.Invalid<GlobalVariableRemove>(GlobalVariableRemoveModel.For(entry, history, removed.Error.Message))
+            };
         }
 
         GlobalVariableUi variable = GlobalVariableUi.Of(entry.Value);
         return Changed(
             context,
             $"{Titled(entry.Value)} removed.",
+            removed.Value,
             await variables.SectionAsync(variable, canEdit: true, focus: variable, cancellationToken));
     }
 
@@ -216,9 +223,9 @@ internal static class SettingsEndpoints
         return Render.Invalid<GlobalVariableForm>(form);
     }
 
-    private static IResult Changed(HttpContext context, string message, GlobalVariablesModel section)
+    private static IResult Changed(HttpContext context, string message, GlobalVariableSaved saved, GlobalVariablesModel section)
     {
-        new HxResponse().Toast(message).ClosePanel().SwapInto(GlobalVariablesModel.Selector).Apply(context.Response);
+        new HxResponse().Toast(string.Join(' ', [message, .. saved.Messages])).ClosePanel().SwapInto(GlobalVariablesModel.Selector).Apply(context.Response);
         return Render.Fragment<GlobalVariablesSection>(section);
     }
 

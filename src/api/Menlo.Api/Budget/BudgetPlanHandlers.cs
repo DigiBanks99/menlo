@@ -1301,19 +1301,37 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                 ConditionalDtos(line.ConditionalChanges, line.Id, triggerMonths),
                 TriggeredPayersDtos(line.TriggeredPayerChanges, line.Id, triggerMonths),
                 TriggeredSharesDtos(line.TriggeredRentalShares, line.Id, triggerMonths)),
-            Inflation: new LineInflationDto(budget.CanFollowInflation(line), line.FollowsInflation, RiseDtos(line)),
+            Inflation: new LineInflationDto(budget.CanFollowInflation(line), line.FollowsInflation, RiseDtos(line, triggerMonths)),
             HomeLoan: budget.HomeLoan?.KindOf(line.Id),
             FollowsKnownTax: budget.FollowsKnownTax(line.Id));
     }
 
-    private static IReadOnlyList<LineRiseDto> RiseDtos(Line line) =>
+    // A corrected inflation leaves the frozen months as they were planned, so a rise shows from the first month planned at it,
+    // and not at all when no month is
+    private static IReadOnlyList<LineRiseDto> RiseDtos(Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths) =>
     [
-        .. line.Changes.Select(change => (change.Month, change.Amount, change.Rise))
-            .Concat(line.EventAmounts.Select(planned => (planned.Month, planned.Amount, planned.Rise)))
-            .Where(x => x.Rise?.Percent is not null)
+        .. line.Changes.Select(change => (Month: FirstMonthOf(change, line, triggerMonths), change.Amount, change.Rise))
+            .Concat(line.EventAmounts.Select(planned => (
+                Month: line.PlannedAmounts.FirstOrDefault(p => p.Month == planned.Month && p.CalculatedAmount == planned.Amount)?.Month,
+                planned.Amount,
+                planned.Rise)))
+            .Where(x => x.Month is not null && x.Rise?.Percent is not null)
             .OrderBy(x => x.Month)
-            .Select(x => new LineRiseDto(x.Month, x.Amount.Amount, x.Rise!.From.Amount, x.Rise.Percent!.Value))
+            .Select(x => new LineRiseDto(x.Month!.Value, x.Amount.Amount, x.Rise!.From.Amount, x.Rise.Percent!.Value))
     ];
+
+    private static int? FirstMonthOf(DatedChange change, Line line, IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        int next = line.Changes.Where(other => other.Month > change.Month).Select(other => other.Month).DefaultIfEmpty(PlanCalculator.MonthsInYear + 1).Min();
+        return Enumerable.Range(change.Month, next - change.Month)
+            .Cast<int?>()
+            .FirstOrDefault(month => line.PlannedAmounts.FirstOrDefault(p => p.Month == month) is { } planned
+                && planned.CalculatedAmount.Amount == Math.Round(
+                    PlanCalculator.BaselineFor(
+                        line.Changes, line.YearlyChanges, line.ConditionalChanges, triggerMonths, line.SeasonalVariations, planned.Month).Amount,
+                    2,
+                    MidpointRounding.AwayFromZero));
+    }
 
     private static IReadOnlyList<YearlyChangeDto> YearlyDtos(IEnumerable<YearlyChange> changes, LineId lineId) =>
         [.. changes.OrderBy(y => y.FromMonth).Select(y => ToDto(y, lineId, []))];

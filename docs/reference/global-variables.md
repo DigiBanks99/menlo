@@ -8,7 +8,7 @@ A global variable is a figure from outside the household that any feature can us
 | **Inflation rate** | `InflationRate` | The percentage prices went up by in a year |
 | **Salary increase** | `SalaryIncrease` | For each member, the months in which their salary goes up, each with its percentage |
 
-Year copy raises the budget lines that [follow inflation](../explanations/budget-domain.md#lines-that-follow-inflation) by the inflation rate.
+Year copy raises the budget lines that [follow inflation](../explanations/budget-domain.md#lines-that-follow-inflation) by the inflation rate, and plans them again when it changes.
 
 A household member enters them in Settings. To add another variable, see [Add a global variable](../guides/global-variables-howto.md).
 
@@ -34,13 +34,13 @@ decimal? inJuly = salary?.Value.For(member, 7);
 
 `For` gives the percentage, or `null` when the member has no increase in that month. `Increases` lists them all. The months come back every year until a new value starts. An increase in a month before the value's own date isn't part of it, so ask for each month with a date in that month.
 
-What a value means is decided by the feature that asks. Adding, correcting or removing a value changes nothing else: no budget is worked out again.
+What a value means is decided by the feature that asks. A feature that keeps what it works out is [told when a value changes](#when-a-value-changes).
 
 ## Adding a value
 
 ```csharp
 Result<InterestRate, GlobalVariableError> rate = InterestRate.Create(10.25m);
-Result<GlobalVariableValueId, GlobalVariableError> added = await variables.AddAsync(rate.Value, new DateOnly(2027, 6, 1), cancellationToken);
+Result<GlobalVariableSaved, GlobalVariableError> added = await variables.AddAsync(rate.Value, new DateOnly(2027, 6, 1), cancellationToken);
 ```
 
 | Rule | Error |
@@ -58,8 +58,8 @@ The date may be in the past or the future.
 
 ```csharp
 IReadOnlyList<GlobalVariableEntry> history = await variables.HistoryAsync(GlobalVariableKind.InterestRate, cancellationToken);
-UnitResult<GlobalVariableError> corrected = await variables.CorrectAsync(history[0].Id, history[0].Version, rate.Value, new DateOnly(2027, 7, 1), cancellationToken);
-UnitResult<GlobalVariableError> removed = await variables.RemoveAsync(history[0].Id, history[0].Version, cancellationToken);
+Result<GlobalVariableSaved, GlobalVariableError> corrected = await variables.CorrectAsync(history[0].Id, history[0].Version, rate.Value, new DateOnly(2027, 7, 1), cancellationToken);
+Result<GlobalVariableSaved, GlobalVariableError> removed = await variables.RemoveAsync(history[0].Id, history[0].Version, cancellationToken);
 ```
 
 `HistoryAsync` gives every value of a variable, the latest date first, with who changed it last and when. A correction changes the value, its date or both, by the rules of a new one; the variable it belongs to stays the same. A removed value is deleted for good, and the value before it counts again from that date.
@@ -73,6 +73,22 @@ Both take the version of the value that was read. It is the row's `xmin`, which 
 
 In both cases nothing is saved.
 
+## When a value changes
+
+A feature that keeps what it works out from a variable implements `IGlobalVariableObserver`:
+
+```csharp
+Task<IReadOnlyList<string>> BeforeSavingAsync(GlobalVariableChange change, CancellationToken cancellationToken);
+```
+
+`AddAsync`, `CorrectAsync` and `RemoveAsync` call every observer after their own checks and before they save. `GlobalVariableChange` has the variable, and answers for any date with the value that counted `Before` the change and the one that counts `After` it.
+
+- **One save.** What an observer changes is saved with the value, or neither is. An observer that throws stops the value from being saved.
+- **A message.** An observer answers with a sentence for each result that changed. They are in `GlobalVariableSaved.Messages`, and Settings shows them in the toast after its own.
+- **A budget that someone else changed at the same time** gives `PlanChangedError`. Nothing is saved, and the form keeps what was typed.
+
+`InflationObserver` plans the budget lines that [follow inflation](../explanations/budget-domain.md#lines-that-follow-inflation) again.
+
 ## How values are kept
 
 ```mermaid
@@ -80,9 +96,12 @@ sequenceDiagram
   participant P as Settings page
   participant G as IGlobalVariables
   participant D as shared.global_variable_values
+  participant O as Observers
   participant F as Another feature
   P->>G: AddAsync(InterestRate 10.25, 1 June)
-  G->>D: save kind, date and JSON
+  G->>O: BeforeSavingAsync
+  O-->>G: sentences for the person
+  G->>D: save kind, date and JSON, with what the observers changed
   F->>G: GetAsync of InterestRate on 15 August
   G->>D: latest row on or before 15 August
   D-->>G: 1 June, JSON

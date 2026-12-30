@@ -604,6 +604,96 @@ public sealed class Line : IEntity<LineId>, IAuditable
             rises.Aggregate(none, (total, rise) => total.Add(rise.Raised).Value));
     }
 
+    /// <summary>
+    /// What next year's copy of the line starts from, as the line is now, or <see langword="null"/> when no amount of the
+    /// line was raised by inflation.
+    /// </summary>
+    /// <param name="triggerMonths">The month each of the budget's triggers is expected in.</param>
+    internal RaisedLine? AsRaised(IReadOnlyDictionary<TriggerId, int> triggerMonths)
+    {
+        Dictionary<int, Money> events = _eventAmounts.Where(e => e.Rise is not null).ToDictionary(e => e.Month, e => e.Amount);
+        DatedChange? january = _changes.Find(change => change.Rise is not null);
+
+        return january is null && events.Count == 0
+            ? null
+            : new RaisedLine(
+                january?.Amount,
+                january is null
+                    ? null
+                    : InflationRise.ToTheCent(PlanCalculator.BaselineFor(_changes, _yearlyChanges, [], triggerMonths, PlanCalculator.MonthsInYear)),
+                events);
+    }
+
+    /// <summary>
+    /// Raises what year copy raised by another percentage, from the amounts before the rise. Only the budget calls this.
+    /// </summary>
+    /// <param name="percent">The inflation, or <see langword="null"/> when there is no figure.</param>
+    /// <returns>Whether anything was raised again.</returns>
+    internal bool RaiseAgain(decimal? percent)
+    {
+        int raised = _changes.Count(change => change.RaiseAgain(percent)) + _eventAmounts.Count(e => e.RaiseAgain(percent));
+        return raised > 0;
+    }
+
+    /// <summary>
+    /// Starts the line again from what the line it was copied from now gives, after a correction there. It only moves an
+    /// amount that year copy raised, and that came from the rise corrected there: what a household typed in either year
+    /// stays. Only the budget calls this.
+    /// </summary>
+    /// <param name="before">What the line it was copied from gave before the correction.</param>
+    /// <param name="after">What it gives now.</param>
+    /// <param name="foldedMonths">The month of each folded trigger of this line's budget.</param>
+    /// <returns>Whether anything moved.</returns>
+    internal bool StartAgainFrom(RaisedLine before, RaisedLine after, IReadOnlyDictionary<FoldedTriggerId, int> foldedMonths)
+    {
+        bool moved = false;
+        foreach (EventAmount planned in _eventAmounts)
+        {
+            if (before.Events.TryGetValue(planned.Month, out Money was)
+                && planned.Rise?.From == was
+                && after.Events[planned.Month] is var now
+                && now != was)
+            {
+                planned.StartFrom(now);
+                moved = true;
+            }
+        }
+
+        if (_changes.Find(change => change.Rise is not null) is not { Rise: { } rise } january)
+        {
+            return moved;
+        }
+
+        // The December it was copied from, or January's amount when something else has changed that December since
+        Money start = InflationRise.ToTheCent(FoldedBase?.UnfoldedBaseline ?? rise.From);
+        Money? corrected = start == before.December ? after.December
+            : start == before.January ? after.January
+            : null;
+        if (corrected is not { } unfolded || unfolded == start)
+        {
+            return moved;
+        }
+
+        // The triggers folded in at year copy are applied to it again
+        Money from = unfolded;
+        if (FoldedBase is { FoldedBaseline: { } folded } folding)
+        {
+            if (rise.From != folded)
+            {
+                return moved;
+            }
+
+            from = InflationRise.ToTheCent(BaselineWith(
+                unfolded,
+                [.. _foldedEffects.Where(e => foldedMonths.ContainsKey(e.FoldedTriggerId))],
+                foldedMonths));
+            folding.StartFrom(unfolded, from);
+        }
+
+        january.StartFrom(from);
+        return true;
+    }
+
     // Remembers what each trigger folded into this copy did on the line, and what the line started from with and without
     // them, so the folding can be undone exactly. A line no folded trigger touched records nothing. An event line has no
     // baseline, conditional changes or rental shares in next year: only who pays carries

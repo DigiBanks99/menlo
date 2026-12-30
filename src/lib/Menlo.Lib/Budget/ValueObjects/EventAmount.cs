@@ -52,4 +52,34 @@ public sealed class EventAmount
         Amount = amount;
         Rise = null;
     }
+
+    /// <summary>
+    /// Raises the amount again by another percentage, from the amount before the rise. An amount without a rise stays.
+    /// </summary>
+    /// <param name="percent">The inflation, or <see langword="null"/> when there is no figure.</param>
+    /// <returns>Whether the percentage is another one.</returns>
+    internal bool RaiseAgain(decimal? percent)
+    {
+        if (Rise is not { } rise || rise.Percent == percent)
+        {
+            return false;
+        }
+
+        Rise = InflationRise.Of(rise.From, percent);
+        Amount = Rise.Raised;
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces the amount year copy raised with another starting point, raised by the same percentage. An amount without a
+    /// rise stays.
+    /// </summary>
+    internal void StartFrom(Money amount)
+    {
+        if (Rise is { } rise)
+        {
+            Rise = InflationRise.Of(amount, rise.Percent);
+            Amount = Rise.Raised;
+        }
+    }
 }

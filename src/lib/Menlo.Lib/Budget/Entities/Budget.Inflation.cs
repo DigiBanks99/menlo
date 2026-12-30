@@ -7,7 +7,8 @@ using Menlo.Lib.Common.ValueObjects;
 namespace Menlo.Lib.Budget.Entities;
 
 /// <summary>
-/// The budget's lines that follow inflation: year copy raises them in January.
+/// The budget's lines that follow inflation: year copy raises them in January, and they are planned again when the
+/// inflation of that January changes.
 /// </summary>
 public sealed partial class Budget
 {
@@ -57,6 +58,76 @@ public sealed partial class Budget
         HashSet<TriggerId> happened = [.. _triggers.Where(t => t.State == TriggerState.Realized).Select(t => t.Id)];
 
         return [.. _lines.Where(CanFollowInflation).Select(line => line.PreviewInflation(inflation, happened, TriggerMonths))];
+    }
+
+    /// <summary>
+    /// Gives the lines raised at year copy another percentage, or none, from the amount before the rise, and plans the open
+    /// months again with the lines that follow them. A line that followed inflation then is raised, whether or not there
+    /// was a figure or it still follows. A frozen month, a typed amount and an override stay. Nothing changes in a year
+    /// that is over.
+    /// </summary>
+    /// <param name="percent">The inflation that counts on 1 January of this budget's year, or <see langword="null"/> when
+    /// there is no figure.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="yearBefore">What the same correction did to the budget this one was copied from. The lines raised in
+    /// both start again from what that one now ends its year with.</param>
+    /// <returns>What changed in the plan.</returns>
+    public AppliedInflation ApplyInflation(decimal? percent, DateOnly currentMonth, AppliedInflation? yearBefore = null)
+    {
+        if (BudgetCalendar.FirstOpenMonth(Year, currentMonth) > PlanCalculator.MonthsInYear)
+        {
+            return new AppliedInflation(Year, 0, Money.Zero(PlanCalculator.Currency), []);
+        }
+
+        IReadOnlyDictionary<TriggerId, int> triggerMonths = TriggerMonths;
+        Dictionary<FoldedTriggerId, int> foldedMonths = _foldedTriggers.ToDictionary(f => f.Id, f => f.ExpectedMonth);
+        Dictionary<LineId, CorrectedLine> corrected = yearBefore?.Lines.ToDictionary(line => line.LineId) ?? [];
+        Dictionary<LineId, Dictionary<int, Money>> planned = _lines.ToDictionary(
+            line => line.Id,
+            line => line.PlannedAmounts.ToDictionary(p => p.Month, p => p.Amount));
+
+        List<CorrectedLine> lines = [];
+        foreach (Line line in _lines)
+        {
+            if (line.AsRaised(triggerMonths) is not { } before)
+            {
+                continue;
+            }
+
+            bool moved = line.CopiedFromLineId is { } source
+                && corrected.TryGetValue(source, out CorrectedLine? from)
+                && line.StartAgainFrom(from.Before, from.After, foldedMonths);
+            if (line.RaiseAgain(percent) || moved)
+            {
+                lines.Add(new CorrectedLine(line.Id, before, line.AsRaised(triggerMonths)!));
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return new AppliedInflation(Year, 0, Money.Zero(PlanCalculator.Currency), []);
+        }
+
+        foreach (LineId lineId in Graph().FollowersInOrder(WithHomeLoanLines([.. lines.Select(line => line.LineId)]), includeRoots: true))
+        {
+            ReplanOne(_lines.Find(l => l.Id == lineId)!, currentMonth);
+        }
+
+        AddDomainEvent(new InflationAppliedEvent(Id, percent, [.. lines.Select(line => line.LineId)]));
+
+        List<(Line Line, decimal Difference)> changed =
+        [
+            .. _lines
+                .Where(line => line.PlannedAmounts.Any(p => p.Amount != planned[line.Id].GetValueOrDefault(p.Month)))
+                .Select(line => (line, line.PlannedAmounts.Sum(p => p.Amount.Amount) - planned[line.Id].Values.Sum(amount => amount.Amount)))
+        ];
+
+        // A payslip counts by its net pay, as in the budget's totals
+        decimal difference = changed
+            .Where(line => line.Line.PayslipId is null)
+            .Sum(line => line.Line.Direction == LineDirection.Expense ? line.Difference : -line.Difference);
+
+        return new AppliedInflation(Year, changed.Count, Money.Create(difference, PlanCalculator.Currency).Value, lines);
     }
 
     private void SetFollowsInflation(Line line, bool follows)
