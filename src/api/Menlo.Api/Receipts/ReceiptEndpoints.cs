@@ -69,7 +69,7 @@ public static class ReceiptEndpoints
         receipts
             .MapPost("/{id:guid}/payment", SaveAsPayment)
             .WithName("SaveReceiptAsPayment")
-            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
+            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, keeps its items as a purchase, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
             .Produces<PaymentDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

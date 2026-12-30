@@ -9,6 +9,7 @@ using Menlo.Api.Features;
 using Menlo.Api.ForwardedHeaders;
 using Menlo.Api.Mcp;
 using Menlo.Api.OpenApi;
+using Menlo.Api.Purchases;
 using Menlo.Api.Receipts;
 using Menlo.Api.Statements;
 using Menlo.Api.Ui;
@@ -33,6 +34,7 @@ builder
     .AddMenloOpenApi()
     .AddMenloBudget()
     .AddMenloReceipts()
+    .AddMenloPurchases()
     .AddMenloStatements()
     .AddMenloRentalUnits()
     .AddMenloApplication();
@@ -83,6 +85,9 @@ apiGroup.MapRentalUnitEndpoints();
 // Receipt endpoints
 apiGroup.MapReceiptEndpoints();
 apiGroup.MapReceiptEvents();
+
+// Purchase endpoints
+apiGroup.MapPurchaseEndpoints();
 
 // Add simple AI health check endpoint
 apiGroup

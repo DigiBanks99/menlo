@@ -102,6 +102,7 @@ public sealed record PaymentSplitDto(Guid Id, Guid? LineId, Guid? CategoryId, de
 /// <param name="IsUnsorted">Whether the split is on a category because no line fits yet.</param>
 /// <param name="IsNothingThisMonth">Whether the payment says nothing was paid on the line in the month.</param>
 /// <param name="SplitId">The split's ID, which sorting an unsorted split names.</param>
+/// <param name="Purchase">What was bought with the whole payment, or <see langword="null"/> when its items aren't known.</param>
 public sealed record MonthPaymentDto(
     Guid PaymentId,
     DateOnly Date,
@@ -113,7 +114,15 @@ public sealed record MonthPaymentDto(
     decimal PaymentAmount,
     bool IsUnsorted,
     bool IsNothingThisMonth,
-    Guid SplitId);
+    Guid SplitId,
+    PaymentPurchaseDto? Purchase);
+
+/// <summary>
+/// How much was bought with a payment.
+/// </summary>
+/// <param name="Id">The purchase's ID.</param>
+/// <param name="Items">How many items it has.</param>
+public sealed record PaymentPurchaseDto(Guid Id, int Items);
 
 /// <summary>
 /// What the payment form fills in.

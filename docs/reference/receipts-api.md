@@ -19,7 +19,7 @@ A receipt is 1 to 3 photos of a payment, such as a till slip, that the agent rea
 | `GET /api/budgets/{year}/receipts/{id}`          | Gets one receipt: the list's fields, plus `attempts` and `reading`, what was read (`null` until read).  |
 | `GET /api/budgets/{year}/receipts/{id}/photos/{n}` | Gets photo `n`, counting from 1, as `image/jpeg`. `404` if there is no such photo.                     |
 | `GET /api/budgets/{year}/receipts/{id}/check`    | Checks a receipt that has been read: the filled-in payment, the fields it couldn't read and the rule messages (see [Checking a receipt](#checking-a-receipt)). |
-| `POST /api/budgets/{year}/receipts/{id}/payment` | Saves the checked payment and deletes the receipt and its photos. Returns `201` with the payment (see [Saving a receipt as a payment](#saving-a-receipt-as-a-payment)). |
+| `POST /api/budgets/{year}/receipts/{id}/payment` | Saves the checked payment, keeps the items as a purchase, and deletes the receipt and its photos. Returns `201` with the payment (see [Saving a receipt as a payment](#saving-a-receipt-as-a-payment)). |
 | `DELETE /api/budgets/{year}/receipts/{id}`       | Discards the receipt, photos and all. Returns `204`.                                                     |
 | `GET /api/receipts/events`                       | Streams receipt changes as server-sent events (see [The events stream](#the-events-stream)).             |
 
@@ -49,10 +49,10 @@ The month is counted from the day the photo was taken by Africa/Johannesburg tim
 
 ## Saving a receipt as a payment
 
-`POST /api/budgets/{year}/receipts/{id}/payment` takes the payment as the member checked it, in the body of `POST /api/budgets/{year}/payments` (`RecordPaymentRequest`: `kind`, `date`, `amount`, `memberId`, `note`, `splits` of `lineId`, `categoryId` and `amount`, and `saveAnyway`), and records it through `PaymentHandlers.RecordAsync`, the handler a typed payment uses, so it follows every rule of a typed payment, the duplicate warning included. The line isn't matched from the note: that match only fills in the form of a typed payment. The payment and the deletion of the receipt, photos and all, are saved together.
+`POST /api/budgets/{year}/receipts/{id}/payment` takes the payment as the member checked it, in the body of `POST /api/budgets/{year}/payments` (`RecordPaymentRequest`: `kind`, `date`, `amount`, `memberId`, `note`, `splits` of `lineId`, `categoryId` and `amount`, and `saveAnyway`), and records it through `PaymentHandlers.RecordAsync`, the handler a typed payment uses, so it follows every rule of a typed payment, the duplicate warning included. The line isn't matched from the note: that match only fills in the form of a typed payment. The items that were read are kept as a [purchase](purchases.md). The payment, the purchase and the deletion of the receipt, photos and all, are saved together.
 
-- `201` with the payment and its URL in `Location`; the receipt is gone.
-- `400` and `409` as for recording a payment (a possible duplicate is a `409` with the matching payment, unless `saveAnyway` is set). The receipt stays.
+- `201` with the payment and its URL in `Location`; the receipt and its photos are gone. When no item was read, there is no purchase.
+- `400` and `409` as for recording a payment (a possible duplicate is a `409` with the matching payment, unless `saveAnyway` is set). The receipt stays, and there is no purchase.
 - `404` when the year has no such receipt; `409` with `code` `Receipt.InvalidStatus` when it is still Waiting or Reading.
 
 ## Sending a receipt
@@ -141,4 +141,4 @@ Each ReadyToCheck or CouldntRead row in the receipts list (and in the rail) has 
 
 ## Storage
 
-Receipts are in `financial.receipts`, with what was read as JSONB, and photos are `bytea` rows in `financial.receipt_photos`, keyed by receipt and position. Receipts are deleted, not soft-deleted, so their photos go with them (see [Persistence](persistence.md)).
+Receipts are in `financial.receipts`, with what was read as JSONB, and photos are `bytea` rows in `financial.receipt_photos`, keyed by receipt and position. Receipts are deleted, not soft-deleted, so their photos go with them (see [Persistence](persistence.md)). The items of a saved receipt are in the `purchases` schema (see [Purchases](purchases.md#storage)).

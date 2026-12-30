@@ -45,6 +45,9 @@ internal static class BudgetLinks
     /// <summary>The id of a payslip's row.</summary>
     public static string PayslipRow(Guid id) => $"payslip-{id}";
 
+    /// <summary>The id of a payment's row, for the split of it that the row shows.</summary>
+    public static string PaymentRow(Guid splitId) => $"payment-{splitId}";
+
     private static BudgetQuery Opened(int year, IReadOnlyList<Guid> categories) =>
         new(year, Open: string.Join(',', categories.Select(id => id.ToString())));
 }

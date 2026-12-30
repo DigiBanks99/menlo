@@ -4,8 +4,16 @@ using Menlo.Api.Receipts.Photos;
 using Menlo.Application.Auth;
 using Menlo.Application.Receipts;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Purchases;
+using Menlo.Lib.Purchases.Entities;
+using Menlo.Lib.Purchases.Enums;
+using Menlo.Lib.Purchases.Errors;
+using Menlo.Lib.Purchases.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Lib.Receipts.Enums;
 using Menlo.Lib.Receipts.Errors;
@@ -23,7 +31,8 @@ public sealed class ReceiptHandlers(
     CurrentUser currentUser,
     TimeProvider timeProvider,
     ReceiptEvents events,
-    PaymentHandlers payments)
+    PaymentHandlers payments,
+    IPurchases purchases)
 {
     /// <summary>
     /// Sends a receipt of 1 to 3 photos for the year. Each photo is checked to be an image and kept as a JPEG, and the
@@ -186,8 +195,9 @@ public sealed class ReceiptHandlers(
 
     /// <summary>
     /// Saves a checked receipt as a payment, through the same handler as a typed payment and so by all its rules, the
-    /// duplicate warning included, then deletes the receipt and its photos. The payment and the deletion are saved
-    /// together: when the payment is refused, the receipt stays. The payment's line isn't matched from its note.
+    /// duplicate warning included, keeps its items as a purchase, then deletes the receipt and its photos. The payment, the
+    /// purchase and the deletion are saved together: when the payment is refused, the receipt stays. The payment's line
+    /// isn't matched from its note.
     /// </summary>
     /// <param name="year">The budget year the receipt belongs to.</param>
     /// <param name="id">The receipt.</param>
@@ -220,10 +230,39 @@ public sealed class ReceiptHandlers(
             return recorded;
         }
 
+        if (PurchaseOf(receipt, recorded.Value) is { } bought)
+        {
+            Result<PurchaseId, PurchaseError> kept = purchases.Record(bought);
+            if (kept.IsFailure)
+            {
+                return kept.Error;
+            }
+        }
+
         receipts.Receipts.Remove(receipt);
         await receipts.SaveChangesAsync(cancellationToken);
         events.Changed();
         return recorded;
+    }
+
+    // The items that were read, with the shop, date and total as they were saved. Null when no item was read.
+    private static NewPurchase? PurchaseOf(Receipt receipt, PaymentDto payment)
+    {
+        ReceiptReading reading = receipt.Reading ?? ReceiptReading.Empty;
+        IReadOnlyList<LandedItem> items = LandedItem.Of(
+            reading,
+            [.. payment.Splits.Select(split => split.LineId is { } line ? new LineId(line) : (LineId?)null)]);
+
+        return items.Count == 0
+            ? null
+            : new NewPurchase(
+                new PaymentId(payment.Id),
+                PurchaseSource.Receipt,
+                string.IsNullOrWhiteSpace(reading.Merchant) ? payment.Note : reading.Merchant,
+                payment.Date,
+                payment.Kind == PaymentKind.Refund,
+                Money.Create(payment.Amount, Payment.Currency).Value,
+                [.. items.Select(landed => new NewPurchasedItem(landed.Item.Description, landed.Item.Amount, landed.LineId))]);
     }
 
     private static bool IsChecked(Receipt receipt) =>

@@ -1,0 +1,55 @@
+@*
+    A receipt as it was saved: the shop, the date, each item with its text, size and price, and the total paid. The items of
+    a refund are marked Returned. It only shows. Close goes back to where it was opened from.
+*@
+<AppPage Page="Page" Title="Receipt">
+    <MnlStack Gap="MnlGap.Lg" data-testid="purchase-receipt-page">
+        <MnlCluster Justify="MnlJustify.Between" Align="MnlAlign.End" StackOnMobile="true">
+            <MnlStack Gap="MnlGap.Xs">
+                <MnlEyebrow Tone="MnlTextTone.Subtle">Receipt</MnlEyebrow>
+                <MnlHeading Level="1" data-testid="purchase-receipt-shop">@Model.Shop</MnlHeading>
+                <MnlText Tone="MnlTextTone.Subtle" data-testid="purchase-receipt-date">@Model.Date</MnlText>
+            </MnlStack>
+            <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="purchase-receipt-close">Close</MnlButton>
+        </MnlCluster>
+
+        <MnlCard>
+            @foreach (PurchaseReceiptItemModel listed in Model.Items)
+            {
+                PurchaseReceiptItemModel item = listed;
+                <MnlListItem data-testid="purchase-receipt-item">
+                    <ChildContent>
+                        <MnlText Weight="MnlWeight.Semibold" data-testid="purchase-receipt-item-text">@item.Text</MnlText>
+                        @if (item.Size is { } size)
+                        {
+                            <MnlText Tone="MnlTextTone.Subtle" data-testid="purchase-receipt-item-size">@size</MnlText>
+                        }
+                    </ChildContent>
+                    <Trailing>
+                        @if (item.IsReturned)
+                        {
+                            <MnlBadge Size="MnlSize.Sm" data-testid="purchase-receipt-item-returned">Returned</MnlBadge>
+                        }
+                        <MnlText Numeric="true" data-testid="purchase-receipt-item-price">@item.Price</MnlText>
+                    </Trailing>
+                </MnlListItem>
+            }
+            <MnlListItem data-testid="purchase-receipt-total">
+                <ChildContent>
+                    <MnlText Weight="MnlWeight.Semibold">@Model.TotalLabel</MnlText>
+                </ChildContent>
+                <Trailing>
+                    <MnlText Weight="MnlWeight.Semibold" Numeric="true">@Model.Total</MnlText>
+                </Trailing>
+            </MnlListItem>
+        </MnlCard>
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PurchaseReceiptModel Model { get; set; } = null!;
+}

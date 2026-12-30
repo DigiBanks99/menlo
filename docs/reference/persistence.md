@@ -29,6 +29,7 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | `IUserContext`      | `Users`                                                             |
 | `IBudgetContext`    | `Budgets` (each loads with its categories and lines, which change only through it), `RentalUnits`, `BeneficiaryTags` |
 | `IReceiptContext`   | `Receipts`, `ReceiptPhotos`                                         |
+| `IPurchaseContext`  | `Purchases`, each loaded with its items. Features use [`IPurchases`](purchases.md) instead |
 | `IStatementContext` | `Statements` (a statement's rows are included when needed, and change only through it) |
 | `IGlobalVariableContext` | `GlobalVariableValues`, each with its own `xmin` token. Features use [`IGlobalVariables`](global-variables.md) instead |
 | `IInsightsContext` | `PutAwayInsights`, one row for a year and a story's key |
@@ -40,13 +41,14 @@ Each bounded context gets its own schema:
 - `shared`: users and [global variables](global-variables.md), shared by every context
 - `budget`: budgeting
 - `financial`: receipts and statements
+- `purchases`: what was bought with a payment
 - `insights`: the stories that were put away
 
 The tables, keys and indexes are in each context's entity configurations (`src/lib/Menlo.Application/<Context>/EntityConfigurations/`) and the migrations.
 
 ## Column conventions
 
-- **Money** is stored two ways. Budget money (payments, planned amounts, and the amounts and balances of statement rows) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
+- **Money** is stored two ways. Budget money (payments, planned amounts, the totals and prices of purchases, and the amounts and balances of statement rows) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
 - **Timestamps** are `DateTimeOffset` values in UTC.
 - **IDs** are `uuid`, through the value converters.
 

@@ -1,4 +1,5 @@
 using Menlo.Api.Budget;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -58,6 +59,9 @@ public sealed record BudgetPaymentsTarget(Guid Id, int Month, bool IsCategory = 
 /// <param name="ChangeUrl">Where Change loads the payment's form, or null for Nothing this month, which can only be removed.</param>
 /// <param name="RemoveUrl">Where Remove deletes the payment, or null under a category, which only sorts.</param>
 /// <param name="RemoveConfirm">What the confirm asks before the payment is removed.</param>
+/// <param name="RowId">The row's id in the page, which closing the receipt goes back to.</param>
+/// <param name="Items">How many items were bought, such as "6 items", or "Items not known". Null for income and Nothing this month.</param>
+/// <param name="ItemsUrl">Where the receipt with the items opens, or null when they aren't known.</param>
 /// <param name="LineName">Under a category, the line the split is on; null for an unsorted split and under a line.</param>
 /// <param name="SortUrl">Where Sort it loads the form that puts an unsorted split on a line; null for any other split.</param>
 public sealed record BudgetPaymentItem(
@@ -73,22 +77,34 @@ public sealed record BudgetPaymentItem(
     string? ChangeUrl,
     string? RemoveUrl,
     string? RemoveConfirm,
+    string RowId,
+    string? Items,
+    string? ItemsUrl,
     string? LineName = null,
     string? SortUrl = null)
 {
+    private const string ItemsNotKnown = "Items not known";
+
     /// <summary>The list for the payments a handler read, in a line's month.</summary>
     public static IReadOnlyList<BudgetPaymentItem> From(
         IEnumerable<MonthPaymentDto> payments,
         IReadOnlyDictionary<Guid, string> members,
         int year,
         Guid lineId,
-        int month) =>
+        int month,
+        string view) =>
     [
-        .. payments.Select(payment => From(payment, members, year, lineId, month))
+        .. payments.Select(payment => From(payment, members, year, lineId, month, view))
     ];
 
-    /// <summary>The row for one payment, in a line's month.</summary>
-    public static BudgetPaymentItem From(MonthPaymentDto payment, IReadOnlyDictionary<Guid, string> members, int year, Guid lineId, int month) =>
+    /// <summary>The row for one payment, in a line's month. Its receipt closes back to the row in <paramref name="view"/>.</summary>
+    public static BudgetPaymentItem From(
+        MonthPaymentDto payment,
+        IReadOnlyDictionary<Guid, string> members,
+        int year,
+        Guid lineId,
+        int month,
+        string view) =>
         new(
             payment.PaymentId,
             payment.Date.ToString("d MMM", CultureInfo.InvariantCulture),
@@ -105,7 +121,17 @@ public sealed record BudgetPaymentItem(
             $"/budgets/{year}/payments/{payment.PaymentId}",
             payment.IsNothingThisMonth
                 ? "Remove Nothing this month? The month will show nothing recorded."
-                : $"Remove this payment of {MoneyFormat.Rand(payment.PaymentAmount)}? It can't be put back.");
+                : $"Remove this payment of {MoneyFormat.Rand(payment.PaymentAmount)}{(payment.Purchase is { } bought ? $" and its {ItemsText(bought.Items)}" : string.Empty)}? It can't be put back.",
+            BudgetLinks.PaymentRow(payment.SplitId),
+            payment switch
+            {
+                { Purchase: { } known } => ItemsText(known.Items),
+                { IsNothingThisMonth: true } or { Kind: PaymentKind.IncomePayment } => null,
+                _ => ItemsNotKnown
+            },
+            payment.Purchase is { } purchase ? PurchasesUrls.Receipt(purchase.Id, $"{view}#{BudgetLinks.PaymentRow(payment.SplitId)}") : null);
+
+    private static string ItemsText(int count) => count == 1 ? "1 item" : $"{count.ToString(CultureInfo.InvariantCulture)} items";
 
     /// <summary>The row for a split under a category, in a month: its line, or Unsorted with Sort it. It is only sorted from here.</summary>
     public static BudgetPaymentItem ForCategory(
@@ -114,9 +140,10 @@ public sealed record BudgetPaymentItem(
         IReadOnlyDictionary<Guid, string> lines,
         int year,
         Guid categoryId,
-        int month)
+        int month,
+        string view)
     {
-        BudgetPaymentItem item = From(payment, members, year, categoryId, month);
+        BudgetPaymentItem item = From(payment, members, year, categoryId, month, view);
 
         return item with
         {

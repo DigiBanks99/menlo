@@ -40,7 +40,7 @@ public sealed record ReceiptReading(
         Total is not null
         || Date is not null
         || !string.IsNullOrWhiteSpace(Merchant)
-        || Lines.Any(line => line.Amount is not null || !string.IsNullOrWhiteSpace(line.Description));
+        || Lines.Any(line => line.HasAnything);
 }
 
 /// <summary>
@@ -48,4 +48,10 @@ public sealed record ReceiptReading(
 /// </summary>
 /// <param name="Description">What the line is for.</param>
 /// <param name="Amount">The line's amount.</param>
-public sealed record ReceiptLine(string? Description, Money? Amount);
+public sealed record ReceiptLine(string? Description, Money? Amount)
+{
+    /// <summary>
+    /// Gets whether anything of the line was read.
+    /// </summary>
+    public bool HasAnything => Amount is not null || !string.IsNullOrWhiteSpace(Description);
+}

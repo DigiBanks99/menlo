@@ -1,9 +1,10 @@
 @*
     One payment in a line's month: its date, note, who made or received it and its share of the payment, with Change and
     Remove. Change swaps the row for its form; Remove asks to confirm and then deletes it. Nothing this month can only
-    be removed. Under a category it names the line the split is on, and an unsorted split has Sort it instead.
+    be removed. Under a category it names the line the split is on, and an unsorted split has Sort it instead. A payment
+    whose items are known links to its receipt, and any other expense payment or refund says that they aren't.
 *@
-<li class="budget-payments__item" data-testid="budget-payment" data-nothing="@Model.IsNothingThisMonth.ToString().ToLowerInvariant()">
+<li class="budget-payments__item" id="@Model.RowId" data-testid="budget-payment" data-nothing="@Model.IsNothingThisMonth.ToString().ToLowerInvariant()">
     <span class="budget-payments__date" data-testid="budget-payment-date">@Model.Date</span>
     <span class="budget-payments__note" data-has-note="@Model.HasNote.ToString().ToLowerInvariant()" data-testid="budget-payment-note">@Model.Note</span>
     @if (Model.LineName is { } lineName)
@@ -19,6 +20,14 @@
     @if (Model.IsUnsorted)
     {
         <MnlBadge Size="MnlSize.Sm" Tone="MnlTone.Warning" data-testid="budget-payment-unsorted">Unsorted</MnlBadge>
+    }
+    @if (Model.ItemsUrl is { } itemsUrl)
+    {
+        <MnlButton Href="@itemsUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" data-testid="budget-payment-items">@Model.Items</MnlButton>
+    }
+    else if (Model.Items is { } items)
+    {
+        <MnlText Inline="true" Tone="MnlTextTone.Subtle" data-testid="budget-payment-items-unknown">@items</MnlText>
     }
     <span class="budget-payments__actions">
         @if (Model.ChangeUrl is { } changeUrl)
