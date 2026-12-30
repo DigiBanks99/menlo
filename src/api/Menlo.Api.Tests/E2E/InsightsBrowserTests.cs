@@ -56,18 +56,22 @@ public sealed class InsightsBrowserTests(InsightsFixture insights, BrowserFixtur
         await Expect(title).ToHaveTextAsync("Groceries rose faster than inflation");
 
         await PressAsync(next, "thinking&item=2");
-        await Expect(title).ToHaveTextAsync("School fees went up and stayed up");
+        await Expect(title).ToHaveTextAsync("Member B's income is below plan");
+        await Expect(page.GetByTestId("mnl-story-panel-count")).ToHaveTextAsync("2 of 8");
+
+        await PressAsync(page.Locator("#insights-panel-story-8"), "thinking&item=8");
+        await Expect(title).ToHaveTextAsync("Your costs grow faster than your income");
         await Expect(next).ToHaveTextAsync("Start again");
 
         await PressAsync(next, "thinking");
         await Expect(title).ToHaveTextAsync("Groceries rose faster than inflation");
 
         await PressAsync(page.Locator("#insights-panel-tab-watching"), "watching");
-        await Expect(page.GetByTestId("mnl-story-panel-count")).ToHaveTextAsync("1 of 3");
+        await Expect(page.GetByTestId("mnl-story-panel-empty")).ToHaveTextAsync("Nothing here");
 
         await PressAsync(page.Locator("#insights-panel-tab-well"), "well");
         await PressAsync(all, "well&all=true");
-        await Expect(page.GetByTestId("mnl-story-panel-row")).ToHaveCountAsync(9);
+        await Expect(page.GetByTestId("mnl-story-panel-row")).ToHaveCountAsync(7);
 
         await PressAsync(all, "well");
         await Expect(title).ToHaveTextAsync("Fuel is better than plan");
@@ -86,6 +90,28 @@ public sealed class InsightsBrowserTests(InsightsFixture insights, BrowserFixtur
             await app.HtmxIdleAsync();
             await Expect(link).ToBeFocusedAsync();
         }
+    }
+
+    [Test]
+    [Arguments(390)]
+    [Arguments(1_280)]
+    public async Task EveryPartOfAJoinedStoryIsShown(int width)
+    {
+        await using AppSession app = await browser.StartAsync(insights.CreateFactory(), new ViewportSize { Width = width, Height = 844 });
+        IPage page = app.Page;
+
+        await page.GotoAsync("/insights?year=2028&tab=thinking&item=4");
+
+        foreach (string part in new[] { "effect", "parts", "others", "options" })
+        {
+            await Expect(page.GetByTestId($"mnl-story-panel-{part}")).ToBeVisibleAsync();
+        }
+
+        await Expect(page.GetByTestId("mnl-story-panel-parts").GetByRole(AriaRole.Listitem)).ToHaveCountAsync(3);
+        await Expect(page.GetByTestId("mnl-story-panel-others").GetByRole(AriaRole.Listitem)).ToHaveCountAsync(2);
+        (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).ShouldBe(width);
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     [Test]

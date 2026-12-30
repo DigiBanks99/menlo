@@ -61,7 +61,7 @@ Each kind is one small function in `HomeTasks.cs` that turns what a handler read
 - **Waiting months.** Months with payments that aren't covered don't count. A sentence names them with the accounts whose statements are missing or still have to be finished.
 - **Banner.** The conclusion, such as "You kept R 21 871 less than planned", in the judgement's colour. Under it are the judgement in words, the three largest reasons and, for this year, where the year ends at the pace of the last three covered months.
 - **Figures.** Recorded Net, Planned Net and the four largest effects.
-- **Stories.** `MnlStoryPanel` with what stands out in the year, in three tabs: "Worth thinking about", "Keep an eye on it" and "Going well". The first ten of a tab are shown one at a time, the largest effect first, and See all lists every one. A line under the panel says so when the year is compared with inflation of an earlier year, or when Menlo has no figure for inflation, with a link to [Settings](global-variables.md#in-settings).
+- **Stories.** `MnlStoryPanel` with what stands out in the year, in three tabs: "Worth thinking about", "Keep an eye on it" and "Going well". The first ten of a tab are shown one at a time, the largest effect first, and See all lists every one. What belongs together is one story, with the rest of it under "What goes with it". A line under the panel says so when the year is compared with inflation of an earlier year, or when Menlo has no figure for inflation, with a link to [Settings](global-variables.md#in-settings).
 
 | Parameter | Value |
 | --- | --- |

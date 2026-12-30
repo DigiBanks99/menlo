@@ -599,7 +599,7 @@ How a year went against its plan, on [Insights](../reference/app-shell.md#insigh
 
 ### What stands out in a year
 
-From [Spec: Insights on price rises and what goes well](https://github.com/DigiBanks99/menlo/issues/1198). `InsightFinder.Find(history, inflation, year)` (`Menlo.Lib.Insights`) finds the **stories** of a year, on each read, from what was recorded up to the end of it. A story holds a **finding**: a kind, a line, its effect in rand, the member behind it and the figures its sentences use. The numbers in the rules are constants in `InsightRules`.
+From [Spec: Insights on price rises and what goes well](https://github.com/DigiBanks99/menlo/issues/1198) and [Spec: The other insights, joined into stories](https://github.com/DigiBanks99/menlo/issues/1199). `InsightFinder.Find(history, inflation, year)` (`Menlo.Lib.Insights`) finds the **stories** of a year, on each read, from what was recorded up to the end of it. A story holds one or more **findings**: a kind, what it is about, its effect in rand, the member behind it and the figures its sentences use. A finding is about a line, a category, a merchant, a member's income or all costs (`InsightSubject`). The numbers in the rules are constants in `InsightRules`.
 
 | Kind | A fixed cost | A variable cost |
 | --- | --- | --- |
@@ -608,11 +608,26 @@ From [Spec: Insights on price rises and what goes well](https://github.com/DigiB
 | **Above inflation** | The last month that has the same month last year rose by more than inflation | Over at least 6 months that have the same month last year, two of every three are higher and the average rose by more than inflation |
 | **Going well** | On plan or better over at least 3 months | The same |
 
+These are also looked for. The last two complete years are this year and the one before it when every month of this year is covered, and otherwise the two before this year. Both need 12 covered months.
+
+| Kind | When | Effect |
+| --- | --- | --- |
+| **Every year again** | A variable line without a seasonal variation. In both of the last two complete years the same months are more than 20% above the average of the other months, and the plan isn't as high in them. The high months are first looked for against the average of the whole year | What those months cost above that average, in the last complete year |
+| **Plan is always wrong** | A cost line of any type that is worse than plan over each of the last two complete years | Recorded less planned in the last complete year |
+| **No line for it** | Unsorted payments with the same `MerchantKey`, from their notes, in 3 of the last 4 covered months. Refunds are taken off | What was paid there in the year's covered months |
+| **Costs outgrow income** | Over at least 6 months that have the same month last year, all costs rose by more than inflation and by more than income, in percent and in rand | The rise in costs less the rise in income |
+| **Can't be cut, but hurts** | A variable line that isn't marked can be cut, and that is worse than plan in at least 3 of the last 12 covered months. It isn't climbing, a jump or higher every year again | What went over the plan in those months |
+| **Plan and habit differ** | A cost line that is planned in at most 3 months of the year and paid in two of every three covered months, with at least 6 of them | What was recorded in months without a plan |
+| **Income below plan** | A member's income is worse than plan in at least 3 covered months in a row. Their plan is their share as payer of each income line in that month, and what counts as received is all income recorded in their name | Planned less recorded in those months of the year |
+
 - **Which months count.** A month counts when it is covered and the line's category has no unsorted payments in it, from the first month in which the line has something planned or recorded. A month with nothing recorded is R0 for a variable cost and is left out for a fixed one.
-- **One line, one finding.** A jump goes before climbing, and climbing before above inflation. A line that is going well is any line for which none of those is found. Event and provision lines and income are only looked at for going well.
+- **One line, one finding.** A jump goes before climbing, and climbing before above inflation. A line that is going well is any line without another finding, and an income line only when no payer of it has an income below plan.
+- **Categories and all costs.** Climbing and above inflation are also looked for in each category that has cost lines, and in all costs together, as for a variable line and with unsorted payments. A category is only reported when none of its lines has a rise, and all costs only when no line or category has one. The other years of a category are those of the lines it has this year, each followed back, and the unsorted payments of the category with the same full name.
 - **A line through the years** is followed by the line it was copied from, so a new name changes nothing.
 - **No season is a climb.** When the last 3 months aren't above the same ones last year, a variable cost isn't climbing. Without those months, a line with a seasonal variation isn't either.
 - **A jump belongs to the year** in which it had stayed for 3 months.
+- **Joining.** `StoryBuilder` makes one story of the findings about the same line, then of those about lines of one category, the category itself and merchants whose most recent payment is in it. Of what is left on its own, two or more of the kind plan is always wrong are one story, and so are two or more of the kind income below plan. A finding is in one story, and going well isn't joined. The story has the title, the effect and the options of its largest finding, never the sum, because findings can count the same rand twice. The others are sentences under it, and its parts are the effect of each thing it is about.
+- **The key** of a story stays the same from day to day: the line's first ID, the category's full name, the merchant's key, the member or the kind.
 - **The effect** of climbing and above inflation is what was recorded in the year less the same months last year. Without last year it is the last 3 of the 9 months less the first 3, for each month of the year. The effect of a jump is the new amount less the old one, for each month of the year since. A line that didn't cost more this way is no rise. The effect of going well is how much better than plan the line is.
 - **The tab.** An effect of at least 0.5% of the income recorded in the year's covered months is worth thinking about, and a smaller one is to keep an eye on.
 - **The member behind a rise** is the one whose payments make up more than half of it. Nobody is named when it is shared, or when another member's payments fell by more than half of it.

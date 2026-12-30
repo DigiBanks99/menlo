@@ -18,9 +18,39 @@ namespace Menlo.Application.Tests.Insights;
 [NotInParallel("DemoDatabase")]
 public sealed class MadeUpHouseholdInsightsTests(PersistenceFixture fixture)
 {
-    private static readonly InsightKind[] Kinds = [InsightKind.AboveInflation, InsightKind.Climbing, InsightKind.Jump, InsightKind.GoingWell];
-
     public static IEnumerable<Func<DateOnly, MadeUpHousehold>> Households() => [MadeUpHousehold.Tuning, MadeUpHousehold.KeptApart];
+
+    // Half a percent of the income is R2 836 for the first household and R2 007 for the second
+    public static IEnumerable<Func<(Func<DateOnly, MadeUpHousehold> Build, string[] Thinking, string[] Watching)>> Stories() =>
+    [
+        () => (
+            MadeUpHousehold.Tuning,
+            [
+                "Food: Groceries, Take-aways",
+                "Member B",
+                "School fees",
+                "Home: House maintenance, Electricity, Internet",
+                "Medical costs",
+                "Personal: Clothes, Streaming",
+                "N1 TOLL PLAZA",
+                "All costs"
+            ],
+            []),
+        () => (
+            MadeUpHousehold.KeptApart,
+            [
+                "Eating: Food shop, Coffee and lunches",
+                "Member A",
+                "Wellbeing: Medical aid, Dentist and pharmacy",
+                "Car repairs",
+                "All costs"
+            ],
+            [
+                "Leisure: Garden, Music app",
+                "CITY PARKADE",
+                "House: Water, Cellphone contract"
+            ])
+    ];
 
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
@@ -31,31 +61,57 @@ public sealed class MadeUpHouseholdInsightsTests(PersistenceFixture fixture)
         MadeUpHousehold household = build(MadeUpHousehold.TestDate);
         await using ServiceProvider services = Database();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<DemoDatabase>().FillAsync(household, Environments.Development, Cancellation);
-
-        HouseholdHistory history = await scope.ServiceProvider.GetRequiredService<HouseholdHistoryQuery>().ReadAsync(Cancellation);
-        IInflationRates rates = scope.ServiceProvider.GetRequiredService<IInflationRates>();
+        (HouseholdHistory history, IInflationRates rates) = await SavedAsync(household, scope.ServiceProvider);
 
         foreach (IGrouping<int, ExpectedInsight> expected in household.Expected.GroupBy(insight => household.CurrentYear - insight.YearsAgo))
         {
             Inflation? inflation = await rates.OnAsync(new DateOnly(expected.Key, 9, 30), Cancellation);
 
-            // A line that another kind is about can be on plan too
-            string[] others = [.. expected.Where(insight => !Kinds.Contains(insight.Kind)).Select(insight => insight.About)];
-
             string[] found =
             [
                 .. InsightFinder.Find(history, inflation, expected.Key)
                     .SelectMany(story => story.Findings)
-                    .Where(finding => finding.Kind != InsightKind.GoingWell || !others.Contains(finding.Line.Name))
-                    .Select(finding => Describe(finding.Kind, finding.Line.Name, finding.Effect, finding.Member is { } member ? history.Members[member] : null))
+                    .Select(finding => Describe(finding.Kind, finding.About.Name, finding.Effect, finding.Member is { } member ? history.Members[member] : null))
                     .Order()
             ];
 
+            // An income below plan is about the member, not about the line it was made on
             found.ShouldBe(
-                [.. expected.Where(insight => Kinds.Contains(insight.Kind)).Select(insight => Describe(insight.Kind, insight.About, insight.Effect, insight.Member)).Order()],
+                [
+                    .. expected
+                        .Select(insight => Describe(insight.Kind, insight.Kind == InsightKind.IncomeBelowPlan ? insight.Member! : insight.About, insight.Effect, insight.Member))
+                        .Order()
+                ],
                 $"in {expected.Key}");
         }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Stories))]
+    public async Task WhatBelongsTogetherIsOneStoryOnTheRightTab(Func<DateOnly, MadeUpHousehold> build, string[] thinking, string[] watching)
+    {
+        MadeUpHousehold household = build(MadeUpHousehold.TestDate);
+        await using ServiceProvider services = Database();
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        (HouseholdHistory history, IInflationRates rates) = await SavedAsync(household, scope.ServiceProvider);
+
+        IReadOnlyList<Story> stories = InsightFinder.Find(
+            history, await rates.OnAsync(history.LastCoveredDay(household.CurrentYear), Cancellation), household.CurrentYear);
+
+        On(StoryTab.WorthThinkingAbout).ShouldBe(thinking);
+        On(StoryTab.KeepAnEyeOnIt).ShouldBe(watching);
+
+        IEnumerable<string> On(StoryTab tab) => stories.Where(story => story.Tab == tab).Select(story =>
+        {
+            string about = string.Join(", ", story.Findings.Select(finding => finding.About.Name));
+            return story.Findings.Count == 1 ? about : $"{story.Key}: {about}";
+        });
+    }
+
+    private static async Task<(HouseholdHistory History, IInflationRates Rates)> SavedAsync(MadeUpHousehold household, IServiceProvider services)
+    {
+        await services.GetRequiredService<DemoDatabase>().FillAsync(household, Environments.Development, Cancellation);
+        return (await services.GetRequiredService<HouseholdHistoryQuery>().ReadAsync(Cancellation), services.GetRequiredService<IInflationRates>());
     }
 
     private static string Describe(InsightKind kind, string about, decimal effect, string? member) => $"{kind}: {about}, R{effect:0.00}, {member ?? "nobody"}";

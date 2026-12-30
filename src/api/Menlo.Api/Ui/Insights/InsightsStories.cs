@@ -75,14 +75,18 @@ public sealed record InsightsStories(
     private static MnlStory Written(Story story, string when)
     {
         Finding first = story.Findings[0];
-        decimal largest = story.Text.Parts.Select(part => part.AMonth).DefaultIfEmpty().Max();
+        decimal largest = story.Text.Parts.Select(part => part.Amount).DefaultIfEmpty().Max();
         bool isOnPlan = first.Band == VarianceBand.OnPlan;
 
         return new MnlStory(IconOf(first.Kind), story.Text.Title, story.Text.Sentence)
         {
-            Effect = isOnPlan ? null : new MnlFigure(when, MoneyFormat.WholeRand(story.Effect)),
-            Parts = [.. story.Text.Parts.Select(part => new MnlStoryPart(part.Name, $"{MoneyFormat.WholeRand(part.AMonth)} a month", part.AMonth / largest * 100m))],
+            Effect = isOnPlan ? null : new MnlFigure(WhenOf(first, when), MoneyFormat.WholeRand(story.Effect)),
+            Parts = [.. story.Text.Parts.Select(part => new MnlStoryPart(
+                part.Name,
+                MoneyFormat.WholeRand(part.Amount) + (part.IsAMonth ? " a month" : string.Empty),
+                part.Amount / largest * 100m))],
             Meaning = story.Text.Meaning,
+            Others = story.Text.Others,
             Options =
             [
                 .. story.Text.Options.Select(option => new MnlFigure(
@@ -92,11 +96,26 @@ public sealed record InsightsStories(
         };
     }
 
+    // What the effect of the largest finding was counted over
+    private static string WhenOf(Finding finding, string year) => finding switch
+    {
+        { CompleteYear: { } complete } => $"in {Text(complete)}",
+        { Kind: InsightKind.CannotBeCutButHurts } => $"in {InsightRules.HurtingMonths} months",
+        _ => year
+    };
+
     private static MnlIconName IconOf(InsightKind kind) => kind switch
     {
         InsightKind.AboveInflation => MnlIconName.ArrowUpRight,
         InsightKind.Climbing => MnlIconName.TrendingUp,
         InsightKind.Jump => MnlIconName.Zap,
+        InsightKind.EveryYearAgain => MnlIconName.Calendar,
+        InsightKind.PlanIsAlwaysWrong => MnlIconName.Pencil,
+        InsightKind.NoLineForIt => MnlIconName.Receipt,
+        InsightKind.CostsOutgrowIncome => MnlIconName.Wallet,
+        InsightKind.CannotBeCutButHurts => MnlIconName.TriangleAlert,
+        InsightKind.PlanAndHabitDiffer => MnlIconName.ListChecks,
+        InsightKind.IncomeBelowPlan => MnlIconName.ArrowDownRight,
         InsightKind.GoingWell => MnlIconName.CircleCheck,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This kind has no icon.")
     };

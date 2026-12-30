@@ -11,7 +11,21 @@ namespace Menlo.Lib.Insights;
 /// </summary>
 /// <param name="Id">The category.</param>
 /// <param name="Name">Its name.</param>
-public sealed record HistoryCategory(CategoryId Id, string Name);
+public sealed record HistoryCategory(CategoryId Id, string Name)
+{
+    /// <summary>Gets its name with its parent's before it, which tells it from the others and is the same in every year.</summary>
+    public string FullName { get; init; } = Name;
+}
+
+/// <summary>
+/// A payment for something that isn't on a line yet.
+/// </summary>
+/// <param name="Month">The month it was paid in, from 1 to 12.</param>
+/// <param name="Day">The day of that month.</param>
+/// <param name="CategoryId">The category it is on.</param>
+/// <param name="Note">The payment's note, which names the merchant.</param>
+/// <param name="Amount">What was paid, below zero for a refund.</param>
+public sealed record UnsortedCost(int Month, int Day, CategoryId CategoryId, string Note, decimal Amount);
 
 /// <summary>
 /// A line that counts in the net of its year: net pay, other income or an expense.
@@ -35,6 +49,12 @@ public sealed record HistoryLine(
 
     /// <summary>Gets whether its plan has a seasonal variation.</summary>
     public bool IsSeasonal { get; init; }
+
+    /// <summary>Gets whether it may be cut.</summary>
+    public bool CanBeCut { get; init; }
+
+    /// <summary>Gets each payer's share of the plan of an income line in each month, January first.</summary>
+    public IReadOnlyDictionary<UserId, IReadOnlyList<decimal>> PlannedByMember { get; init; } = new Dictionary<UserId, IReadOnlyList<decimal>>();
 
     /// <summary>Gets the rises that its plan knows of, by month.</summary>
     public IReadOnlyList<KnownRise> KnownRises { get; init; } = [];
@@ -60,7 +80,11 @@ public sealed record HistoryYear(
     int Year,
     IReadOnlyList<HistoryCategory> Categories,
     IReadOnlyList<HistoryLine> Lines,
-    MemberActuals Recorded);
+    MemberActuals Recorded)
+{
+    /// <summary>Gets what was paid without a line, for the payments that have a note.</summary>
+    public IReadOnlyList<UnsortedCost> UnsortedCosts { get; init; } = [];
+}
 
 /// <summary>
 /// Months of a year that have payments but aren't covered, because the same accounts keep them waiting.

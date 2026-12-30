@@ -16,6 +16,7 @@ public sealed class StoryPanelTests
         Effect = new MnlFigure("so far this year", "R 45"),
         Parts = [new MnlStoryPart("Inflation", "R 1 a month", 25), new MnlStoryPart("The rest", "R 4 a month", 100)],
         Meaning = "Most of it is flour.",
+        Others = ["Milk keeps going up. It went from R 15 to R 17.", "Eggs are higher every winter."],
         Options = [new MnlFigure("Baking it", "saves about R 60 a year"), new MnlFigure("Planning for it", string.Empty)]
     };
 
@@ -59,6 +60,8 @@ public sealed class StoryPanelTests
             document.QuerySelectorAll("[data-testid=mnl-story-panel-parts] progress").Select(bar => bar.GetAttribute("value")).ShouldBe(["25", "100"]);
             document.Find("[data-testid=mnl-story-panel-parts]").TextContent.ShouldContain("R 4 a month");
             document.Find("[data-testid=mnl-story-panel-meaning]").TextContent.ShouldContain("Most of it is flour.");
+            document.QuerySelectorAll("[data-testid=mnl-story-panel-others] li").Select(other => other.TextContent)
+                .ShouldBe(["Milk keeps going up. It went from R 15 to R 17.", "Eggs are higher every winter."]);
             document.Find("[data-testid=mnl-story-panel-options]").TextContent.ShouldContain("saves about R 60 a year");
         }
 
@@ -88,7 +91,7 @@ public sealed class StoryPanelTests
 
         void ItShouldLeaveOutTheRest()
         {
-            foreach (string part in new[] { "effect", "parts", "meaning", "options" })
+            foreach (string part in new[] { "effect", "parts", "meaning", "others", "options" })
             {
                 document.QuerySelector($"[data-testid=mnl-story-panel-{part}]").ShouldBeNull(part);
             }
@@ -136,7 +139,7 @@ public sealed class StoryPanelTests
     [Test]
     public async Task GivenTwelveStories_WhenAllAreShown()
     {
-        IDocument document = await RenderAsync(Twelve(), current: 3, showAll: true);
+        IDocument document = await RenderAsync([.. Twelve()[..11], Bread], current: 3, showAll: true);
 
         ItShouldListEveryOne();
         ItShouldOfferTheWayBack();
@@ -144,6 +147,7 @@ public sealed class StoryPanelTests
         void ItShouldListEveryOne()
         {
             document.QuerySelectorAll(Row).Length.ShouldBe(12);
+            document.QuerySelectorAll(Row)[11].TextContent.ShouldContain("Eggs are higher every winter.");
             document.Find("[data-testid=mnl-story-panel-all]").TextContent.ShouldBe("All 12");
             document.QuerySelector(Open).ShouldBeNull();
         }

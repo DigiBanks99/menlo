@@ -11,7 +11,7 @@ using Finding = Menlo.Lib.Insights.Finding;
 namespace Menlo.Lib.Tests.Insights;
 
 /// <summary>
-/// The rules that find what to tell the household about 2028. Its salary is R20 000 a month, inflation is 4.5% and every
+/// The rules for prices that rise and for what goes well, in 2028. Its salary is R20 000 a month, inflation is 4.5% and every
 /// month from January 2026 to September 2028 is covered, unless a test says otherwise.
 /// </summary>
 public sealed class InsightFinderTests
@@ -68,7 +68,7 @@ public sealed class InsightFinderTests
         decimal?[] missed = Only(9, 1_200).With(3, null);
 
         FindingOn(new Cost(LineType.Variable, Every(1_000), Every(1_000), missed)).Effect.ShouldBe(9_600 - 9_000);
-        FindingOn(new Cost(LineType.Fixed, Every(1_190), Every(1_100), missed)).Effect.ShouldBe(8 * 100);
+        FindingOn(new Cost(LineType.Fixed, Every(1_190), Every(1_100), missed) { Planned = 1_200 }).Effect.ShouldBe(8 * 100);
     }
 
     [Test]
@@ -208,7 +208,7 @@ public sealed class InsightFinderTests
     [Test]
     public void IncomeGoesWellWhenItIsHigher()
     {
-        Story salary = Find(new Cost(LineType.Fixed, null, null, Only(9, 1_000)), salary: 22_000).Single(story => story.Findings[0].Line.Name == "Salary");
+        Story salary = Find(new Cost(LineType.Fixed, null, null, Only(9, 1_000)), salary: 22_000).Single(story => story.Findings[0].About.Name == "Salary");
 
         salary.Tab.ShouldBe(StoryTab.GoingWell);
         salary.Effect.ShouldBe(2_000 * 9);
@@ -222,10 +222,10 @@ public sealed class InsightFinderTests
         Cost cost = new(LineType.Fixed, Every(1_000), Every(1_000), Only(9, 1_000).With(9, 1_100)) { NameBefore = "ADSL" };
         HouseholdHistory history = History(cost);
 
-        Story story = InsightFinder.Find(history, Prices, Year).Single(s => s.Findings[0].Line.Name == "Internet");
+        Story story = InsightFinder.Find(history, Prices, Year).Single(s => s.Findings[0].About.Name == "Internet");
         story.Findings[0].Kind.ShouldBe(InsightKind.AboveInflation);
         story.Key.ShouldBe(history.Years[0].Lines[1].Id.Value.ToString());
-        InsightFinder.Find(history, Prices, Year - 1).ShouldContain(s => s.Key == story.Key && s.Findings[0].Line.Name == "ADSL");
+        InsightFinder.Find(history, Prices, Year - 1).ShouldContain(s => s.Key == story.Key && s.Findings[0].About.Name == "ADSL");
     }
 
     [Test]
@@ -257,7 +257,7 @@ public sealed class InsightFinderTests
     public void AnEffectOfHalfAPercentOfIncomeIsWorthThinkingAbout(decimal latest, StoryTab tab)
     {
         // 0.5% of nine salaries of R20 000 is R900
-        Story story = Find(new Cost(LineType.Variable, null, Every(1_000), Only(9, latest))).Single(s => s.Findings[0].Line.Name == "Internet");
+        Story story = Find(new Cost(LineType.Variable, null, Every(1_000), Only(9, latest))).Single(s => s.Findings[0].About.Name == "Internet");
 
         story.Tab.ShouldBe(tab);
     }
@@ -301,6 +301,7 @@ public sealed class InsightFinderTests
         TextOn(new Cost(LineType.Fixed, Every(4_000), Every(4_000), Only(9, 4_000).From(3, 5_000).Take(9).ToArray())
         {
             Name = "School fees",
+            Planned = 4_000,
             KnownRises = [new KnownRise(3, 7m, null), new KnownRise(3, null, 720m, "The new school")]
         }).ShouldBe(
             "School fees went up and stayed up | They went from R 4 000 to R 5 000 in March. | Inflation 180, The rest 820 "
@@ -317,7 +318,7 @@ public sealed class InsightFinderTests
     {
         decimal?[] year = Only(9, recorded).With(1, recorded == 1_000 ? 1_000 : recorded + (recorded == 700 ? -4 : recorded > 1_000 ? 4 : -4));
 
-        StoryText text = Find(new Cost(LineType.Provision, null, null, year) { Name = name }).Single(s => s.Findings[0].Line.Name == name).Text;
+        StoryText text = Find(new Cost(LineType.Provision, null, null, year) { Name = name }).Single(s => s.Findings[0].About.Name == name).Text;
 
         Plain(text.Title).ShouldBe(title);
         Plain(text.Sentence).ShouldBe(sentence);
@@ -330,19 +331,19 @@ public sealed class InsightFinderTests
     {
         HouseholdHistory history = History(new Cost(LineType.Variable, Every(1_000), Every(1_300), Only(9, 1_300)) { Planned = 1_300 });
 
-        Plain(InsightFinder.Find(history, Prices, Year - 1).Single(s => s.Findings[0].Line.Name == "Internet").Text.Sentence)
+        Plain(InsightFinder.Find(history, Prices, Year - 1).Single(s => s.Findings[0].About.Name == "Internet").Text.Sentence)
             .ShouldBe("It cost R 1 300 a month, R 300 more than a year before. That is 30%, and inflation was 4.5%.");
-        Plain(InsightFinder.Find(history, Prices, Year - 1).Single(s => s.Findings[0].Line.Name == "Salary").Text.Title).ShouldBe("Salary was on plan");
+        Plain(InsightFinder.Find(history, Prices, Year - 1).Single(s => s.Findings[0].About.Name == "Salary").Text.Title).ShouldBe("Salary was on plan");
     }
 
     private static string TextOn(Cost cost)
     {
-        StoryText text = Find(cost).Single(story => story.Findings[0].Line.Name == cost.Name).Text;
+        StoryText text = Find(cost).Single(story => story.Findings[0].About.Name == cost.Name).Text;
         return Plain(string.Join(
             " | ",
             text.Title,
             text.Sentence,
-            string.Join(", ", text.Parts.Select(part => $"{part.Name} {part.AMonth:0}")),
+            string.Join(", ", text.Parts.Select(part => $"{part.Name} {part.Amount:0}")),
             text.Meaning,
             string.Join("; ", text.Options.Select(option => option.Text + (option.SavesAYear is { } saves ? $" ({saves:0})" : "")))));
     }
@@ -352,7 +353,7 @@ public sealed class InsightFinderTests
 
     private static Finding? FindingFor(Cost cost, int coveredTo = 9, int? unsortedIn = null, bool noInflation = false) =>
         InsightFinder.Find(History(cost, coveredTo, unsortedIn), noInflation ? null : Prices, Year)
-            .SingleOrDefault(story => story.Findings[0].Line.Name == cost.Name)?.Findings.Single();
+            .SingleOrDefault(story => story.Findings[0].About.Name == cost.Name)?.Findings.Single();
 
     private static IReadOnlyList<Story> Find(Cost cost, decimal salary = 20_000) => InsightFinder.Find(History(cost, salary: salary), Prices, Year);
 
@@ -374,6 +375,7 @@ public sealed class InsightFinderTests
             {
                 CopiedFrom = before?.Id,
                 IsSeasonal = cost.IsSeasonal,
+                CanBeCut = true,
                 KnownRises = cost.KnownRises
             };
 

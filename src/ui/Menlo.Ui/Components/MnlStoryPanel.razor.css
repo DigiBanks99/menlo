@@ -188,6 +188,11 @@
   white-space: nowrap;
 }
 
+.mnl-story-panel__others {
+  display: grid;
+  gap: var(--mnl-space-2);
+}
+
 .mnl-story-panel__option {
   display: flex;
   flex-wrap: wrap;
