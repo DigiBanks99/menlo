@@ -1,3 +1,4 @@
+using Menlo.Lib.Budget.Entities;
 using System.Collections.Concurrent;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -13,8 +14,10 @@ public static class TestYears
     /// <summary>The first year handed out: after every year a test names directly, such as 2027.</summary>
     public const int First = 3000;
 
-    /// <summary>The last year handed out: the year before the last year a budget accepts.</summary>
-    public const int Last = BudgetAggregate.MaxYear - 1;
+    /// <summary>
+    /// The last year handed out: a home loan set up in it with the most months left still ends in a year that exists.
+    /// </summary>
+    public const int Last = BudgetAggregate.MaxYear - 1 - (HomeLoan.MaxMonthsLeft / 12);
 
     /// <summary>
     /// The last year a budget accepts, which is never handed out: tests of what can't go past it use it, and may
