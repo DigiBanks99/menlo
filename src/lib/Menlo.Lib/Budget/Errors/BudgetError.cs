@@ -1056,7 +1056,7 @@ public sealed class LineIsCalculatedError(LineId lineId)
 
 /// <summary>
 /// Error indicating a line whose amount Menlo works out was chosen to follow inflation: a percentage line, a payslip's
-/// net pay, a tax worked out from the last known tax, or the home loan's interest or capital.
+/// net pay, a tax worked out from the last known tax, the cash or a fund of a package, or the home loan's interest or capital.
 /// </summary>
 /// <param name="lineId">The line given.</param>
 public sealed class LineCannotFollowInflationError(LineId lineId)
@@ -1095,6 +1095,82 @@ public sealed class InvalidKnownTaxError(string reason) : BudgetError("Budget.In
 /// <param name="month">The month given.</param>
 public sealed class KnownTaxNotFoundError(PayslipId payslipId, int month)
     : BudgetError("Budget.KnownTaxNotFound", "The payslip has no known tax from that month.")
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating a typed amount, a percentage or another kind was asked of the cash or a fund of a payslip's package.
+/// </summary>
+/// <param name="lineId">The line.</param>
+public sealed class LineFollowsPackageError(LineId lineId)
+    : BudgetError("Budget.LineFollowsPackage", "The line is worked out from its payslip's package, so it takes no typed amounts, percentage or other changes to its plan, and keeps its kind on the payslip. Change the package on the payslip's page, or stop working out the pay there.")
+{
+    /// <summary>
+    /// Gets the line.
+    /// </summary>
+    public LineId LineId { get; } = lineId;
+}
+
+/// <summary>
+/// Error indicating a payslip's package can't be kept: its amount, its month, its cash line or its funds are wrong.
+/// </summary>
+/// <param name="part">What is wrong.</param>
+/// <param name="reason">Why, for the member.</param>
+public sealed class InvalidPackageError(PackagePart part, string reason) : BudgetError("Budget.InvalidPackage", reason)
+{
+    /// <summary>
+    /// Gets what is wrong.
+    /// </summary>
+    public PackagePart Part { get; } = part;
+}
+
+/// <summary>
+/// A part of a payslip's package a refusal is about.
+/// </summary>
+public enum PackagePart
+{
+    /// <summary>The month a package is from.</summary>
+    Month,
+
+    /// <summary>The package's amount.</summary>
+    Amount,
+
+    /// <summary>The line for the cash.</summary>
+    Cash,
+
+    /// <summary>The funds.</summary>
+    Funds
+}
+
+/// <summary>
+/// Error indicating a payslip's pay isn't worked out from a package.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+public sealed class PackageNotFoundError(PayslipId payslipId)
+    : BudgetError("Budget.PackageNotFound", "The payslip has no package.")
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+}
+
+/// <summary>
+/// Error indicating a payslip has no typed package from the month given.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+/// <param name="month">The month given.</param>
+public sealed class TypedPackageNotFoundError(PayslipId payslipId, int month)
+    : BudgetError("Budget.TypedPackageNotFound", "The payslip has no package typed for that month.")
 {
     /// <summary>
     /// Gets the payslip.

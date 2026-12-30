@@ -22,7 +22,7 @@ public sealed partial class Budget
     /// <param name="percentage">The percentage, or <see langword="null"/> to clear it.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>The line, or why it was refused: the budget has no such line, or no such line or payslip as its base,
-    /// the line is an event line, a payslip's net pay or a tax worked out from a known tax, or the base follows the line, directly or through others.</returns>
+    /// the line is an event line, a payslip's net pay, a tax worked out from a known tax, or the cash or a fund of a package, or the base follows the line, directly or through others.</returns>
     public Result<Line, BudgetError> SetPercentage(LineId lineId, Percentage? percentage, DateOnly currentMonth)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -199,8 +199,8 @@ public sealed partial class Budget
         {
             int index = shapes.FindIndex(shape => shape.LineId == change.LineId);
 
-            // One staged before the home loan or a known tax took the line over is left out, as its commit is refused
-            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId) && !shapes[index].FollowsTaxableIncome)
+            // One staged before the home loan, a known tax or a package took the line over is left out, as its commit is refused
+            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId) && !shapes[index].FollowsTaxableIncome && !shapes[index].FollowsPackage)
             {
                 shapes[index] = shapes[index] with { Percentage = change.Percentage };
             }
@@ -209,7 +209,7 @@ public sealed partial class Budget
         return shapes;
     }
 
-    // Why a line takes no typed changes in a proposal: the home loan or a known tax works it out, or the proposal leaves it with
+    // Why a line takes no typed changes in a proposal: the home loan, a known tax or a package works it out, or the proposal leaves it with
     // a percentage, the one it stages or else the plan's own. Nothing when it takes them
     private BudgetError? WorkedOutProblem(IReadOnlyList<ProposalChange> changes, LineId lineId)
     {
@@ -221,6 +221,11 @@ public sealed partial class Budget
         if (FollowsKnownTax(lineId))
         {
             return new LineFollowsKnownTaxError(lineId);
+        }
+
+        if (FollowsPackage(lineId))
+        {
+            return new LineFollowsPackageError(lineId);
         }
 
         bool calculated = changes.FirstOrDefault(c => c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId) is { } staged
@@ -264,6 +269,11 @@ public sealed partial class Budget
             return new LineFollowsKnownTaxError(line.LineId);
         }
 
+        if (line.FollowsPackage)
+        {
+            return new LineFollowsPackageError(line.LineId);
+        }
+
         return CycleProblem(line, shapes);
     }
 
@@ -286,11 +296,17 @@ public sealed partial class Budget
     }
 
     // The parts of a line of the plan that decide what its amount follows
-    private PercentageGraph.Shape ShapeOf(Line line) => new(line.Id, line.Name, line.PayslipId, line.PayslipKind, line.Percentage)
+    private PercentageGraph.Shape ShapeOf(Line line)
     {
-        IsTaxed = line.IsTaxed,
-        FollowsTaxableIncome = FollowsKnownTax(line.Id)
-    };
+        PackagePay? package = PackageUsing(line.Id);
+        return new(line.Id, line.Name, line.PayslipId, line.PayslipKind, line.Percentage)
+        {
+            IsTaxed = line.IsTaxed,
+            FollowsTaxableIncome = FollowsKnownTax(line.Id),
+            FollowsPackage = package is not null,
+            Funds = package?.CashLineId == line.Id ? [.. package.Funds.Select(fund => fund.LineId)] : []
+        };
+    }
 
     // What the plan's lines follow now
     private PercentageGraph Graph() => new([.. _lines.Select(ShapeOf)], _payslips);

@@ -222,6 +222,13 @@ public sealed partial class Budget
             return new LineFollowsKnownTaxError(lineId);
         }
 
+        // The cash of a package stays an earning, and its funds company contributions
+        if (FollowsPackage(lineId)
+            && (changes.LineType is LineType.Event || (changes.PayslipKind is { } otherKind && otherKind != line.PayslipKind)))
+        {
+            return new LineFollowsPackageError(lineId);
+        }
+
         // A percentage is checked as the line will be once these changes are made: an event line follows nothing, and a
         // payslip joined, a new kind on it or being taxed can close a chain of lines that follow each other
         if (changes.Percentage is not null || changes.PayslipId is not null || changes.LineType is not null || changes.IsTaxed is not null)
@@ -312,7 +319,7 @@ public sealed partial class Budget
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. Removing a payslip's
     /// line recalculates the payslip's tax and net pay from it.</param>
     /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget, the home
-    /// loan uses it, or it is in use.</returns>
+    /// loan or a payslip's package uses it, or it is in use.</returns>
     public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount, DateOnly? currentMonth = null)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -324,6 +331,11 @@ public sealed partial class Budget
         if (HomeLoan?.Uses(lineId) == true)
         {
             return new LineInUseError(lineId, $"The home loan uses {line.Name}, so it can't be removed. Remove the home loan first.");
+        }
+
+        if (FollowsPackage(lineId))
+        {
+            return new LineInUseError(lineId, $"The payslip's package works out {line.Name}, so it can't be removed. Take it out of the package on the payslip's page first.");
         }
 
         if (FollowersProblem(line, null) is { } followers)

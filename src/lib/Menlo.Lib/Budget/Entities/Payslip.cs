@@ -70,6 +70,30 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     /// </summary>
     public LineId? KnownTaxLineId { get; private set; }
 
+    private readonly List<Fund> _funds = [];
+    private readonly List<TypedPackage> _typedPackages = [];
+
+    /// <summary>
+    /// Gets the funds that come out of the package, in no order. Read them from <see cref="Package"/>.
+    /// </summary>
+    public IReadOnlyList<Fund> Funds => _funds.AsReadOnly();
+
+    /// <summary>
+    /// Gets the packages typed from real payslips, in no order. Read them from <see cref="Package"/>.
+    /// </summary>
+    public IReadOnlyList<TypedPackage> TypedPackages => _typedPackages.AsReadOnly();
+
+    /// <summary>
+    /// Gets the earning that plans what is left of the package, or <see langword="null"/> when the pay isn't worked out
+    /// from a package.
+    /// </summary>
+    public LineId? CashLineId { get; private set; }
+
+    /// <summary>
+    /// Gets how the pay comes from its total package, or <see langword="null"/> when its lines are typed.
+    /// </summary>
+    public PackagePay? Package => CashLineId is { } cash ? new PackagePay(cash, _funds, _typedPackages) : null;
+
     private AuditInfo _audit;
 
     /// <summary>
@@ -149,6 +173,63 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     {
         _knownTaxes.Clear();
         KnownTaxLineId = null;
+    }
+
+    /// <summary>
+    /// Sets the cash line and the funds that come out of the package. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal void SetPackageLines(LineId cashLineId, IReadOnlyList<(LineId LineId, FundShare Share)> funds)
+    {
+        CashLineId = cashLineId;
+        _funds.RemoveAll(fund => !funds.Any(given => given.LineId == fund.LineId));
+        for (int position = 0; position < funds.Count; position++)
+        {
+            (LineId lineId, FundShare share) = funds[position];
+            if (_funds.Find(fund => fund.LineId == lineId) is { } existing)
+            {
+                existing.Change(share, position);
+            }
+            else
+            {
+                _funds.Add(new Fund(lineId, share, position));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds a typed package, or replaces the one from the same month. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal TypedPackage SetTypedPackage(int month, Money amount)
+    {
+        TypedPackage? typed = _typedPackages.Find(p => p.Month == month);
+        if (typed is null)
+        {
+            typed = new TypedPackage(month, amount);
+            _typedPackages.Add(typed);
+        }
+        else
+        {
+            typed.Amount = amount;
+        }
+
+        return typed;
+    }
+
+    /// <summary>
+    /// Removes the typed package from a month. Only the budget calls this, and never for the first one.
+    /// </summary>
+    internal void RemoveTypedPackage(int month) => _typedPackages.RemoveAll(p => p.Month == month);
+
+    /// <summary>
+    /// Stops working out the pay from a package. Only the budget calls this.
+    /// </summary>
+    internal void ForgetPackage()
+    {
+        CashLineId = null;
+        _funds.Clear();
+        _typedPackages.Clear();
     }
 
     /// <inheritdoc />

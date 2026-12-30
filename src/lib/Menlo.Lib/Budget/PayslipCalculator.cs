@@ -78,6 +78,25 @@ public static class PayslipCalculator
     }
 
     /// <summary>
+    /// What a fund takes from a month's package: its percentage of it, rounded to the cent, or its fixed amount.
+    /// </summary>
+    /// <param name="package">The month's package.</param>
+    /// <param name="share">What the fund takes.</param>
+    public static Money Fund(Money package, FundShare share) => share switch
+    {
+        PercentOfPackage percent => PercentOf(percent.Percent, package),
+        FixedFundAmount amount => amount.Amount
+    };
+
+    /// <summary>
+    /// The cash of a month: the package less the funds, and never below R0.
+    /// </summary>
+    /// <param name="package">The month's package.</param>
+    /// <param name="funds">What each fund plans in the month.</param>
+    public static Money Cash(Money package, IEnumerable<Money> funds) =>
+        Money.Create(Math.Max(package.Amount - funds.Sum(fund => fund.Amount), 0m), PlanCalculator.Currency).Value;
+
+    /// <summary>
     /// A percentage line's amount for a month: its rate, a percentage, of what its base plans, rounded to the cent.
     /// </summary>
     /// <param name="rate">The percentage, from 0 to 100.</param>
