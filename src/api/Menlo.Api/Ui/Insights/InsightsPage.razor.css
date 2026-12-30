@@ -23,12 +23,6 @@
   max-width: 45rem;
 }
 
-.insights__stories {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mnl-space-3);
-}
-
 /* A net of a year is long, so its size follows its card's width and it fits beside the other on a phone */
 .insights ::deep .mnl-stat {
   container-type: inline-size;

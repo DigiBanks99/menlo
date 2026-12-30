@@ -69,4 +69,7 @@ public static class InsightRules
 
     /// <summary>How many covered months in a row an income is below its plan.</summary>
     public const int IncomeMonths = 3;
+
+    /// <summary>How much larger the effect of a story that was put away may get before it shows again, as a factor.</summary>
+    public const decimal PutAwayGrowth = 1.2m;
 }

@@ -144,6 +144,29 @@ public sealed record HouseholdHistory(DateOnly CurrentMonth, IReadOnlyList<Histo
         ];
     }
 
+    /// <summary>
+    /// Follows a line back to the year it was added in, through the lines it was copied from.
+    /// </summary>
+    /// <param name="line">The line of any year.</param>
+    /// <returns>Its line of each year, the oldest first, or nothing for a line that no year has.</returns>
+    public IReadOnlyList<(HistoryYear Year, HistoryLine Line)> Follow(LineId line)
+    {
+        List<(HistoryYear Year, HistoryLine Line)> chain = [];
+        for (LineId? next = line; next is { } id;)
+        {
+            (HistoryYear Year, HistoryLine Line) found = Years
+                .SelectMany(year => year.Lines.Select(other => (Year: year, Line: other)))
+                .FirstOrDefault(other => other.Line.Id == id);
+            next = found.Line?.CopiedFrom;
+            if (found.Line is not null)
+            {
+                chain.Insert(0, found);
+            }
+        }
+
+        return chain;
+    }
+
     private static IEnumerable<int> MonthsOfYear => Enumerable.Range(1, PlanCalculator.MonthsInYear);
 
     // The coverage lists the accounts in the same order for every month

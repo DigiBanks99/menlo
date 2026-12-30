@@ -4,10 +4,13 @@
     The page sorts the stories and writes every text. Which tab and story are open, and whether all are shown, live in the
     address, so the panel keeps no state and needs no script. The tabs are links, so they have aria-current and not the
     roles of a tab list.
+    Stories can be put away: the page fills in the button on each, and lists the ones that are away in PutAway. After a
+    button was used, render the panel with FocusTitle, as in MnlTaskPanel, so that focus doesn't land on a story nobody
+    read.
     Use MnlTaskPanel for things to do.
 *@
 <section @attributes="Attributes" id="@Id" class="@RootClass("mnl-story-panel")" data-tone="@Css.Token(Open.Tone)" aria-labelledby="@TitleId">
-    <h2 id="@TitleId" class="mnl-visually-hidden">@Open.Name</h2>
+    <h2 id="@TitleId" class="mnl-visually-hidden" tabindex="-1" autofocus="@FocusTitle" data-testid="mnl-story-panel-title">@Open.Name</h2>
     <nav class="mnl-story-panel__tabs" aria-label="@Label" data-testid="mnl-story-panel-tabs">
         @foreach (MnlStoryTab tab in Tabs)
         {
@@ -27,6 +30,11 @@
             @if (EmptyMessage is not null)
             {
                 <p class="mnl-story-panel__text">@EmptyMessage</p>
+            }
+            @if (HasList)
+            {
+                string url = ShowAll ? StoryHref(1) : AllHref;
+                <a @attributes="LinkAttributes?.Invoke(url)" id="@($"{Id}-switch")" href="@url" data-testid="mnl-story-panel-switch">@(ShowAll ? "Hide" : "See") what was put away</a>
             }
         </div>
     }
@@ -53,6 +61,7 @@
                             {
                                 <span class="mnl-story-panel__amount">@effect.Amount</span>
                             }
+                            @Buttons?.Invoke(story)
                         </Trailing>
                     </MnlListItem>
                 </li>
@@ -130,16 +139,27 @@
                             </ul>
                         </div>
                     }
+                    @if (open.Link is { } link)
+                    {
+                        <p><a href="@link.Href" data-testid="mnl-story-panel-link">@link.Text</a></p>
+                    }
                 </div>
-                @if (Stories.Count > 1)
+                @if (Buttons is not null || HasList)
                 {
-                    bool last = Position == Steps.Count;
-                    string url = StoryHref(last ? 1 : Position + 1);
                     <div class="mnl-story-panel__foot">
-                        <MnlButton id="@($"{Id}-switch")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ListChecks" Href="@AllHref"
-                                   data-testid="mnl-story-panel-switch" @attributes="LinkAttributes?.Invoke(AllHref)">See all @Stories.Count</MnlButton>
-                        <MnlButton id="@($"{Id}-next")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@url"
-                                   data-testid="mnl-story-panel-next" @attributes="LinkAttributes?.Invoke(url)">@(last ? "Start again" : "Next")</MnlButton>
+                        @Buttons?.Invoke(open)
+                        @if (HasList)
+                        {
+                            <MnlButton id="@($"{Id}-switch")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ListChecks" Href="@AllHref"
+                                       data-testid="mnl-story-panel-switch" @attributes="LinkAttributes?.Invoke(AllHref)">See all @(Stories.Count + PutAway.Count)</MnlButton>
+                        }
+                        @if (Stories.Count > 1)
+                        {
+                            bool last = Position == Steps.Count;
+                            string url = StoryHref(last ? 1 : Position + 1);
+                            <MnlButton id="@($"{Id}-next")" class="mnl-story-panel__next" Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@url"
+                                       data-testid="mnl-story-panel-next" @attributes="LinkAttributes?.Invoke(url)">@(last ? "Start again" : "Next")</MnlButton>
+                        }
                     </div>
                 }
             </div>
@@ -150,6 +170,28 @@
                                  data-testid="mnl-story-panel-queue" />
                 </div>
             }
+        </div>
+    }
+
+    @if (ShowAll && PutAway.Count > 0)
+    {
+        <div class="mnl-story-panel__away" data-testid="mnl-story-panel-away">
+            <h3 id="@AwayId" class="mnl-story-panel__name">Put away</h3>
+            <ul class="mnl-story-panel__rows" role="list" aria-labelledby="@AwayId">
+                @foreach (MnlStory story in PutAway)
+                {
+                    <li>
+                        <MnlListItem data-testid="mnl-story-panel-away-row">
+                            <Leading><MnlIconChip Icon="story.Icon" Tone="MnlTone.Neutral" /></Leading>
+                            <ChildContent>
+                                <h4 class="mnl-story-panel__name">@story.Title</h4>
+                                <span class="mnl-story-panel__text">@story.Text</span>
+                            </ChildContent>
+                            <Trailing>@PutAwayButtons?.Invoke(story)</Trailing>
+                        </MnlListItem>
+                    </li>
+                }
+            </ul>
         </div>
     }
 </section>
@@ -182,7 +224,10 @@
     [Parameter]
     public int Current { get; set; } = 1;
 
-    /// <summary>Whether every story of the tab is listed, instead of one at a time. A single story is always shown on its own.</summary>
+    /// <summary>
+    /// Whether every story of the tab is listed, instead of one at a time. A single story is shown on its own, unless
+    /// others were put away.
+    /// </summary>
     [Parameter]
     public bool ShowAll { get; set; }
 
@@ -193,6 +238,22 @@
     /// <summary>The address that lists every story of the tab.</summary>
     [Parameter, EditorRequired]
     public string AllHref { get; set; } = string.Empty;
+
+    /// <summary>A story's buttons, such as the one that puts it away.</summary>
+    [Parameter]
+    public RenderFragment<MnlStory>? Buttons { get; set; }
+
+    /// <summary>The stories of the open tab that were put away. The list ends with them.</summary>
+    [Parameter]
+    public IReadOnlyList<MnlStory> PutAway { get; set; } = [];
+
+    /// <summary>The buttons of a story that was put away, such as the one that brings it back.</summary>
+    [Parameter]
+    public RenderFragment<MnlStory>? PutAwayButtons { get; set; }
+
+    /// <summary>Whether the panel's title takes focus when it arrives in the page. Set it only after a story's button was used.</summary>
+    [Parameter]
+    public bool FocusTitle { get; set; }
 
     /// <summary>Extra attributes for each of the panel's links, given its address, such as <c>hx-*</c> to swap a region.</summary>
     [Parameter]
@@ -208,7 +269,11 @@
 
     private string TitleId => $"{Id}-title";
 
-    private bool IsList => ShowAll && Stories.Count > 1;
+    private string AwayId => $"{Id}-away";
+
+    private bool HasList => Stories.Count > 1 || PutAway.Count > 0;
+
+    private bool IsList => ShowAll && HasList;
 
     private int Position => Math.Clamp(Current, 1, Math.Clamp(Stories.Count, 1, OneAtATime));
 

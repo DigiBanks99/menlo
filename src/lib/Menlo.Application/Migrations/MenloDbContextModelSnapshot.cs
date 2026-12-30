@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229183835_AddGlobalVariables";
+    public override string LastMigrationId => "20261230124503_AddPutAwayInsights";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1140,6 +1140,56 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ux_global_variable_values_kind_counts_from");
 
                 b.ToTable("global_variable_values", "shared");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Insights.Entities.PutAwayInsight", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<decimal>("Effect")
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("effect");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("key");
+
+                b.Property<int>("Year")
+                    .HasColumnType("integer")
+                    .HasColumnName("year");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Insights.Entities.PutAwayInsight.AuditInfo#AuditInfo", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<DateTimeOffset?>("CreatedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("created_at");
+
+                        b1.Property<Guid?>("CreatedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("created_by");
+
+                        b1.Property<DateTimeOffset?>("ModifiedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("modified_at");
+
+                        b1.Property<Guid?>("ModifiedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("modified_by");
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_put_away");
+
+                b.HasIndex("Year", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ux_put_away_year_key");
+
+                b.ToTable("put_away", "insights");
             });
 
         modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>

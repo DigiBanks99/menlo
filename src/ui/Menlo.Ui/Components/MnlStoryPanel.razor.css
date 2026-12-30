@@ -89,6 +89,15 @@
   gap: var(--mnl-space-2);
 }
 
+/* The next story is apart from what is done with this one */
+.mnl-story-panel__foot {
+  justify-content: flex-start;
+}
+
+.mnl-story-panel__foot ::deep .mnl-story-panel__next {
+  margin-inline-start: auto;
+}
+
 .mnl-story-panel__bar {
   padding: var(--mnl-space-3) var(--mnl-space-4);
   border-bottom: 1px solid var(--mnl-border-subtle);
@@ -120,6 +129,15 @@
 
 .mnl-story-panel__rows > li:last-child ::deep .mnl-list-item {
   border-bottom: none;
+}
+
+.mnl-story-panel__away {
+  padding-block-start: var(--mnl-space-4);
+  border-top: 1px solid var(--mnl-border-subtle);
+}
+
+.mnl-story-panel__away > .mnl-story-panel__name {
+  padding-inline: var(--mnl-space-4);
 }
 
 .mnl-story-panel__open {

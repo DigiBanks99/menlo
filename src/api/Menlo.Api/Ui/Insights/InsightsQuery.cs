@@ -34,13 +34,16 @@ public sealed record InsightsQuery(int? Year = null, StoryTab? Tab = null, int I
     public static string KeyOf(StoryTab tab) => Tabs[tab];
 
     /// <summary>The page's address. What is as the page opens is left out.</summary>
-    public string Url()
+    public string Url() => Address(Path, Year is { } year ? [$"year={Text(year)}"] : []);
+
+    /// <summary>The address that puts a story of the year away, and answers with the panel in this state.</summary>
+    public string PutAwayUrl() => Address($"{Path}/{Text(Year.GetValueOrDefault())}/put-away", []);
+
+    /// <summary>The address that brings a story of the year back, and answers with the panel in this state.</summary>
+    public string BringBackUrl() => Address($"{Path}/{Text(Year.GetValueOrDefault())}/bring-back", []);
+
+    private string Address(string path, List<string> parts)
     {
-        List<string> parts = [];
-        if (Year is { } year)
-        {
-            parts.Add($"year={year.ToString(CultureInfo.InvariantCulture)}");
-        }
 
         if (Tab is { } tab)
         {
@@ -49,7 +52,7 @@ public sealed record InsightsQuery(int? Year = null, StoryTab? Tab = null, int I
 
         if (Item > 1)
         {
-            parts.Add($"item={Item.ToString(CultureInfo.InvariantCulture)}");
+            parts.Add($"item={Text(Item)}");
         }
 
         if (All)
@@ -57,8 +60,10 @@ public sealed record InsightsQuery(int? Year = null, StoryTab? Tab = null, int I
             parts.Add("all=true");
         }
 
-        return parts.Count == 0 ? Path : $"{Path}?{string.Join('&', parts)}";
+        return parts.Count == 0 ? path : $"{path}?{string.Join('&', parts)}";
     }
+
+    private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     private static int? Number(string? text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : null;
@@ -97,6 +102,16 @@ internal static class InsightsRegion
         ["hx-get"] = url,
         ["hx-target"] = $"#{StoriesId}",
         ["hx-select"] = $"#{StoriesId}"
+    };
+
+    /// <summary>The attributes of a form that puts a story away or brings it back, or of a button that does.</summary>
+    /// <param name="action">The form's address.</param>
+    public static IReadOnlyDictionary<string, object> Send(string action) => new Dictionary<string, object>
+    {
+        ["hx-post"] = action,
+        ["hx-target"] = $"#{StoriesId}",
+        ["hx-swap"] = "outerHTML",
+        ["hx-sync"] = $"{Selector}:replace"
     };
 
     /// <summary>The attributes of a link in the year picker.</summary>

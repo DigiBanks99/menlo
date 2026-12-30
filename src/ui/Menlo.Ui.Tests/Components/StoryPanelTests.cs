@@ -9,6 +9,8 @@ public sealed class StoryPanelTests
     private const string Switch = "[data-testid=mnl-story-panel-switch]";
     private const string Queue = "[data-testid=mnl-story-panel-queue]";
     private const string Marks = "[data-testid=mnl-story-panel-marks]";
+    private const string Title = "[data-testid=mnl-story-panel-title]";
+    private const string AwayRow = "[data-testid=mnl-story-panel-away-row]";
     private const string Row = "[data-testid=mnl-story-panel-row]";
 
     private static readonly MnlStory Bread = new(MnlIconName.TrendingUp, "Bread keeps going up", "It went from R 20 to R 25.")
@@ -17,8 +19,12 @@ public sealed class StoryPanelTests
         Parts = [new MnlStoryPart("Inflation", "R 1 a month", 25), new MnlStoryPart("The rest", "R 4 a month", 100)],
         Meaning = "Most of it is flour.",
         Others = ["Milk keeps going up. It went from R 15 to R 17.", "Eggs are higher every winter."],
-        Options = [new MnlFigure("Baking it", "saves about R 60 a year"), new MnlFigure("Planning for it", string.Empty)]
+        Options = [new MnlFigure("Baking it", "saves about R 60 a year"), new MnlFigure("Planning for it", string.Empty)],
+        Key = "bread",
+        Link = new MnlStoryLink("There is more about bread", "/bread")
     };
+
+    private static readonly MnlStory Away = new(MnlIconName.Zap, "Rent went up", "Put away by Sam.") { Key = "rent" };
 
     [Test]
     public async Task GivenNoStories_WhenTheTabIsOpen()
@@ -159,10 +165,58 @@ public sealed class StoryPanelTests
         }
     }
 
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task GivenEveryStoryWasPutAway_WhenTheTabIsOpen(bool showAll)
+    {
+        IDocument document = await RenderAsync([], showAll: showAll, putAway: [Away]);
+
+        document.Find(Empty).TextContent.ShouldContain("Nothing yet");
+        document.Find(Switch).TextContent.ShouldBe(showAll ? "Hide what was put away" : "See what was put away");
+        document.Find(Switch).GetAttribute("href").ShouldBe(showAll ? "/list?story=1" : "/list?all=true");
+        document.QuerySelectorAll(AwayRow).Length.ShouldBe(showAll ? 1 : 0);
+    }
+
+    [Test]
+    public async Task GivenOneStoryAndAnotherThatWasPutAway_WhenEveryOneIsShown()
+    {
+        IDocument document = await RenderAsync([Bread], showAll: true, putAway: [Away]);
+
+        document.QuerySelectorAll(Row).ShouldHaveSingleItem().TextContent.ShouldContain("Do bread");
+        IElement away = document.QuerySelectorAll(AwayRow).ShouldHaveSingleItem();
+        away.TextContent.ShouldContain("Rent went up");
+        away.TextContent.ShouldContain("Put away by Sam.");
+        away.TextContent.ShouldContain("Undo rent");
+    }
+
+    [Test]
+    public async Task GivenOneStoryAndAnotherThatWasPutAway_WhenItIsOpen()
+    {
+        IDocument document = await RenderAsync([Bread], putAway: [Away]);
+
+        document.Find(Open).TextContent.ShouldContain("Do bread");
+        document.Find(Switch).TextContent.Trim().ShouldBe("See all 2");
+        document.QuerySelector(Next).ShouldBeNull();
+        document.QuerySelector(AwayRow).ShouldBeNull();
+        document.Find("[data-testid=mnl-story-panel-link]").GetAttribute("href").ShouldBe("/bread");
+        document.Find(Title).HasAttribute("autofocus").ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task GivenAButtonWasUsed_WhenThePanelComesBack()
+    {
+        IDocument document = await RenderAsync([Bread], focusTitle: true);
+
+        document.Find(Title).HasAttribute("autofocus").ShouldBeTrue();
+        document.Find(Title).GetAttribute("tabindex").ShouldBe("-1");
+    }
+
     private static MnlStory[] Twelve() =>
         [.. Enumerable.Range(1, 12).Select(number => new MnlStory(MnlIconName.Zap, $"Story {number}", "It went up."))];
 
-    private static async Task<IDocument> RenderAsync(MnlStory[] stories, int current = 1, bool showAll = false)
+    private static async Task<IDocument> RenderAsync(
+        MnlStory[] stories, int current = 1, bool showAll = false, MnlStory[]? putAway = null, bool focusTitle = false)
     {
         MnlStoryTab look = new("look", "Worth a look", stories.Length, MnlIconName.Lightbulb, MnlTone.Warning, "/list?tab=look");
         return await Rendered.ComponentAsync<MnlStoryPanel>(new Dictionary<string, object?>
@@ -174,11 +228,17 @@ public sealed class StoryPanelTests
             ["Stories"] = stories,
             ["Current"] = current,
             ["ShowAll"] = showAll,
+            ["Buttons"] = putAway is null ? null : ButtonOf("Do"),
+            ["PutAway"] = putAway ?? [],
+            ["PutAwayButtons"] = ButtonOf("Undo"),
+            ["FocusTitle"] = focusTitle,
             ["StoryHref"] = (Func<int, string>)(position => $"/list?story={position}"),
             ["AllHref"] = "/list?all=true",
             ["LinkAttributes"] = (Func<string, IReadOnlyDictionary<string, object>>)(url => new Dictionary<string, object> { ["hx-get"] = url }),
             ["EmptyTitle"] = "Nothing yet",
             ["EmptyMessage"] = "It needs more months."
         });
+
+        static RenderFragment<MnlStory> ButtonOf(string text) => story => builder => builder.AddContent(0, $"{text} {story.Key}");
     }
 }
