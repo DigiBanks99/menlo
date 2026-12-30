@@ -1,5 +1,6 @@
 using AngleSharp.Html.Dom;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Ui.Utilities;
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 
@@ -109,6 +110,68 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
         page.FindByTestId("insights-banner").ShouldBeNull();
         page.FindByTestId("insights-years").ShouldBeNull();
         page.ByTestId("insights-page").TextContent.ShouldNotContain("R\u00a0");
+    }
+
+    [Test]
+    [Arguments("/insights", "thinking", "Groceries rose faster than inflation")]
+    [Arguments("/insights?year=2028&tab=worst", "thinking", "Groceries rose faster than inflation")]
+    [Arguments("/insights?year=2028&tab=thinking&item=2", "thinking", "School fees went up and stayed up")]
+    [Arguments("/insights?year=2028&tab=watching&item=2", "watching", "Internet rose faster than inflation")]
+    [Arguments("/insights?year=2028&tab=well", "well", "Fuel is better than plan")]
+    [Arguments("/insights?year=2027", "well", "Fuel was better than plan")]
+    public async Task TheTabAndTheStoryFollowTheAddress(string url, string tab, string title)
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, url);
+
+        page.QuerySelectorAll("[data-testid='mnl-story-panel-tabs'] [aria-current]").Single().Id.ShouldBe($"insights-panel-tab-{tab}");
+        page.QuerySelector("[data-testid='mnl-story-panel-open'] h3")!.TextContent.ShouldBe(title);
+    }
+
+    [Test]
+    public async Task AStoryIsToldInSimpleSentences()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=watching&item=2");
+
+        TextOf(page, "mnl-story-panel-open").ShouldContain("It costs R 850 a month, R 70 more than a year ago. That is 9%, and inflation was 4.5%.");
+        TextOf(page, "mnl-story-panel-effect").ShouldBe("R 140 so far this year");
+        page.ByTestId("mnl-story-panel-parts").QuerySelectorAll("li").Select(part => Spaced(part.TextContent)).ShouldBe(["Inflation R 35 a month", "The rest R 35 a month"]);
+        TextOf(page, "mnl-story-panel-meaning").ShouldBe("What it means Most of the rise is in Member A's payments.");
+        TextOf(page, "mnl-story-panel-options").ShouldBe("You could consider Finding out why, or looking for a better price Planning for it next year");
+    }
+
+    [Test]
+    public async Task ASentenceWritesAmountsAsTheRestOfThePageDoes()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=thinking");
+
+        page.ByTestId("mnl-story-panel-open").TextContent.ShouldContain($"They cost {MoneyFormat.WholeRand(7_722m)} a month");
+    }
+
+    [Test]
+    public async Task SeeAllListsEveryStoryOfTheTab()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2027&tab=well&all=true");
+
+        page.QuerySelectorAll("[data-testid='mnl-story-panel-row']").Length.ShouldBe(16);
+        page.ByTestId("mnl-story-panel-switch").GetAttribute("href").ShouldBe("/insights?year=2027&tab=well");
+    }
+
+    [Test]
+    public async Task ATabWithNothingSaysSo()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2026&tab=thinking");
+
+        TextOf(page, "mnl-story-panel-empty").ShouldBe("Nothing here");
     }
 
     [Test]

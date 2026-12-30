@@ -1,0 +1,41 @@
+namespace Menlo.Ui.Components;
+
+/// <summary>
+/// One tab of a <c>MnlStoryPanel</c>.
+/// </summary>
+/// <param name="Key">What the tab's id ends with.</param>
+/// <param name="Name">What is in it, such as "Worth thinking about".</param>
+/// <param name="Count">How many stories it has.</param>
+/// <param name="Icon">Its icon.</param>
+/// <param name="Tone">Its colour, which its stories take too: Warning, Info or Success.</param>
+/// <param name="Href">The address that opens it.</param>
+public sealed record MnlStoryTab(string Key, string Name, int Count, MnlIconName Icon, MnlTone Tone, string Href);
+
+/// <summary>
+/// A story in a <c>MnlStoryPanel</c>: what happened, what it means and what to consider. Every amount is formatted.
+/// </summary>
+/// <param name="Icon">The kind of story.</param>
+/// <param name="Title">The conclusion.</param>
+/// <param name="Text">The figures behind it.</param>
+public sealed record MnlStory(MnlIconName Icon, string Title, string Text)
+{
+    /// <summary>Gets its effect as a figure, or <see langword="null"/> to leave it out.</summary>
+    public MnlFigure? Effect { get; init; }
+
+    /// <summary>Gets what it is made of, or none.</summary>
+    public IReadOnlyList<MnlStoryPart> Parts { get; init; } = [];
+
+    /// <summary>Gets what it means, or <see langword="null"/> to leave it out.</summary>
+    public string? Meaning { get; init; }
+
+    /// <summary>Gets what to consider, each with what that brings, or none.</summary>
+    public IReadOnlyList<MnlFigure> Options { get; init; } = [];
+}
+
+/// <summary>
+/// A part that a story is made of, shown as a bar.
+/// </summary>
+/// <param name="Name">What it is.</param>
+/// <param name="Amount">How much it is, formatted.</param>
+/// <param name="Share">The length of its bar, from 0 to 100, where 100 is the largest part.</param>
+public sealed record MnlStoryPart(string Name, string Amount, decimal Share);

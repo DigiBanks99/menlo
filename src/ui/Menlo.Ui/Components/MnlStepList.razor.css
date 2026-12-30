@@ -1,0 +1,28 @@
+.mnl-step-list {
+  padding: var(--mnl-space-2);
+}
+
+.mnl-step-list__link {
+  display: flex;
+  align-items: center;
+  gap: var(--mnl-space-3);
+  padding: var(--mnl-space-2);
+  border-radius: var(--mnl-radius-md);
+  font-size: var(--mnl-text-sm);
+  text-decoration: none;
+  color: var(--mnl-text);
+}
+
+.mnl-step-list__link:hover {
+  background-color: var(--mnl-surface-alt);
+}
+
+.mnl-step-list__link[aria-current] {
+  background-color: var(--mnl-accent-soft);
+  font-weight: var(--mnl-weight-semibold);
+}
+
+.mnl-step-list__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

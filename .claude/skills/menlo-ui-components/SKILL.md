@@ -30,6 +30,7 @@ Reach for these before writing markup or CSS:
 | Nothing to show | `MnlEmptyState` |
 | A row in a list | `MnlListItem` (`Leading`, `Trailing`, `Tone` for a soft wash) |
 | Things to do, worst first | `MnlTaskPanel`; the page sorts the tasks, fills in `Buttons`, and sets `FocusTitle` only after a task was done |
+| Conclusions to read, in tabs | `MnlStoryPanel`; the page sorts the stories, writes every text and gives each tab its count |
 | An expandable row | `MnlDisclosure` |
 | A drop-down from a trigger (avatar, "more") | `MnlMenu` |
 | Choosing one thing from a short list, outside a form | `MnlPicker` with a `ValueTemplate` and an `ItemTemplate` |

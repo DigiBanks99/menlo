@@ -1,0 +1,205 @@
+@inherits MnlComponent
+@*
+    What there is to say about something, in tabs: one story at a time with the rest beside it, or all of a tab in a list.
+    The page sorts the stories and writes every text. Which tab and story are open, and whether all are shown, live in the
+    address, so the panel keeps no state and needs no script. The tabs are links, so they have aria-current and not the
+    roles of a tab list.
+    Use MnlTaskPanel for things to do.
+*@
+<section @attributes="Attributes" id="@Id" class="@RootClass("mnl-story-panel")" data-tone="@Css.Token(Open.Tone)" aria-labelledby="@TitleId">
+    <h2 id="@TitleId" class="mnl-visually-hidden">@Open.Name</h2>
+    <nav class="mnl-story-panel__tabs" aria-label="@Label" data-testid="mnl-story-panel-tabs">
+        @foreach (MnlStoryTab tab in Tabs)
+        {
+            <a @attributes="LinkAttributes?.Invoke(tab.Href)" id="@($"{Id}-tab-{tab.Key}")" class="mnl-story-panel__tab" href="@tab.Href"
+               data-tone="@Css.Token(tab.Tone)" aria-current="@(tab == Open ? "true" : null)">
+                <MnlIconChip Icon="tab.Icon" Tone="tab.Tone" />
+                <span class="mnl-story-panel__tab-count">@tab.Count</span>
+                <span>@tab.Name</span>
+            </a>
+        }
+    </nav>
+
+    @if (Stories.Count == 0)
+    {
+        <div class="mnl-story-panel__empty" data-testid="mnl-story-panel-empty">
+            <h3 class="mnl-story-panel__name">@EmptyTitle</h3>
+            @if (EmptyMessage is not null)
+            {
+                <p class="mnl-story-panel__text">@EmptyMessage</p>
+            }
+        </div>
+    }
+    else if (IsList)
+    {
+        string url = StoryHref(Position);
+        <div class="mnl-story-panel__bar">
+            <span class="mnl-story-panel__text" data-testid="mnl-story-panel-all">All @Stories.Count</span>
+            <MnlButton id="@($"{Id}-switch")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ChevronLeft" Href="@url"
+                       data-testid="mnl-story-panel-switch" @attributes="LinkAttributes?.Invoke(url)">One at a time</MnlButton>
+        </div>
+        <ul class="mnl-story-panel__rows" role="list" aria-labelledby="@TitleId">
+            @foreach (MnlStory story in Stories)
+            {
+                <li>
+                    <MnlListItem data-testid="mnl-story-panel-row">
+                        <Leading><MnlIconChip Icon="story.Icon" Tone="Open.Tone" /></Leading>
+                        <ChildContent>
+                            <h3 class="mnl-story-panel__name">@story.Title</h3>
+                            <span class="mnl-story-panel__text">@story.Text @story.Meaning</span>
+                        </ChildContent>
+                        <Trailing>
+                            @if (story.Effect is { } effect)
+                            {
+                                <span class="mnl-story-panel__amount">@effect.Amount</span>
+                            }
+                        </Trailing>
+                    </MnlListItem>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        MnlStory open = Stories[Position - 1];
+        <div class="mnl-story-panel__split" data-alone="@Css.Flag(Steps.Count == 1)">
+            <div class="mnl-story-panel__open" data-testid="mnl-story-panel-open">
+                @if (Steps.Count > 1)
+                {
+                    <MnlStepMarks Id="@($"{Id}-mark")" Label="Stories" Steps="Steps" Current="Position" TestId="mnl-story-panel" LinkAttributes="LinkAttributes" />
+                }
+                <div class="mnl-story-panel__about">
+                    <div class="mnl-story-panel__lead">
+                        <MnlIconChip Icon="open.Icon" Tone="Open.Tone" />
+                        <div>
+                            <h3 class="mnl-story-panel__title">@open.Title</h3>
+                            <p>@open.Text</p>
+                        </div>
+                        @if (open.Effect is { } effect)
+                        {
+                            <p class="mnl-story-panel__effect" data-testid="mnl-story-panel-effect">
+                                <span class="mnl-story-panel__amount" data-open="true">@effect.Amount</span>
+                                <span class="mnl-story-panel__text">@effect.Name</span>
+                            </p>
+                        }
+                    </div>
+                    @if (open.Parts.Count > 0)
+                    {
+                        <ul class="mnl-story-panel__parts" role="list" aria-label="What it is made of" data-testid="mnl-story-panel-parts">
+                            @foreach (MnlStoryPart part in open.Parts)
+                            {
+                                <li class="mnl-story-panel__part">
+                                    <span>@part.Name</span>
+                                    <span class="mnl-story-panel__part-bar" aria-hidden="true"><MnlProgress Value="part.Share" Tone="Open.Tone" AriaLabel="@part.Name" /></span>
+                                    <span class="mnl-story-panel__part-amount">@part.Amount</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (open.Meaning is not null)
+                    {
+                        <div data-testid="mnl-story-panel-meaning">
+                            <h4 class="mnl-story-panel__name">What it means</h4>
+                            <p>@open.Meaning</p>
+                        </div>
+                    }
+                    @if (open.Options.Count > 0)
+                    {
+                        <div data-testid="mnl-story-panel-options">
+                            <h4 class="mnl-story-panel__name">You could consider</h4>
+                            <ul role="list">
+                                @foreach (MnlFigure option in open.Options)
+                                {
+                                    <li class="mnl-story-panel__option">
+                                        <span>@option.Name</span>
+                                        <span class="mnl-story-panel__name">@option.Amount</span>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+                @if (Stories.Count > 1)
+                {
+                    bool last = Position == Steps.Count;
+                    string url = StoryHref(last ? 1 : Position + 1);
+                    <div class="mnl-story-panel__foot">
+                        <MnlButton id="@($"{Id}-switch")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ListChecks" Href="@AllHref"
+                                   data-testid="mnl-story-panel-switch" @attributes="LinkAttributes?.Invoke(AllHref)">See all @Stories.Count</MnlButton>
+                        <MnlButton id="@($"{Id}-next")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Href="@url"
+                                   data-testid="mnl-story-panel-next" @attributes="LinkAttributes?.Invoke(url)">@(last ? "Start again" : "Next")</MnlButton>
+                    </div>
+                }
+            </div>
+            @if (Steps.Count > 1)
+            {
+                <div class="mnl-story-panel__queue">
+                    <MnlStepList Id="@($"{Id}-story")" Label="Stories to open" Steps="Steps" Current="Position" LinkAttributes="LinkAttributes"
+                                 data-testid="mnl-story-panel-queue" />
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>How many stories of a tab are shown one at a time. The list has every one.</summary>
+    public const int OneAtATime = 10;
+
+    /// <summary>The panel's id. Its links' ids follow from it, so it must be unique in the page and stay the same between swaps.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>What the tabs are, for a screen reader.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The tabs, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlStoryTab> Tabs { get; set; } = [];
+
+    /// <summary>The tab that is open, one of <see cref="Tabs"/>.</summary>
+    [Parameter, EditorRequired]
+    public MnlStoryTab Open { get; set; } = default!;
+
+    /// <summary>The stories of the open tab, in the order to show them.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlStory> Stories { get; set; } = [];
+
+    /// <summary>The position of the open story, from 1. Below 1 is the first one, and past the end is the last.</summary>
+    [Parameter]
+    public int Current { get; set; } = 1;
+
+    /// <summary>Whether every story of the tab is listed, instead of one at a time. A single story is always shown on its own.</summary>
+    [Parameter]
+    public bool ShowAll { get; set; }
+
+    /// <summary>Gives the address that opens the story at a position, from 1.</summary>
+    [Parameter, EditorRequired]
+    public Func<int, string> StoryHref { get; set; } = _ => string.Empty;
+
+    /// <summary>The address that lists every story of the tab.</summary>
+    [Parameter, EditorRequired]
+    public string AllHref { get; set; } = string.Empty;
+
+    /// <summary>Extra attributes for each of the panel's links, given its address, such as <c>hx-*</c> to swap a region.</summary>
+    [Parameter]
+    public Func<string, IReadOnlyDictionary<string, object>>? LinkAttributes { get; set; }
+
+    /// <summary>What to say when the tab has no stories.</summary>
+    [Parameter]
+    public string EmptyTitle { get; set; } = "Nothing here";
+
+    /// <summary>More about why there are none.</summary>
+    [Parameter]
+    public string? EmptyMessage { get; set; }
+
+    private string TitleId => $"{Id}-title";
+
+    private bool IsList => ShowAll && Stories.Count > 1;
+
+    private int Position => Math.Clamp(Current, 1, Math.Clamp(Stories.Count, 1, OneAtATime));
+
+    private IReadOnlyList<MnlStep> Steps =>
+        [.. Stories.Take(OneAtATime).Select((story, index) => new MnlStep(story.Title, Open.Tone, story.Icon, StoryHref(index + 1)))];
+}

@@ -19,7 +19,7 @@ public sealed class InsightsPageModelTests
     private static readonly MemberDto Anna = new(Guid.NewGuid(), "Anna");
     private static readonly MemberDto Ben = new(Guid.NewGuid(), "Ben");
     private static readonly HistoryCategory Work = new(CategoryId.NewId(), "Work");
-    private static readonly HistoryLine Salary = new(LineId.NewId(), "Salary", Work.Id, LineDirection.Income, [.. Enumerable.Repeat(10_000m, 12)]);
+    private static readonly HistoryLine Salary = new(LineId.NewId(), "Salary", Work.Id, LineDirection.Income, LineType.Fixed, [.. Enumerable.Repeat(10_000m, 12)]);
 
     [Test]
     [Arguments(12_000, "You kept R 6 000 more than planned", "Better than plan. The largest reason is Salary (R 6 000). At the pace of the last three months, the year ends about R 24 000 ahead of plan.", MnlTone.Info)]
@@ -84,8 +84,12 @@ public sealed class InsightsPageModelTests
         ]);
     }
 
-    private static InsightsPageModel Model(IReadOnlyList<HistoryYear> years, params StatementDays[] statements) => InsightsPageModel.Of(
-        new HouseholdHistory(new DateOnly(2027, 7, 1), years, new StatementCoverage(statements)), [Anna, Ben], new InsightsQuery(), picked: false);
+    private static InsightsPageModel Model(IReadOnlyList<HistoryYear> years, params StatementDays[] statements)
+    {
+        HouseholdHistory history = new(new DateOnly(2027, 7, 1), years, new StatementCoverage(statements));
+        InsightsQuery query = new();
+        return InsightsPageModel.Of(history, InsightsPageModel.YearOf(history, query), inflation: null, [Anna, Ben], query, picked: false);
+    }
 
     private static HistoryYear Year(int year, decimal received, params int[] months) => new(
         year,

@@ -101,6 +101,18 @@
         </MnlStack>
     </GalleryExample>
 
+    <GalleryExample Id="story-panel" Title="Story panel" OnBackground="true"
+                    Description="What there is to say about something, in tabs: one story at a time with the rest beside it, all of a tab in a list, or nothing in the tab. The page sorts the stories and writes every text."
+                    Code="@StoryPanelCode">
+        <MnlStack Gap="MnlGap.Lg">
+            @foreach ((string id, int tab, IReadOnlyList<MnlStory> stories, bool all) in StoryPanels)
+            {
+                <MnlStoryPanel Id="@id" Label="What stands out" Tabs="@StoryTabs" Open="@StoryTabs[tab]" Stories="@stories" ShowAll="@all"
+                               StoryHref="@(_ => "#story-panel")" AllHref="#story-panel" data-testid="@id" />
+            }
+        </MnlStack>
+    </GalleryExample>
+
     <GalleryExample Id="panels" Title="Panels"
                     Description="A modal for a focused task. The server returns the panel as a fragment; it is swapped into the shell's panel host and opens itself. Auto is a bottom sheet on phones; Dialog is for confirmations."
                     Code="@PanelCode">
@@ -350,6 +362,42 @@
         ("tasks-last", "2 problems to deal with", GalleryTasksExample.Samples, 6, false),
         ("tasks-single", "Nothing urgent", [GalleryTasksExample.Samples[5]], 1, false),
         ("tasks-none", "Nothing needs your attention", [], 1, false)
+    ];
+
+    private const string StoryPanelCode = """
+        <MnlStoryPanel Id="stories" Label="What stands out" Tabs="@tabs" Open="@open" Stories="@stories"
+                       Current="@position" ShowAll="@all"
+                       StoryHref="@(n => $"/insights?item={n}")" AllHref="/insights?all=true"
+                       LinkAttributes="@(url => Region.GoTo(url))" />
+        """;
+
+    private static readonly IReadOnlyList<MnlStoryTab> StoryTabs =
+    [
+        new("thinking", "Worth thinking about", 2, MnlIconName.Lightbulb, MnlTone.Warning, "#story-panel"),
+        new("watching", "Keep an eye on it", 0, MnlIconName.Eye, MnlTone.Info, "#story-panel"),
+        new("well", "Going well", 3, MnlIconName.Check, MnlTone.Success, "#story-panel")
+    ];
+
+    private static readonly IReadOnlyList<(string, int, IReadOnlyList<MnlStory>, bool)> StoryPanels =
+    [
+        ("stories-open", 0,
+        [
+            new(MnlIconName.TrendingUp, "Groceries keep going up", "They went from R 7 200 a month in January to R 7 900 in September.")
+            {
+                Effect = new("so far this year", MoneyFormat.WholeRand(4_500m)),
+                Parts = [new("Inflation", "R 300 a month", 75), new("The rest", "R 400 a month", 100)],
+                Meaning = "Most of the rise is in Sam's payments.",
+                Options = [new("Going back to last year's level, at today's prices", "saves about R 4 800 a year"), new("Planning for it next year", string.Empty)]
+            },
+            new(MnlIconName.Zap, "School fees went up and stayed up", "They went from R 4 000 to R 5 000 in March.")
+        ], false),
+        ("stories-all", 2,
+        [
+            new(MnlIconName.CircleCheck, "Fuel is better than plan", "You spent R 2 100 less than planned so far.") { Effect = new("so far this year", MoneyFormat.WholeRand(2_100m)) },
+            new(MnlIconName.CircleCheck, "Home loan is on plan", "You paid what you planned in all 9 months."),
+            new(MnlIconName.CircleCheck, "Water is on plan", "You spent what you planned so far.")
+        ], true),
+        ("stories-none", 1, [], false)
     ];
 
     private const string PanelCode = """

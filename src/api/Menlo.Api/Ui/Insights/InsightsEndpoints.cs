@@ -23,17 +23,22 @@ internal static class InsightsEndpoints
     private static async Task<RazorComponentResult<InsightsPage>> Page(
         HttpContext context,
         [FromServices] HouseholdHistoryQuery query,
+        [FromServices] IInflationRates inflation,
         [FromServices] MemberHandlers members,
         CancellationToken cancellationToken)
     {
         HouseholdHistory history = await query.ReadAsync(cancellationToken);
+        InsightsQuery state = InsightsQuery.From(context.Request);
+        HistoryYear? year = InsightsPageModel.YearOf(history, state);
 
         return Render.Page<InsightsPage>(
             context,
             InsightsPageModel.Of(
                 history,
+                year,
+                year is null ? null : await inflation.OnAsync(history.LastCoveredDay(year.Year), cancellationToken),
                 await members.ListAsync(cancellationToken),
-                InsightsQuery.From(context.Request),
+                state,
                 InsightsRegion.IsPicked(context.Request)));
     }
 }

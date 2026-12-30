@@ -183,5 +183,5 @@ public sealed class YearVerdictTests
     private static MemberSplit Nothing(int month) => Paid(month, Food, 0);
 
     private static HistoryLine Line(string name, HistoryCategory category, LineDirection direction, decimal planned) =>
-        new(LineId.NewId(), name, category.Id, direction, [.. Enumerable.Repeat(planned, PlanCalculator.MonthsInYear)]);
+        new(LineId.NewId(), name, category.Id, direction, LineType.Fixed, [.. Enumerable.Repeat(planned, PlanCalculator.MonthsInYear)]);
 }
