@@ -3,6 +3,7 @@ using Menlo.Api.Receipts;
 using Menlo.Api.Statements;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Receipts;
+using Menlo.Api.Ui.Shared;
 using Menlo.Api.Ui.Statements;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Home;
@@ -227,7 +228,7 @@ internal static class BudgetTasks
             today,
             MnlIconName.TrendingUp,
             $"{line.Name} is off plan",
-            line.Judgement.Text ?? HomeNet.JudgementOf(line.Judgement.Band).Judgement,
+            line.Judgement.Text ?? PlanJudgement.Of(line.Judgement.Band).Text,
             new HomeTaskButton("See the line", UrlOf(line, today))))
     ];
 

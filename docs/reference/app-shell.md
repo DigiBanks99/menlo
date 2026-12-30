@@ -11,7 +11,7 @@ The shell is the `MnlAppShell` component in `Menlo.Ui`. Pages don't use it direc
 | `/sign-in`, `/design` | No shell. The page renders inside the document alone (`Bare="true"`). |
 | Everything else | The page renders inside the shell. |
 
-The signed-in pages are `/` ([Home](#home)), `/analytics` and `/settings` ([Settings](#settings)). Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
+The signed-in pages are `/` ([Home](#home)), `/insights` ([Insights](#insights)) and `/settings` ([Settings](#settings)). Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
 
 ## Home
 
@@ -53,6 +53,17 @@ The addresses that open the budget page at a row come from `BudgetLinks`: they o
 
 Each kind is one small function in `HomeTasks.cs` that turns what a handler reads into `HomeTask` records. `HomeTaskPanel.Of` joins and sorts them, in the order `HomeEndpoints` passes the kinds.
 
+## Insights
+
+`/insights` says how a year is going or went, and why, and `/insights?year={year}` shows that year. It opens this year when it has a covered month, and otherwise the latest year that has one, also for an address with a year that can't be chosen. Whoever may view the budget may open it. It is `InsightsPage` in `src/api/Menlo.Api/Ui/Insights`, and everything is in one region, `#insights-region`.
+
+- **Header.** The months it is based on, such as "January to September", and the choice of year. Each year with a covered month has a dot in its judgement's colour, with the judgement in words. Up to four years are side by side (`MnlSegmented`), and more are in an `MnlPicker`. A choice swaps the region and replaces the address, so a reload keeps it.
+- **Waiting months.** Months with payments that aren't covered don't count. A sentence names them with the accounts whose statements are missing or still have to be finished.
+- **Banner.** The conclusion, such as "You kept R 21 871 less than planned", in the judgement's colour. Under it are the judgement in words, the three largest reasons and, for this year, where the year ends at the pace of the last three covered months.
+- **Figures.** Recorded Net, Planned Net and the four largest effects.
+
+With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) for the rules.
+
 ## Settings
 
 `/settings` opens the first section of Settings. Each section is a page at its own address, inside `MnlSettingsLayout`, which lists the sections and marks the open one. `SettingsSections` (`src/api/Menlo.Api/Ui/Settings`) holds the list. Settings works with `Features:Budget` on or off.
@@ -89,7 +100,7 @@ flowchart LR
 | --- | --- | --- |
 | Home | `/` | `House` |
 | Budgets | `/budgets` | `Wallet` (only while `Features:Budget` is on), with a count badge |
-| Analytics | `/analytics` | `TrendingUp` |
+| Insights | `/insights` | `TrendingUp` (only while `Features:Budget` is on) |
 
 `PageContext.PinnedNavItems` holds the items kept at the bottom of the menu:
 
@@ -99,7 +110,7 @@ flowchart LR
 
 An `MnlNavItem` has a label, an address and an `MnlIconName`, and optionally a badge: content for a pill after the label (`Badge`) and attributes for its element (`BadgeAttributes`), so a host can keep it up to date. The badge hides itself while it has nothing inside. The Budgets item's badge holds the count of receipts waiting to be checked and statements with rows to decide, and its attributes make it listen for the `count` event of the receipts stream (see [The pages](receipts-api.md#the-pages)). An endpoint filter on the UI routes counts them once per page request and keeps the count for the page's context; if it can't be read, the badge is empty. An item is current when the request path matches its address: exactly for `/`, and the address or any path under it for the others. The current item is highlighted and has `aria-current="page"`.
 
-`Features:Budget` hides the Budgets item while it is off, and `/budgets` then shows the "not found" page. While it is on, `/budgets` is the budget page (see [Budget Domain](../explanations/budget-domain.md)).
+`Features:Budget` hides the Budgets and Insights items while it is off, and `/budgets` and `/insights` then show the "not found" page. While it is on, `/budgets` is the budget page (see [Budget Domain](../explanations/budget-domain.md)).
 
 Links are boosted by htmx: clicking one fetches the page and swaps the body without reloading the document.
 

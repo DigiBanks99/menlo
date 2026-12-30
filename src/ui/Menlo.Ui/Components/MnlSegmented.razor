@@ -2,16 +2,28 @@
 @*
     A row of mutually exclusive choices: Yearly | Monthly. Each choice is a link, so the selection
     lives in the URL. Attributes on the component that start with "hx-" are copied to every link,
-    with the link's own address as hx-get, so a choice can swap a fragment instead of the page.
+    with the link's own address as hx-get, so a choice can swap a fragment instead of the page. Give it an Id then: each
+    link gets one of its own from it, which keeps focus on the choice after the swap.
 *@
-<div class="@RootClass("mnl-segmented")" role="group" aria-label="@Label" data-testid="@TestId">
+<div id="@Id" class="@RootClass("mnl-segmented")" role="group" aria-label="@Label" data-testid="@TestId">
     @foreach (MnlSegment segment in Segments)
     {
         <a class="mnl-segmented__item"
+           id="@(Id is null ? null : $"{Id}-{segment.Value}")"
            href="@segment.Href"
            data-value="@segment.Value"
            aria-current="@(segment.Value == Value ? "true" : null)"
-           @attributes="LinkAttributes(segment)">@segment.Label</a>
+           @attributes="LinkAttributes(segment)">
+            @if (segment.Dot is { } tone)
+            {
+                <MnlDot Tone="tone" />
+            }
+            @segment.Label
+            @if (segment.DotLabel is not null)
+            {
+                <span class="mnl-visually-hidden">@segment.DotLabel</span>
+            }
+        </a>
     }
 </div>
 
@@ -23,6 +35,10 @@
     /// <summary>The choices.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<MnlSegment> Segments { get; set; } = [];
+
+    /// <summary>An id for the group, which must be unique in the page.</summary>
+    [Parameter]
+    public string? Id { get; set; }
 
     /// <summary>The value of the selected choice.</summary>
     [Parameter]

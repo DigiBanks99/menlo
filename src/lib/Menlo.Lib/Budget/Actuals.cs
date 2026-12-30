@@ -34,6 +34,7 @@ public sealed class Actuals
 
     private readonly Dictionary<(CategoryId Category, int Month), decimal> _unsortedIncome = [];
     private readonly HashSet<(LineId Line, int Month)> _nothing = [];
+    private readonly HashSet<int> _paid = [];
 
     private Actuals()
     {
@@ -52,6 +53,11 @@ public sealed class Actuals
         foreach (ActualSplit split in splits)
         {
             decimal amount = Signed(split.Kind, split.Amount);
+            if (split.Amount != 0m)
+            {
+                actuals._paid.Add(split.Month);
+            }
+
             if (split.LineId is { } line)
             {
                 actuals._lines[(line, split.Month)] = actuals._lines.GetValueOrDefault((line, split.Month)) + amount;
@@ -82,6 +88,12 @@ public sealed class Actuals
     /// <returns>The sum of the line's splits, or <see langword="null"/> when none is recorded that month.</returns>
     public decimal? ForLine(LineId line, int month) =>
         _lines.TryGetValue((line, month), out decimal amount) ? amount : null;
+
+    /// <summary>
+    /// Gets whether anything was paid or received in a month. Nothing this month doesn't count.
+    /// </summary>
+    /// <param name="month">The month, from 1 to 12.</param>
+    public bool HasPayments(int month) => _paid.Contains(month);
 
     /// <summary>
     /// Gets whether a line is marked Nothing this month in a month, even when a payment was added to it later.

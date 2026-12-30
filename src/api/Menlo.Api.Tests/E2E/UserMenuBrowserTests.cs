@@ -130,13 +130,13 @@ public sealed class UserMenuBrowserTests(PostgresApiFixture fixture, BrowserFixt
         async Task ItShouldKeepSettingsOutOfTheBarAtTheBottom()
         {
             await Expect(page.GetByTestId("mnl-nav").Locator("a:visible")).ToHaveTextAsync(
-                [new Regex("Home"), new Regex("Budgets"), new Regex("Analytics")]);
+                [new Regex("Home"), new Regex("Budgets"), new Regex("Insights")]);
         }
 
         async Task ItShouldHoldEveryItemAndSignOut()
         {
             await Expect(menu.GetByRole(AriaRole.Link)).ToHaveTextAsync(
-                [new Regex("Home"), new Regex("Budgets"), new Regex("Analytics"), new Regex("Settings")]);
+                [new Regex("Home"), new Regex("Budgets"), new Regex("Insights"), new Regex("Settings")]);
             await Expect(page.GetByTestId("sign-out-button")).ToBeVisibleAsync();
         }
 
@@ -152,15 +152,15 @@ public sealed class UserMenuBrowserTests(PostgresApiFixture fixture, BrowserFixt
     [Test]
     public async Task GivenABigScreen_WhenLookingAtTheMenu_ThenSettingsIsAtTheBottomOfTheSidebar()
     {
-        await using AppSession app = await browser.StartAsync(fixture.CreateFactory());
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(new Dictionary<string, string?> { ["Features:Budget"] = "true" }));
         IPage page = app.Page;
 
         await page.GotoAsync("/");
 
         LocatorBoundingBoxResult settings = (await page.GetByTestId("mnl-nav-item-/settings").BoundingBoxAsync())!;
-        LocatorBoundingBoxResult analytics = (await page.GetByTestId("mnl-nav-item-/analytics").BoundingBoxAsync())!;
+        LocatorBoundingBoxResult insights = (await page.GetByTestId("mnl-nav-item-/insights").BoundingBoxAsync())!;
         (settings.Y + settings.Height).ShouldBeInRange(860, 900);
-        analytics.Y.ShouldBeLessThan(300);
+        insights.Y.ShouldBeLessThan(300);
 
         // The avatar's menu is only about the person here
         await page.GetByTestId("mnl-user-avatar").ClickAsync();

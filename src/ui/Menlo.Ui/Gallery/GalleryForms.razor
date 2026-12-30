@@ -39,9 +39,12 @@
     </GalleryExample>
 
     <GalleryExample Id="segmented" Title="Segmented control"
-                    Description="Mutually exclusive views, such as Yearly and Monthly. Each choice is a link, so the selection lives in the URL."
+                    Description="Mutually exclusive views, such as Yearly and Monthly. Each choice is a link, so the selection lives in the URL. A choice can have a dot in the colour of a status, with its meaning in words for a screen reader."
                     Code="@SegmentedCode">
-        <MnlSegmented Label="Summary period" Segments="Periods" Value="monthly" />
+        <MnlStack>
+            <MnlSegmented Label="Summary period" Segments="Periods" Value="monthly" />
+            <MnlSegmented Label="Year" Segments="Years" Value="2027" />
+        </MnlStack>
     </GalleryExample>
 
     <GalleryExample Id="repeated-rows" Title="Repeated rows with a running total"
@@ -107,6 +110,12 @@
     private static readonly MnlOption[] FlowOptions = [new("Income", "Income"), new("Expense", "Expense"), new("Both", "Both")];
 
     private static readonly MnlSegment[] Periods = [new("yearly", "Yearly", "#segmented"), new("monthly", "Monthly", "#segmented")];
+
+    private static readonly MnlSegment[] Years =
+    [
+        new("2026", "2026", "#segmented", MnlTone.Success, "On plan"),
+        new("2027", "2027", "#segmented", MnlTone.Warning, "Worse than plan")
+    ];
 
     private const string FieldCode = """
         <MnlFormField Label="Name" For="name" Required="true" Error="@Model.Errors.For("name")">

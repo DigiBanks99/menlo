@@ -15,6 +15,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  gap: var(--mnl-space-2);
   padding: var(--mnl-space-2) var(--mnl-space-4);
   border: none;
   background-color: transparent;

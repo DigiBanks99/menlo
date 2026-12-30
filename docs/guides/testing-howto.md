@@ -182,14 +182,14 @@ public async Task GivenAnHref_WhenRendered()
 {
     IDocument document = await Rendered.ComponentAsync<MnlButton>(new Dictionary<string, object?>
     {
-        ["Href"] = "/analytics",
-        ["ChildContent"] = Rendered.Text("Analytics")
+        ["Href"] = "/insights",
+        ["ChildContent"] = Rendered.Text("Insights")
     });
 
     ItShouldBeALinkStyledAsAButton();
 
     void ItShouldBeALinkStyledAsAButton() =>
-        document.Find("a.mnl-button").GetAttribute("href").ShouldBe("/analytics");
+        document.Find("a.mnl-button").GetAttribute("href").ShouldBe("/insights");
 }
 ```
 
@@ -272,6 +272,7 @@ Fixtures that start a container are shared with `[ClassDataSource<T>(Shared = Sh
 | Fixture | Project | Gives you |
 |---|---|---|
 | `PostgresApiFixture` | Api | Migrated database (or `MENLO_TEST_POSTGRES`) and `CreateFactory` for a signed-in host |
+| `InsightsFixture` | Api | The made-up household of `Menlo.DemoHousehold` in its own database, an empty one beside it, and `CreateFactory` and `CreateEmptyFactory` for a signed-in host. Its tests only read |
 | `UserApiFixture` | Api | Migrated database, `Services` for seeding, `CreateFactory(userId, email, …)` for a signed-in host |
 | `UserPersistenceFixture` | Api | Migrated database, `Services` and `Clock`, with no web host |
 | `PersistenceFixture` | Application | Migrated database, `Services` and `Clock`. It holds one budget per year, so a test takes its years from `TakeYears()` |

@@ -1000,6 +1000,12 @@
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[11.0.0, )"
         }
       },
+      "menlo.demohousehold": {
+        "type": "Project",
+        "dependencies": {
+          "Menlo.Application": "[1.0.0, )"
+        }
+      },
       "menlo.evalhost": {
         "type": "Project",
         "dependencies": {

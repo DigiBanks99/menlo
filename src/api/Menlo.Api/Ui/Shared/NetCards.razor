@@ -1,0 +1,19 @@
+@* The cards that overlap a banner about a net: the net, the planned net, and what makes the difference. The two nets are side by side, with the difference under them on a phone and beside them on a wider screen. *@
+<div class="net-cards">
+    <MnlCard>@Net</MnlCard>
+    <MnlCard>@Planned</MnlCard>
+    <div class="net-cards__difference">
+        <MnlCard>@Difference</MnlCard>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public RenderFragment Net { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public RenderFragment Planned { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public RenderFragment Difference { get; set; } = null!;
+}

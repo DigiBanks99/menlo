@@ -82,6 +82,14 @@ _Avoid_: Balance, leftover
 The net the household's month is heading for. Each line counts as its planned amount or what is recorded, whichever is larger, and a line marked Nothing this month counts as what is recorded. Unsorted payments use up what is left of their category's plan first, and only what goes over it counts. Unlike the net of the month, it is judged while the month is open. A member's Expected Net counts what they recorded themselves plus their share of what is still to come, so the members' add up to the household's.
 _Avoid_: Forecast, projection, estimate
 
+**Covered month**:
+A month whose every day is in finished statements, for each account the household has imported. In a covered month, nothing recorded means nothing was paid.
+_Avoid_: Complete month, closed month
+
+**Insight**:
+A conclusion about how the household is doing over time, worked out from the covered months, such as whether a year is on plan and why.
+_Avoid_: Analytics, report, statistic
+
 **Category**:
 What a budget line is for, such as home, school or transport. Categories nest at most two deep, and budget lines sit in the lowest level.
 _Avoid_: Worksheet, section
