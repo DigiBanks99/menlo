@@ -1,62 +1,80 @@
 @inherits MnlComponent
 @*
     A line chart rendered as SVG on the server, for values over time. Each series is one line.
-    Hovering a point shows its value (the SVG <title>).
+    A category without a value is a gap in its line. Hovering a point or a mark shows what it is (the SVG <title>).
+    For many categories, set IsLong and give AxisLabels: a dot on every point and a label under it would be too much, and
+    the labels get larger where the chart is small.
 *@
-<figure @attributes="Attributes" class="@RootClass("mnl-chart")" data-chart="line">
+<figure @attributes="Attributes" class="@RootClass("mnl-chart")" data-chart="line" data-long="@Css.Flag(IsLong)">
     <svg class="mnl-chart__plot" viewBox="0 0 @Width @Height" role="img" aria-label="@Title">
         @foreach (decimal tick in _ticks)
         {
             string y = ChartMath.Coordinate(Y(tick));
-            <line class="mnl-chart__grid" x1="@MarginLeft" x2="@(Width - MarginRight)" y1="@y" y2="@y" />
-            <MnlSvgText class="mnl-chart__tick" x="@(MarginLeft - 8)" y="@y" text-anchor="end" dominant-baseline="middle">@FormatValue(tick)</MnlSvgText>
+            <line class="mnl-chart__grid" x1="@_marginLeft" x2="@(Width - MarginRight)" y1="@y" y2="@y" />
+            <MnlSvgText class="mnl-chart__tick" x="@(_marginLeft - 8)" y="@y" text-anchor="end" dominant-baseline="middle">@FormatValue(tick)</MnlSvgText>
         }
 
-        @for (int category = 0; category < Categories.Count; category++)
+        @foreach ((int category, string categoryLabel) in AxisLabels ?? Categories.Index().ToDictionary(label => label.Index, label => label.Item))
         {
-            string categoryLabel = Categories[category];
-            <MnlSvgText class="mnl-chart__tick" x="@ChartMath.Coordinate(X(category))" y="@(Height - 12)" text-anchor="middle">@categoryLabel</MnlSvgText>
+            <MnlSvgText class="mnl-chart__tick" x="@ChartMath.Coordinate(X(category))" y="@(Height - 12)" text-anchor="@(IsLong ? "start" : "middle")">@categoryLabel</MnlSvgText>
+        }
+
+        @foreach (MnlChartMark mark in Marks)
+        {
+            string x = ChartMath.Coordinate(X(mark.Index));
+            <g class="mnl-chart__mark" data-testid="mnl-chart-mark">
+                <title>@mark.Text</title>
+                <line x1="@x" x2="@x" y1="@MarginTop" y2="@(Height - MarginBottom)" />
+                <circle cx="@x" cy="@(Height - MarginBottom)" r="5" />
+            </g>
         }
 
         @for (int series = 0; series < Series.Count; series++)
         {
             MnlChartSeries current = Series[series];
-            string points = string.Join(' ', current.Values
-                .Take(Categories.Count)
-                .Select((value, index) => $"{ChartMath.Coordinate(X(index))},{ChartMath.Coordinate(Y(value))}"));
+            @foreach ((int start, IReadOnlyList<decimal> values) in ChartMath.Runs([.. current.Values.Take(Categories.Count)]))
+            {
+                List<string> points = [.. values.Select((value, index) => $"{ChartMath.Coordinate(X(start + index))},{ChartMath.Coordinate(Y(value))}")];
 
-            <polyline class="mnl-chart__line" data-series="@ChartMath.ColourSlot(series)" points="@points" />
+                // A line to itself shows a value between two gaps as a dot
+                <polyline class="mnl-chart__line" data-series="@ChartMath.ColourSlot(series)" data-dashed="@Css.Flag(current.IsDashed)"
+                          points="@string.Join(' ', points.Count == 1 ? [points[0], points[0]] : points)" />
+            }
 
             @for (int index = 0; index < Math.Min(current.Values.Count, Categories.Count); index++)
             {
+                if (current.Values[index] is not { } value)
+                {
+                    continue;
+                }
+
                 <circle class="mnl-chart__point"
                         data-series="@ChartMath.ColourSlot(series)"
                         cx="@ChartMath.Coordinate(X(index))"
-                        cy="@ChartMath.Coordinate(Y(current.Values[index]))"
+                        cy="@ChartMath.Coordinate(Y(value))"
                         r="4">
-                    <title>@current.Name, @Categories[index]: @FormatValue(current.Values[index])</title>
+                    <title>@current.Name, @Categories[index]: @FormatValue(value)</title>
                 </circle>
             }
         }
     </svg>
     @if (Series.Count > 1)
     {
-        <MnlChartLegend Labels="@([.. Series.Select(s => s.Name)])" />
+        <MnlChartLegend Labels="@([.. Series.Select(s => s.Name)])" Dashed="@([.. Series.Index().Where(s => s.Item.IsDashed).Select(s => s.Index)])" />
     }
 </figure>
 
 @code {
     private const int Width = 640;
     private const int Height = 320;
-    private const int MarginLeft = 64;
     private const int MarginRight = 24;
     private const int MarginTop = 16;
     private const int MarginBottom = 40;
     private const double PlotHeight = Height - MarginTop - MarginBottom;
-    private const double PlotWidth = Width - MarginLeft - MarginRight;
 
     private IReadOnlyList<decimal> _ticks = [];
     private decimal _top;
+    private int _marginLeft;
 
     /// <summary>What the chart shows. It is the chart's accessible name.</summary>
     [Parameter, EditorRequired]
@@ -70,21 +88,36 @@
     [Parameter, EditorRequired]
     public IReadOnlyList<MnlChartSeries> Series { get; set; } = [];
 
+    /// <summary>What to mark, such as a change with a known cause.</summary>
+    [Parameter]
+    public IReadOnlyList<MnlChartMark> Marks { get; set; } = [];
+
+    /// <summary>Whether there are many categories, such as the months of a few years.</summary>
+    [Parameter]
+    public bool IsLong { get; set; }
+
+    /// <summary>The labels under the chart by position, from 0, when not every category gets its own.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<int, string>? AxisLabels { get; set; }
+
     /// <summary>How to format axis ticks and tooltips. Defaults to a whole number with grouping.</summary>
     [Parameter]
     public Func<decimal, string>? Format { get; set; }
 
     protected override void OnParametersSet()
     {
-        decimal max = Series.SelectMany(series => series.Values).DefaultIfEmpty(0m).Max();
+        decimal max = Series.SelectMany(series => series.Values).Max() ?? 0m;
         _ticks = ChartMath.Ticks(max);
         _top = _ticks[^1];
+        _marginLeft = IsLong ? 112 : 64;
     }
+
+    private double PlotWidth => Width - _marginLeft - MarginRight;
 
     private double X(int index) =>
         Categories.Count <= 1
-            ? MarginLeft + (PlotWidth / 2)
-            : MarginLeft + (index * PlotWidth / (Categories.Count - 1));
+            ? _marginLeft + (PlotWidth / 2)
+            : _marginLeft + (index * PlotWidth / (Categories.Count - 1));
 
     private double Y(decimal value) => Height - MarginBottom - ChartMath.Scale(value, _top, PlotHeight);
 

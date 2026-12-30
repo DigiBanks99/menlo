@@ -634,6 +634,16 @@ These are also looked for. The last two complete years are this year and the one
 - **Known causes.** The sentences name a yearly change of the line, or a realized trigger that raised it.
 - **Inflation** comes from `IInflationRates`, for the last day of the year's last covered month: the [inflation rate](../reference/global-variables.md) that counts then. With none, nothing is above inflation.
 
+### One line over the years
+
+From [Spec: A line over the years](https://github.com/DigiBanks99/menlo/issues/1201). `LineOverYears.Of` follows a line through every year it has, from the line of any of them, and takes its name from the latest. Nothing is stored.
+
+- **Months.** January of the first year with a covered month up to the last covered month. A month that isn't covered has no amounts. A covered one with nothing recorded is R0.
+- **Known causes.** A yearly change, a trigger that happened, and an amount that was typed in, in the month in which the plan changes. The amount a year starts with is a cause only when it isn't the one the year before ended with. A seasonal variation, an amount for one month and a trigger that hasn't happened are none.
+- **What it comes to.** In the latest year with a covered month, over the months that count in the line's story and have the same month a year before. A fixed line is told by the last of them, and any other line by their average. The figures are those of the story.
+
+A story shows the figures of its line with the largest effect. For a rise of a whole category that is the line that rose most.
+
 ### Putting a story away
 
 From [Spec: Put an insight away](https://github.com/DigiBanks99/menlo/issues/1200). A member can put a story away for the whole household, except one that goes well. Everyone who can see the page may, because it changes no plan and can be undone.

@@ -212,6 +212,19 @@ public sealed class StoryPanelTests
         document.Find(Title).GetAttribute("tabindex").ShouldBe("-1");
     }
 
+    [Test]
+    public async Task GivenAStoryWithMoreToRead_WhenItIsOpenOrInTheList()
+    {
+        MnlStory[] stories = [Bread with { More = new MnlStoryLink("See the figures", "/figures") }, .. Twelve()];
+
+        IElement button = (await RenderAsync(stories)).Find("[data-testid=mnl-story-panel-more]");
+        IDocument list = await RenderAsync(stories, showAll: true);
+
+        button.GetAttribute("href").ShouldBe("/figures");
+        button.TextContent.Trim().ShouldBe("See the figures");
+        list.QuerySelectorAll("[data-testid=mnl-story-panel-row] h3 a").ShouldHaveSingleItem().GetAttribute("href").ShouldBe("/figures");
+    }
+
     private static MnlStory[] Twelve() =>
         [.. Enumerable.Range(1, 12).Select(number => new MnlStory(MnlIconName.Zap, $"Story {number}", "It went up."))];
 

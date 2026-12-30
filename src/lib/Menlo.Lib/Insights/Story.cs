@@ -25,4 +25,8 @@ public enum StoryTab
 /// count the same rand.</param>
 /// <param name="Findings">What was found, the largest effect first.</param>
 /// <param name="Text">It in simple sentences.</param>
-public sealed record Story(string Key, StoryTab Tab, decimal Effect, IReadOnlyList<Finding> Findings, StoryText Text);
+public sealed record Story(string Key, StoryTab Tab, decimal Effect, IReadOnlyList<Finding> Findings, StoryText Text)
+{
+    /// <summary>Gets the line whose figures say most about it: the one with the largest effect, or <see langword="null"/> when it isn't about a line or a category.</summary>
+    public HistoryLine? Line { get; init; }
+}

@@ -302,7 +302,7 @@ public sealed class InsightFinderTests
         {
             Name = "School fees",
             Planned = 4_000,
-            KnownRises = [new KnownRise(3, 7m, null), new KnownRise(3, null, 720m, "The new school")]
+            KnownChanges = [new KnownChange(3, 7m, null), new KnownChange(3, null, 720m, "The new school")]
         }).ShouldBe(
             "School fees went up and stayed up | They went from R 4 000 to R 5 000 in March. | Inflation 180, The rest 820 "
             + "| Most of the rise is in Anna's payments. It has a yearly change of 7% in March. Its plan went up by R 720 in March, because of \"The new school\". "
@@ -376,7 +376,7 @@ public sealed class InsightFinderTests
                 CopiedFrom = before?.Id,
                 IsSeasonal = cost.IsSeasonal,
                 CanBeCut = true,
-                KnownRises = cost.KnownRises
+                KnownChanges = cost.KnownChanges
             };
 
             List<MemberSplit> splits = [];
@@ -429,7 +429,7 @@ public sealed class InsightFinderTests
         public bool IsSeasonal { get; init; }
         public decimal BensShare { get; init; }
         public decimal BensShareBefore { get; init; }
-        public IReadOnlyList<KnownRise> KnownRises { get; init; } = [];
+        public IReadOnlyList<KnownChange> KnownChanges { get; init; } = [];
     }
 }
 

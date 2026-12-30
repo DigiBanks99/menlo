@@ -1,0 +1,31 @@
+.line-figures__changes {
+  font-size: var(--mnl-text-sm);
+  color: var(--mnl-subtext);
+}
+
+.line-figures__others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mnl-space-2) var(--mnl-space-4);
+}
+
+.line-figures__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--mnl-text-sm);
+}
+
+.line-figures__table th,
+.line-figures__table td {
+  padding: var(--mnl-space-2);
+  border-bottom: 1px solid var(--mnl-border-subtle);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.line-figures__table th:first-child {
+  text-align: start;
+  font-weight: 400;
+}
+
+.line-figures__table td[colspan] { color: var(--mnl-subtext); }

@@ -44,7 +44,6 @@ public sealed record InsightsQuery(int? Year = null, StoryTab? Tab = null, int I
 
     private string Address(string path, List<string> parts)
     {
-
         if (Tab is { } tab)
         {
             parts.Add($"tab={KeyOf(tab)}");

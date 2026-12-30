@@ -13,6 +13,12 @@
         <MnlLineChart Title="Monthly spending" Categories="Months" Series="Lines" data-testid="line-chart" />
     </GalleryExample>
 
+    <GalleryExample Id="line-chart-long" Title="Line chart over years"
+                    Description="Many points, with a plan as a dashed line, a gap where nothing is known, and marks at changes."
+                    Code="@LongCode">
+        <MnlLineChart Title="Groceries, recorded and planned" Categories="Years" Series="OverYears" Marks="Marks" IsLong="true" AxisLabels="YearLabels" data-testid="line-chart-long" />
+    </GalleryExample>
+
     <GalleryExample Id="donut-chart" Title="Donut and radial charts"
                     Description="A donut for parts of a whole (six slices or fewer). A radial for one headline percentage."
                     Code="@DonutCode">
@@ -40,6 +46,19 @@
         new("Last year", [9100m, 9300m, 9800m, 9600m, 10100m, 10400m])
     ];
 
+    private static readonly string[] Years =
+        [.. Enumerable.Range(0, 33).Select(month => new DateOnly(2026, 1, 1).AddMonths(month).ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture))];
+
+    private static readonly Dictionary<int, string> YearLabels = new() { [0] = "2026", [12] = "2027", [24] = "2028" };
+
+    private static readonly MnlChartSeries[] OverYears =
+    [
+        new("Recorded", [.. Enumerable.Range(0, 33).Select(month => month is 8 or 9 ? (decimal?)null : 7_000m + (month * 60m) + (month * 37 % 11 * 40m))]),
+        new("Planned", [.. Enumerable.Range(0, 33).Select(month => month is 8 or 9 ? (decimal?)null : month < 14 ? 7_100m : month < 26 ? 7_600m : 8_100m)]) { IsDashed = true }
+    ];
+
+    private static readonly MnlChartMark[] Marks = [new(14, "March 2027: yearly change of 7%"), new(26, "March 2028: yearly change of 7%")];
+
     private static readonly MnlChartSlice[] Slices =
     [
         new("Groceries", 3200m),
@@ -62,6 +81,15 @@
     private const string LineCode = """
         <MnlLineChart Title="Monthly spending" Categories="Model.Months" Series="Model.Series"
                       Format="@(value => MoneyFormat.Format(value))" />
+        """;
+
+    private const string LongCode = """
+        <MnlLineChart Title="Groceries, recorded and planned" Categories="Model.Months" Series="Model.Series"
+                      Marks="Model.Marks" IsLong="true" AxisLabels="Model.Years" />
+
+        // In the model. A month without a value is a gap:
+        Series = [new MnlChartSeries("Recorded", [7100m, null, 7300m]), new MnlChartSeries("Planned", [7000m, null, 7000m]) { IsDashed = true }];
+        Marks = [new MnlChartMark(2, "March 2028: yearly change of 7%")];
         """;
 
     private const string DonutCode = """

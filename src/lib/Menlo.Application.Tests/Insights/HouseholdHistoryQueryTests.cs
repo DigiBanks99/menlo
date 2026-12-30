@@ -21,7 +21,7 @@ public sealed class HouseholdHistoryQueryTests(PersistenceFixture fixture)
     private static CancellationToken Cancellation => TestContext.Current!.Execution.CancellationToken;
 
     [Test]
-    public async Task ALineKnowsItsYearlyRisesAndTheTriggersThatHappenedAndRaisedIt()
+    public async Task ALineKnowsWhatChangedItsPlan()
     {
         User anna = Member("Anna");
         BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
@@ -33,6 +33,7 @@ public sealed class HouseholdHistoryQueryTests(PersistenceFixture fixture)
             new HashSet<BeneficiaryTagId>()).Value;
         Trigger let = budget.AddTrigger("Cottage is let", 4, january).Value;
         Trigger expected = budget.AddTrigger("Pool is built", 5, january).Value;
+        budget.Commit(2, [new LineAmount(water.Id, Rand(1_000m))], january).IsSuccess.ShouldBeTrue();
         budget.AddYearlyChange(water.Id, 7, 7m, null, january).IsSuccess.ShouldBeTrue();
         budget.AddYearlyChange(water.Id, 9, -2m, null, january).IsSuccess.ShouldBeTrue();
         budget.AddConditionalChange(water.Id, let.Id, null, Rand(300m), january).IsSuccess.ShouldBeTrue();
@@ -45,7 +46,10 @@ public sealed class HouseholdHistoryQueryTests(PersistenceFixture fixture)
         HouseholdHistory history = await scope.ServiceProvider.GetRequiredService<HouseholdHistoryQuery>().ReadAsync(Cancellation);
 
         HistoryLine line = history.Years.Single(year => year.Year == budget.Year).Lines.ShouldHaveSingleItem();
-        line.KnownRises.ShouldBe([new KnownRise(7, 7m, null), new KnownRise(4, null, 300m, "Cottage is let")], ignoreOrder: true);
+        line.KnownRises.ShouldBe([new KnownChange(7, 7m, null), new KnownChange(4, null, 300m, "Cottage is let")], ignoreOrder: true);
+        line.KnownChanges.ShouldBe([.. line.KnownRises, new KnownChange(9, -2m, null)], ignoreOrder: true);
+        line.TypedAmounts.ShouldContain(new TypedAmount(2, 1_000m));
+        line.Baseline.ShouldBe([0m, 1_000m, 1_000m, 1_300m, 1_300m, 1_300m, 1_370m, 1_370m, 1_348.6m, 1_348.6m, 1_348.6m, 1_348.6m]);
         history.Members[anna.Id].ShouldBe("Anna");
     }
 

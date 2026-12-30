@@ -145,6 +145,30 @@ public sealed class InsightsBrowserTests(InsightsFixture insights, BrowserFixtur
     }
 
     [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task TheFiguresOfAStoryOpenAndGoBackToIt(ColorScheme scheme)
+    {
+        await using AppSession app = await browser.StartAsync(insights.CreateFactory(), new ViewportSize { Width = 390, Height = 844 }, scheme);
+        IPage page = app.Page;
+        await page.GotoAsync("/insights?year=2028&tab=thinking&item=3");
+        ILocator story = page.Locator("[data-testid='mnl-story-panel-open'] h3");
+        await Expect(story).ToHaveTextAsync("School fees went up and stayed up");
+
+        await page.GetByTestId("mnl-story-panel-more").ClickAsync();
+        await Expect(page.GetByTestId("line-figures-title")).ToHaveTextAsync("School fees");
+        await Expect(page.GetByTestId("line-figures-chart")).ToBeVisibleAsync();
+        await page.GetByTestId("line-figures-table").Locator("summary").ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Cell, new() { Name = "R 5 000.00" }).First).ToBeVisibleAsync();
+        (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).ShouldBe(390);
+
+        await page.GetByTestId("line-figures-back").ClickAsync();
+        await Expect(story).ToHaveTextAsync("School fees went up and stayed up");
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
     [Arguments(390)]
     [Arguments(1_280)]
     public async Task EveryPartOfAJoinedStoryIsShown(int width)

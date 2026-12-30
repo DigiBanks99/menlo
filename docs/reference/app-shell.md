@@ -72,6 +72,8 @@ Each kind is one small function in `HomeTasks.cs` that turns what a handler read
 
 **Got it** on a story of the first two tabs puts it away for the household, and the next one opens. The toast has an Undo button. See all ends with what was put away and by whom, each with **Bring back**. After any of these the panel's title has focus, so that a second Enter doesn't put away a story nobody read. A story about a line with an open suggestion links to it on the budget page.
 
+**See the figures** on a story opens one line over the years: the story's line, or the one with the largest effect when it is about more. A story about a merchant, a member's income or all costs links to that year's budget instead.
+
 | Address | Does |
 | --- | --- |
 | `POST /insights/{year}/put-away` with `key` | Puts the story away |
@@ -81,7 +83,18 @@ Both take the `tab`, `item` and `all` of the page and answer with `#insights-sto
 
 The links in the panel swap only `#insights-stories` and replace the address. Choosing another year starts at its first tab again.
 
-With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. `InsightFinder` finds the stories and writes their sentences, `InsightsReader` reads what was put away and the open suggestions, and `InsightsStories` puts them in the panel. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
+With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. `InsightFinder` finds the stories and writes their sentences, `InsightsReader` reads what was put away and the open suggestions, and `InsightsStories` puts them in the panel. `LineOverYears` follows one line. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
+
+### A line over the years
+
+`GET /insights/lines/{lineId}` (`LineFiguresPage`) shows a line over every year it has. The ID of any year's line gives the same page, and an unknown one the not-found page.
+
+- **Chart** (`MnlLineChart`). The last five years, what was recorded as a line and the plan dashed, with a gap where a month isn't covered. A mark on each change in the plan with a known cause, listed beside it, such as "March 2028: yearly change of 7%".
+- **Figures.** What the line comes to a month, the change on the year before and inflation. What isn't known is left out.
+- **All months in a table**, closed until it is opened.
+- **Links** to the other lines of its category, and to the line on the budget page.
+
+**Back to Insights** goes to the address in `from`, which each link to the page passes along. Only an address of `/insights` counts, and otherwise it goes to Insights as it opens.
 
 ## Settings
 

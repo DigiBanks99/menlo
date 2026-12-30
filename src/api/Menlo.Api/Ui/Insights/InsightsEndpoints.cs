@@ -1,7 +1,9 @@
 using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
+using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Insights;
 using Menlo.Lib.Insights.Entities;
 using Menlo.Ui.Components;
@@ -19,6 +21,7 @@ internal static class InsightsEndpoints
     public static IEndpointRouteBuilder MapInsightsPage(this IEndpointRouteBuilder app)
     {
         app.MapGet(InsightsQuery.Path, Page).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
+        app.MapGet($"{LineFiguresLink.Path}/{{lineId:guid}}", Line).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
         app.MapPost($"{InsightsQuery.Path}/{{year:int}}/put-away", PutAway).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
         app.MapPost($"{InsightsQuery.Path}/{{year:int}}/bring-back", BringBack).RequireBudgetFeature().RequireAuthorization(MenloPolicies.CanViewBudget);
         return app;
@@ -41,6 +44,18 @@ internal static class InsightsEndpoints
                 await members.ListAsync(cancellationToken),
                 state,
                 InsightsRegion.IsPicked(context.Request)));
+    }
+
+    private static async Task<IResult> Line(
+        HttpContext context,
+        Guid lineId,
+        [FromServices] InsightsReader reader,
+        CancellationToken cancellationToken)
+    {
+        HouseholdHistory history = await reader.HistoryAsync(cancellationToken);
+        return await reader.LineAsync(history, new LineId(lineId), cancellationToken) is { } figures
+            ? Render.Page<LineFiguresPage>(context, LineFiguresPageModel.Of(figures, LineFiguresLink.BackFrom(context.Request)))
+            : Render.Page<NotFoundPage>(context, statusCode: StatusCodes.Status404NotFound);
     }
 
     private static Task<IResult> PutAway(

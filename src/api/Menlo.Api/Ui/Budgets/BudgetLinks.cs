@@ -20,6 +20,12 @@ internal static class BudgetLinks
     public static string Line(int year, int month, IReadOnlyList<Guid> categories, Guid id) =>
         $"{Opened(year, categories).TogglePay(id, month)}#{LineRow(id)}";
 
+    /// <summary>The address of a line in the year grid.</summary>
+    /// <param name="year">The calendar year.</param>
+    /// <param name="categories">The categories that hold the line, the top-level one first.</param>
+    /// <param name="id">The line's ID.</param>
+    public static string Line(int year, IReadOnlyList<Guid> categories, Guid id) => $"{Opened(year, categories).Url()}#{LineRow(id)}";
+
     /// <summary>The address of a payslip in the year grid.</summary>
     /// <param name="year">The calendar year.</param>
     /// <param name="categories">The categories that hold the payslip's row, the top-level one first.</param>

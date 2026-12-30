@@ -85,7 +85,12 @@ public sealed record InsightsStories(
         return new InsightsStories(
             tabs,
             tabs.Single(tab => tab.Key == InsightsQuery.KeyOf(open)),
-            [.. shown.Where(story => story.Tab == open).Select(story => Written(story, when, SuggestionFor(story, stories.Suggestions, history)))],
+            [
+                .. shown.Where(story => story.Tab == open).Select((story, index) => Written(story, when, SuggestionFor(story, stories.Suggestions, history)) with
+                {
+                    More = MoreAbout(story, year, query.All ? query with { Year = year, Tab = open, Item = 1 } : new InsightsQuery(year, open, index + 1))
+                })
+            ],
             away,
             query with { Year = year, Tab = open },
             stories.All.Count == 0 ? "Nothing stands out yet" : away.Count > 0 ? "Nothing left here" : "Nothing here",
@@ -123,6 +128,11 @@ public sealed record InsightsStories(
 
         LineId FirstOf(LineId line) => history.Follow(line) is [var first, ..] ? first.Line.Id : line;
     }
+
+    // Only what a line or a category costs has figures of its own
+    private static MnlStoryLink MoreAbout(Story story, int year, InsightsQuery from) => story.Line is { } line
+        ? new MnlStoryLink("See the figures", LineFiguresLink.To(line.Id, from.Url()))
+        : new MnlStoryLink($"See the budget of {Text(year)}", new BudgetQuery(year).Url());
 
     private static MnlStory Written(Story story, string when, MnlStoryLink? suggestion)
     {

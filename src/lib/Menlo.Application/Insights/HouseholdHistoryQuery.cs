@@ -49,8 +49,9 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                         line.CopiedFromLineId,
                         IsSeasonal = line.SeasonalVariations.Any(),
                         Planned = line.PlannedAmounts.Select(planned => new { planned.Month, planned.Amount }).ToList(),
-                        YearlyChanges = line.YearlyChanges.Select(change => new { change.FromMonth, change.Percent, change.Amount }).ToList(),
-                        ConditionalChanges = line.ConditionalChanges.Select(change => new { change.TriggerId, change.Percent, change.Amount }).ToList()
+                        Changes = line.Changes.ToList(),
+                        YearlyChanges = line.YearlyChanges.ToList(),
+                        ConditionalChanges = line.ConditionalChanges.ToList()
                     })
                     .ToList(),
                 Income = budget.Lines.Where(line => line.PayslipId == null && line.Direction == LineDirection.Income).ToList(),
@@ -69,6 +70,9 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                 .. years.Select(year =>
                 {
                     Dictionary<TriggerId, int> triggerMonths = year.Triggers.ToDictionary(trigger => trigger.Id, trigger => trigger.ExpectedMonth);
+                    Dictionary<TriggerId, int> happened = year.Triggers
+                        .Where(trigger => trigger.State == TriggerState.Realized)
+                        .ToDictionary(trigger => trigger.Id, trigger => trigger.ExpectedMonth);
                     Dictionary<LineId, Line> income = year.Income.ToDictionary(line => line.Id);
                     Dictionary<CategoryId, string> names = year.Categories.ToDictionary(category => category.Id, category => category.Name);
 
@@ -77,7 +81,8 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                         [
                             .. year.Categories.Select(category => new HistoryCategory(category.Id, category.Name)
                             {
-                                FullName = category.ParentId is { } parent ? $"{names[parent]} / {category.Name}" : category.Name
+                                FullName = category.ParentId is { } parent ? $"{names[parent]} / {category.Name}" : category.Name,
+                                ParentId = category.ParentId
                             })
                         ],
                         [
@@ -90,16 +95,20 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                                     IsSeasonal = line.IsSeasonal,
                                     CanBeCut = line.CanBeCut,
                                     PlannedByMember = income.TryGetValue(line.Id, out Line? paid) ? ByPayer(paid, planned, triggerMonths) : new Dictionary<UserId, IReadOnlyList<decimal>>(),
-                                    KnownRises =
+                                    Baseline = line.LineType == LineType.Event
+                                        ? planned
+                                        : [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month =>
+                                            PlanCalculator.BaselineFor(line.Changes, line.YearlyChanges, line.ConditionalChanges, happened, month).Amount)],
+                                    TypedAmounts = [.. line.Changes.Select(change => new TypedAmount(change.Month, change.Amount.Amount))],
+                                    KnownChanges =
                                     [
                                         .. line.YearlyChanges
-                                            .Select(change => new KnownRise(change.FromMonth, change.Percent, change.Amount?.Amount))
+                                            .Select(change => new KnownChange(change.FromMonth, change.Percent, change.Amount?.Amount))
                                             .Concat(line.ConditionalChanges.Join(
                                                 year.Triggers.Where(trigger => trigger.State == TriggerState.Realized),
                                                 change => change.TriggerId,
                                                 trigger => trigger.Id,
-                                                (change, trigger) => new KnownRise(trigger.ExpectedMonth, change.Percent, change.Amount?.Amount, trigger.Name)))
-                                            .Where(rise => (rise.Percent ?? rise.Amount) > 0m)
+                                                (change, trigger) => new KnownChange(trigger.ExpectedMonth, change.Percent, change.Amount?.Amount, trigger.Name)))
                                     ]
                                 };
                             })

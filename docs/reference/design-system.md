@@ -84,7 +84,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlEmptyState` | What a list shows when it has nothing in it. |
 | `MnlListItem` | A row with optional leading and trailing content. `Tone` adds a soft wash of that colour from the left. |
 | `MnlTaskPanel` | What there is to do (`MnlTask`), in the order the page gives it: one task at a time with the rest beside it, or with `ShowAll` every task in a row, or `DoneMessage` when there is nothing. The panel keeps no state: `Current` is the open task's position, and `TaskHref` and `AllHref` give the addresses. `Buttons` holds a task's buttons, and `LinkAttributes` adds attributes such as `hx-*` to the panel's own links. `FocusTitle` puts focus on the title when the panel arrives: set it only after a task was done, because the button that had focus is gone. On the panel's own links focus stays on the control that was used. |
-| `MnlStoryPanel` | What there is to say about something, in tabs (`MnlStoryTab`) that are links with `aria-current`. Each tab has stories (`MnlStory`): a title, a sentence and, when given, an effect, the parts it is made of as bars, what it means, what goes with it (`Others`) and what to consider. `Buttons` gives each its buttons, and `Link` a link to more. The first ten are shown one at a time with the rest beside it, and `ShowAll` lists every one, ending with the ones in `PutAway` and their `PutAwayButtons`. After a button was used, set `FocusTitle`. It keeps no state: `Current` is the open story's position, `StoryHref` and `AllHref` give the addresses, and `LinkAttributes` adds attributes such as `hx-*` to every link. `EmptyTitle` and `EmptyMessage` show when the tab has no stories. |
+| `MnlStoryPanel` | What there is to say about something, in tabs (`MnlStoryTab`) that are links with `aria-current`. Each tab has stories (`MnlStory`): a title, a sentence and, when given, an effect, the parts it is made of as bars, what it means, what goes with it (`Others`) and what to consider. `Buttons` gives each its buttons, `Link` a link in the story, and `More` the page that says more: a button on the open story and a link on its title in the list. The first ten are shown one at a time with the rest beside it, and `ShowAll` lists every one, ending with the ones in `PutAway` and their `PutAwayButtons`. After a button was used, set `FocusTitle`. It keeps no state: `Current` is the open story's position, `StoryHref` and `AllHref` give the addresses, and `LinkAttributes` adds attributes such as `hx-*` to every link. `EmptyTitle` and `EmptyMessage` show when the tab has no stories. |
 | `MnlStepMarks`, `MnlStepList` | Where someone is in a row of things (`MnlStep`): the marks with "2 of 5" above the open one, and the list beside it. `MnlTaskPanel` and `MnlStoryPanel` are built from them. |
 | `MnlDisclosure` | A row that expands, built on `<details>`. |
 | `MnlMenu` | A drop-down opened from a trigger, such as the avatar. Built on the native `popover` attribute, so it needs no script: Enter or Space opens it, Escape or a click outside closes it and Escape returns focus to the trigger. `Id` (unique), `Label` (the accessible name), `Trigger` and `ChildContent` hold what it shows. With `LabelsTrigger` off, the trigger's own text names it. With `Drawer` it opens below 64rem as a drawer down the right-hand side, as tall as the screen, with a close button. |
@@ -112,11 +112,11 @@ Charts are SVG rendered on the server, coloured by the chart tokens. Hovering a 
 | Component | Use it for |
 | --- | --- |
 | `MnlBarChart` | Comparing amounts across categories. Several series draw grouped bars. |
-| `MnlLineChart` | Amounts over time. |
+| `MnlLineChart` | Amounts over time. A category without a value is a gap, and `Marks` (`MnlChartMark`) point out categories. For many categories set `IsLong`, which leaves out the dots and keeps the labels readable on a phone, and give `AxisLabels`. |
 | `MnlDonutChart` | Parts of a whole, six slices or fewer. |
 | `MnlRadialChart` | One headline percentage. |
 
-Data is `MnlChartSeries` (a name and one value per category) or `MnlChartSlice` (a label and a value).
+Data is `MnlChartSeries` (a name and one value per category, and `IsDashed` for a quiet line such as a plan) or `MnlChartSlice` (a label and a value).
 
 ## Utilities
 

@@ -15,6 +15,9 @@ public sealed record HistoryCategory(CategoryId Id, string Name)
 {
     /// <summary>Gets its name with its parent's before it, which tells it from the others and is the same in every year.</summary>
     public string FullName { get; init; } = Name;
+
+    /// <summary>Gets the category it is in, or <see langword="null"/> for a top-level one.</summary>
+    public CategoryId? ParentId { get; init; }
 }
 
 /// <summary>
@@ -56,18 +59,35 @@ public sealed record HistoryLine(
     /// <summary>Gets each payer's share of the plan of an income line in each month, January first.</summary>
     public IReadOnlyDictionary<UserId, IReadOnlyList<decimal>> PlannedByMember { get; init; } = new Dictionary<UserId, IReadOnlyList<decimal>>();
 
-    /// <summary>Gets the rises that its plan knows of, by month.</summary>
-    public IReadOnlyList<KnownRise> KnownRises { get; init; } = [];
+    /// <summary>Gets what it plans in each month, January first, before seasonal variations, amounts set for one month and
+    /// triggers that haven't happened.</summary>
+    public IReadOnlyList<decimal> Baseline { get; init; } = Planned;
+
+    /// <summary>Gets the amounts that were typed in for it, by the month they start in.</summary>
+    public IReadOnlyList<TypedAmount> TypedAmounts { get; init; } = [];
+
+    /// <summary>Gets the rises and falls that its plan knows of.</summary>
+    public IReadOnlyList<KnownChange> KnownChanges { get; init; } = [];
+
+    /// <summary>Gets the rises that its plan knows of.</summary>
+    public IEnumerable<KnownChange> KnownRises => KnownChanges.Where(change => (change.Percent ?? change.Amount) > 0m);
 }
 
 /// <summary>
-/// A rise that a line's plan knows of: a yearly change, or what a trigger that has happened changed.
+/// A change that a line's plan knows of: a yearly change, or what a trigger that has happened changed.
 /// </summary>
 /// <param name="Month">The month it starts in, from 1 to 12.</param>
-/// <param name="Percent">The percentage it goes up by, or <see langword="null"/> when it is an amount.</param>
-/// <param name="Amount">The amount it goes up by, or <see langword="null"/> when it is a percentage.</param>
+/// <param name="Percent">The percentage it goes up by, below zero for a fall, or <see langword="null"/> when it is an amount.</param>
+/// <param name="Amount">The amount it goes up by, below zero for a fall, or <see langword="null"/> when it is a percentage.</param>
 /// <param name="Trigger">The trigger's name, or <see langword="null"/> for a yearly change.</param>
-public sealed record KnownRise(int Month, decimal? Percent, decimal? Amount, string? Trigger = null);
+public sealed record KnownChange(int Month, decimal? Percent, decimal? Amount, string? Trigger = null);
+
+/// <summary>
+/// An amount that was typed in for a line, from a month on.
+/// </summary>
+/// <param name="Month">The month it starts in, from 1 to 12.</param>
+/// <param name="Amount">The amount a month.</param>
+public sealed record TypedAmount(int Month, decimal Amount);
 
 /// <summary>
 /// A budget year: its lines and what was recorded.
@@ -165,6 +185,22 @@ public sealed record HouseholdHistory(DateOnly CurrentMonth, IReadOnlyList<Histo
         }
 
         return chain;
+    }
+
+    /// <summary>
+    /// Follows a line through every year it has, before and after the one it is given in.
+    /// </summary>
+    /// <param name="line">The line of any year.</param>
+    /// <returns>Its line of each year, the oldest first, or nothing for a line that no year has.</returns>
+    public IReadOnlyList<(HistoryYear Year, HistoryLine Line)> FollowEverywhere(LineId line)
+    {
+        LineId last = line;
+        while (Years.SelectMany(year => year.Lines).FirstOrDefault(copy => copy.CopiedFrom == last) is { } copy)
+        {
+            last = copy.Id;
+        }
+
+        return Follow(last);
     }
 
     private static IEnumerable<int> MonthsOfYear => Enumerable.Range(1, PlanCalculator.MonthsInYear);

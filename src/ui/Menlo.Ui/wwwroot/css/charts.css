@@ -89,6 +89,34 @@
   border-radius: var(--mnl-radius-sm);
 }
 
+/* A long line chart: its points only answer to hovering, and its labels stay readable on a phone */
+.mnl-chart[data-long='true'] .mnl-chart__plot {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.mnl-chart[data-long='true'] .mnl-chart__point {
+  fill-opacity: 0;
+  stroke: none;
+}
+
+.mnl-chart[data-long='true'] .mnl-chart__point:hover { fill-opacity: 1; }
+
+@media (max-width: 39.99rem) {
+  .mnl-chart[data-long='true'] .mnl-chart__tick { font-size: 22px; }
+}
+
+.mnl-chart__mark line {
+  stroke: var(--mnl-border);
+  stroke-width: 1;
+}
+
+.mnl-chart__mark circle {
+  fill: var(--mnl-surface);
+  stroke: var(--mnl-subtext);
+  stroke-width: 2;
+}
+
 /* Series colours: bars, points and swatches are filled; lines and arcs are stroked */
 .mnl-chart__bar[data-series='1'],
 .mnl-chart__point[data-series='1'] { fill: var(--mnl-chart-1); }
@@ -132,6 +160,20 @@
 .mnl-chart__swatch[data-series='6'] { background-color: var(--mnl-chart-6); }
 .mnl-chart__swatch[data-series='7'] { background-color: var(--mnl-chart-7); }
 .mnl-chart__swatch[data-series='8'] { background-color: var(--mnl-chart-8); }
+
+/* A dashed line is the quiet one, whatever its place */
+.mnl-chart__line[data-dashed='true'] {
+  stroke: var(--mnl-subtext);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+
+.mnl-chart__swatch[data-dashed='true'] {
+  height: 0;
+  border-top: 2px dashed var(--mnl-subtext);
+  border-radius: 0;
+  background-color: transparent;
+}
 
 /* A radial chart's single ring takes its colour from the tone */
 .mnl-chart[data-chart='radial'][data-tone='success'] .mnl-chart__arc { stroke: var(--mnl-success); }
