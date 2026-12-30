@@ -9,7 +9,7 @@ namespace Menlo.Api.Statements;
 /// <summary>
 /// Opens a statement's PDF and takes the words off its pages, with their positions. The PDF stays in memory.
 /// </summary>
-public static partial class StatementPdf
+public static class StatementPdf
 {
     // A PDF starts with this, though a few bytes may come first
     private const int HeaderSearchLength = 1024;
@@ -39,12 +39,12 @@ public static partial class StatementPdf
         }
         catch (PdfDocumentEncryptedException exception)
         {
-            LogNotUnlocked(logger, exception);
+            logger.StatementPdfNotUnlocked(exception);
             return passwords.Count == 0 ? new NoStatementPasswordError() : new WrongStatementPasswordError();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            LogNotRead(logger, exception);
+            logger.StatementPdfNotRead(exception);
             return new NotAPdfError();
         }
 
@@ -89,10 +89,13 @@ public static partial class StatementPdf
     private static double Baseline(Word word) => word.Letters[0].StartBaseLine.Y;
 
     private static double FontSize(Word word) => Math.Max(word.Letters[0].PointSize, 1);
+}
 
+internal static partial class StatementPdfLog
+{
     [LoggerMessage(LogLevel.Warning, "PdfPig couldn't unlock a statement.")]
-    private static partial void LogNotUnlocked(ILogger logger, Exception exception);
+    public static partial void StatementPdfNotUnlocked(this ILogger logger, Exception exception);
 
     [LoggerMessage(LogLevel.Error, "PdfPig couldn't read a statement.")]
-    private static partial void LogNotRead(ILogger logger, Exception exception);
+    public static partial void StatementPdfNotRead(this ILogger logger, Exception exception);
 }
