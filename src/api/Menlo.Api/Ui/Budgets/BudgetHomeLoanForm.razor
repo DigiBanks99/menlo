@@ -1,0 +1,114 @@
+@*
+    Sets up the home loan: what is owed and for how long, the lines it is planned on, who pays for the new ones, and the
+    rental unit's share. The interest rate comes from Settings, and without one there is only the way there. It answers 422
+    with this form again, and its errors.
+*@
+@if (!Model.HasRates)
+{
+    <MnlAlert Tone="MnlTone.Warning" data-testid="home-loan-no-rate">
+        <MnlStack Gap="MnlGap.Sm">
+            <span>The home loan is worked out from the interest rate, and there is none yet. Enter it in Settings first.</span>
+            <MnlCluster><MnlButton Href="@BudgetHomeLoanFormModel.SettingsUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" data-testid="home-loan-settings">Go to Settings</MnlButton></MnlCluster>
+        </MnlStack>
+    </MnlAlert>
+}
+else
+{
+    <form class="home-loan-form" method="post" action="@Model.Action" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="home-loan-form">
+        <MnlFormLayout>
+            <ChildContent>
+                @if (Model.Errors.Form is { } problem)
+                {
+                    <MnlAlert Tone="MnlTone.Error" data-testid="home-loan-form-error">@problem</MnlAlert>
+                }
+                <MnlText Tone="MnlTextTone.Subtle">Menlo works out the interest and the capital of every month from what you owe, and plans them in the budget.</MnlText>
+
+                <MnlStack>
+                    <MnlHeading Level="2" Size="MnlTextSize.Lg">The loan</MnlHeading>
+                    <MnlGrid Columns="MnlGridColumns.Two">
+                        <MnlFormField Label="What you owe" For="home-loan-owed" Error="@Model.Errors.For("owed")"
+                                      Hint="Use the balance after that month's debit order.">
+                            <MnlAmountInput Name="owed" Id="home-loan-owed" Text="@Model.Input.Owed" Invalid="@Model.Errors.Has("owed")" data-testid="home-loan-owed" />
+                        </MnlFormField>
+                        <MnlFormField Label="At the end of" For="home-loan-month" Error="@Model.Errors.For("owedAtEndOf")"
+                                      Hint="The loan is planned from the month after it.">
+                            <MnlSelect Name="owedAtEndOf" Id="home-loan-month" Value="@Model.Input.OwedAtEndOf" Options="Model.Months"
+                                       Invalid="@Model.Errors.Has("owedAtEndOf")" data-testid="home-loan-month-select" />
+                        </MnlFormField>
+                        <MnlFormField Label="Months left" For="home-loan-months-left" Error="@Model.Errors.For("monthsLeft")"
+                                      Hint="After that month. 20 years is 240 months.">
+                            <MnlInput Name="monthsLeft" Id="home-loan-months-left" Value="@Model.Input.MonthsLeft" Invalid="@Model.Errors.Has("monthsLeft")"
+                                      inputmode="numeric" autocomplete="off" data-testid="home-loan-months-left" />
+                        </MnlFormField>
+                        <MnlStack Gap="MnlGap.Xs" data-testid="home-loan-rate">
+                            <MnlText Size="MnlTextSize.Sm" Weight="MnlWeight.Semibold">Interest rate</MnlText>
+                            <MnlText>@Model.Rate</MnlText>
+                            <MnlText Size="MnlTextSize.Sm"><a href="@BudgetHomeLoanFormModel.SettingsUrl" data-testid="home-loan-settings">Change it in Settings</a></MnlText>
+                        </MnlStack>
+                    </MnlGrid>
+                    @if (Model.Errors.For(BudgetHomeLoanFormModel.RateKey) is { } rateProblem)
+                    {
+                        <MnlAlert Tone="MnlTone.Error" data-testid="home-loan-rate-error">@rateProblem</MnlAlert>
+                    }
+                </MnlStack>
+
+                <MnlStack>
+                    <MnlHeading Level="2" Size="MnlTextSize.Lg">The lines in the budget</MnlHeading>
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="home-loan-lines-hint">A line you have keeps its category, payments and who pays. For the interest and the capital, the amounts typed on it are removed from the current month, because Menlo works them out.</MnlText>
+                    @foreach (BudgetHomeLoanLineRow row in Model.Lines)
+                    {
+                        BudgetHomeLoanLineRow current = row;
+                        <div class="home-loan-form__line">
+                            <MnlFormField Label="@current.Field.Label" For="@current.Id" Error="@Model.Errors.For(current.Field.Name)">
+                                <MnlSelect Name="@current.Field.Name" Id="@current.Id" Value="@current.Choice" Options="current.Options"
+                                           Invalid="@Model.Errors.Has(current.Field.Name)" data-testid="@current.Id" />
+                            </MnlFormField>
+                            @if (current.Field.HasAmount)
+                            {
+                                <MnlFormField Label="A new line plans, each month" For="@current.AmountId" Error="@Model.Errors.For(current.Field.AmountName)">
+                                    <MnlAmountInput Name="@current.Field.AmountName" Id="@current.AmountId" Text="@current.Amount"
+                                                    Invalid="@Model.Errors.Has(current.Field.AmountName)" data-testid="@current.AmountId" />
+                                </MnlFormField>
+                            }
+                        </div>
+                    }
+                    @if (Model.Input.CategoryName is { } categoryName)
+                    {
+                        <MnlFormField Label="Category for the new lines" For="home-loan-category" Error="@Model.Errors.For("categoryName")">
+                            <MnlInput Name="categoryName" Id="home-loan-category" Value="@categoryName" Invalid="@Model.Errors.Has("categoryName")"
+                                      autocomplete="off" data-testid="home-loan-category" />
+                        </MnlFormField>
+                    }
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Who pays below is for the new lines.</MnlText>
+                    <BudgetAdjustPayerRows Split="Model.Payers" Errors="Model.Errors" />
+                </MnlStack>
+
+                @if (Model.RentalUnits.Count > 0)
+                {
+                    <MnlStack data-testid="home-loan-rental">
+                        <MnlHeading Level="2" Size="MnlTextSize.Lg">The rental unit's share</MnlHeading>
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">It goes on the interest and the homeowner's insurance, and on nothing else. Leave the percentage empty for no share.</MnlText>
+                        <MnlGrid Columns="MnlGridColumns.Two">
+                            <MnlFormField Label="Rental unit" For="home-loan-rental-unit" Error="@Model.Errors.For("rentalUnitId")">
+                                <MnlSelect Name="rentalUnitId" Id="home-loan-rental-unit" Value="@Model.Input.RentalUnitId" Options="Model.RentalUnits"
+                                           Placeholder="Choose a rental unit" Invalid="@Model.Errors.Has("rentalUnitId")" data-testid="home-loan-rental-unit" />
+                            </MnlFormField>
+                            <MnlFormField Label="Its share (%)" For="home-loan-rental-percent" Error="@Model.Errors.For("rentalPercent")">
+                                <MnlInput Name="rentalPercent" Id="home-loan-rental-percent" Value="@Model.Input.RentalPercent" Invalid="@Model.Errors.Has("rentalPercent")"
+                                          inputmode="decimal" autocomplete="off" data-testid="home-loan-rental-percent" />
+                            </MnlFormField>
+                        </MnlGrid>
+                    </MnlStack>
+                }
+            </ChildContent>
+            <Actions>
+                <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="home-loan-save">Set up the home loan</MnlButton>
+            </Actions>
+        </MnlFormLayout>
+    </form>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHomeLoanFormModel Model { get; set; } = null!;
+}

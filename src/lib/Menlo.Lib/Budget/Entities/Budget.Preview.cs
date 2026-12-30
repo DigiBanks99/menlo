@@ -367,7 +367,7 @@ public sealed partial class Budget
                     layers.EventAmounts,
                     month,
                     layers.SeasonalVariations,
-                    percentage: planned is not null && percentage is not null),
+                    workedOut: planned is null ? null : WorkedOutLayer(line, percentage, month)),
                 changed.Contains(month) || amount != storedAmount));
         }
 
@@ -393,6 +393,12 @@ public sealed partial class Budget
         line.Overrides,
         line.YearlyChanges,
         line.SeasonalVariations);
+
+    // The layer that takes the place of a line's typed ones in an open month; nothing when it plans typed amounts
+    private PlanLayer? WorkedOutLayer(Line line, Percentage? percentage, int month) =>
+        HomeLoan is { } loan && loan.WorksOut(line.Id, new DateOnly(Year, month, 1)) ? PlanLayer.HomeLoan
+        : percentage is not null ? PlanLayer.Percentage
+        : null;
 
     // What a line of the plan is worked out at for a month, the home loan's interest and capital from its months
     private Func<int, Money>? WorkedOut(
@@ -567,7 +573,7 @@ public sealed partial class Budget
                         proposed.EventAmounts,
                         month,
                         proposed.SeasonalVariations,
-                        percentage: percentage is not null),
+                        workedOut: percentage is null ? null : PlanLayer.Percentage),
                 planned is not null));
         }
 

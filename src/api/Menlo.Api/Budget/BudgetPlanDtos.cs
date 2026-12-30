@@ -178,6 +178,8 @@ public sealed record PlanCategoryDto(
 /// stages. Not part of the JSON.</param>
 /// <param name="Inflation">Whether the line follows inflation and how year copy raised it, or <see langword="null"/> for a
 /// line a proposal stages. Not part of the JSON.</param>
+/// <param name="HomeLoan">What the home loan uses the line for, or <see langword="null"/> when it isn't one of the loan's.
+/// Not part of the JSON.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -200,7 +202,17 @@ public sealed record PlanLineDto(
     PercentageDto? Percentage = null,
     IReadOnlyList<PlanRentalSharesDto>? RentalShares = null,
     [property: JsonIgnore] StoredChangesDto? Stored = null,
-    [property: JsonIgnore] LineInflationDto? Inflation = null);
+    [property: JsonIgnore] LineInflationDto? Inflation = null,
+    [property: JsonIgnore] HomeLoanLineKind? HomeLoan = null)
+{
+    /// <summary>Whether the home loan works out what the line plans.</summary>
+    [JsonIgnore]
+    public bool IsWorkedOutByHomeLoan => HomeLoan is HomeLoanLineKind.Interest or HomeLoanLineKind.Capital;
+
+    /// <summary>Whether what the line plans is worked out, so it takes no typed amounts.</summary>
+    [JsonIgnore]
+    public bool IsWorkedOut => Percentage is not null || IsWorkedOutByHomeLoan;
+}
 
 /// <summary>
 /// How a line stands with inflation.

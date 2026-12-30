@@ -82,6 +82,18 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
                 ]);
         }
 
+        if (line.IsWorkedOutByHomeLoan)
+        {
+            return new(
+                line.Name,
+                "The home loan works out its amount. Choose how to change it.",
+                [
+                    new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
+                    .. whoPays,
+                    .. rental
+                ]);
+        }
+
         return line.LineType == LineType.Event
             // An event line has no baseline to change: it has amounts in chosen months
             ? new(

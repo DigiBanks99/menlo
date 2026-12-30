@@ -138,12 +138,12 @@ public static class PlanCalculator
         IReadOnlyCollection<EventAmount>? eventAmounts,
         int month,
         IReadOnlyCollection<SeasonalVariation>? seasonalVariations = null,
-        bool percentage = false)
+        PlanLayer? workedOut = null)
     {
         List<PlanLayer> layers = [];
-        if (percentage)
+        if (workedOut is { } layer)
         {
-            layers.Add(PlanLayer.Percentage);
+            layers.Add(layer);
         }
         else if (eventAmounts is null)
         {
@@ -272,6 +272,9 @@ public enum PlanLayer
 
     /// <summary>A percentage line's amount: its rate of what its base plans.</summary>
     Percentage,
+
+    /// <summary>What the home loan works out for its interest or capital line.</summary>
+    HomeLoan,
 
     /// <summary>An override that replaces the calculated amount.</summary>
     Override

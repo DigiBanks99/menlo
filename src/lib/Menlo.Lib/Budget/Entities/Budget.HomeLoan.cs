@@ -34,10 +34,15 @@ public sealed partial class Budget
     /// <param name="setup">What to set up.</param>
     /// <param name="members">The members, among those the payers name, who have signed in.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <param name="rentalUnits">The rental units, among those the rental share names, that exist.</param>
     /// <returns>The home loan, or why it can't be set up: the budget has one, what is owed, its month or the months left
-    /// aren't allowed, no interest rate counts yet, a line can't be used, a cost is below zero, the payers are wrong, or the
-    /// category for the new lines has lines of its own.</returns>
-    public Result<HomeLoan, BudgetError> SetUpHomeLoan(HomeLoanSetup setup, IReadOnlySet<UserId> members, DateOnly currentMonth)
+    /// aren't allowed, no interest rate counts yet, a line can't be used, the rental share is wrong, a cost is below zero, the
+    /// payers are wrong, or the category for the new lines has lines of its own.</returns>
+    public Result<HomeLoan, BudgetError> SetUpHomeLoan(
+        HomeLoanSetup setup,
+        IReadOnlySet<UserId> members,
+        DateOnly currentMonth,
+        IReadOnlySet<RentalUnitId>? rentalUnits = null)
     {
         if (HomeLoan is not null)
         {
@@ -73,6 +78,13 @@ public sealed partial class Budget
             return linesProblem;
         }
 
+        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
+        rentalUnits ??= new HashSet<RentalUnitId>();
+        if (setup.RentalShare is { } asked && HomeLoanRentalShareProblem(asked, setup, firstOpenMonth, rentalUnits) is { } shareProblem)
+        {
+            return shareProblem;
+        }
+
         string categoryName = HomeLoanCategoryName;
         if (choices.Exists(choice => choice.Choice is NewHomeLoanLine))
         {
@@ -82,7 +94,6 @@ public sealed partial class Budget
             }
         }
 
-        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
         Dictionary<HomeLoanLineKind, LineId> lines = [];
         List<Line> typed = [];
         foreach ((HomeLoanLineKind kind, HomeLoanLineChoice choice) in choices)
@@ -119,6 +130,14 @@ public sealed partial class Budget
         Replan(_lines.Find(l => l.Id == loan.InterestLineId)!, currentMonth);
         typed.ForEach(line => Replan(line, currentMonth));
         AddDomainEvent(new HomeLoanSetUpEvent(Id, loan.Id));
+        if (setup.RentalShare is { } share)
+        {
+            SetRentalShare(loan.InterestLineId, share.RentalUnitId, firstOpenMonth, share.Percent, currentMonth, rentalUnits);
+            if (loan.HomeownersInsuranceLineId is { } insurance)
+            {
+                SetRentalShare(insurance, share.RentalUnitId, firstOpenMonth, share.Percent, currentMonth, rentalUnits);
+            }
+        }
 
         return loan;
     }
@@ -144,6 +163,34 @@ public sealed partial class Budget
 
         return UnitResult.Success<BudgetError>();
     }
+
+    /// <summary>
+    /// The months at the end of which the home loan can be owed when it is set up: from last year's December to the
+    /// current month.
+    /// </summary>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The months, the first one first, or why there is none: the year is over, or it is too early for it.</returns>
+    public Result<IReadOnlyList<DateOnly>, BudgetError> HomeLoanStartMonths(DateOnly currentMonth)
+    {
+        if (BudgetCalendar.FirstOpenMonth(Year, currentMonth) > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidHomeLoanMonthError($"{Year} is over, so its budget can't change.");
+        }
+
+        DateOnly earliest = new DateOnly(Year, 1, 1).AddMonths(-1);
+        int months = ((currentMonth.Year - earliest.Year) * PlanCalculator.MonthsInYear) + currentMonth.Month - earliest.Month + 1;
+
+        return months < 1
+            ? new InvalidHomeLoanMonthError($"The home loan can be set up in the {Year} budget from {MonthText(earliest)}.")
+            : Enumerable.Range(0, months).Select(earliest.AddMonths).ToList();
+    }
+
+    /// <summary>
+    /// Whether a line can be used for the home loan: an expense line that takes payments, isn't an event line, isn't on a
+    /// payslip and doesn't follow another line.
+    /// </summary>
+    /// <param name="line">A line of the budget.</param>
+    public static bool CanBeUsedForHomeLoan(Line line) => HomeLoanLineProblem(line) is null;
 
     /// <summary>
     /// Works out the home loan for the months of this year it covers, as the plan has it: a frozen month counts as it was
@@ -207,30 +254,54 @@ public sealed partial class Budget
         : line.Percentage is not null ? new LineIsCalculatedError(line.Id)
         : null;
 
-    private InvalidHomeLoanMonthError? HomeLoanMonthProblem(DateOnly owedAtEndOf, DateOnly currentMonth)
+    private BudgetError? HomeLoanMonthProblem(DateOnly owedAtEndOf, DateOnly currentMonth)
     {
-        static string Name(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
-
-        if (BudgetCalendar.FirstOpenMonth(Year, currentMonth) > PlanCalculator.MonthsInYear)
+        Result<IReadOnlyList<DateOnly>, BudgetError> months = HomeLoanStartMonths(currentMonth);
+        if (months.IsFailure)
         {
-            return new InvalidHomeLoanMonthError($"{Year} is over, so its budget can't change.");
+            return months.Error;
         }
 
-        DateOnly earliest = new DateOnly(Year, 1, 1).AddMonths(-1);
-        DateOnly latest = new(currentMonth.Year, currentMonth.Month, 1);
-        if (latest < earliest)
-        {
-            return new InvalidHomeLoanMonthError($"The home loan can be set up in the {Year} budget from {Name(earliest)}.");
-        }
-
-        if (owedAtEndOf >= earliest && owedAtEndOf <= latest)
+        if (months.Value.Contains(owedAtEndOf))
         {
             return null;
         }
 
-        return new InvalidHomeLoanMonthError(earliest == latest
-            ? $"Give what you owe at the end of {Name(earliest)}."
-            : $"Give what you owe at the end of a month from {Name(earliest)} to {Name(latest)}.");
+        return new InvalidHomeLoanMonthError(months.Value is [DateOnly only]
+            ? $"Give what you owe at the end of {MonthText(only)}."
+            : $"Give what you owe at the end of a month from {MonthText(months.Value[0])} to {MonthText(months.Value[^1])}.");
+    }
+
+    private static string MonthText(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+
+    // Why the rental share can't be set on the interest and the homeowner's insurance; nothing when it can
+    private BudgetError? HomeLoanRentalShareProblem(
+        HomeLoanRentalShare share,
+        HomeLoanSetup setup,
+        int fromMonth,
+        IReadOnlySet<RentalUnitId> rentalUnits)
+    {
+        if (share.Percent is < 0m or > RentalShare.MaxPercent)
+        {
+            return new InvalidRentalShareError("A rental share is from 0 to 100 percent of the line.");
+        }
+
+        if (!rentalUnits.Contains(share.RentalUnitId))
+        {
+            return new RentalUnitNotFoundError(share.RentalUnitId);
+        }
+
+        foreach (HomeLoanLineChoice? choice in new[] { setup.Interest, setup.HomeownersInsurance })
+        {
+            if (choice is ExistingHomeLoanLine existing
+                && _lines.Find(l => l.Id == existing.LineId) is { } line
+                && !line.RentalSharesFit(share.RentalUnitId, fromMonth, share.Percent, TriggerMonths))
+            {
+                return new InvalidRentalShareError($"The rental shares of {line.Name} can't add up to more than 100 percent in any month.");
+            }
+        }
+
+        return null;
     }
 
     // The rates the loan uses this year: the one that counts on its first day, and those that start later in the year
@@ -259,15 +330,8 @@ public sealed partial class Budget
                 return new LineNotFoundError(lineId);
             }
 
-            string? reason = line switch
-            {
-                { Direction: not LineDirection.Expense } => $"{line.Name} is income. The home loan uses expense lines.",
-                { PayslipId: not null } => $"{line.Name} is part of a payslip, so the home loan can't use it.",
-                { LineType: LineType.Event } => $"{line.Name} is an event line, so the home loan can't use it.",
-                { TakesPayments: false } => $"{line.Name} takes no payments, so the home loan can't use it.",
-                { Percentage: not null } => $"{line.Name} follows another line. Clear its percentage first.",
-                _ => used.Add(lineId) ? null : $"{line.Name} is chosen twice. Choose another line."
-            };
+            string? reason = HomeLoanLineProblem(line)
+                ?? (used.Add(lineId) ? null : $"{line.Name} is chosen twice. Choose another line.");
             if (reason is not null)
             {
                 return new HomeLoanLineNotUsableError(kind, lineId, reason);
@@ -276,6 +340,16 @@ public sealed partial class Budget
 
         return null;
     }
+
+    private static string? HomeLoanLineProblem(Line line) => line switch
+    {
+        { Direction: not LineDirection.Expense } => $"{line.Name} is income. The home loan uses expense lines.",
+        { PayslipId: not null } => $"{line.Name} is part of a payslip, so the home loan can't use it.",
+        { LineType: LineType.Event } => $"{line.Name} is an event line, so the home loan can't use it.",
+        { TakesPayments: false } => $"{line.Name} takes no payments, so the home loan can't use it.",
+        { Percentage: not null } => $"{line.Name} follows another line. Clear its percentage first.",
+        _ => null
+    };
 
     // Why the new lines can't be made: their amounts, who pays for them or the category they go in; nothing when they can
     private BudgetError? NewHomeLoanLinesProblem(HomeLoanSetup setup, IReadOnlySet<UserId> members, out string categoryName)

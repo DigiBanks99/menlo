@@ -16,6 +16,7 @@ public static class BudgetPlanEndpoints
     public static IHostApplicationBuilder AddMenloBudgetPlan(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<BudgetPlanHandlers>();
+        builder.Services.AddScoped<BudgetHomeLoanHandlers>();
         return builder;
     }
 

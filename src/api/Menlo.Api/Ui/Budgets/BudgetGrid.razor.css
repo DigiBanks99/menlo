@@ -259,6 +259,20 @@
 .budget-grid__table tr[data-level="line"][data-under="child"] .budget-grid__note {
     padding-inline-start: calc(2 * var(--mnl-space-5));
 }
+
+/* The link from one of the home loan's lines to the loan's page */
+.budget-grid__loan {
+    display: inline-block;
+    padding-inline-start: var(--mnl-space-5);
+    color: var(--mnl-accent-strong);
+    font-size: 0.7rem;
+    font-weight: var(--mnl-weight-regular);
+}
+
+.budget-grid__table tr[data-level="line"][data-under="child"] .budget-grid__loan {
+    padding-inline-start: calc(2 * var(--mnl-space-5));
+}
+
 /* A section heading (Income, Expenses) is a stronger band than a category's group row: small capitals on the muted
    surface, a thick rule above it and an accent bar at its start. */
 .budget-grid__table tr[data-level="section"] th,
@@ -516,6 +530,7 @@
 
     .budget-grid__table[data-names="narrow"] .budget-grid__type,
     .budget-grid__table[data-names="narrow"] .budget-grid__note,
+    .budget-grid__table[data-names="narrow"] .budget-grid__loan,
     .budget-grid__table[data-names="narrow"] .budget-grid__proposed {
         display: none;
     }

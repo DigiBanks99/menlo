@@ -17,6 +17,8 @@ public sealed class BudgetLayerLettersTests
     [Arguments(new[] { "Baseline", "YearlyChange", "SeasonalVariation", "Override" }, "B Y S O", "baseline, yearly change, seasonal variation, override")]
     [Arguments(new[] { "Percentage" }, "P", "percentage")]
     [Arguments(new[] { "Percentage", "Override" }, "P O", "percentage, override")]
+    [Arguments(new[] { "HomeLoan" }, "L", "home loan")]
+    [Arguments(new[] { "HomeLoan", "Override" }, "L O", "home loan, override")]
     [Arguments(new[] { "Event" }, "E", "event")]
     [Arguments(new[] { "Override", "Baseline" }, "B O", "baseline, override")] // always in the key's order
     public void LettersNameEveryLayerThatShapedTheMonth(string[] layers, string text, string description)
@@ -62,7 +64,7 @@ public sealed class BudgetLayerLettersTests
     [Test]
     public void TheKeyHasOneDistinctLetterForEachLayer()
     {
-        BudgetLayerKey.Entries.Select(e => e.Letter).ShouldBe(["B", "Y", "C", "S", "P", "E", "O"]);
+        BudgetLayerKey.Entries.Select(e => e.Letter).ShouldBe(["B", "Y", "C", "S", "P", "L", "E", "O"]);
         BudgetLayerKey.Entries.Select(e => e.Letter).Distinct().Count().ShouldBe(BudgetLayerKey.Entries.Count);
         BudgetLayerKey.Entries.ShouldAllBe(e => e.Meaning.Length > 0 && e.Name.Length > 0);
     }

@@ -2,7 +2,7 @@
     The budget frame: what sits above the grid (the month strip, the key and any banners), then the grid's card. The
     card holds the side rail's column of icons, pinned to its left edge and as tall as it, and the grid beside it.
     An icon opens its section in a frosted panel over the grid; the open section is in the URL (?panel=), so the icons are
-    plain links that htmx turns into a swap of this frame alone. budget-rail.js folds the panel away when the pointer
+    plain links that htmx turns into a swap of this frame alone. The last icon opens the home loan's own page. budget-rail.js folds the panel away when the pointer
     leaves it, on Escape and on a tap elsewhere. The Payments, Proposals, Triggers and Set-up checklist sections hold
     their own content; the others show a short note.
 *@
@@ -24,6 +24,10 @@
                 }
             </a>
         }
+        <a class="budget-rail__icon" href="@Model.HomeLoanUrl" title="Home loan" data-testid="budget-rail-home-loan">
+            <MnlIcon Name="MnlIconName.Landmark" Size="MnlSize.Md" />
+            <span class="mnl-visually-hidden">Home loan</span>
+        </a>
     </nav>
 
     @if (Model.OpenSection is { } open)
@@ -87,6 +91,10 @@
                     </a>
                 }
             }
+            <a class="budget-rail__row" href="@Model.HomeLoanUrl" data-testid="budget-rail-row-home-loan">
+                <MnlIcon Name="MnlIconName.Landmark" Size="MnlSize.Sm" />
+                <span>Home loan</span>
+            </a>
         </section>
     }
 
