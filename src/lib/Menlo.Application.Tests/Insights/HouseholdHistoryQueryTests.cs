@@ -23,7 +23,7 @@ public sealed class HouseholdHistoryQueryTests(PersistenceFixture fixture)
     [Test]
     public async Task ALineKnowsItsYearlyRisesAndTheTriggersThatHappenedAndRaisedIt()
     {
-        User anna = User.Create(new ExternalUserId($"external-{Guid.NewGuid():N}"), $"test-{Guid.NewGuid():N}@menlo.app", "Anna", TestClock.Start).Value;
+        User anna = Member("Anna");
         BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
         DateOnly january = new(budget.Year, 1, 1);
         Category home = budget.AddCategory("Home", parentId: null).Value;
@@ -35,19 +35,11 @@ public sealed class HouseholdHistoryQueryTests(PersistenceFixture fixture)
         Trigger expected = budget.AddTrigger("Pool is built", 5, january).Value;
         budget.AddYearlyChange(water.Id, 7, 7m, null, january).IsSuccess.ShouldBeTrue();
         budget.AddYearlyChange(water.Id, 9, -2m, null, january).IsSuccess.ShouldBeTrue();
-        budget.AddConditionalChange(water.Id, let.Id, null, Money.Create(300m, "ZAR").Value, january).IsSuccess.ShouldBeTrue();
+        budget.AddConditionalChange(water.Id, let.Id, null, Rand(300m), january).IsSuccess.ShouldBeTrue();
         budget.AddConditionalChange(water.Id, expected.Id, 10m, null, january).IsSuccess.ShouldBeTrue();
         budget.RealizeTrigger(let.Id).IsSuccess.ShouldBeTrue();
 
-        using (IServiceScope saving = fixture.Services.CreateScope())
-        {
-            IUserContext users = saving.ServiceProvider.GetRequiredService<IUserContext>();
-            users.Users.Add(anna);
-            await users.SaveChangesAsync(Cancellation);
-            IBudgetContext context = saving.ServiceProvider.GetRequiredService<IBudgetContext>();
-            context.Budgets.Add(budget);
-            await context.SaveChangesAsync(Cancellation);
-        }
+        await SaveAsync([anna], budget);
 
         using IServiceScope scope = fixture.Services.CreateScope();
         HouseholdHistory history = await scope.ServiceProvider.GetRequiredService<HouseholdHistoryQuery>().ReadAsync(Cancellation);
@@ -55,5 +47,74 @@ public sealed class HouseholdHistoryQueryTests(PersistenceFixture fixture)
         HistoryLine line = history.Years.Single(year => year.Year == budget.Year).Lines.ShouldHaveSingleItem();
         line.KnownRises.ShouldBe([new KnownRise(7, 7m, null), new KnownRise(4, null, 300m, "Cottage is let")], ignoreOrder: true);
         history.Members[anna.Id].ShouldBe("Anna");
+    }
+
+    [Test]
+    public async Task ItKnowsWhoPlannedAnIncomeAndWhatWasPaidWithoutALine()
+    {
+        User anna = Member("Anna");
+        User ben = Member("Ben");
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
+        DateOnly january = new(budget.Year, 1, 1);
+        Category food = budget.AddCategory("Food", parentId: null).Value;
+        Category treats = budget.AddCategory("Treats", food.Id).Value;
+        Category income = budget.AddCategory("Income", parentId: null).Value;
+        HashSet<UserId> members = [anna.Id, ben.Id];
+        Line sweets = budget.AddLine(
+            new NewLine(treats.Id, "Sweets", LineDirection.Expense, LineType.Variable, [new Payer(anna.Id, 100)], Beneficiary.Household, CanBeCut: true),
+            members,
+            new HashSet<BeneficiaryTagId>()).Value;
+        Line business = budget.AddLine(
+            new NewLine(income.Id, "Business", LineDirection.Income, LineType.Fixed, [new Payer(anna.Id, 75), new Payer(ben.Id, 25)], Beneficiary.Household),
+            members,
+            new HashSet<BeneficiaryTagId>()).Value;
+        budget.Override(business.Id, 3, Rand(1_000m), january).IsSuccess.ShouldBeTrue();
+
+        await SaveAsync(
+            [anna, ben],
+            budget,
+            Paid(PaymentKind.ExpensePayment, 4, "Corner shop", new NewPaymentSplit(null, treats.Id, Rand(80m)), new NewPaymentSplit(sweets.Id, null, Rand(20m))),
+            Paid(PaymentKind.Refund, 9, "Corner shop", new NewPaymentSplit(null, treats.Id, Rand(30m))),
+            Paid(PaymentKind.ExpensePayment, 12, null, new NewPaymentSplit(null, treats.Id, Rand(10m))),
+            Paid(PaymentKind.IncomePayment, 15, "Client", new NewPaymentSplit(null, income.Id, Rand(500m))));
+
+        using IServiceScope scope = fixture.Services.CreateScope();
+        HouseholdHistory history = await scope.ServiceProvider.GetRequiredService<HouseholdHistoryQuery>().ReadAsync(Cancellation);
+        HistoryYear year = history.Years.Single(year => year.Year == budget.Year);
+
+        year.Categories.Select(category => category.FullName).ShouldBe(["Food", "Food / Treats", "Income"], ignoreOrder: true);
+        year.UnsortedCosts.ShouldBe(
+            [new UnsortedCost(3, 4, treats.Id, "Corner shop", 80m), new UnsortedCost(3, 9, treats.Id, "Corner shop", -30m)],
+            ignoreOrder: true);
+        year.Lines.Single(line => line.Id == sweets.Id).ShouldSatisfyAllConditions(
+            line => line.CanBeCut.ShouldBeTrue(),
+            line => line.PlannedByMember.ShouldBeEmpty());
+        year.Lines.Single(line => line.Id == business.Id).ShouldSatisfyAllConditions(
+            line => line.CanBeCut.ShouldBeFalse(),
+            line => line.PlannedByMember[anna.Id][2].ShouldBe(750m),
+            line => line.PlannedByMember[ben.Id][2].ShouldBe(250m),
+            line => line.PlannedByMember[ben.Id][3].ShouldBe(0m));
+
+        Payment Paid(PaymentKind kind, int day, string? note, params NewPaymentSplit[] splits) => Payment.Record(
+            budget,
+            new NewPayment(kind, new DateOnly(budget.Year, 3, day), Rand(splits.Sum(split => split.Amount.Amount)), anna.Id, note, splits)).Value;
+    }
+
+    private static User Member(string name) =>
+        User.Create(new ExternalUserId($"external-{Guid.NewGuid():N}"), $"test-{Guid.NewGuid():N}@menlo.app", name, TestClock.Start).Value;
+
+    private static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
+
+    private async Task SaveAsync(IEnumerable<User> members, BudgetAggregate budget, params IEnumerable<Payment> payments)
+    {
+        using IServiceScope saving = fixture.Services.CreateScope();
+        IUserContext users = saving.ServiceProvider.GetRequiredService<IUserContext>();
+        users.Users.AddRange(members);
+        await users.SaveChangesAsync(Cancellation);
+        IBudgetContext context = saving.ServiceProvider.GetRequiredService<IBudgetContext>();
+        context.Budgets.Add(budget);
+        await context.SaveChangesAsync(Cancellation);
+        context.Payments.AddRange(payments);
+        await context.SaveChangesAsync(Cancellation);
     }
 }

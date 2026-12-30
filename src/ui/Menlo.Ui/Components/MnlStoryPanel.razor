@@ -46,7 +46,7 @@
                         <Leading><MnlIconChip Icon="story.Icon" Tone="Open.Tone" /></Leading>
                         <ChildContent>
                             <h3 class="mnl-story-panel__name">@story.Title</h3>
-                            <span class="mnl-story-panel__text">@story.Text @story.Meaning</span>
+                            <span class="mnl-story-panel__text">@story.Text @story.Meaning @string.Join(' ', story.Others)</span>
                         </ChildContent>
                         <Trailing>
                             @if (story.Effect is { } effect)
@@ -101,6 +101,18 @@
                         <div data-testid="mnl-story-panel-meaning">
                             <h4 class="mnl-story-panel__name">What it means</h4>
                             <p>@open.Meaning</p>
+                        </div>
+                    }
+                    @if (open.Others.Count > 0)
+                    {
+                        <div data-testid="mnl-story-panel-others">
+                            <h4 class="mnl-story-panel__name">What goes with it</h4>
+                            <ul class="mnl-story-panel__others" role="list">
+                                @foreach (string other in open.Others)
+                                {
+                                    <li>@other</li>
+                                }
+                            </ul>
                         </div>
                     }
                     @if (open.Options.Count > 0)

@@ -18,9 +18,11 @@ public enum StoryTab
 /// <summary>
 /// What Insights tells the household about something: what happened, what it means and what to consider.
 /// </summary>
-/// <param name="Key">What it is about, the same in every year: the first ID of its line.</param>
+/// <param name="Key">What it is about, the same in every year: the first ID of its line, the full name of its category, or
+/// what else tells it from the others.</param>
 /// <param name="Tab">Where it is shown.</param>
-/// <param name="Effect">Its effect in rand.</param>
-/// <param name="Findings">What was found, one or more.</param>
+/// <param name="Effect">Its effect in rand: the largest of its findings. They are never added up, because two of them can
+/// count the same rand.</param>
+/// <param name="Findings">What was found, the largest effect first.</param>
 /// <param name="Text">It in simple sentences.</param>
 public sealed record Story(string Key, StoryTab Tab, decimal Effect, IReadOnlyList<Finding> Findings, StoryText Text);

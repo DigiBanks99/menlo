@@ -4,6 +4,7 @@ using Menlo.Application.Statements;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Insights;
 using Menlo.Lib.Statements;
 using Menlo.Lib.Statements.Enums;
@@ -34,7 +35,7 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
             {
                 budget.Id,
                 budget.Year,
-                Categories = budget.Categories.Select(category => new { category.Id, category.Name }).ToList(),
+                Categories = budget.Categories.Select(category => new { category.Id, category.Name, category.ParentId }).ToList(),
                 Lines = budget.Lines
                     .Where(line => line.PayslipId == null)
                     .Select(line => new
@@ -44,6 +45,7 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                         line.CategoryId,
                         line.Direction,
                         line.LineType,
+                        line.CanBeCut,
                         line.CopiedFromLineId,
                         IsSeasonal = line.SeasonalVariations.Any(),
                         Planned = line.PlannedAmounts.Select(planned => new { planned.Month, planned.Amount }).ToList(),
@@ -51,47 +53,62 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                         ConditionalChanges = line.ConditionalChanges.Select(change => new { change.TriggerId, change.Percent, change.Amount }).ToList()
                     })
                     .ToList(),
+                Income = budget.Lines.Where(line => line.PayslipId == null && line.Direction == LineDirection.Income).ToList(),
                 Triggers = budget.Triggers
-                    .Where(trigger => trigger.State == TriggerState.Realized)
-                    .Select(trigger => new { trigger.Id, trigger.Name, trigger.ExpectedMonth })
+                    .Select(trigger => new { trigger.Id, trigger.Name, trigger.ExpectedMonth, trigger.State })
                     .ToList()
             })
             .AsSplitQuery()
             .ToListAsync(cancellationToken);
 
-        ILookup<BudgetId, MemberSplit> splits = await ReadSplitsAsync(cancellationToken);
+        ILookup<BudgetId, PaidSplit> splits = await ReadSplitsAsync(cancellationToken);
 
         return new HouseholdHistory(
             BudgetCalendar.CurrentMonth(timeProvider.GetUtcNow()),
             [
-                .. years.Select(year => new HistoryYear(
-                    year.Year,
-                    [.. year.Categories.Select(category => new HistoryCategory(category.Id, category.Name))],
-                    [
-                        .. year.Lines.Select(line => new HistoryLine(
-                            line.Id,
-                            line.Name,
-                            line.CategoryId,
-                            line.Direction,
-                            line.LineType,
-                            Months(line.Planned.Select(planned => (planned.Month, planned.Amount.Amount))))
-                        {
-                            CopiedFrom = line.CopiedFromLineId,
-                            IsSeasonal = line.IsSeasonal,
-                            KnownRises =
-                            [
-                                .. line.YearlyChanges
-                                    .Select(change => new KnownRise(change.FromMonth, change.Percent, change.Amount?.Amount))
-                                    .Concat(line.ConditionalChanges.Join(
-                                        year.Triggers,
-                                        change => change.TriggerId,
-                                        trigger => trigger.Id,
-                                        (change, trigger) => new KnownRise(trigger.ExpectedMonth, change.Percent, change.Amount?.Amount, trigger.Name)))
-                                    .Where(rise => (rise.Percent ?? rise.Amount) > 0m)
-                            ]
-                        })
-                    ],
-                    MemberActuals.From(splits[year.Id])))
+                .. years.Select(year =>
+                {
+                    Dictionary<TriggerId, int> triggerMonths = year.Triggers.ToDictionary(trigger => trigger.Id, trigger => trigger.ExpectedMonth);
+                    Dictionary<LineId, Line> income = year.Income.ToDictionary(line => line.Id);
+                    Dictionary<CategoryId, string> names = year.Categories.ToDictionary(category => category.Id, category => category.Name);
+
+                    return new HistoryYear(
+                        year.Year,
+                        [
+                            .. year.Categories.Select(category => new HistoryCategory(category.Id, category.Name)
+                            {
+                                FullName = category.ParentId is { } parent ? $"{names[parent]} / {category.Name}" : category.Name
+                            })
+                        ],
+                        [
+                            .. year.Lines.Select(line =>
+                            {
+                                decimal[] planned = Months(line.Planned.Select(planned => (planned.Month, planned.Amount.Amount)));
+                                return new HistoryLine(line.Id, line.Name, line.CategoryId, line.Direction, line.LineType, planned)
+                                {
+                                    CopiedFrom = line.CopiedFromLineId,
+                                    IsSeasonal = line.IsSeasonal,
+                                    CanBeCut = line.CanBeCut,
+                                    PlannedByMember = income.TryGetValue(line.Id, out Line? paid) ? ByPayer(paid, planned, triggerMonths) : new Dictionary<UserId, IReadOnlyList<decimal>>(),
+                                    KnownRises =
+                                    [
+                                        .. line.YearlyChanges
+                                            .Select(change => new KnownRise(change.FromMonth, change.Percent, change.Amount?.Amount))
+                                            .Concat(line.ConditionalChanges.Join(
+                                                year.Triggers.Where(trigger => trigger.State == TriggerState.Realized),
+                                                change => change.TriggerId,
+                                                trigger => trigger.Id,
+                                                (change, trigger) => new KnownRise(trigger.ExpectedMonth, change.Percent, change.Amount?.Amount, trigger.Name)))
+                                            .Where(rise => (rise.Percent ?? rise.Amount) > 0m)
+                                    ]
+                                };
+                            })
+                        ],
+                        MemberActuals.From(splits[year.Id].Select(split => split.Split)))
+                    {
+                        UnsortedCosts = [.. splits[year.Id].Select(split => split.Unsorted).OfType<UnsortedCost>()]
+                    };
+                })
             ],
             await ReadCoverageAsync(cancellationToken))
         {
@@ -99,7 +116,7 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
         };
     }
 
-    private async Task<ILookup<BudgetId, MemberSplit>> ReadSplitsAsync(CancellationToken cancellationToken)
+    private async Task<ILookup<BudgetId, PaidSplit>> ReadSplitsAsync(CancellationToken cancellationToken)
     {
         var rows = await budgets.Payments
             .AsNoTracking()
@@ -109,6 +126,7 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                 payment.MemberId,
                 payment.Kind,
                 payment.Date,
+                payment.Note,
                 split.LineId,
                 split.CategoryId,
                 split.Amount
@@ -117,7 +135,19 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
 
         return rows.ToLookup(
             row => row.BudgetId,
-            row => new MemberSplit(row.MemberId, new ActualSplit(row.Kind, row.Date.Month, row.LineId, row.CategoryId, row.Amount.Amount)));
+            row => new PaidSplit(
+                new MemberSplit(row.MemberId, new ActualSplit(row.Kind, row.Date.Month, row.LineId, row.CategoryId, row.Amount.Amount)),
+                row is { CategoryId: { } category, Note: { } note, Kind: not PaymentKind.IncomePayment }
+                    ? new UnsortedCost(row.Date.Month, row.Date.Day, category, note, row.Kind == PaymentKind.Refund ? -row.Amount.Amount : row.Amount.Amount)
+                    : null));
+    }
+
+    private static Dictionary<UserId, IReadOnlyList<decimal>> ByPayer(Line line, decimal[] planned, Dictionary<TriggerId, int> triggerMonths)
+    {
+        List<IReadOnlyList<Payer>> payers = [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => line.PayersFor(month, triggerMonths))];
+        return payers.SelectMany(month => month).Select(payer => payer.UserId).Distinct().ToDictionary(
+            member => member,
+            member => (IReadOnlyList<decimal>)[.. planned.Zip(payers, (amount, month) => amount * month.Where(payer => payer.UserId == member).Sum(payer => payer.Percent) / 100m)]);
     }
 
     private async Task<StatementCoverage> ReadCoverageAsync(CancellationToken cancellationToken) => new(
@@ -142,4 +172,7 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
 
         return months;
     }
+
+    // A split, and what it is when it is a cost without a line
+    private sealed record PaidSplit(MemberSplit Split, UnsortedCost? Unsorted);
 }

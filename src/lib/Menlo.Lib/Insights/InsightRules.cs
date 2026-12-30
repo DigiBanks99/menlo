@@ -36,4 +36,37 @@ public static class InsightRules
 
     /// <summary>How many months a line needs to be going well.</summary>
     public const int GoingWellMonths = 3;
+
+    /// <summary>How far above the rest of the year a month is high, as a factor.</summary>
+    public const decimal HighMonth = 1.2m;
+
+    /// <summary>How many of the last covered months are looked at for a merchant without a line.</summary>
+    public const int MerchantMonths = 4;
+
+    /// <summary>In how many of them it was paid.</summary>
+    public const int MerchantPaidIn = 3;
+
+    /// <summary>How many comparable months it takes to say that costs outgrow income.</summary>
+    public const int OutgrowingMonths = 6;
+
+    /// <summary>How many of the last covered months are looked at for a cost that hurts.</summary>
+    public const int HurtingMonths = 12;
+
+    /// <summary>In how many of them it went over its plan.</summary>
+    public const int HurtingIn = 3;
+
+    /// <summary>In how many months a line is planned at most, when its plan and the habit differ.</summary>
+    public const int PlannedInAtMost = 3;
+
+    /// <summary>How many covered months it takes to see a habit.</summary>
+    public const int HabitMonths = 6;
+
+    /// <summary>In how many of every <see cref="HabitOutOf"/> covered months a habit is paid.</summary>
+    public const int HabitIn = 2;
+
+    /// <summary>See <see cref="HabitIn"/>.</summary>
+    public const int HabitOutOf = 3;
+
+    /// <summary>How many covered months in a row an income is below its plan.</summary>
+    public const int IncomeMonths = 3;
 }

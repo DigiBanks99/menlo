@@ -119,10 +119,11 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
     [Test]
     [Arguments("/insights", "thinking", "Groceries rose faster than inflation")]
     [Arguments("/insights?year=2028&tab=worst", "thinking", "Groceries rose faster than inflation")]
-    [Arguments("/insights?year=2028&tab=thinking&item=2", "thinking", "School fees went up and stayed up")]
-    [Arguments("/insights?year=2028&tab=watching&item=2", "watching", "Internet rose faster than inflation")]
+    [Arguments("/insights?year=2028&tab=thinking&item=3", "thinking", "School fees went up and stayed up")]
+    [Arguments("/insights?year=2026&tab=watching", "watching", "Electricity kept surprising you")]
+    [Arguments("/insights?year=2026", "watching", "Electricity kept surprising you")]
     [Arguments("/insights?year=2028&tab=well", "well", "Fuel is better than plan")]
-    [Arguments("/insights?year=2027", "well", "Fuel was better than plan")]
+    [Arguments("/insights?year=2025", "well", "Fuel was better than plan")]
     public async Task TheTabAndTheStoryFollowTheAddress(string url, string tab, string title)
     {
         await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
@@ -138,13 +139,43 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
     {
         await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
 
-        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=watching&item=2");
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=thinking&item=3");
 
-        TextOf(page, "mnl-story-panel-open").ShouldContain("It costs R 850 a month, R 70 more than a year ago. That is 9%, and inflation was 4.5%.");
-        TextOf(page, "mnl-story-panel-effect").ShouldBe("R 140 so far this year");
-        page.ByTestId("mnl-story-panel-parts").QuerySelectorAll("li").Select(part => Spaced(part.TextContent)).ShouldBe(["Inflation R 35 a month", "The rest R 35 a month"]);
+        TextOf(page, "mnl-story-panel-open").ShouldContain("They went from R 4 000 to R 5 000 in March.");
+        TextOf(page, "mnl-story-panel-effect").ShouldBe("R 7 000 so far this year");
+        PartsOf(page).ShouldBe(["Inflation R 180 a month", "The rest R 820 a month"]);
         TextOf(page, "mnl-story-panel-meaning").ShouldBe("What it means Most of the rise is in Member A's payments.");
         TextOf(page, "mnl-story-panel-options").ShouldBe("You could consider Finding out why, or looking for a better price Planning for it next year");
+        page.FindByTestId("mnl-story-panel-others").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task AJoinedStoryListsWhatGoesWithItsLargestFinding()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=thinking&item=4");
+
+        TextOf(page, "mnl-story-panel-open").ShouldContain(
+            "House maintenance costs more than you plan, every year It went over by R 6 100 in 2026 and R 6 750 in 2027.");
+        TextOf(page, "mnl-story-panel-effect").ShouldBe("R 6 750 in 2027");
+        PartsOf(page).ShouldBe(["House maintenance R 6 750", "Electricity R 2 100", "Internet R 140"]);
+        page.ByTestId("mnl-story-panel-others").QuerySelectorAll("li").Select(other => Spaced(other.TextContent)).ShouldBe(
+        [
+            "Electricity is higher every winter. It cost about R 700 a month more in June to August, two years in a row. The plan doesn't expect it.",
+            "Internet rose faster than inflation. It costs R 850 a month, R 70 more than a year ago. That is 9%, and inflation was 4.5%. Most of the rise is in Member A's payments."
+        ]);
+    }
+
+    [Test]
+    public async Task ACostThatHurtsIsCountedOverTwelveMonths()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory();
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=thinking&item=5");
+
+        TextOf(page, "mnl-story-panel-open").ShouldContain("Medical costs keep surprising you");
+        TextOf(page, "mnl-story-panel-effect").ShouldBe("R 5 600 in 12 months");
     }
 
     [Test]
@@ -164,7 +195,7 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
 
         IHtmlDocument page = await PageAsync(factory, "/insights?year=2027&tab=well&all=true");
 
-        page.QuerySelectorAll("[data-testid='mnl-story-panel-row']").Length.ShouldBe(16);
+        page.QuerySelectorAll("[data-testid='mnl-story-panel-row']").Length.ShouldBe(15);
         page.ByTestId("mnl-story-panel-switch").GetAttribute("href").ShouldBe("/insights?year=2027&tab=well");
     }
 
@@ -174,7 +205,7 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
         await using PostgresTestWebApplicationFactory factory = insights.CreateFactory(
             configureServices: services => services.Replace(ServiceDescriptor.Scoped(_ => Substitute.For<IInflationRates>())));
 
-        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=watching");
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=thinking");
 
         TextOf(page, "insights-inflation").ShouldStartWith("Costs aren't compared with inflation, because Menlo doesn't have a figure for it.");
         page.ByTestId("insights-inflation").QuerySelector("a")!.GetAttribute("href").ShouldBe("/settings/global-variables");
@@ -212,6 +243,9 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
 
         return await response.DocumentAsync();
     }
+
+    private static IEnumerable<string> PartsOf(IHtmlDocument page) =>
+        page.ByTestId("mnl-story-panel-parts").QuerySelectorAll("li").Select(part => Spaced(part.TextContent));
 
     private static string TextOf(IHtmlDocument page, string testId) => Spaced(page.ByTestId(testId).TextContent);
 
