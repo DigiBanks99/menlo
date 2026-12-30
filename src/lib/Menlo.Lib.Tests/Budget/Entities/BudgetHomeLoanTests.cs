@@ -399,21 +399,6 @@ public sealed class BudgetHomeLoanTests
     }
 
     [Test]
-    public void ACopiedBudgetHasNoLoanAndItsLinesStartFromWhatTheyPlannedInDecember()
-    {
-        BudgetAggregate budget = NewBudget();
-        HomeLoan loan = budget.SetUpHomeLoan(Setup(), Members, May).Value;
-        budget.Override(loan.InterestLineId, 12, Rand(1), May);
-        decimal december = budget.HomeLoanMonths(May)[^1].CalculatedInterest.Amount;
-
-        BudgetAggregate next = budget.CopyToNextYear().Value;
-
-        next.HomeLoan.ShouldBeNull();
-        next.Lines.Single(l => l.CopiedFromLineId == loan.InterestLineId).PlannedAmounts.ShouldAllBe(p => p.Amount.Amount == december);
-        next.Commit(1, [new LineAmount(next.Lines.First().Id, Rand(1))], May).IsSuccess.ShouldBeTrue();
-    }
-
-    [Test]
     public void TheTwoLinesStopFollowingInflationAndCannotFollowIt()
     {
         BudgetAggregate budget = NewBudget();

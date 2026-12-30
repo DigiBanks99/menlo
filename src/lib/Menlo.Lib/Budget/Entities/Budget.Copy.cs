@@ -2,6 +2,8 @@ using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.GlobalVariables;
+using Menlo.Lib.GlobalVariables.ValueObjects;
 
 namespace Menlo.Lib.Budget.Entities;
 
@@ -23,6 +25,8 @@ public sealed partial class Budget
     /// changes become part of next year's baseline and the trigger doesn't carry. A trigger still expected carries
     /// with its conditional changes, in the same month, or in January when its month has passed. A trigger the
     /// choices leave out keeps what the budget records of it.
+    /// The home loan carries with its lines, whatever the choices say about them, and starts with what is owed at the end of
+    /// December. One that is paid off by then doesn't carry, and its lines are copied as any others.
     /// </remarks>
     /// <param name="triggerChoices">Which triggers have happened, from the checklist; <see langword="null"/> for none.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. A trigger expected
@@ -36,6 +40,8 @@ public sealed partial class Budget
     /// no figure. The lines that follow inflation are raised by it, and copied as they are without one.</param>
     /// <param name="inflationLines">The lines that follow inflation, from the checklist: every other line doesn't. The
     /// choice is kept on this year's lines and next year's. <see langword="null"/> when each line keeps its own.</param>
+    /// <param name="interestRates">The household's interest rates, for the home loan. When none of them counts on 1 January, or
+    /// they are omitted, the loan keeps the rate it ends this year with.</param>
     /// <returns>Next year's budget, or why it can't be made: next year isn't a budget year, a choice names a trigger
     /// the budget doesn't have, a choice names a line that isn't an event line of this budget, or a line chosen to follow
     /// inflation can't.</returns>
@@ -45,7 +51,8 @@ public sealed partial class Budget
         IReadOnlyCollection<EventLineChoice>? eventLineChoices = null,
         bool dismissZeroLines = false,
         decimal? inflation = null,
-        IReadOnlyCollection<LineId>? inflationLines = null)
+        IReadOnlyCollection<LineId>? inflationLines = null,
+        IReadOnlyCollection<Dated<InterestRate>>? interestRates = null)
     {
         foreach (TriggerChoice choice in triggerChoices ?? [])
         {
@@ -80,6 +87,10 @@ public sealed partial class Budget
         {
             dismissed.UnionWith(ZeroLines().Select(l => l.Id));
         }
+
+        DateOnly loanMonth = currentMonth ?? new DateOnly(Year, 1, 1);
+        HomeLoan? loan = CarriesHomeLoan(loanMonth) ? HomeLoan : null;
+        dismissed.RemoveWhere(id => loan?.Uses(id) == true);
 
         Result<Budget, BudgetError> created = Create(Year + 1);
         if (created.IsFailure)
@@ -195,6 +206,11 @@ public sealed partial class Budget
             }
         }
 
+        if (loan is not null)
+        {
+            next.StartCarriedHomeLoan(this, loan, lines, loanMonth, interestRates ?? []);
+        }
+
         if (workedOut.Count > 0)
         {
             DateOnly january = new(next.Year, 1, 1);
@@ -243,9 +259,18 @@ public sealed partial class Budget
 
     /// <summary>
     /// Gets the lines year copy offers to dismiss because this year plans them at R0 in every month. An event line isn't
-    /// one: it is kept or dismissed on its own.
+    /// one: it is kept or dismissed on its own. A line of a home loan that carries isn't either.
     /// </summary>
-    public IReadOnlyList<Line> LinesPlannedAtZeroAllYear() => [.. ZeroLines()];
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    public IReadOnlyList<Line> LinesPlannedAtZeroAllYear(DateOnly currentMonth) =>
+        [.. ZeroLines().Where(line => !CarriesWithHomeLoan(line.Id, currentMonth))];
+
+    /// <summary>
+    /// Gets the event lines year copy asks to keep or dismiss.
+    /// </summary>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    public IReadOnlyList<Line> EventLinesToChoose(DateOnly currentMonth) =>
+        [.. _lines.Where(line => line.LineType == LineType.Event && !CarriesWithHomeLoan(line.Id, currentMonth))];
 
     // A change is carried with next year's copy of what it names. One whose line has gone, or whose trigger has
     // happened and folded into the baseline, has nothing left to change and is dismissed

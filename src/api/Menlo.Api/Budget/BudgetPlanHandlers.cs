@@ -122,15 +122,18 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         Result<PlannedAmount, BudgetError> overridden = budget.Override(
             new LineId(lineId),
             month,
             Money.Create(request.Amount, PlanCalculator.Currency).Value,
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+            currentMonth);
         if (overridden.IsFailure)
         {
             return overridden.Error;
         }
+
+        await context.CarryHomeLoanAfterAsync(budget, lineId, currentMonth, cancellationToken);
 
         if (save)
         {
@@ -165,14 +168,14 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return new BudgetNotFoundError(year);
         }
 
-        Result<PlannedAmount, BudgetError> removed = budget.RemoveOverride(
-            new LineId(lineId),
-            month,
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        Result<PlannedAmount, BudgetError> removed = budget.RemoveOverride(new LineId(lineId), month, currentMonth);
         if (removed.IsFailure)
         {
             return removed.Error;
         }
+
+        await context.CarryHomeLoanAfterAsync(budget, lineId, currentMonth, cancellationToken);
 
         if (save)
         {

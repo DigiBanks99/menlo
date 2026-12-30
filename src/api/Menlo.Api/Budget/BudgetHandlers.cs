@@ -56,6 +56,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
     /// Copies a year's budget to next year: the same categories, lines and payslips, each line with its baseline from
     /// December, from January, and all twelve months planned. The lines that follow inflation go up by the inflation that
     /// counts on 1 January. Overrides and actuals stay behind.
+    /// The home loan starts with what is owed at the end of December, at the interest rates of the global variables.
     /// </summary>
     /// <param name="year">The calendar year to copy.</param>
     /// <param name="request">The checklist's answers, or <see langword="null"/> to take what the budget records: a
@@ -82,7 +83,8 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
             [.. (request?.EventLines ?? []).Select(l => new EventLineChoice(new LineId(l.Id), l.Keep))],
             request?.DismissZeroLines ?? false,
             await InflationAsync(year + 1, cancellationToken),
-            request?.InflationLines is { } followers ? [.. followers.Select(id => new LineId(id))] : null);
+            request?.InflationLines is { } followers ? [.. followers.Select(id => new LineId(id))] : null,
+            await variables.InterestRatesAsync(cancellationToken));
         if (copied.IsFailure)
         {
             return copied.Error;
@@ -124,6 +126,7 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
             return null;
         }
 
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         decimal? inflation = await InflationAsync(year + 1, cancellationToken);
         return new CopyChecklistDto(
             [
@@ -132,8 +135,8 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
                     .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(t => new TriggerDto(t.Id.Value, t.Name, t.ExpectedMonth, t.State))
             ],
-            ChecklistLines(budget, budget.Lines.Where(l => l.LineType == LineType.Event)),
-            ChecklistLines(budget, budget.LinesPlannedAtZeroAllYear()),
+            ChecklistLines(budget, budget.EventLinesToChoose(currentMonth)),
+            ChecklistLines(budget, budget.LinesPlannedAtZeroAllYear(currentMonth)),
             inflation,
             [
                 .. budget.PreviewInflation(inflation)
@@ -141,7 +144,8 @@ public sealed class BudgetHandlers(IBudgetContext context, TimeProvider time, IL
                     .OrderBy(l => l.CategoryName, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(l => l.CategoryId)
                     .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
-            ]);
+            ],
+            budget.CarriesHomeLoan(currentMonth));
     }
 
     // The inflation that counts on 1 January of a year, or null when no figure does
