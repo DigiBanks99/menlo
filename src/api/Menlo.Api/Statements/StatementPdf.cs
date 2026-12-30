@@ -29,31 +29,34 @@ public static class StatementPdf
             return new NotAPdfError();
         }
 
+        // Only PdfPig's work is inside: a mistake in how Menlo reads the words isn't a damaged file
+        List<List<Word>> pages;
         try
         {
             using PdfDocument document = PdfDocument.Open(pdf, new ParsingOptions { Passwords = [.. passwords] });
 
-            return document.GetPages().Select(ReadPage).ToList();
+            pages = [.. document.GetPages().Select(page => page.GetWords().ToList())];
         }
         catch (PdfDocumentEncryptedException)
         {
             return passwords.Count == 0 ? new NoStatementPasswordError() : new WrongStatementPasswordError();
         }
-#pragma warning disable CA1031 // A damaged PDF makes PdfPig throw many kinds of exception, and each means the same here
         catch (Exception exception) when (exception is not OutOfMemoryException)
-#pragma warning restore CA1031
         {
-            // Not logged: the message could quote the file
+            // A damaged PDF makes PdfPig throw many kinds of exception, and each means the same here.
+            // Not logged: the message could quote the file.
             return new NotAPdfError();
         }
+
+        return pages.Select(ReadPage).ToList();
     }
 
-    private static StatementPage ReadPage(Page page)
+    private static StatementPage ReadPage(List<Word> words)
     {
         List<StatementLine> lines = [];
         List<Word> line = [];
 
-        foreach (Word word in page.GetWords()
+        foreach (Word word in words
             .Where(word => word.TextOrientation == TextOrientation.Horizontal && !string.IsNullOrWhiteSpace(word.Text))
             .OrderByDescending(Baseline))
         {

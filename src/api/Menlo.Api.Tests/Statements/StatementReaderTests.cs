@@ -236,6 +236,7 @@ public sealed class StatementReaderTests
         Read(locked).Error.ShouldBeOfType<NoStatementPasswordError>();
         Read("a text file"u8.ToArray(), "any").Error.ShouldBeOfType<NotAPdfError>();
         Read("%PDF-1.4 and then nothing"u8.ToArray(), "any").Error.ShouldBeOfType<NotAPdfError>();
+        Read(TestStatement.ChequeSample().ToPdf(password: null)[..600]).Error.ShouldBeOfType<NotAPdfError>();
         Read(letter.ToArray(password: null)).Error.ShouldBeOfType<UnknownStatementLayoutError>();
         Read(TestStatement.Card()).Rows.ShouldBeEmpty();
     }
