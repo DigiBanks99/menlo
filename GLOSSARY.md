@@ -70,6 +70,21 @@ What a percentage line takes its rate of: another budget line, or a payslip's gr
 **Gross**:
 A payslip's earnings lines added up for a month. A percentage line can take it as its base.
 
+**Home loan**:
+What the household owes the bank for its home, in a budget: what is owed at the end of a month, the months left and the interest rates, with the lines it is planned on. A budget has at most one. It works out its interest and capital lines, which take no typed amounts except an override.
+_Avoid_: Bond, mortgage
+
+**What is owed**:
+What is left of the home loan to pay back at the end of a month, after that month's repayment.
+_Avoid_: Outstanding balance, principal
+
+**Repayment**:
+The fixed monthly amount that pays off what is owed on the home loan over the months left, at the current interest rate: the interest and the capital together. It stays the same until a rate, or what is owed by something else than the repayment, changes.
+_Avoid_: Instalment, premium
+
+**Capital**:
+The part of the home loan's repayment that is left after the interest. It lowers what is owed.
+
 **Net pay**:
 A payslip's earnings minus its deductions and tax: what the employer pays into the bank. It is a budget line whose plan is worked out from the payslip, and the salary payment is recorded on it.
 _Avoid_: Take-home pay, salary (for the amount paid in)

@@ -11,9 +11,9 @@ namespace Menlo.Application.Budget;
 /// <summary>
 /// Makes a change to anything in a budget a change to the budget. The budget row carries the only concurrency token
 /// (<see cref="Menlo.Application.Budget.EntityConfigurations.BudgetEntityTypeConfiguration.VersionProperty"/>), and the
-/// categories, lines, payslips, triggers, proposals and suggestions beneath it carry none. So when a save changes one
-/// of them, this writes the budget's row too, which moves the token and makes a save that loaded the budget before
-/// that refuse.
+/// categories, lines, payslips, home loan, triggers, proposals and suggestions beneath it carry none. So when a save
+/// changes one of them, this writes the budget's row too, which moves the token and makes a save that loaded the budget
+/// before that refuse.
 /// </summary>
 /// <remarks>It must run before the auditing interceptor, so the budget's own audit stamp follows the write.</remarks>
 internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
@@ -79,11 +79,15 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
         private readonly Lazy<Dictionary<ProposalChangeId, ProposalId>> _proposalChanges = new(() =>
             tracker.Entries<ProposalChange>().ToDictionary(entry => entry.Entity.Id, entry => entry.Entity.ProposalId));
 
+        private readonly Lazy<Dictionary<HomeLoanId, BudgetId>> _homeLoans = new(() =>
+            tracker.Entries<HomeLoan>().ToDictionary(entry => entry.Entity.Id, entry => entry.Entity.BudgetId));
+
         public BudgetId? BudgetOf(EntityEntry entry) => entry.Entity switch
         {
             Category category => category.BudgetId,
             Line line => line.BudgetId,
             Payslip payslip => payslip.BudgetId,
+            HomeLoan loan => loan.BudgetId,
             Trigger trigger => trigger.BudgetId,
             FoldedTrigger folded => folded.BudgetId,
             FoldedProposalChange foldedChange => foldedChange.BudgetId,
@@ -93,7 +97,7 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
             _ => OwnedBy(entry)
         };
 
-        // What a line or a proposal change owns: payers, amounts, changes and the like
+        // What a line, a proposal change or the home loan owns: payers, amounts, changes, rates and the like
         private BudgetId? OwnedBy(EntityEntry entry)
         {
             IForeignKey? ownership = entry.Metadata.FindOwnership();
@@ -106,6 +110,7 @@ internal sealed class BudgetVersionInterceptor : SaveChangesInterceptor
             return ownerKey switch
             {
                 LineId lineId => _lines.Value.TryGetValue(lineId, out BudgetId lineBudget) ? lineBudget : null,
+                HomeLoanId loanId => _homeLoans.Value.TryGetValue(loanId, out BudgetId loanBudget) ? loanBudget : null,
                 ProposalChangeId changeId when _proposalChanges.Value.TryGetValue(changeId, out ProposalId proposalId) => BudgetOfProposal(proposalId),
                 _ => null
             };

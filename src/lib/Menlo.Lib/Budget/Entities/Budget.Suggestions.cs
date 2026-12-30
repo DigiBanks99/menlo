@@ -24,8 +24,8 @@ public sealed partial class Budget
     /// replaces its own when the figures moved, but never one a member has worked on, and it doesn't make a suggestion
     /// again that a member dismissed until the line is doing worse than it was then or, for a suggestion a net triggered,
     /// that net's lowest planned figure is lower than it was then. Only an expense line can be
-    /// suggested for. It is never an income line, a payslip line or a line that takes a rental share, which the agent
-    /// never changes.
+    /// suggested for. It is never an income line, a payslip line, a line that takes a rental share or a line the
+    /// home loan works out, which the agent never changes.
     /// </summary>
     /// <param name="lineId">The line the suggestion is about.</param>
     /// <param name="trigger">What the agent noticed.</param>
@@ -51,7 +51,7 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.HasRentalShares)
+        if (line.Direction != LineDirection.Expense || line.PayslipId is not null || line.HasRentalShares || IsWorkedOutByHomeLoan(lineId))
         {
             return new SuggestionNotAllowedError(lineId);
         }

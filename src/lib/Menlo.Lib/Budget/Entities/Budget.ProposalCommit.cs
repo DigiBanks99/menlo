@@ -203,7 +203,7 @@ public sealed partial class Budget
         List<Line> changed = [.. changes.Where(c => c.Target is not null).Select(c => c.Target!.Value).Distinct().Select(LineFor)];
         IEnumerable<Line> moved = _lines.Where(l => l.ConditionalChanges.Any(c => movedTriggers.Contains(c.TriggerId)));
         Dictionary<LineId, IReadOnlyList<PlannedAmount>> written = [];
-        foreach (LineId lineId in Graph().FollowersInOrder([.. changed.Concat(moved).Select(l => l.Id).Distinct()], includeRoots: true))
+        foreach (LineId lineId in Graph().FollowersInOrder(WithHomeLoanLines([.. changed.Concat(moved).Select(l => l.Id).Distinct()]), includeRoots: true))
         {
             written[lineId] = ReplanOne(LineFor(lineId), currentMonth);
         }
@@ -263,6 +263,9 @@ public sealed partial class Budget
             {
                 case var _ when lineType is null:
                     return new LineNotFoundError(lineId);
+                case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
+                    when IsWorkedOutByHomeLoan(lineId):
+                    return new LineIsWorkedOutByHomeLoanError(lineId);
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
                     when _lines.Find(l => l.Id == lineId)?.Percentage is not null && !percentages.Contains(lineId):
                     return new LineIsCalculatedError(lineId);

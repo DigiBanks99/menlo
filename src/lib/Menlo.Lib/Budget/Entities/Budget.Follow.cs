@@ -25,7 +25,7 @@ public sealed partial class Budget
     /// <param name="actuals">What the year's payments add up to.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What came of it, or why it is refused, as <see cref="Suggest"/> refuses. An event line's missed month,
-    /// a line that already plans its level, and a year with no open month need no follow, and come back as
+    /// a line the home loan works out, a line that already plans its level, and a year with no open month need no follow, and come back as
     /// <see cref="SuggestionOutcome.NothingToFollow"/>.</returns>
     public Result<SuggestionResult, BudgetError> Follow(Finding finding, Actuals actuals, DateOnly currentMonth)
     {
@@ -33,6 +33,12 @@ public sealed partial class Budget
         if (line is null)
         {
             return new LineNotFoundError(finding.LineId);
+        }
+
+        // The home loan works the line out, so its plan can't move to what is being paid
+        if (IsWorkedOutByHomeLoan(line.Id))
+        {
+            return new SuggestionResult(SuggestionOutcome.NothingToFollow, null);
         }
 
         int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);

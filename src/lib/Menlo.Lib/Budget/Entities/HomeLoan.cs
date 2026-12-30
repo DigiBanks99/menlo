@@ -1,0 +1,170 @@
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Common.Enums;
+using Menlo.Lib.Common.ValueObjects;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The household's home loan in a budget: what is owed, for how long and at which rates, and the lines it is planned on.
+/// It works out its interest and capital lines. A budget has at most one, and it is only changed through the budget.
+/// </summary>
+public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
+{
+    /// <summary>The most months that can be left.</summary>
+    public const int MaxMonthsLeft = 480;
+
+    private readonly List<HomeLoanRate> _rates = [];
+
+    /// <summary>
+    /// Private constructor for EF Core hydration.
+    /// </summary>
+    private HomeLoan(
+        HomeLoanId id,
+        BudgetId budgetId,
+        Money owed,
+        DateOnly owedAtEndOf,
+        int monthsLeft,
+        LineId interestLineId,
+        LineId capitalLineId,
+        LineId? extraPaymentsLineId,
+        LineId? homeownersInsuranceLineId,
+        LineId? bondInsuranceLineId,
+        LineId? monthlyFeeLineId)
+    {
+        Id = id;
+        BudgetId = budgetId;
+        Owed = owed;
+        OwedAtEndOf = owedAtEndOf;
+        MonthsLeft = monthsLeft;
+        InterestLineId = interestLineId;
+        CapitalLineId = capitalLineId;
+        ExtraPaymentsLineId = extraPaymentsLineId;
+        HomeownersInsuranceLineId = homeownersInsuranceLineId;
+        BondInsuranceLineId = bondInsuranceLineId;
+        MonthlyFeeLineId = monthlyFeeLineId;
+    }
+
+    /// <summary>
+    /// Gets the unique identifier for this home loan.
+    /// </summary>
+    public HomeLoanId Id { get; }
+
+    /// <summary>
+    /// Gets the ID of the budget this home loan belongs to.
+    /// </summary>
+    public BudgetId BudgetId { get; }
+
+    /// <summary>
+    /// Gets what is owed at the end of <see cref="OwedAtEndOf"/>.
+    /// </summary>
+    public Money Owed { get; }
+
+    /// <summary>
+    /// Gets the month at the end of which <see cref="Owed"/> is owed, as its first day.
+    /// </summary>
+    public DateOnly OwedAtEndOf { get; }
+
+    /// <summary>
+    /// Gets the first month the loan is worked out for, as its first day: the one after <see cref="OwedAtEndOf"/>.
+    /// </summary>
+    public DateOnly FirstMonth => OwedAtEndOf.AddMonths(1);
+
+    /// <summary>
+    /// Gets the months left after <see cref="OwedAtEndOf"/>.
+    /// </summary>
+    public int MonthsLeft { get; }
+
+    /// <summary>
+    /// Gets the interest rates the loan uses, in the order of their dates.
+    /// </summary>
+    public IReadOnlyList<HomeLoanRate> Rates => [.. _rates.OrderBy(rate => rate.CountsFrom)];
+
+    /// <summary>Gets the line for the interest, which the loan works out.</summary>
+    public LineId InterestLineId { get; }
+
+    /// <summary>Gets the line for the capital, which the loan works out.</summary>
+    public LineId CapitalLineId { get; }
+
+    /// <summary>Gets the line for extra payments, if there is one.</summary>
+    public LineId? ExtraPaymentsLineId { get; }
+
+    /// <summary>Gets the line for the homeowner's insurance, if there is one.</summary>
+    public LineId? HomeownersInsuranceLineId { get; }
+
+    /// <summary>Gets the line for the bond insurance, if there is one.</summary>
+    public LineId? BondInsuranceLineId { get; }
+
+    /// <summary>Gets the line for the bank's monthly fee, if there is one.</summary>
+    public LineId? MonthlyFeeLineId { get; }
+
+    private AuditInfo _audit;
+
+    /// <summary>
+    /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
+    /// </summary>
+    public AuditInfo AuditInfo => _audit;
+
+    /// <inheritdoc />
+    public UserId? CreatedBy => _audit.CreatedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? CreatedAt => _audit.CreatedAt;
+
+    /// <inheritdoc />
+    public UserId? ModifiedBy => _audit.ModifiedBy;
+
+    /// <inheritdoc />
+    public DateTimeOffset? ModifiedAt => _audit.ModifiedAt;
+
+    /// <summary>
+    /// Makes a home loan for a budget. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal static HomeLoan Create(
+        BudgetId budgetId,
+        Money owed,
+        DateOnly owedAtEndOf,
+        int monthsLeft,
+        IEnumerable<HomeLoanRate> rates,
+        IReadOnlyDictionary<HomeLoanLineKind, LineId> lines)
+    {
+        LineId? LineFor(HomeLoanLineKind kind) => lines.TryGetValue(kind, out LineId line) ? line : null;
+
+        HomeLoan loan = new(
+            id: HomeLoanId.NewId(),
+            budgetId: budgetId,
+            owed: owed,
+            owedAtEndOf: owedAtEndOf,
+            monthsLeft: monthsLeft,
+            interestLineId: lines[HomeLoanLineKind.Interest],
+            capitalLineId: lines[HomeLoanLineKind.Capital],
+            extraPaymentsLineId: LineFor(HomeLoanLineKind.ExtraPayments),
+            homeownersInsuranceLineId: LineFor(HomeLoanLineKind.HomeownersInsurance),
+            bondInsuranceLineId: LineFor(HomeLoanLineKind.BondInsurance),
+            monthlyFeeLineId: LineFor(HomeLoanLineKind.MonthlyFee));
+        loan._rates.AddRange(rates);
+
+        return loan;
+    }
+
+    /// <summary>
+    /// Whether the loan works out what a line plans: its interest and its capital.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    public bool WorksOut(LineId lineId) => lineId == InterestLineId || lineId == CapitalLineId;
+
+    /// <summary>
+    /// Whether a line is one of the loan's, worked out or not.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    public bool Uses(LineId lineId) =>
+        WorksOut(lineId)
+        || lineId == ExtraPaymentsLineId
+        || lineId == HomeownersInsuranceLineId
+        || lineId == BondInsuranceLineId
+        || lineId == MonthlyFeeLineId;
+
+    /// <inheritdoc />
+    public void Audit(IAuditStampFactory factory, AuditOperation operation) =>
+        _audit = _audit.Apply(factory.CreateStamp(), operation);
+}

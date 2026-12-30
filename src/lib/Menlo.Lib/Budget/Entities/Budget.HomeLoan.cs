@@ -1,0 +1,352 @@
+using CSharpFunctionalExtensions;
+using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Budget.Events;
+using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common;
+using Menlo.Lib.Common.ValueObjects;
+using System.Globalization;
+
+namespace Menlo.Lib.Budget.Entities;
+
+/// <summary>
+/// The budget's home loan, which works out its interest and capital lines from what is owed.
+/// </summary>
+public sealed partial class Budget
+{
+    /// <summary>The top-level category new lines of the home loan go in, unless the household gives another name.</summary>
+    public const string HomeLoanCategoryName = "Home loan";
+
+    private const string RepaymentCategoryName = "Repayment";
+    private const string CostsCategoryName = "Costs";
+
+    /// <summary>
+    /// Gets the budget's home loan, or <see langword="null"/> when it has none.
+    /// </summary>
+    public HomeLoan? HomeLoan { get; private set; }
+
+    /// <summary>
+    /// Sets up the home loan, and plans its interest and capital in every open month after the month at the end of which
+    /// it is owed. The new lines are made in a "Home loan" category, under "Repayment" and "Costs". A line the budget has
+    /// keeps its category, history and payers. One used for the interest or the capital loses its typed changes and its
+    /// overrides from the first month the loan plans, or the current month when that is later. Nothing changes when it is
+    /// refused.
+    /// </summary>
+    /// <param name="setup">What to set up.</param>
+    /// <param name="members">The members, among those the payers name, who have signed in.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The home loan, or why it can't be set up: the budget has one, what is owed, its month or the months left
+    /// aren't allowed, no interest rate counts yet, a line can't be used, a cost is below zero, the payers are wrong, or the
+    /// category for the new lines has lines of its own.</returns>
+    public Result<HomeLoan, BudgetError> SetUpHomeLoan(HomeLoanSetup setup, IReadOnlySet<UserId> members, DateOnly currentMonth)
+    {
+        if (HomeLoan is not null)
+        {
+            return new HomeLoanExistsError(Year);
+        }
+
+        if (setup.Owed.Amount <= 0m || !setup.Owed.IsWithinStoredRange)
+        {
+            return new InvalidHomeLoanOwedError();
+        }
+
+        DateOnly owedAtEndOf = new(setup.OwedAtEndOf.Year, setup.OwedAtEndOf.Month, 1);
+        if (HomeLoanMonthProblem(owedAtEndOf, currentMonth) is { } monthProblem)
+        {
+            return monthProblem;
+        }
+
+        if (setup.MonthsLeft is < 1 or > HomeLoan.MaxMonthsLeft)
+        {
+            return new InvalidHomeLoanMonthsLeftError(setup.MonthsLeft);
+        }
+
+        DateOnly firstMonth = owedAtEndOf.AddMonths(1);
+        List<HomeLoanRate> rates = RatesFrom(setup, firstMonth);
+        if (rates.Count == 0 || rates[0].CountsFrom > firstMonth)
+        {
+            return new HomeLoanRateMissingError(firstMonth);
+        }
+
+        List<(HomeLoanLineKind Kind, HomeLoanLineChoice Choice)> choices = [.. setup.Choices()];
+        if (HomeLoanLinesProblem(choices) is { } linesProblem)
+        {
+            return linesProblem;
+        }
+
+        string categoryName = HomeLoanCategoryName;
+        if (choices.Exists(choice => choice.Choice is NewHomeLoanLine))
+        {
+            if (NewHomeLoanLinesProblem(setup, members, out categoryName) is { } newLinesProblem)
+            {
+                return newLinesProblem;
+            }
+        }
+
+        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
+        Dictionary<HomeLoanLineKind, LineId> lines = [];
+        List<Line> typed = [];
+        foreach ((HomeLoanLineKind kind, HomeLoanLineChoice choice) in choices)
+        {
+            switch (choice)
+            {
+                case ExistingHomeLoanLine existing:
+                    lines[kind] = existing.LineId;
+                    break;
+                case NewHomeLoanLine made:
+                    Line line = AddHomeLoanLine(kind, categoryName, setup.Payers, members);
+                    lines[kind] = line.Id;
+                    if (made.Amount is { } amount && kind is not (HomeLoanLineKind.Interest or HomeLoanLineKind.Capital))
+                    {
+                        line.SetBaseline(firstOpenMonth, amount);
+                        typed.Add(line);
+                    }
+
+                    break;
+            }
+        }
+
+        HomeLoan loan = HomeLoan.Create(Id, setup.Owed, owedAtEndOf, setup.MonthsLeft, rates, lines);
+        int plansFrom = firstMonth.Year > Year ? PlanCalculator.MonthsInYear + 1 : Math.Max(firstOpenMonth, firstMonth.Month);
+        foreach (LineId workedOut in new[] { loan.InterestLineId, loan.CapitalLineId })
+        {
+            _lines.Find(l => l.Id == workedOut)!.ClearTypedFrom(plansFrom);
+        }
+
+        HomeLoan = loan;
+        TakeOutSpentRemovals();
+        Replan(_lines.Find(l => l.Id == loan.InterestLineId)!, currentMonth);
+        typed.ForEach(line => Replan(line, currentMonth));
+        AddDomainEvent(new HomeLoanSetUpEvent(Id, loan.Id));
+
+        return loan;
+    }
+
+    /// <summary>
+    /// Removes the home loan and keeps its lines. The interest and the capital keep what they plan from the current month
+    /// as typed amounts, as when a percentage is cleared.
+    /// </summary>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Success, or why it can't be removed: the budget has no home loan.</returns>
+    public UnitResult<BudgetError> RemoveHomeLoan(DateOnly currentMonth)
+    {
+        if (HomeLoan is not { } loan)
+        {
+            return new HomeLoanNotFoundError(Year);
+        }
+
+        List<Line> workedOut = [.. _lines.Where(line => loan.WorksOut(line.Id))];
+        workedOut.ForEach(line => line.TypeOpenMonths(BudgetCalendar.FirstOpenMonth(Year, currentMonth)));
+        HomeLoan = null;
+        workedOut.ForEach(line => Replan(line, currentMonth));
+        AddDomainEvent(new HomeLoanRemovedEvent(Id, loan.Id));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    /// <summary>
+    /// Works out the home loan for the months of this year it covers, as the plan has it: a frozen month counts as it was
+    /// planned, and a month typed over counts as typed.
+    /// </summary>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The months, the first one first. None without a home loan.</returns>
+    public IReadOnlyList<HomeLoanMonth> HomeLoanMonths(DateOnly currentMonth) =>
+        HomeLoan is { } loan
+            ? HomeLoanMonths(loan, BudgetCalendar.FirstOpenMonth(Year, currentMonth), id => _lines.Find(l => l.Id == id)!.Overrides)
+            : [];
+
+    // The loan's months in this year, with the overrides given for the open ones. A frozen month counts as it was planned.
+    // One that was over before the loan was set up may never have been planned, and is then worked out
+    private IReadOnlyList<HomeLoanMonth> HomeLoanMonths(HomeLoan loan, int firstOpenMonth, Func<LineId, IReadOnlyCollection<Override>> overridesOf)
+    {
+        if (loan.FirstMonth.Year != Year)
+        {
+            return [];
+        }
+
+        Dictionary<LineId, IReadOnlyCollection<Override>> overrides = new[] { loan.InterestLineId, loan.CapitalLineId }.ToDictionary(id => id, overridesOf);
+
+        Money? Known(LineId lineId, int month) => month < firstOpenMonth
+            ? _lines.Find(l => l.Id == lineId)!.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount
+            : overrides[lineId].FirstOrDefault(o => o.Month == month)?.Amount;
+
+        return HomeLoanSchedule.Calculate(
+            loan.Owed,
+            loan.MonthsLeft,
+            loan.Rates,
+            loan.FirstMonth,
+            PlanCalculator.MonthsInYear - loan.FirstMonth.Month + 1,
+            month => new KnownHomeLoanAmounts(Known(loan.InterestLineId, month.Month), Known(loan.CapitalLineId, month.Month)));
+    }
+
+    // What the loan works out for its interest or its capital line in a month, from the loan's months. A month before its
+    // first one keeps what it planned
+    private static Func<int, Money> WorkedOutByHomeLoan(HomeLoan loan, Line line, IReadOnlyList<HomeLoanMonth> months)
+    {
+        Dictionary<int, Money> amounts = months.ToDictionary(
+            month => month.Month.Month,
+            month => line.Id == loan.InterestLineId ? month.CalculatedInterest : month.CalculatedCapital);
+
+        return month => amounts.TryGetValue(month, out Money amount)
+            ? amount
+            : line.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.CalculatedAmount ?? Money.Zero(PlanCalculator.Currency);
+    }
+
+    private bool IsWorkedOutByHomeLoan(LineId lineId) => HomeLoan?.WorksOut(lineId) == true;
+
+    // The interest and the capital are worked out together, so a change to one of them replans both
+    private IReadOnlyCollection<LineId> WithHomeLoanLines(IReadOnlyCollection<LineId> lineIds) =>
+        HomeLoan is { } loan && lineIds.Any(loan.WorksOut)
+            ? [.. lineIds.Union([loan.InterestLineId, loan.CapitalLineId])]
+            : lineIds;
+
+    // Why a line of the plan takes no typed amounts, because the home loan or its percentage works it out; nothing when it does
+    private BudgetError? WorkedOutProblem(Line line) =>
+        IsWorkedOutByHomeLoan(line.Id) ? new LineIsWorkedOutByHomeLoanError(line.Id)
+        : line.Percentage is not null ? new LineIsCalculatedError(line.Id)
+        : null;
+
+    private InvalidHomeLoanMonthError? HomeLoanMonthProblem(DateOnly owedAtEndOf, DateOnly currentMonth)
+    {
+        static string Name(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+
+        if (BudgetCalendar.FirstOpenMonth(Year, currentMonth) > PlanCalculator.MonthsInYear)
+        {
+            return new InvalidHomeLoanMonthError($"{Year} is over, so its budget can't change.");
+        }
+
+        DateOnly earliest = new DateOnly(Year, 1, 1).AddMonths(-1);
+        DateOnly latest = new(currentMonth.Year, currentMonth.Month, 1);
+        if (latest < earliest)
+        {
+            return new InvalidHomeLoanMonthError($"The home loan can be set up in the {Year} budget from {Name(earliest)}.");
+        }
+
+        if (owedAtEndOf >= earliest && owedAtEndOf <= latest)
+        {
+            return null;
+        }
+
+        return new InvalidHomeLoanMonthError(earliest == latest
+            ? $"Give what you owe at the end of {Name(earliest)}."
+            : $"Give what you owe at the end of a month from {Name(earliest)} to {Name(latest)}.");
+    }
+
+    // The rates the loan uses this year: the one that counts on its first day, and those that start later in the year
+    private List<HomeLoanRate> RatesFrom(HomeLoanSetup setup, DateOnly firstMonth)
+    {
+        List<HomeLoanRate> rates = [.. setup.Rates.OrderBy(rate => rate.CountsFrom).Select(rate => new HomeLoanRate(rate.CountsFrom, rate.Value.Percent))];
+        int first = rates.FindLastIndex(rate => rate.CountsFrom <= firstMonth);
+        DateOnly end = new(Math.Max(Year, firstMonth.Year), 12, 31);
+
+        return [.. rates.Skip(Math.Max(first, 0)).Where(rate => rate.CountsFrom <= end)];
+    }
+
+    // Why a line the budget has can't be used for what it was chosen for; nothing when every one can
+    private BudgetError? HomeLoanLinesProblem(IEnumerable<(HomeLoanLineKind Kind, HomeLoanLineChoice Choice)> choices)
+    {
+        HashSet<LineId> used = [];
+        foreach ((HomeLoanLineKind kind, HomeLoanLineChoice choice) in choices)
+        {
+            if (choice is not ExistingHomeLoanLine { LineId: LineId lineId })
+            {
+                continue;
+            }
+
+            if (_lines.Find(l => l.Id == lineId) is not { } line)
+            {
+                return new LineNotFoundError(lineId);
+            }
+
+            string? reason = line switch
+            {
+                { Direction: not LineDirection.Expense } => $"{line.Name} is income. The home loan uses expense lines.",
+                { PayslipId: not null } => $"{line.Name} is part of a payslip, so the home loan can't use it.",
+                { LineType: LineType.Event } => $"{line.Name} is an event line, so the home loan can't use it.",
+                { TakesPayments: false } => $"{line.Name} takes no payments, so the home loan can't use it.",
+                { Percentage: not null } => $"{line.Name} follows another line. Clear its percentage first.",
+                _ => used.Add(lineId) ? null : $"{line.Name} is chosen twice. Choose another line."
+            };
+            if (reason is not null)
+            {
+                return new HomeLoanLineNotUsableError(kind, lineId, reason);
+            }
+        }
+
+        return null;
+    }
+
+    // Why the new lines can't be made: their amounts, who pays for them or the category they go in; nothing when they can
+    private BudgetError? NewHomeLoanLinesProblem(HomeLoanSetup setup, IReadOnlySet<UserId> members, out string categoryName)
+    {
+        categoryName = HomeLoanCategoryName;
+        foreach ((_, HomeLoanLineChoice choice) in setup.Choices())
+        {
+            if (choice is NewHomeLoanLine { Amount: Money amount } && (amount.Amount < 0m || !amount.IsWithinStoredRange))
+            {
+                return new InvalidCommitError("An amount can't be below zero, and can be no more than R9 999 999 999 999 999.99.");
+            }
+        }
+
+        if (PayersProblem(setup.Payers) is { } payersProblem)
+        {
+            return new InvalidPayersError(payersProblem);
+        }
+
+        if (ExistenceProblem(setup.Payers, null, members, new HashSet<BeneficiaryTagId>()) is { } missing)
+        {
+            return missing;
+        }
+
+        if (!TextRule.TryTrim(setup.CategoryName ?? HomeLoanCategoryName, Category.MaxNameLength, out string? trimmed))
+        {
+            return new InvalidCategoryNameError(setup.CategoryName);
+        }
+
+        // A category the household has is only used while it holds no lines, so nothing of theirs moves or mixes
+        categoryName = trimmed;
+        if (FindCategory(trimmed, parentId: null) is { } taken)
+        {
+            HashSet<CategoryId> within = [taken.Id, .. _categories.Where(c => c.ParentId == taken.Id).Select(c => c.Id)];
+            if (_lines.Exists(line => within.Contains(line.CategoryId)))
+            {
+                return new CategoryNameTakenError(trimmed);
+            }
+        }
+
+        return null;
+    }
+
+    private Category? FindCategory(string name, CategoryId? parentId) =>
+        _categories.Find(c => c.ParentId == parentId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private Line AddHomeLoanLine(HomeLoanLineKind kind, string categoryName, IReadOnlyList<Payer> payers, IReadOnlySet<UserId> members)
+    {
+        (string name, string subcategoryName) = kind switch
+        {
+            HomeLoanLineKind.Interest => ("Interest", RepaymentCategoryName),
+            HomeLoanLineKind.Capital => ("Capital", RepaymentCategoryName),
+            HomeLoanLineKind.ExtraPayments => ("Extra payments", RepaymentCategoryName),
+            HomeLoanLineKind.HomeownersInsurance => ("Homeowner's insurance", CostsCategoryName),
+            HomeLoanLineKind.BondInsurance => ("Bond insurance", CostsCategoryName),
+            HomeLoanLineKind.MonthlyFee => ("Bank's monthly fee", CostsCategoryName),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The home loan has no such line.")
+        };
+        bool isExtra = kind == HomeLoanLineKind.ExtraPayments;
+
+        Category top = FindCategory(categoryName, parentId: null) ?? AddCategory(categoryName, parentId: null).Value;
+        Category subcategory = FindCategory(subcategoryName, top.Id) ?? AddCategory(subcategoryName, top.Id).Value;
+        subcategory.MarkSetUp();
+
+        return AddLine(
+            new NewLine(
+                subcategory.Id,
+                name,
+                LineDirection.Expense,
+                isExtra ? LineType.Variable : LineType.Fixed,
+                [.. payers.Select(payer => payer with { })],
+                Beneficiary.Household,
+                CanBeCut: isExtra),
+            members,
+            new HashSet<BeneficiaryTagId>()).Value;
+    }
+}

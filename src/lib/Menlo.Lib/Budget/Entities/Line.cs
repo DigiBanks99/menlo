@@ -430,7 +430,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <param name="categoryId">Next year's copy of this line's category.</param>
     /// <param name="payslipId">Next year's copy of this line's payslip, when it is a payslip line.</param>
     /// <param name="triggers">What year copy decided about the triggers.</param>
-    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId, TriggerCopy triggers)
+    /// <param name="workedOut">Whether the home loan works out the line.</param>
+    internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId, TriggerCopy triggers, bool workedOut = false)
     {
         Line copy = new(
             id: LineId.NewId(),
@@ -464,9 +465,9 @@ public sealed class Line : IEntity<LineId>, IAuditable
             return copy;
         }
 
-        // A percentage line plans no typed amounts: it starts from what it plans in December, which is what it plans in
-        // next year if what it follows isn't copied, and carries no typed layers to change it
-        bool followed = Percentage is not null;
+        // A percentage line, or one the home loan works out, plans no typed amounts: it starts from what it plans in
+        // December, which is what it plans in next year if what works it out isn't copied, and carries no typed layers
+        bool followed = workedOut || Percentage is not null;
 
         // A trigger that has happened is part of the baseline now; one still expected carries with its changes
         Money baseline = followed
@@ -807,6 +808,21 @@ public sealed class Line : IEntity<LineId>, IAuditable
         List<DatedChange> typed = [.. TypedFrom(firstOpenMonth).Where(change => change.Month >= firstOpenMonth)];
         _changes.RemoveAll(change => change.Month >= firstOpenMonth);
         _changes.AddRange(typed);
+        _yearlyChanges.Clear();
+        _conditionalChanges.Clear();
+        _seasonalVariations.Clear();
+    }
+
+    /// <summary>
+    /// Removes what was typed on the line from a month onwards, overrides included, before the home loan works it out.
+    /// Its yearly changes, conditional changes and seasonal variations go as a whole. What it planned stays until it is
+    /// recalculated. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    /// <param name="month">The first month the home loan plans; after December none is.</param>
+    internal void ClearTypedFrom(int month)
+    {
+        _changes.RemoveAll(change => change.Month >= month);
+        _overrides.RemoveAll(o => o.Month >= month);
         _yearlyChanges.Clear();
         _conditionalChanges.Clear();
         _seasonalVariations.Clear();
@@ -1341,12 +1357,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
             _seasonalVariations));
 
     /// <summary>
-    /// Plans a line a payslip works out, its net pay or a tax line with a rate, from the current month to December: each
-    /// open month plans what the payslip's lines work out, with an override on top. A frozen month is never written. Only the budget calls this.
+    /// Plans a line whose amounts are worked out, from a payslip, a percentage or the home loan, from the current month to
+    /// December: each open month plans what is worked out, with an override on top. A frozen month is never written. Only the budget calls this.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="currentMonth">The current month.</param>
-    /// <param name="calculatedFor">What the payslip's lines work out for a month, from 1 to 12.</param>
+    /// <param name="calculatedFor">What is worked out for a month, from 1 to 12.</param>
     internal IReadOnlyList<PlannedAmount> ReplanCalculated(int year, DateOnly currentMonth, Func<int, Money> calculatedFor)
     {
         List<PlannedMonth> months = [];

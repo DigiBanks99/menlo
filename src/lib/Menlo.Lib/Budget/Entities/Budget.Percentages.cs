@@ -192,7 +192,9 @@ public sealed partial class Budget
         foreach (ProposalChange change in staged.Where(c => c.Kind == ProposalChangeKind.PercentageChange))
         {
             int index = shapes.FindIndex(shape => shape.LineId == change.LineId);
-            if (index >= 0)
+
+            // One staged before the home loan took the line over is left out, as its commit is refused
+            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId))
             {
                 shapes[index] = shapes[index] with { Percentage = change.Percentage };
             }
@@ -200,6 +202,12 @@ public sealed partial class Budget
 
         return shapes;
     }
+
+    // Why a line takes no typed amounts in a proposal; nothing when it does
+    private BudgetError? WorkedOutProblem(IReadOnlyList<ProposalChange> changes, LineId lineId) =>
+        IsWorkedOutByHomeLoan(lineId) ? new LineIsWorkedOutByHomeLoanError(lineId)
+        : IsCalculated(changes, lineId) ? new LineIsCalculatedError(lineId)
+        : null;
 
     // Whether a proposal leaves a line with a percentage: the one it stages, or else the plan's own
     private bool IsCalculated(IReadOnlyList<ProposalChange> changes, LineId lineId) =>
@@ -210,6 +218,11 @@ public sealed partial class Budget
     // Why a line can't have the percentage its shape has, among the lines given
     private BudgetError? PercentageProblem(PercentageGraph.Shape line, LineType lineType, IReadOnlyList<PercentageGraph.Shape> shapes)
     {
+        if (IsWorkedOutByHomeLoan(line.LineId))
+        {
+            return new LineIsWorkedOutByHomeLoanError(line.LineId);
+        }
+
         PercentageBase @base = line.Percentage!.Base;
         if (@base.LineId is { } baseLineId && !shapes.Any(l => l.LineId == baseLineId))
         {

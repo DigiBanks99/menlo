@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230124503_AddPutAwayInsights";
+    public override string LastMigrationId => "20261230133418_AddHomeLoan";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -424,6 +424,89 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("folded_triggers", "budget", t =>
                     {
                         t.HasCheckConstraint("ck_folded_triggers_expected_month", "expected_month BETWEEN 1 AND 12");
+                    });
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Budget.Entities.HomeLoan", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid?>("BondInsuranceLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bond_insurance_line_id");
+
+                b.Property<Guid>("BudgetId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("budget_id");
+
+                b.Property<Guid>("CapitalLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("capital_line_id");
+
+                b.Property<Guid?>("ExtraPaymentsLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("extra_payments_line_id");
+
+                b.Property<Guid?>("HomeownersInsuranceLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("homeowners_insurance_line_id");
+
+                b.Property<Guid>("InterestLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("interest_line_id");
+
+                b.Property<Guid?>("MonthlyFeeLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("monthly_fee_line_id");
+
+                b.Property<int>("MonthsLeft")
+                    .HasColumnType("integer")
+                    .HasColumnName("months_left");
+
+                b.Property<decimal>("Owed")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("owed");
+
+                b.Property<DateOnly>("OwedAtEndOf")
+                    .HasColumnType("date")
+                    .HasColumnName("owed_at_end_of");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "AuditInfo", "Menlo.Lib.Budget.Entities.HomeLoan.AuditInfo#AuditInfo", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<DateTimeOffset?>("CreatedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("created_at");
+
+                        b1.Property<Guid?>("CreatedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("created_by");
+
+                        b1.Property<DateTimeOffset?>("ModifiedAt")
+                            .HasColumnType("timestamp with time zone")
+                            .HasColumnName("modified_at");
+
+                        b1.Property<Guid?>("ModifiedBy")
+                            .HasColumnType("uuid")
+                            .HasColumnName("modified_by");
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_home_loans");
+
+                b.HasIndex("BudgetId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_home_loans_budget_id");
+
+                b.ToTable("home_loans", "budget", t =>
+                    {
+                        t.HasCheckConstraint("ck_home_loans_months_left", "months_left >= 1 AND months_left <= 480");
+
+                        t.HasCheckConstraint("ck_home_loans_owed", "owed > 0");
                     });
             });
 
@@ -1599,6 +1682,46 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_folded_triggers_budgets_budget_id");
             });
 
+        modelBuilder.Entity("Menlo.Lib.Budget.Entities.HomeLoan", b =>
+            {
+                b.HasOne("Menlo.Lib.Budget.Entities.Budget", null)
+                    .WithOne("HomeLoan")
+                    .HasForeignKey("Menlo.Lib.Budget.Entities.HomeLoan", "BudgetId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_loans_budgets_budget_id");
+
+                b.OwnsMany("Menlo.Lib.Budget.ValueObjects.HomeLoanRate", "Rates", b1 =>
+                    {
+                        b1.Property<Guid>("HomeLoanId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("home_loan_id");
+
+                        b1.Property<DateOnly>("CountsFrom")
+                            .HasColumnType("date")
+                            .HasColumnName("counts_from");
+
+                        b1.Property<decimal>("Percent")
+                            .HasPrecision(5, 2)
+                            .HasColumnType("numeric(5,2)")
+                            .HasColumnName("percent");
+
+                        b1.HasKey("HomeLoanId", "CountsFrom")
+                            .HasName("pk_home_loan_rates");
+
+                        b1.ToTable("home_loan_rates", "budget", t =>
+                            {
+                                t.HasCheckConstraint("ck_home_loan_rates_percent", "percent >= 0 AND percent <= 100");
+                            });
+
+                        b1.WithOwner()
+                            .HasForeignKey("HomeLoanId")
+                            .HasConstraintName("fk_home_loan_rates_home_loans_home_loan_id");
+                    });
+
+                b.Navigation("Rates");
+            });
+
         modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>
             {
                 b.HasOne("Menlo.Lib.Auth.Entities.User", null)
@@ -2725,6 +2848,8 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("FoldedProposalChanges");
 
                 b.Navigation("FoldedTriggers");
+
+                b.Navigation("HomeLoan");
 
                 b.Navigation("Lines");
 

@@ -1,4 +1,5 @@
 using Menlo.Application.Common;
+using Menlo.Lib.Budget.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
@@ -66,6 +67,15 @@ public sealed class BudgetEntityTypeConfiguration : IEntityTypeConfiguration<Bud
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(budget => budget.Payslips)
+            .AutoInclude();
+
+        // ... and its home loan, at most one, which works out two of the lines
+        builder.HasOne(budget => budget.HomeLoan)
+            .WithOne()
+            .HasForeignKey<HomeLoan>(loan => loan.BudgetId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(budget => budget.HomeLoan)
             .AutoInclude();
 
         // ... and its triggers, which the lines' conditional changes will follow

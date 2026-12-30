@@ -910,11 +910,11 @@ public sealed class PayerChangeMonthFrozenError(int month)
 
 /// <summary>
 /// Error indicating the agent can't suggest a change to a line: it only changes expense lines, never an income line, a
-/// payslip line or a line that takes a rental share.
+/// payslip line, a line that takes a rental share or a line the home loan works out.
 /// </summary>
 /// <param name="lineId">The line given.</param>
 public sealed class SuggestionNotAllowedError(LineId lineId)
-    : BudgetError("Budget.SuggestionNotAllowed", "The agent only suggests changes to expense lines, never to income, payslip or rental share lines.")
+    : BudgetError("Budget.SuggestionNotAllowed", "The agent only suggests changes to expense lines, never to income, payslip or rental share lines, or lines the home loan works out.")
 {
     /// <summary>
     /// Gets the line given.
