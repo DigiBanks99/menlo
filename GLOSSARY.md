@@ -268,3 +268,7 @@ _Avoid_: Prime, repo rate
 **Inflation rate**:
 The percentage prices went up by in a year. It is below 0 when prices went down.
 _Avoid_: CPI, escalation
+
+**Salary increase**:
+For each member, the months of the year in which their salary goes up, and the percentage of each. A member can have more than one, or none.
+_Avoid_: Raise, yearly change

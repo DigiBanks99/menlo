@@ -1,6 +1,8 @@
 using CSharpFunctionalExtensions;
+using Menlo.Application.Auth;
 using Menlo.Application.GlobalVariables.EntityConfigurations;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.GlobalVariables;
 using Menlo.Lib.GlobalVariables.Entities;
 using Menlo.Lib.GlobalVariables.Enums;
@@ -15,8 +17,9 @@ namespace Menlo.Application.GlobalVariables;
 /// The global variables, kept in the database.
 /// </summary>
 /// <param name="context">Where the values are.</param>
+/// <param name="users">The members, whom a value can name.</param>
 /// <param name="time">The clock, which says what day it is.</param>
-internal sealed class GlobalVariableStore(IGlobalVariableContext context, TimeProvider time) : IGlobalVariables
+internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserContext users, TimeProvider time) : IGlobalVariables
 {
     /// <inheritdoc />
     public async Task<Dated<T>?> GetAsync<T>(DateOnly? on, CancellationToken cancellationToken)
@@ -44,6 +47,11 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, TimePr
         if (await context.GlobalVariableValues.AnyAsync(v => v.Kind == kind && v.CountsFrom == countsFrom, cancellationToken))
         {
             return new DateTakenError(kind, countsFrom);
+        }
+
+        if (await UnknownMemberAsync(value, cancellationToken) is { } unknown)
+        {
+            return unknown;
         }
 
         GlobalVariableValue added = GlobalVariableValue.Create(value, countsFrom);
@@ -99,6 +107,11 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, TimePr
             return new DateTakenError(kind, countsFrom);
         }
 
+        if (await UnknownMemberAsync(value, cancellationToken) is { } unknown)
+        {
+            return unknown;
+        }
+
         found.Value.Correct(value, countsFrom);
         return await SaveAsync(found.Value, cancellationToken);
     }
@@ -131,6 +144,25 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, TimePr
         uint current = context.GlobalVariableValues.Entry(found)
             .Property<uint>(GlobalVariableValueEntityTypeConfiguration.VersionProperty).CurrentValue;
         return current == version ? found : new ValueChangedError();
+    }
+
+    // Who a value names that isn't a member, or null when it names nobody else
+    private async Task<UnknownMemberError?> UnknownMemberAsync(GlobalVariable value, CancellationToken cancellationToken)
+    {
+        UserId[] named = value switch
+        {
+            InterestRate => [],
+            InflationRate => [],
+            SalaryIncrease salary => [.. salary.Increases.Select(increase => increase.Member).Distinct()]
+        };
+        if (named.Length == 0)
+        {
+            return null;
+        }
+
+        List<UserId> known = await users.Users.Where(user => named.Contains(user.Id)).Select(user => user.Id).ToListAsync(cancellationToken);
+        UserId[] unknown = [.. named.Except(known)];
+        return unknown.Length == 0 ? null : new UnknownMemberError(unknown[0]);
     }
 
     // Someone else can still save between the checks and the save. The database then refuses it, and the entity is let go so

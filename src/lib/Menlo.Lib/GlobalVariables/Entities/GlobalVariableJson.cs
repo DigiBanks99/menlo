@@ -14,7 +14,8 @@ internal static class GlobalVariableJson
     public static string Write(GlobalVariable value) => value switch
     {
         InterestRate rate => JsonSerializer.Serialize(rate, JsonSerializerOptions.Web),
-        InflationRate rate => JsonSerializer.Serialize(rate, JsonSerializerOptions.Web)
+        InflationRate rate => JsonSerializer.Serialize(rate, JsonSerializerOptions.Web),
+        SalaryIncrease increase => JsonSerializer.Serialize(increase, JsonSerializerOptions.Web)
     };
 
     /// <summary>Reads a value of a kind.</summary>
@@ -23,7 +24,8 @@ internal static class GlobalVariableJson
     public static GlobalVariable Read(GlobalVariableKind kind, string json) => kind switch
     {
         GlobalVariableKind.InterestRate => Read<InterestRate>(json),
-        GlobalVariableKind.InflationRate => Read<InflationRate>(json)
+        GlobalVariableKind.InflationRate => Read<InflationRate>(json),
+        GlobalVariableKind.SalaryIncrease => Read<SalaryIncrease>(json)
     };
 #pragma warning restore CS8524
 

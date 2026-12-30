@@ -9,5 +9,8 @@ public enum GlobalVariableKind
     InterestRate,
 
     /// <summary>The percentage prices went up by in a year.</summary>
-    InflationRate
+    InflationRate,
+
+    /// <summary>For each member, the months in which their salary goes up and by how much.</summary>
+    SalaryIncrease
 }

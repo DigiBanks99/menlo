@@ -27,7 +27,8 @@ public interface IGlobalVariables
     /// <param name="value">The value.</param>
     /// <param name="countsFrom">The date it counts from, which may be in the past or the future.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The new value's ID, or why it can't be added: the variable has a value from that date.</returns>
+    /// <returns>The new value's ID, or why it can't be added: the variable has a value from that date, or the value names someone who isn't a
+    /// member.</returns>
     Task<Result<GlobalVariableValueId, GlobalVariableError>> AddAsync(
         GlobalVariable value,
         DateOnly countsFrom,
@@ -49,8 +50,8 @@ public interface IGlobalVariables
     /// <param name="countsFrom">The date it counts from.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>
-    /// Success, or why nothing was changed: the value doesn't exist, someone else has changed it since, or the variable
-    /// has another value from that date.
+    /// Success, or why nothing was changed: the value doesn't exist, someone else has changed it since, the variable has
+    /// another value from that date, or the new value names someone who isn't a member.
     /// </returns>
     Task<UnitResult<GlobalVariableError>> CorrectAsync(
         GlobalVariableValueId id,

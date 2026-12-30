@@ -89,6 +89,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 - **[Use Domain Abstractions](guides/domain-abstractions-howto.md)** - Practical examples for using core domain abstractions
 - **[Add Authorization Policy](guides/auth-policy-howto.md)** - Define new roles and policies
 - **[Add a Page to the UI](guides/ui-page-howto.md)** - A page, a region that refreshes, and a form in a panel
+- **[Add a Global Variable](guides/global-variables-howto.md)** - When a figure is one, every place that changes, and how a feature uses it
 - **[Write .NET Tests](guides/testing-howto.md)** - TUnit style, API test fixtures, isolated test data, feature flags and UI tests
 
 ### 📚 Tutorials
@@ -102,7 +103,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 - **[Authentication API](reference/authentication-api.md)** - Sign-in, session cookie, anti-forgery, roles, policies and user resolution
 - **[Receipts API](reference/receipts-api.md)** - Sending, listing, reading, checking and discarding receipts, and what happens to their photos
 - **[Statements](reference/statements.md)** - Uploading an FNB statement, how its rows are read, and what is kept
-- **[Global Variables](reference/global-variables.md)** - The interest rate and the inflation rate: asking for a value on a date, adding, correcting and removing one, and a new variable
+- **[Global Variables](reference/global-variables.md)** - The interest rate, the inflation rate and the salary increase: asking for a value on a date, adding, correcting and removing one
 - **[Money API](reference/money-api.md)** - The `Money` value object: rounding, allocation and currency rules
 - **[AI Services](reference/ai-services.md)** - Chat and vision services, their settings, and the llama.cpp server behind them
 - **[Persistence](reference/persistence.md)** - DbContext, schemas, auditing and soft-delete interceptors, migrations

@@ -1,0 +1,21 @@
+/* What a variable holds for each member: the name, and beside it the value, which may take more lines. */
+.global-variable-members {
+    display: grid;
+    gap: var(--mnl-space-1);
+    margin: 0;
+}
+
+.global-variable-members__row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--mnl-space-3);
+}
+
+.global-variable-members__name {
+    overflow-wrap: anywhere;
+}
+
+.global-variable-members__value {
+    margin: 0;
+    font-weight: var(--mnl-weight-semibold);
+}

@@ -125,4 +125,54 @@ public sealed class SettingsBrowserTests(PostgresApiFixture fixture, BrowserFixt
         async Task ItShouldFitTheScreen() =>
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
     }
+
+    [Test]
+    public async Task MembersGetTheirSalaryIncreasesWithOnlyTheKeyboardOnAPhone()
+    {
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(
+                new Dictionary<string, string?> { ["Features:Budget"] = "true" },
+                new DateTimeOffset(2027, 7, 15, 10, 0, 0, TimeSpan.Zero)),
+            new ViewportSize { Width = 390, Height = 820 });
+        await GlobalVariablesInTests.ClearAsync(app.Services);
+        Guid anna = await GlobalVariablesInTests.AddMemberAsync(app.Services, "Anna");
+        Guid ben = await GlobalVariablesInTests.AddMemberAsync(app.Services, "Ben");
+        IPage page = app.Page;
+        ILocator change = page.GetByTestId("global-variable-salary-increase").GetByTestId("global-variable-change");
+
+        await page.GotoAsync("/settings/global-variables");
+        await change.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("global-variable-panel")).ToBeVisibleAsync();
+        await app.HtmxIdleAsync();
+
+        await AddAsync(anna, 0, "January", "5");
+        await AddAsync(anna, 1, "July", "6,5");
+        await AddAsync(ben, 0, "March", "4");
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+
+        // Enter in a field saves, and doesn't add or remove an increase
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("global-variable-panel")).ToHaveCountAsync(0);
+        await app.HtmxIdleAsync();
+
+        await Expect(change).ToBeFocusedAsync();
+        await Expect(page.GetByTestId("global-variable-salary-increase").GetByTestId("global-variable-coming"))
+            .ToHaveTextAsync("From 1 January 2028: Anna: January 5%, July 6.5%; Ben: March 4%");
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task AddAsync(Guid member, int position, string month, string percent)
+        {
+            ILocator fields = page.GetByTestId($"salary-member-{member}");
+            await fields.GetByTestId("salary-increase-add").FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await Expect(fields.GetByTestId("salary-increase-month")).ToHaveCountAsync(position + 1);
+            await app.HtmxIdleAsync();
+            await Expect(fields.GetByTestId("salary-increase-month").Nth(position)).ToBeFocusedAsync();
+            await page.Keyboard.TypeAsync(month);
+            await page.Keyboard.PressAsync("Tab");
+            await page.Keyboard.TypeAsync(percent);
+        }
+    }
 }
