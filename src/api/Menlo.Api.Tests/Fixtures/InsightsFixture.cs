@@ -25,8 +25,12 @@ public sealed class InsightsFixture : IAsyncInitializer
     /// <summary>The app on the made-up household, on its test date.</summary>
     /// <param name="now">Another moment.</param>
     /// <param name="role">The role of who is signed in.</param>
-    public PostgresTestWebApplicationFactory CreateFactory(DateTimeOffset? now = null, string role = "Menlo.User") =>
-        FactoryFor(DemoDatabase.Name, now ?? Now, role);
+    /// <param name="configureServices">Replaces services.</param>
+    public PostgresTestWebApplicationFactory CreateFactory(
+        DateTimeOffset? now = null,
+        string role = "Menlo.User",
+        Action<IServiceCollection>? configureServices = null) =>
+        FactoryFor(DemoDatabase.Name, now ?? Now, role, configureServices);
 
     /// <summary>The app on a database with no budgets and no statements.</summary>
     public PostgresTestWebApplicationFactory CreateEmptyFactory() => FactoryFor(EmptyDatabase, Now, "Menlo.User");
@@ -43,13 +47,18 @@ public sealed class InsightsFixture : IAsyncInitializer
         await emptyScope.ServiceProvider.GetRequiredService<MenloDbContext>().Database.MigrateAsync();
     }
 
-    private PostgresTestWebApplicationFactory FactoryFor(string database, DateTimeOffset now, string role) => new()
-    {
-        Now = now,
-        MenloConnectionString = new NpgsqlConnectionStringBuilder(Server.ConnectionString) { Database = database }.ConnectionString,
-        SkipMigration = true,
-        UseRealUserProvisioning = true,
-        UserRoles = [role],
-        ConfigurationOverrides = new Dictionary<string, string?> { ["Features:Budget"] = "true" }
-    };
+    private PostgresTestWebApplicationFactory FactoryFor(
+        string database,
+        DateTimeOffset now,
+        string role,
+        Action<IServiceCollection>? configureServices = null) => new()
+        {
+            ConfigureTestServices = configureServices,
+            Now = now,
+            MenloConnectionString = new NpgsqlConnectionStringBuilder(Server.ConnectionString) { Database = database }.ConnectionString,
+            SkipMigration = true,
+            UseRealUserProvisioning = true,
+            UserRoles = [role],
+            ConfigurationOverrides = new Dictionary<string, string?> { ["Features:Budget"] = "true" }
+        };
 }

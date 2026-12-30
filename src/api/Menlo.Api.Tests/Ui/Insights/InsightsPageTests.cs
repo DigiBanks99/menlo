@@ -1,7 +1,11 @@
 using AngleSharp.Html.Dom;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Lib.Insights;
 using Menlo.Ui.Utilities;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NSubstitute;
 using System.Net;
 
 namespace Menlo.Api.Tests.Ui.Insights;
@@ -162,6 +166,19 @@ public sealed class InsightsPageTests(InsightsFixture insights) : TestFixture
 
         page.QuerySelectorAll("[data-testid='mnl-story-panel-row']").Length.ShouldBe(16);
         page.ByTestId("mnl-story-panel-switch").GetAttribute("href").ShouldBe("/insights?year=2027&tab=well");
+    }
+
+    [Test]
+    public async Task WithoutInflationItSaysThatItNeedsOneAndNothingRoseFasterThanIt()
+    {
+        await using PostgresTestWebApplicationFactory factory = insights.CreateFactory(
+            configureServices: services => services.Replace(ServiceDescriptor.Scoped(_ => Substitute.For<IInflationRates>())));
+
+        IHtmlDocument page = await PageAsync(factory, "/insights?year=2028&tab=watching");
+
+        TextOf(page, "insights-inflation").ShouldStartWith("Costs aren't compared with inflation, because Menlo doesn't have a figure for it.");
+        page.ByTestId("insights-inflation").QuerySelector("a")!.GetAttribute("href").ShouldBe("/settings/global-variables");
+        page.ByTestId("insights-panel").TextContent.ShouldNotContain("faster than inflation");
     }
 
     [Test]
