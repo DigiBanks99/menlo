@@ -426,7 +426,7 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
     [Test]
     public async Task MovingTheDateIntoAnotherYearEmptiesTheSplitsWithAHintAndAnotherDayInThatYearKeepsThem()
     {
-        await using Setup setup = await SetupAsync();
+        await using Setup setup = await SetupAsync(TestYears.NextWithTheYearAfter());
         await setup.RecordAsync(3, "Municipality", 250m);
         Guid id = (await setup.ListAsync(3)).Single().PaymentId;
         string url = $"/budgets/{setup.Year}/lines/{setup.Water}/months/3/payments/refresh";
@@ -634,9 +634,10 @@ public sealed class BudgetPaymentsPageTests(PostgresApiFixture fixture) : TestFi
         return form;
     }
 
-    private async Task<Setup> SetupAsync()
+    private Task<Setup> SetupAsync() => SetupAsync(TestYears.Next());
+
+    private async Task<Setup> SetupAsync(int year)
     {
-        int year = TestYears.Next();
         PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, new DateTimeOffset(year, 5, 10, 10, 0, 0, TimeSpan.Zero), useRealStampFactories: true);
         HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         (await client.PostAsJsonAsync("/api/budgets", new CreateBudgetRequest(year), Cancellation)).EnsureSuccessStatusCode();
