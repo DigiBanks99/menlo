@@ -398,10 +398,12 @@ public sealed partial class Budget
     private PlanLayer? WorkedOutLayer(Line line, Percentage? percentage, int month) =>
         HomeLoan is { } loan && loan.WorksOut(line.Id, new DateOnly(Year, month, 1)) ? PlanLayer.HomeLoan
         : FollowsKnownTax(line.Id) ? PlanLayer.WorkedOut
+        : PackageUsing(line.Id) is { } package ? package.WorksOut(line.Id, month) ? PlanLayer.WorkedOut : null
         : percentage is not null ? PlanLayer.Percentage
         : null;
 
-    // What a line of the plan is worked out at for a month, the home loan's interest and capital from its months
+    // What a line of the plan is worked out at for a month, the home loan's interest and capital from its months, and
+    // the cash and the funds of a package from the package
     private Func<int, Money>? WorkedOut(
         Line line,
         Percentage? percentage,
@@ -409,6 +411,8 @@ public sealed partial class Budget
         IReadOnlyList<HomeLoanMonth> loanMonths) =>
         HomeLoan is { } loan && loan.WorksOut(line.Id)
             ? WorkedOutByHomeLoan(loan, line, loanMonths)
+            : PackageUsing(line.Id) is { } package
+            ? WorkedOutByPackage(package, line, amountOf)
             : WorkedOut(line.Id, percentage, amountOf);
 
     // What a line that isn't typed plans for a month, as a replan works it out: net pay from its payslip's lines, tax

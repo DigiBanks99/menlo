@@ -98,7 +98,7 @@ public sealed partial class Budget
     /// <param name="amount">The amount the month plans instead, not below zero.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What the month now plans, or why it was refused: the month isn't a month of the year or is frozen, the
-    /// amount is below zero, or the budget has no such line.</returns>
+    /// amount is below zero, the budget has no such line, or it would make a package's funds more than the package.</returns>
     public Result<PlannedAmount, BudgetError> Override(LineId lineId, int month, Money amount, DateOnly currentMonth)
     {
         if (month is < 1 or > PlanCalculator.MonthsInYear)
@@ -122,6 +122,11 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
+        if (FundsProblem(line, id => id == lineId ? [.. line.Overrides.Where(o => o.Month != month), new Override(month, amount)] : OverridesOf(id), currentMonth) is { } funds)
+        {
+            return funds;
+        }
+
         line.SetOverride(month, amount);
         PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
@@ -139,7 +144,8 @@ public sealed partial class Budget
     /// <param name="month">The month, from 1 to 12. It can't be before the current month.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>What the month now plans, the calculated amount, or why it was refused: the month isn't a month of the
-    /// year or is frozen, the budget has no such line, or the month has no override.</returns>
+    /// year or is frozen, the budget has no such line, the month has no override, or without it a package's funds would be more
+    /// than the package.</returns>
     public Result<PlannedAmount, BudgetError> RemoveOverride(LineId lineId, int month, DateOnly currentMonth)
     {
         if (month is < 1 or > PlanCalculator.MonthsInYear)
@@ -158,10 +164,17 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (!line.RemoveOverride(month))
+        if (!line.Overrides.Any(o => o.Month == month))
         {
             return new OverrideNotFoundError(lineId, month);
         }
+
+        if (FundsProblem(line, id => id == lineId ? [.. line.Overrides.Where(o => o.Month != month)] : OverridesOf(id), currentMonth) is { } funds)
+        {
+            return funds;
+        }
+
+        line.RemoveOverride(month);
 
         PlannedAmount planned = Replan(line, currentMonth).Single(p => p.Month == month);
 
@@ -545,6 +558,11 @@ public sealed partial class Budget
         if (_payslips.Find(p => p.KnownTaxLineId == line.Id) is { } taxed)
         {
             return line.ReplanCalculated(Year, currentMonth, month => TaxFor(taxed, month, StoredAmount));
+        }
+
+        if (PackageUsing(line.Id) is { } package)
+        {
+            return line.ReplanCalculated(Year, currentMonth, WorkedOutByPackage(package, line, StoredAmount));
         }
 
         return line.Percentage is { } percentage

@@ -270,6 +270,9 @@ public sealed partial class Budget
                     when FollowsKnownTax(lineId):
                     return new LineFollowsKnownTaxError(lineId);
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
+                    when FollowsPackage(lineId):
+                    return new LineFollowsPackageError(lineId);
+                case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
                     when _lines.Find(l => l.Id == lineId)?.Percentage is not null && !percentages.Contains(lineId):
                     return new LineIsCalculatedError(lineId);
                 case ProposalChangeKind.PercentageChange
@@ -280,6 +283,19 @@ public sealed partial class Budget
                         "A line in the proposal is now an event line, so it has no baseline to change. Take the change out first.");
                 case ProposalChangeKind.EventAmount when lineType != LineType.Event:
                     return new NotAnEventLineError(lineId);
+            }
+        }
+
+        foreach (Payslip payslip in _payslips)
+        {
+            if (payslip.Package is { } package
+                && FundsProblem(
+                    package,
+                    id => WithChanges(LayersOf(_lines.Single(l => l.Id == id)), [.. changes.Where(c => c.LineId == id)], firstOpenMonth).Overrides,
+                    firstOpenMonth) is { } funds
+                && changes.Any(c => c.LineId is { } touched && package.Uses(touched)))
+            {
+                return funds;
             }
         }
 
