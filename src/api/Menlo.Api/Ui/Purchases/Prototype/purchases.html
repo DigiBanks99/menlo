@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Menlo Purchases mockup</title>
+<meta name="claude:search" content="A clickable mockup of the Purchases page of Menlo, a household app, in three switchable layouts. You can look up things bought on till slips, correct names and matches, sort items Menlo is not sure about, and say who each item was for. All data is made up.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eff1f5,#1e1e2e);--card:light-dark(#fff,#313244);--alt:light-dark(#e6e9ef,#45475a);--line:light-dark(#bcc0cc,#6c7086);--ink:light-dark(#4c4f69,#cdd6f4);--sub:light-dark(#5c5f77,#bac2de);--acc:light-dark(#ea76cb,#f5c2e7);--mauve:light-dark(#8839ef,#cba6f7);--lav:light-dark(#7287fd,#b4befe);--good:light-dark(#1b7000,#a6e3a1);--warn:light-dark(#8d5601,#f9e2af);--info:light-dark(#0954e2,#8eb9ff);--soft:color-mix(in srgb,var(--acc) 14%,transparent);--dark:#11111b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Nunito Sans',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+h1{font-size:30px;line-height:1.2}h2{font-size:20px;line-height:1.3}h3{font-size:16px}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}
+button{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--mauve);outline-offset:2px}
+.shell{display:flex;min-height:100vh}
+nav.side{width:230px;flex:none;background:var(--card);border-right:1px solid var(--line);padding:24px 16px;position:sticky;top:0;height:100vh}
+nav.side b{display:block;color:var(--mauve);font-size:20px;padding:0 16px 20px}
+nav.side button,nav.side span{display:block;width:100%;min-height:44px;text-align:left;border:0;background:none;padding:11px 16px;border-radius:14px;font-weight:600;font-size:14px;color:var(--sub)}
+nav.side .on{background:var(--soft);color:var(--ink)}
+.topbar{display:none}
+main{flex:1;max-width:1240px;margin:0 auto;padding:20px 16px 150px;display:grid;gap:18px;align-content:start;grid-template-columns:minmax(0,1fr)}
+.note{font-size:14px;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.between{justify-content:space-between}
+.grow{flex:1 1 0}
+.card{background:var(--card);border:2px solid var(--line);border-radius:16px;box-shadow:0 3px 8px #0001;overflow:hidden}
+.pad{padding:16px}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600;font-size:14px;text-align:center}
+.btn:hover{background:var(--alt)}
+.ghost{border-color:transparent;background:none}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--dark)}.pri:hover{background:var(--lav);border-color:var(--lav)}
+.link{border:0;background:none;padding:0;min-height:44px;font-weight:700;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+input[type=text],input[type=search],select{width:100%;min-height:48px;font-size:16px;padding:8px 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+label.f{display:grid;gap:4px;font-weight:700;font-size:14px}
+.ico{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chip{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:color-mix(in srgb,var(--c,var(--mauve)) 24%,transparent);color:color-mix(in srgb,var(--c,var(--mauve)) 45%,var(--ink))}
+.chip.l{width:56px;height:56px;border-radius:16px}.chip.l .ico{width:30px;height:30px}
+.tint{background-image:linear-gradient(135deg,color-mix(in srgb,var(--c,var(--mauve)) 22%,transparent),transparent 70%)}
+.slip{font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
+.said{display:inline-block;background:var(--alt);padding:1px 7px;border-radius:5px}
+.who{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:4px 12px;border-radius:99px;border:2px solid transparent;font-size:14px;font-weight:600;text-align:left;background:color-mix(in srgb,var(--w) 20%,transparent)}
+.who .ico{width:18px;height:18px;color:color-mix(in srgb,var(--w) 55%,var(--ink))}
+.who small{font-size:13px;font-weight:400;color:var(--ink)}
+.who.house{--w:var(--lav)}.who.person{--w:var(--mauve)}.who.thing{--w:light-dark(#179299,#94e2d5)}.who.gift{--w:var(--acc)}
+.who.unknown{--w:var(--sub);background:none;border:2px dashed var(--line);font-style:italic}
+.list>li{border-top:1px solid var(--line)}.list>li:first-child{border-top:0}
+.pick{display:flex;gap:12px;align-items:center;width:100%;min-height:56px;padding:8px 16px;border:0;background:none;text-align:left}
+.pick:hover{background:var(--alt)}.pick[aria-current]{background:color-mix(in srgb,var(--c,var(--acc)) 20%,transparent);font-weight:700}
+.pick>span.grow{display:grid;line-height:1.35;overflow-wrap:anywhere}.pick small{font-weight:400;font-size:13px;color:var(--sub)}
+.count{font-size:14px;color:var(--sub);white-space:nowrap}
+.more{display:block;width:100%;min-height:48px;border:0;border-top:1px solid var(--line);background:none;font-weight:700;color:var(--mauve)}
+.more:hover{background:var(--alt)}
+.buy{padding:12px 16px;display:grid;gap:6px}
+.buy .top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.price{font-weight:700;white-space:nowrap;text-align:right;line-height:1.3}
+.price small{display:block;font-weight:400;font-size:13px;color:var(--good)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+.sub{padding:10px 16px;background:var(--alt);font-weight:700;font-size:14px;display:flex;justify-content:space-between;gap:10px}
+.spell{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 16px}
+.spell>div{flex:1 1 200px}
+.empty{padding:20px 16px;color:var(--sub)}
+.banner{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:16px;background:linear-gradient(120deg,#e8ab56,#f0a5dc 55%,#b98af5);color:var(--dark)}
+.banner b{font-size:20px;display:block;line-height:1.3}
+.banner .btn{background:var(--dark);border-color:var(--dark);color:#fff}
+/* A */
+.cols{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,9fr);gap:14px;align-items:start}
+.cols .head h2{font-size:16px}.cols .pick{padding-inline:12px;gap:10px}.cols .chip{width:34px;height:34px;border-radius:10px}.cols .chip.l{width:52px;height:52px}
+.back{display:none}
+/* B */
+.split{display:grid;grid-template-columns:3fr 2fr}
+.open{padding:18px 16px;display:grid;gap:14px;align-content:start}
+.queue{border-left:1px solid var(--line);padding:8px}
+.queue button{display:flex;gap:10px;align-items:center;width:100%;min-height:52px;text-align:left;border:0;background:none;border-radius:10px;padding:6px 8px;font-size:14px}
+.queue button:hover{background:var(--alt)}.queue button[aria-current]{background:var(--soft);font-weight:700}
+.marks{display:flex;gap:4px;flex-wrap:wrap}.marks button{width:28px;height:44px;border:0;background:none;padding:0}
+.marks button::before{content:'';display:block;height:9px;border-radius:9px;background:var(--mauve);opacity:.35}.marks button[aria-current]{width:48px}.marks button[aria-current]::before{opacity:1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px}
+.tile{display:flex;gap:12px;align-items:center;text-align:left;padding:14px;min-height:84px;border-radius:16px;border:2px solid color-mix(in srgb,var(--c) 55%,var(--line));background-color:var(--card)}
+.tile:hover{border-color:var(--c)}.tile b{display:block;line-height:1.3}.tile small{color:var(--sub);font-size:13px}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+/* C */
+.items>li{border-top:1px solid var(--line)}
+.item{display:flex;gap:12px;align-items:center;width:100%;padding:10px 16px;min-height:60px;border:0;background:none;text-align:left}
+.item:hover{background:var(--alt)}.item[aria-expanded=true]{background:var(--soft)}
+.item .grow{display:grid;gap:2px}.item .grow>b{line-height:1.3}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;font-size:13px;font-weight:700;background:color-mix(in srgb,var(--c,var(--lav)) 24%,transparent)}
+.tag.q{border:1.5px dashed var(--warn);background:none;color:var(--warn)}
+.expand{padding:12px 16px 16px;display:grid;gap:10px;background:var(--soft)}
+.slip-h{display:flex;gap:12px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:12px 16px;min-height:68px}
+.disc{padding:10px 16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-size:14px}
+/* sort */
+.sortcard{display:grid;gap:14px}
+.big{font-family:ui-monospace,Consolas,monospace;font-size:clamp(18px,5.4vw,24px);font-weight:700;line-height:1.3;overflow-wrap:anywhere;padding:12px 14px;border-radius:12px;border:2px dashed var(--line);background:var(--bg)}
+.cands{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+.cands .btn{justify-content:flex-start;text-align:left;min-height:56px;border-color:color-mix(in srgb,var(--c) 70%,var(--line))}
+.cands .btn span{display:grid;line-height:1.3}.cands .btn small{font-weight:400;color:var(--sub);font-size:13px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+/* dialogs */
+dialog{color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:18px;padding:0;width:min(560px,calc(100vw - 16px));max-height:calc(100dvh - 96px);margin:12px auto auto;box-shadow:0 20px 60px #0008;overflow:auto;overflow-x:hidden}
+dialog::backdrop{background:#0007}
+dialog#drawer{margin:0 0 0 auto;height:100dvh;max-height:100dvh;border-radius:18px 0 0 18px;width:min(600px,100vw);background:var(--bg);padding-bottom:90px}
+.dh{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;padding:10px 12px 10px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+.dh h2{flex:1;font-size:18px;overflow-wrap:anywhere}
+.db{padding:16px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.pay li{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
+.pay .l{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.pay .l>span:last-child{white-space:nowrap}
+.pay .d{color:var(--good);font-size:14px}
+.total{font-size:20px;font-weight:700;border-top:3px double var(--line);padding-top:10px}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:6px}legend{font-weight:700;font-size:14px;margin-bottom:6px;padding:0}
+.choices{display:flex;flex-wrap:wrap;gap:8px}.choices .who[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;width:max-content;max-width:calc(100vw - 20px);display:flex;gap:12px;align-items:center;background:var(--dark);color:#fff;padding:8px 8px 8px 18px;border-radius:14px;font-size:14px;box-shadow:0 6px 20px #0007;border:1px solid #6c7086;z-index:8}
+.toast button{min-height:44px;flex:none;border:0;border-radius:10px;background:#cba6f7;color:var(--dark);font-weight:700;padding:6px 14px}
+.toast.x{padding-right:18px;min-height:52px}
+.bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:8;display:flex;gap:4px;padding:6px;border-radius:99px;background:var(--dark);color:#fff;box-shadow:0 6px 20px #0006;border:2px dashed #cba6f7;width:max-content;max-width:calc(100vw - 12px);align-items:center}
+.bar em{font-size:12px;font-style:normal;padding:0 8px;color:#bac2de}
+.bar button{min-height:44px;min-width:48px;border:0;border-radius:99px;background:none;color:#fff;padding:6px 14px;font-weight:700;font-size:14px;white-space:nowrap}
+.bar button[aria-pressed=true]{background:#cba6f7;color:var(--dark)}
+@media(max-width:1000px){nav.side{display:none}.topbar{display:flex;justify-content:space-between;align-items:center}.topbar b{color:var(--mauve);font-size:20px}}
+@media(max-width:1150px){.cols{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}.cols>.c1{display:none}.cols[data-step="1"]>.c1{display:block}.cols[data-step="1"]>.c3{display:none}.cols[data-step="2"] .c2 .back,.cols[data-step="3"] .c2 .back{display:inline-flex}}
+@media(max-width:760px){
+.cols{grid-template-columns:minmax(0,1fr)}.cols>section{display:none!important}.cols[data-step="1"]>.c1,.cols[data-step="2"]>.c2,.cols[data-step="3"]>.c3{display:block!important}.back{display:inline-flex}
+.split{grid-template-columns:minmax(0,1fr)}.queue{display:none}.duo{grid-template-columns:minmax(0,1fr)}
+dialog#drawer{border-radius:0;border:0}
+.bar em,.bar .long{display:none}
+.asearch.deep{display:none}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{flex-direction:column;align-items:flex-start;gap:8px;padding:12px}
+.three{grid-template-columns:repeat(2,minmax(0,1fr))}.three>:last-child{grid-column:1/-1}.three .btn{padding-inline:6px;gap:6px}.acts .btn.ghost{padding-inline:8px}
+}
+</style></head><body>
+<div class="shell">
+<nav class="side" aria-label="Menlo"><b>Menlo</b><button data-a="nav" data-v="home">Home</button><span>Budgets</span><span>Insights</span><button data-a="nav" data-v="purchases">Purchases</button></nav>
+<main id="app"></main></div>
+<dialog id="drawer"></dialog><dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<div class="bar" id="bar" role="group" aria-label="Mockup layout, not part of the design"></div>
+<script>
+{
+'use strict';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=c=>(c<0?'-':'')+'R'+(Math.abs(c)/100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g,' ');
+const pl=(n,w,p)=>n+' '+(n==1?w:p||w+'s');
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,pickR=a=>a[Math.floor(rnd()*a.length)];
+
+const I={veg:'M12 21c-5-3-7-7-6-10 3-2 9-2 12 0 1 3-1 7-6 10zM12 9V5M12 7c-2-3-5-3-6-2M12 7c2-3 5-3 6-2',apple:'M12 8c-6-4-10 2-7 8 2 5 5 5 7 3 2 2 5 2 7-3 3-6-1-12-7-8zM12 8c0-3 2-5 4-5',milk:'M8 3h8v3l2 4v11H6V10l2-4zM6 13h12',fish:'M3 12c4-7 11-7 15 0-4 7-11 7-15 0zM18 12l3-4v8zM8 11h.01',bread:'M5 10a4 4 0 013-6h8a4 4 0 013 6v10H5zM9 9v4M13 9v4',jar:'M7 7h10v2l1 2v9H6v-9l1-2zM8 3h8v4H8zM6 14h12',snow:'M12 3v18M4 7.500l16 9M20 7.500l-16 9M9 4l3 3 3-3M9 20l3-3 3 3',cup:'M5 9h11v6a5 5 0 01-11 0zM16 10h2a3 3 0 010 6h-2M8 3v3M12 3v3',candy:'M8 8a5.600 5.600 0 018 8 5.600 5.600 0 01-8-8zM8 8L4 9l1-5 4 0M16 16l4-1-1 5-4 0',fork:'M7 4v16M4 4v5a3 3 0 006 0V4M17 20V4c-3 2-3 7 0 9',spray:'M8 10h7v11H8zM9 10V6h5v4M14 6h3M9 6H7M19 4h.01M19 8h.01',drop:'M12 3c4 6 7 9 7 12a7 7 0 01-14 0c0-3 3-6 7-12z',pill:'M5 13l8-8a4.200 4.200 0 016 6l-8 8a4.200 4.200 0 01-6-6zM9 9l6 6',baby:'M12 21a7 7 0 100-14 7 7 0 000 14zM9 13h.01M15 13h.01M10 17c1 1 3 1 4 0M12 7c0-3 3-4 4-2',shirt:'M8 4L3 8l3 4 2-1v10h8V11l2 1 3-4-5-4c-1 3-7 3-8 0z',car:'M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v3M17 16v3',wrench:'M15 4a5 5 0 00-5 7l-7 7 3 3 7-7a5 5 0 007-6l-3 3-3-3 3-3z',leaf:'M5 19C4 9 10 4 20 4c0 10-5 16-15 15zM5 19l9-9',hammer:'M14 4l6 6-3 3-6-6zM12 9L3 18l3 3 9-9',gift:'M4 10h16v11H4zM3 7h18v3H3zM12 7v14M12 7c-6 0-5-6 0 0 5-6 6 0 0 0',
+home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',person:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-6 15-6 16 0',q:'M9 9a3 3 0 116 0c0 3-3 2-3 5M12 18h.01',x:'M6 6l12 12M18 6L6 18',left:'M15 5l-7 7 7 7',search:'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',tick:'M5 12.500l4.500 4.500L19 7.500',sort:'M4 6h10M4 12h7M4 18h5M15 15l3 3 4-6'};
+const ic=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+
+/* ---------- made-up data ---------- */
+const PNP='Pick n Pay',CHK='Checkers',WW='Woolworths',SPAR='Spar',FLM="Food Lover's Market",CLK='Clicks',DIS='Dis-Chem',BLD='Builders',MID='Midas',PEP='PEP',MRP='Mr Price',CNA='CNA',VIDA='Vida e Caffè',SHL='Shell';
+const FOOD=[PNP,CHK,WW,SPAR],PINK='light-dark(#ea76cb,#f5c2e7)',RED='light-dark(#d20f39,#f38ba8)',PEACH='light-dark(#fe640b,#fab387)',YEL='light-dark(#df8e1d,#f9e2af)',GRN='light-dark(#40a02b,#a6e3a1)',TEAL='light-dark(#179299,#94e2d5)',SKY='light-dark(#04a5e5,#89dceb)',BLUE='light-dark(#1e66f5,#89b4fa)',LAV='light-dark(#7287fd,#b4befe)',MAU='light-dark(#8839ef,#cba6f7)';
+// name | icon | colour | shops | things (name=price=size)
+const SRC=[
+['Vegetables','veg',GRN,[PNP,CHK,FLM,SPAR],'Onions=24=1kg,Potatoes=45=2kg,Tomatoes=30=1kg,Carrots=18=1kg,Sweet potatoes=35=1kg,Butternut=22=each,Spinach=20=bunch,Broccoli=28=head,Cauliflower=30=head,Green beans=26=400g,Peppers=40=3 pack,Cucumber=15=each,Lettuce=17=head,Mushrooms=33=250g,Garlic=21=3 pack,Ginger=14=200g,Spring onions=13=bunch,Cabbage=24=head,Baby marrows=25=400g,Mealies=34=4 pack,Beetroot=19=bunch,Leeks=23=bunch'],
+['Fruit','apple',RED,[PNP,CHK,WW,FLM],'Bananas=28=1kg,Apples=35=1.5kg,Oranges=40=2kg,Naartjies=38=1kg,Pears=32=1kg,Grapes=45=500g,Strawberries=50=400g,Lemons=20=500g,Avocados=55=4 pack,Pineapple=25=each,Watermelon=60=each,Peaches=39=1kg,Mangoes=42=3 pack,Blueberries=48=125g'],
+['Dairy and eggs','milk',LAV,FOOD,'Full cream milk=36=2L,Low fat milk=35=2L,Eggs=65=18,Butter=62=500g,Cheddar cheese=95=900g,Gouda=72=400g,Feta=38=200g,Plain yoghurt=34=1kg,Fruit yoghurt=30=6 pack,Fresh cream=28=250ml,Maas=27=2L,Cottage cheese=26=250g,Margarine=33=500g'],
+['Meat and fish','fish',PEACH,[PNP,CHK,WW,SPAR],'Chicken breasts=89=1kg,Chicken pieces=75=1.5kg,Beef mince=95=1kg,Boerewors=88=800g,Lamb chops=165=600g,Pork chops=70=600g,Bacon=55=200g,Viennas=40=500g,Hake fillets=92=800g,Tinned tuna=25=170g,Biltong=78=200g,Stewing beef=105=1kg'],
+['Bakery','bread',YEL,FOOD,'Brown bread=18=700g,White bread=19=700g,Bread rolls=22=6,Pitas=28=6,Wraps=34=6,Croissants=45=4,Muffins=42=4,Rusks=58=1kg,Vetkoek dough=21=500g'],
+['Pantry','jar',MAU,FOOD,'Rice=55=2kg,Pasta=18=500g,Mielie meal=48=2.5kg,Cake flour=38=2.5kg,White sugar=52=2.5kg,Salt=12=1kg,Sunflower oil=68=2L,Olive oil=145=1L,Tomato sauce=32=700ml,Tomato jam=34=450g,Jam, apricot=36=450g,Peanut butter=49=400g,Honey=72=500g,Oats=33=1kg,Cornflakes=46=750g,Baked beans=15=410g,Chopped tomatoes=17=410g,Stock cubes=19=12,Vinegar=18=750ml,Mayonnaise=44=750g,Ground coffee=89.99=250g,Instant coffee=95=200g,Rooibos tea=42=80 bags'],
+['Frozen food','snow',SKY,FOOD,'Frozen peas=36=1kg,Frozen mixed vegetables=39=1kg,Frozen chips=42=1kg,Ice cream=68=2L,Fish fingers=55=400g,Frozen pizza=79=each,Frozen pies=62=4,Ice=20=2kg'],
+['Drinks','cup',BLUE,[PNP,CHK,SPAR],'Cola=26=2L,Sparkling water=14=1L,Still water=25=5L,Orange juice=38=1L,Apple juice=36=1L,Squash=34=1L,Iced tea=22=1.5L,Beer=110=6 pack,Red wine=89=750ml,White wine=82=750ml'],
+['Snacks and treats','candy',PINK,FOOD,'Potato chips=22=125g,Chocolate slab=24=80g,Marie biscuits=16=200g,Crackers=23=200g,Popcorn=15=100g,Dried fruit=40=250g,Mixed nuts=65=200g,Jelly sweets=20=125g,Ice lollies=38=10'],
+['Eating out','fork',PEACH,[VIDA,SHL],'Takeaway coffee=34=cup,Takeaway pizza=129=large,Burger=89=each,Toasted sandwich=65=each,Sushi=110=platter,Milkshake=42=each,Breakfast plate=95=plate,Pie=28=each'],
+['Cleaning','spray',TEAL,[PNP,CHK,SPAR],'Dishwashing liquid=29=750ml,Washing powder=85=2kg,Fabric softener=45=2L,Bleach=24=750ml,Surface cleaner=32=750ml,Sponges=18=4,Refuse bags=30=20,Toilet cleaner=28=500ml,Serviettes=19=100,Paper napkins=21=50,Paper towel=34=2 rolls,Floor polish=39=375ml'],
+['Toiletries','drop',SKY,[CLK,DIS,PNP],'Toilet paper=99=18 rolls,Tissues=22=180,Toothpaste=26=100ml,Toothbrush=30=2 pack,Shampoo=65=400ml,Conditioner=65=400ml,Bath soap=28=4 pack,Body wash=48=400ml,Deodorant=42=150ml,Razors=89=5,Sunscreen=135=100ml,Body lotion=55=400ml,Cotton buds=17=200'],
+['Medicine','pill',RED,[CLK,DIS],'Paracetamol=25=24,Ibuprofen=45=20,Cough syrup=78=200ml,Plasters=32=40,Vitamin C=85=30,Allergy tablets=95=30,Throat lozenges=40=24,Antiseptic cream=52=50g,Rehydration sachets=60=6,Nasal spray=70=15ml'],
+['Baby and kids','baby',PINK,[CLK,DIS,PEP],'Nappies=199=50,Wet wipes=35=80,Kids toothpaste=28=75ml,Bubble bath=45=750ml,Lunch box=89=each,Water bottle=65=each,Baby food=18=125g,Teething gel=75=15g'],
+['Clothes','shirt',MAU,[PEP,MRP,WW],'School socks=55=3 pack,Socks=60=3 pack,T-shirt=89=each,Shorts=110=each,Jeans=260=each,Underwear=99=3 pack,Jersey=220=each,Pyjamas=180=set,Sandals=150=pair,Cap=70=each,School shirt=95=each,Sneakers=350=pair'],
+['Car','car',BLUE,[SHL,MID],'Petrol=890=40L,Car wash=90=each,Engine oil=310=5L,Coolant=95=1L,Screenwash=45=1L,Car shampoo=80=500ml,Air freshener=35=each,Parking=20=ticket,Tyre shine=60=500ml'],
+['Car parts','wrench',LAV,[MID,BLD],'Wiper blades=185=pair,Headlight bulb=75=each,Fuses=35=10,Car battery=1350=each,Spark plugs=240=4,Air filter=165=each,Oil filter=95=each,Brake pads=480=set,Jumper cables=220=set'],
+['Garden','leaf',GRN,[BLD,SPAR],'Potting soil=60=30dm,Compost=55=30dm,Seedlings=40=tray,Lawn fertiliser=110=5kg,Snail bait=58=500g,Garden gloves=45=pair,Hose fitting=38=each,Pruning shears=140=each,Flower pot=70=each,Charcoal=65=4kg,Firelighters=22=12'],
+['DIY and hardware','hammer',YEL,[BLD],'Light bulbs=55=4,AA batteries=89=8,AAA batteries=89=8,Extension cord=130=5m,Wood screws=30=50,Wall plugs=20=50,Paint brush=40=each,Wall paint=320=5L,Sandpaper=25=5,Super glue=28=3g,Duct tape=48=25m,Penetrating spray=80=200ml,Picture hooks=22=20'],
+['Stationery and gifts','gift',TEAL,[CNA,CLK,PEP],'Wrapping paper=30=3m,Birthday card=35=each,Gift bag=25=each,Sticky tape=18=roll,Exercise books=40=5,Pens=35=10,Crayons=45=24,Glue stick=20=2,Printer paper=95=500,Toy car=80=each,Puzzle=120=each,Candles=28=10']];
+
+const AFR={Onions:'UIE BRUIN',Potatoes:'AARTAPPELS',Tomatoes:'TAMATIES',Carrots:'WORTELS',Garlic:'KNOFFEL',Eggs:'EIERS',Apples:'APPELS',Bananas:'PIESANGS',Butter:'BOTTER','White sugar':'WITSUIKER','Full cream milk':'VOLROOMMELK','Brown bread':'BRUINBROOD',Rice:'RYS',Salt:'SOUT',Oranges:'LEMOENE'};
+const short=n=>n.toUpperCase().replace(/,/g,'').split(' ').map(w=>w.length>5?w[0]+w.slice(1).replace(/[AEIOU]/g,''):w).join(' ');
+const PRE={[PNP]:'PNP ',[CHK]:'',[WW]:'W ',[SPAR]:'SPAR ',[FLM]:'FLM ',[CLK]:'CLK ',[DIS]:'DC ',[BLD]:'BLD ',[MID]:'MID ',[PEP]:'PEP ',[MRP]:'MRP ',[CNA]:'',[VIDA]:'',[SHL]:'SHL '};
+const seen=new Set();
+function printed(name,shop,size){
+  const sz=/\d/.test(size)?' '+size.toUpperCase().replace(' PACK','PK').replace(' ROLLS','R').replace(' BAGS',''):'';
+  let t=shop==CHK&&AFR[name]?AFR[name]:shop==PNP||shop==DIS||shop==BLD?short(name):name.toUpperCase().replace(/,/g,'');
+  let s=PRE[shop]+t+sz,n=2;while(seen.has(shop+s))s=PRE[shop]+t+' '+(n++)+sz;seen.add(shop+s);return s}
+
+let db={things:[],spellings:[],items:[],slips:[],skipped:[]},nextId=1;
+const GROUPS=SRC.map((g,i)=>({id:'g'+i,name:g[0],icon:g[1],col:g[2]}));
+const mkSpell=(shop,text,t,size,price)=>{seen.add(shop+text);const s={id:'s'+nextId++,shop,text,t,size,price};db.spellings.push(s);return s};
+const mkThing=(name,g)=>{const t={id:'t'+nextId++,name,g};db.things.push(t);return t};
+const T=n=>db.things.find(t=>t.name==n);
+const FIXED={Onions:[[PNP,'PNP BRN ONION 1KG'],[CHK,'UIE BRUIN 1KG'],[FLM,'ONIONS BROWN PKT 1KG'],[SPAR,'SPAR ONIONS 1KG'],[PNP,'PNP SPRING ONION BCH']],'Wiper blades':[[MID,'MID WIPER BLADE 21/18'],[BLD,'BLD WPR BLDS PR']],'Takeaway coffee':[[VIDA,'CAPPUCCINO REG'],[VIDA,'FLAT WHITE'],[SHL,'SHL COFFEE 350ML']],'Ground coffee':[[PNP,'PNP GRND COFFEE 250G'],[WW,'W COFFEE GROUND 250G']],Serviettes:[[PNP,'PNP SERVIETTES 100'],[CHK,'SERVETTE WIT 100'],[SPAR,'SPAR SERVIETTES 100']],'Paper napkins':[[WW,'W PAPER NAPKINS 50'],[PNP,'PNP NAPKINS PPR 50']]};
+SRC.forEach(([gname,,,shops,list],gi)=>{
+  list.replace(/Jam, apricot/,'Apricot jam').split(',').forEach(x=>{
+    const [name,price,size]=x.split('='),t=mkThing(name,'g'+gi);
+    if(FIXED[name])FIXED[name].forEach(([shop,text])=>mkSpell(shop,text,t.id,size,+price*100));
+    else{const n=Math.min(shops.length,1+Math.floor(rnd()*3.4)),o=[...shops].sort(()=>rnd()-.5);o.slice(0,n).forEach(shop=>mkSpell(shop,printed(name,shop,size),t.id,size,Math.round(+price*(92+rnd()*16))))}
+  })});
+
+const DEF=t=>{const g=GROUPS.find(x=>x.id==t.g).name,n=t.name;
+  if(g=='Car'||g=='Car parts')return{type:'thing',name:'The car'};
+  if(g=='Garden')return{type:'thing',name:'The garden'};
+  if(g=='DIY and hardware')return rnd()<.5?{type:'thing',name:'The flat'}:{type:'unknown'};
+  if(g=='Baby and kids'||n.startsWith('School')||n.startsWith('Kids')||n=='Crayons'||n=='Exercise books')return{type:'person',name:'Child A'};
+  if(g=='Eating out'||g=='Clothes'||g=='Medicine'){const r=rnd();return r<.35?{type:'person',name:'Member A'}:r<.7?{type:'person',name:'Member B'}:r<.8?{type:'person',name:'Child A'}:{type:'unknown'}}
+  if(['Toy car','Puzzle','Gift bag','Birthday card','Wrapping paper'].includes(n))return{type:'gift',name:rnd()<.5?'A school friend':''};
+  return{type:'house'}};
+
+const day=(n)=>{const d=new Date(Date.UTC(2026,9,1+n));return d.toISOString().slice(0,10)};
+const fmt=iso=>new Date(iso+'T00:00:00Z').toLocaleDateString('en-ZA',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const mkSlip=(shop,date)=>{const s={id:'p'+nextId++,shop,date,disc:0,discName:''};db.slips.push(s);return s};
+const mkItem=(slip,sp,extra={})=>{const t=db.things.find(t=>t.id==sp.t);const it={id:'i'+nextId++,slip:slip.id,sp:sp.id,o:null,price:sp.price,disc:0,discName:'',size:sp.size,who:t?DEF(t):{type:'unknown'},...extra};db.items.push(it);return it};
+// every spelling is bought at least once, then some again
+{
+  const shops=[...new Set(db.spellings.map(s=>s.shop))],plan=[];
+  shops.forEach(shop=>{const all=db.spellings.filter(s=>s.shop==shop),q=[...all].sort(()=>rnd()-.5);
+    const rounds=FOOD.includes(shop)?3:2;
+    for(let r=1;r<rounds;r++)q.push(...[...all].sort(()=>rnd()-.5).slice(0,Math.ceil(all.length*.55)));
+    while(q.length){const take=q.splice(0,shop==VIDA||shop==SHL?2+Math.floor(rnd()*2):6+Math.floor(rnd()*9));plan.push([shop,[...new Set(take)]])}});
+  plan.forEach(([shop,sps])=>{const sl=mkSlip(shop,day(Math.floor(rnd()*88)));
+    sps.forEach(sp=>{const d=rnd()<.09?Math.round(sp.price*(.1+rnd()*.2)/100)*100:0;mkItem(sl,sp,d?{disc:d,discName:'Special'}:{})});
+    if(rnd()<.18&&sps.length>5){sl.disc=1000+500*Math.floor(rnd()*4);sl.discName='Loyalty discount'}});
+}
+const bySp=(shop,text)=>db.spellings.find(s=>s.shop==shop&&s.text==text);
+// the latest slips, hand made
+{
+  const a=mkSlip(PNP,'2026-12-30');
+  mkItem(a,bySp(PNP,'PNP BRN ONION 1KG'),{price:2499});
+  mkItem(a,bySp(PNP,'PNP GRND COFFEE 250G'),{price:8999,disc:2000,discName:'Special'});
+  const uns=(slip,text,price,cands,size='')=>mkItem(slip,mkSpell(slip.shop,text,null,size,price),{cands});
+  uns(a,'PNP TOM PRSV 450G',3499,['Tomato jam','Tomato sauce','Chopped tomatoes'],'450g');
+  mkItem(a,bySp(PNP,'PNP SERVIETTES 100'));
+  mkItem(a,bySp(PNP,'PNP SPRING ONION BCH'),{price:1399,size:'bunch'});
+  uns(a,'PNP SOFT 2PLY 18',9999,['Toilet paper','Tissues','Paper towel'],'18');
+  a.disc=1500;a.discName='Loyalty discount';
+  const b=mkSlip(CHK,'2026-12-29');
+  mkItem(b,bySp(CHK,'UIE BRUIN 1KG'));
+  uns(b,'VARS KNOFFL 3S',2299,['Garlic','Spring onions','Leeks'],'3 pack');
+  uns(b,'MATURE CHDR 400G',6499,['Cheddar cheese','Gouda','Cottage cheese'],'400g');
+  db.spellings.filter(s=>s.shop==CHK&&s.t).slice(10,15).forEach(s=>mkItem(b,s));
+  const c=mkSlip(MID,'2026-12-27');
+  mkItem(c,bySp(MID,'MID WIPER BLADE 21/18'));
+  uns(c,'MID H4 GLOBE 12V',6999,['Headlight bulb','Fuses','Light bulbs']);
+  uns(c,'MID WD SPR 200ML',8499,['Penetrating spray','Screenwash','Coolant'],'200ml');
+  const d=mkSlip(SPAR,'2026-12-26');
+  uns(d,'SPAR ROLLS 6',2499,['Bread rolls','Toilet paper','Wraps'],'6');
+  db.spellings.filter(s=>s.shop==SPAR&&s.t).slice(4,9).forEach(s=>mkItem(d,s));
+  const e=mkSlip(CNA,'2026-12-22');
+  uns(e,'ROLL WRAP ASST 3M',3299,['Wrapping paper','Sticky tape','Gift bag'],'3m');
+  mkItem(e,bySp(CNA,db.spellings.find(s=>s.shop==CNA&&s.t).text),{who:{type:'gift',name:''}});
+}
+db.items.forEach(it=>{if(it.cands)it.cands=it.cands.map(n=>T(n)&&T(n).id).filter(Boolean)});
+
+/* ---------- queries ---------- */
+const by=(a,id)=>a.find(x=>x.id==id);
+const thing=id=>by(db.things,id),group=id=>by(GROUPS,id),spell=id=>by(db.spellings,id),slip=id=>by(db.slips,id),item=id=>by(db.items,id);
+const tid=it=>it.o||spell(it.sp).t;
+const itemsOf=t=>db.items.filter(i=>tid(i)==t).sort((a,b)=>slip(b.slip).date.localeCompare(slip(a.slip).date));
+const spellsOf=t=>db.spellings.filter(s=>s.t==t);
+const thingsIn=g=>db.things.filter(t=>t.g==g).sort((a,b)=>a.name.localeCompare(b.name));
+const slipItems=s=>db.items.filter(i=>i.slip==s);
+const paid=s=>slipItems(s).reduce((n,i)=>n+i.price-i.disc,0)-slip(s).disc;
+const slips=()=>[...db.slips].sort((a,b)=>b.date.localeCompare(a.date)||a.id.slice(1)-b.id.slice(1));
+const unsorted=()=>{const u=db.items.filter(i=>!tid(i)).sort((a,b)=>slip(b.slip).date.localeCompare(slip(a.slip).date));return[...u.filter(i=>!db.skipped.includes(i.id)),...db.skipped.map(item).filter(i=>i&&!tid(i))]};
+function find(q){const w=q.toLowerCase().split(/\s+/).filter(Boolean),out=[];
+  for(const t of db.things){const n=t.name.toLowerCase();
+    if(w.every(x=>n.includes(x)))out.push({t,r:n.startsWith(w[0])?0:1});
+    else{const s=spellsOf(t.id).find(s=>w.every(x=>(s.text+' '+s.shop).toLowerCase().includes(x)));if(s)out.push({t,r:2,s})}}
+  return out.sort((a,b)=>a.r-b.r||a.t.name.localeCompare(b.t.name))}
+
+/* ---------- state ---------- */
+const h=location.hash.slice(1);
+const st={v:/^[abc]$/.test(h)?h:'a',page:'purchases',q:'',more:new Set(),sortId:null,
+  a:{g:'g0',t:T('Onions').id,step:1,item:null},b:{view:[],all:false},c:{open:null,exp:null,only:false},
+  drawer:[],dlg:null};
+const undo=[];let toast=null,toastTimer;
+const $=id=>document.getElementById(id),app=$('app'),dlg=$('dlg'),drawer=$('drawer');
+const data=o=>Object.entries(o).map(([k,v])=>`data-${k}="${esc(v)}"`).join(' ');
+const btn=(label,o,cls='btn',extra='')=>`<button type="button" class="${cls}" ${data(o)} ${extra}>${label}</button>`;
+
+function say(msg,canUndo=true){toast={msg,canUndo};clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast=null;drawToast()},9000)}
+function change(fn){const before=JSON.stringify([db,nextId]);const msg=fn();undo.push(before);say(msg)}
+
+/* ---------- shared pieces ---------- */
+function list(key,arr,row,cls='list',noun=''){const all=st.more.has(key);
+  return `<ul class="${cls}">${(all?arr:arr.slice(0,10)).map(x=>`<li>${row(x)}</li>`).join('')}</ul>${arr.length>10?btn(all?'Show only 10':`See all ${arr.length} ${noun}`,{a:'more',k:key},'more'):''}`}
+const gchip=(g,cls='')=>`<span class="chip ${cls}" style="--c:${g.col}">${ic(g.icon)}</span>`;
+const WHO={house:['home','The household'],person:['person'],thing:['home'],gift:['gift','Gift or outside'],unknown:['q','Not known']};
+const whoIcon=w=>w.type=='thing'?(w.name=='The car'?'car':w.name=='The garden'?'leaf':'hammer'):WHO[w.type][0];
+const whoName=w=>w.type=='gift'?(w.name?'Gift: '+w.name:'Gift or outside the household'):WHO[w.type][1]||w.name;
+const whoChip=it=>btn(`${ic(whoIcon(it.who))}<span><small>For:</small> ${esc(whoName(it.who))}</span>`,{a:'who',id:it.id},'who '+it.who.type,`aria-label="For ${esc(whoName(it.who))}. Change"`);
+const priceBox=it=>`<span class="price">${R(it.price-it.disc)}${it.disc?`<small>was ${R(it.price)}</small>`:''}</span>`;
+const thingRow=(t,sub,cur)=>{const g=group(t.g);return btn(`${gchip(g)}<span class="grow">${esc(t.name)}<small>${sub??pl(itemsOf(t.id).length,'item')}</small></span>`,{a:'thing',id:t.id},'pick',`style="--c:${g.col}" ${cur?'aria-current="true"':''}`)};
+const resultRow=cur=>r=>thingRow(r.t,esc(group(r.t.g).name)+(r.s?` · slip says <span class="slip">${esc(r.s.text)}</span>`:' · '+pl(itemsOf(r.t.id).length,'item')),r.t.id==cur);
+const searchBox=()=>`<label class="f">Search things and slip text<input type="search" id="q" value="${esc(st.q)}" placeholder="Onions, or UIE BRUIN" autocomplete="off"></label>`;
+
+function thingView(id,level=2){const t=thing(id);if(!t)return '<p class="empty">This thing was joined with another one.</p>';
+  const g=group(t.g),its=itemsOf(id),sps=spellsOf(id),shops=[...new Set(sps.map(s=>s.shop))].sort();
+  const flat=shops.flatMap(sh=>sps.filter(s=>s.shop==sh));const all=st.more.has('sp'+id),shown=all?flat:flat.slice(0,10);
+  return `<div class="pad tint" style="--c:${g.col}"><div class="row" style="flex-wrap:nowrap">${gchip(g,'l')}<div class="grow"><h${level} tabindex="-1" style="font-size:24px;overflow-wrap:anywhere">${esc(t.name)}</h${level}><p class="note">${esc(g.name)} · bought ${pl(its.length,'time')}</p></div></div>
+  <div class="acts" style="margin-top:12px">${btn('Rename',{a:'rename',id})}${btn('Change group',{a:'regroup',id})}${btn('Join with another',{a:'join',id})}</div></div>
+  <h3 class="sub">Every time you bought it</h3>
+  ${its.length?list('it'+id,its,it=>{const s=slip(it.slip);return `<div class="buy"><div class="top"><div><b>${fmt(s.date)}</b> · ${esc(s.shop)}<div><span class="slip said">${esc(spell(it.sp).text)}</span> ${it.size?`<span class="note">${esc(it.size)}</span>`:''}</div>${it.o?'<div class="note">You moved this item here by hand.</div>':''}</div>${priceBox(it)}</div><div class="acts">${whoChip(it)}${btn('See payment',{a:'pay',id:it.id},'btn ghost')}${btn('Move this item',{a:'moveitem',id:it.id},'btn ghost')}</div></div>`},'list','times'):'<p class="empty">No items.</p>'}
+  <h3 class="sub">What the slips call it</h3>
+  ${sps.length?shown.map((s,i)=>`${i==0||shown[i-1].shop!=s.shop?`<p class="note" style="padding:10px 16px 0;font-weight:700;border-top:1px solid var(--line)">${esc(s.shop)}</p>`:''}<div class="spell"><div><span class="slip said">${esc(s.text)}</span><div class="note">${pl(db.items.filter(x=>x.sp==s.id&&!x.o).length,'item')}</div></div>${btn('Wrong thing?',{a:'movesp',id:s.id},'btn',`aria-label="Wrong thing? Move ${esc(s.text)}"`)}</div>`).join('')+(flat.length>10?btn(all?'Show only 10':`See all ${flat.length} spellings`,{a:'more',k:'sp'+id},'more'):''):'<p class="empty">No slip text leads here.</p>'}`}
+
+function cands(it){return `<div class="cands">${it.cands.filter(thing).map(c=>{const t=thing(c),g=group(t.g);return btn(`${gchip(g)}<span>${esc(t.name)}<small>${esc(g.name)}</small></span>`,{a:'answer',id:it.id,t:c},'btn',`style="--c:${g.col}"`)}).join('')}</div>
+ <div class="three">${btn(ic('search')+'Something else',{a:'else',id:it.id})}${btn('It’s new',{a:'new',id:it.id})}${btn('Not now',{a:'skip',id:it.id},'btn ghost')}</div>`}
+function sortBody(it,extra=true){const s=slip(it.slip);return `<div class="sortcard"><div><p class="note">The slip says</p><p class="big">${esc(spell(it.sp).text)}</p></div>
+ <div class="row between"><p><b>${esc(s.shop)}</b> · ${fmt(s.date)}${it.size?' · '+esc(it.size):''}</p>${priceBox(it)}</div>
+ <h3>What is it?</h3>${cands(it)}${extra?`<div class="acts">${btn('See payment',{a:'pay',id:it.id},'btn ghost')}</div>`:''}</div>`}
+const curUnsorted=()=>{const u=unsorted();return u.find(i=>i.id==st.sortId)||u[0]};
+const done=`<p class="empty">${'Nothing to sort. You are up to date.'}</p>`;
+function sorter(){const u=unsorted(),it=curUnsorted();if(!it)return done;const n=u.indexOf(it);
+  return `<p class="note">${n+1} of ${u.length}${db.skipped.includes(it.id)?' · you skipped this one before':''}</p>${sortBody(it)}`}
+
+/* ---------- layouts ---------- */
+const note='<p class="note">Mockup with made-up data.</p>';
+const counts=()=>`${db.things.length} things in ${GROUPS.length} groups, from ${db.slips.length} slips`;
+const head=()=>`<div class="topbar"><b>Menlo</b>${st.page=='home'?btn('Purchases',{a:'nav',v:'purchases'}):btn('Home',{a:'nav',v:'home'})}</div>${note}`;
+
+function home(){const n=unsorted().length;return `<h1 tabindex="-1">Home</h1><section class="card"><div class="head"><h2>${n?'1 thing to do':'Nothing to do'}</h2></div>${n?`<div class="pad row between tint" style="--c:var(--warn)"><div class="row grow" style="flex-wrap:nowrap"><span class="chip" style="--c:var(--warn)">${ic('sort')}</span><div><h3>${pl(n,'item')} to sort</h3><p class="note">Menlo isn’t sure what they are. You can leave them.</p></div></div>${btn('Sort them',{a:'gosort'},'btn pri')}</div>`:`<p class="empty">${ic('tick')} You’re up to date.</p>`}</section><p class="note">Only Home’s task is shown in this mockup.</p>`}
+
+function layoutA(){const A=st.a,n=unsorted().length,res=st.q.trim()?find(st.q):null,isSort=A.g=='sort';
+  const groups=[{id:'sort'},...GROUPS];
+  const c1=`<section class="card c1"><div class="head"><h2>Groups</h2></div>${btn(`<span class="chip" style="--c:var(--warn)">${ic('sort')}</span><span class="grow"><b>Items to sort</b><small>Menlo isn’t sure</small></span><span class="count">${n}</span>`,{a:'ag',id:'sort'},'pick',`style="--c:var(--warn)" ${isSort&&!res?'aria-current="true"':''}`)}<div style="border-top:1px solid var(--line)">${list('groups',GROUPS,g=>btn(`${gchip(g)}<span class="grow">${esc(g.name)}</span><span class="count">${thingsIn(g.id).length}</span>`,{a:'ag',id:g.id},'pick',`style="--c:${g.col}" ${!res&&A.g==g.id?'aria-current="true"':''}`),'list','groups')}</div></section>`;
+  const back=(label,to)=>btn(ic('left')+label,{a:'astep',v:to},'btn ghost back');
+  let c2,c3;
+  if(res){c2=`<div class="head">${back('Groups',1)}<h2>${pl(res.length,'result')}</h2></div>${res.length?list('res'+st.q,res,resultRow(A.t),'list','results'):'<p class="empty">Nothing matches. Try fewer letters.</p>'}`}
+  else if(isSort){const cur=curUnsorted();c2=`<div class="head">${back('Groups',1)}<h2>${pl(n,'item')} to sort</h2></div>${n?list('asort',unsorted(),it=>btn(`<span class="grow"><span class="slip">${esc(spell(it.sp).text)}</span><small>${esc(slip(it.slip).shop)} · ${fmt(slip(it.slip).date)}</small></span><span class="count">${R(it.price-it.disc)}</span>`,{a:'asel',id:it.id},'pick',cur&&cur.id==it.id?'aria-current="true"':''),'list','items'):done}`}
+  else{const g=group(A.g),ts=thingsIn(g.id);c2=`<div class="head tint" style="--c:${g.col}">${back('Groups',1)}<h2>${esc(g.name)}</h2><span class="count">${pl(ts.length,'thing')}</span></div>${ts.length?list('g'+g.id,ts,t=>thingRow(t,null,t.id==A.t),'list','things'):'<p class="empty">No things in this group.</p>'}`}
+  c3=isSort&&!res?`<div class="head">${back('List',2)}<h2>Sort this item</h2></div><div class="pad">${sorter()}</div>`
+    :`${btn(ic('left')+(res?'Results':'Things'),{a:'astep',v:2},'btn ghost back')}${A.t&&thing(A.t)?thingView(A.t):'<p class="empty">Choose a thing to see it here.</p>'}`;
+  return `${head()}<div><h1 tabindex="-1">Purchases</h1><p class="note">${counts()}</p></div><div class="asearch${A.step==3?' deep':''}">${searchBox()}</div><div class="cols" data-step="${A.step}">${c1}<section class="card c2">${c2}</section><section class="card c3">${c3}</section></div>`}
+
+function layoutB(){const B=st.b,v=B.view.at(-1),u=unsorted(),cur=curUnsorted();
+  if(v){const back=`<div>${btn(ic('left')+'Back',{a:'bback'})}</div>`;
+    if(v.t=='thing')return `${head()}${back}<section class="card">${thingView(v.id,1)}</section>`;
+    const g=group(v.id),ts=thingsIn(g.id);return `${head()}${back}<section class="card"><div class="head tint" style="--c:${g.col}"><div class="row">${gchip(g,'l')}<h1 tabindex="-1">${esc(g.name)}</h1></div><span class="count">${pl(ts.length,'thing')}</span></div>${ts.length?list('g'+g.id,ts,t=>thingRow(t),'list','things'):'<p class="empty">No things in this group.</p>'}</section>`}
+  let panel;
+  if(!u.length)panel=`<section class="card"><p class="empty row">${ic('tick')} Nothing to sort. You are up to date.</p></section>`;
+  else if(B.all)panel=`<section class="card"><div class="head"><h2>${pl(u.length,'item')} to sort</h2>${btn('One at a time',{a:'ball'})}</div>${list('bsort',u,it=>`<div class="pad">${sortBody(it)}</div>`,'list','items')}</section>`;
+  else{const n=u.indexOf(cur);panel=`<section class="card" style="--c:var(--warn)"><div class="head"><h2>${pl(u.length,'item')} to sort</h2>${u.length>1?btn('See all',{a:'ball'}):''}</div><div class="${u.length>1?'split':''}"><div class="open tint"><div class="row between"><div class="marks">${u.slice(0,10).map((x,i)=>btn('',{a:'asel',id:x.id},'',`aria-label="Item ${i+1}" ${x.id==cur.id?'aria-current="true"':''}`)).join('')}</div><span class="note">${n+1} of ${u.length}</span></div>${sortBody(cur)}</div>${u.length>1?`<ol class="queue">${u.slice(0,10).map(x=>`<li>${btn(`<span class="chip" style="--c:var(--warn)">${ic('q')}</span><span class="grow"><span class="slip">${esc(spell(x.sp).text)}</span><br><span class="note">${esc(slip(x.slip).shop)} · ${R(x.price-x.disc)}</span></span>`,{a:'asel',id:x.id},'',x.id==cur.id?'aria-current="true"':'')}</li>`).join('')}</ol>`:''}</div></section>`}
+  const res=st.q.trim()?find(st.q):null,all=st.more.has('tiles');
+  return `${head()}<div><h1 tabindex="-1">Purchases</h1><p class="note">${counts()}</p></div>${panel}${searchBox()}
+  ${res?`<section class="card"><div class="head"><h2>${pl(res.length,'result')}</h2></div>${res.length?list('res'+st.q,res,resultRow(),'list','results'):'<p class="empty">Nothing matches. Try fewer letters.</p>'}</section>`
+  :`<h2>Browse by group</h2><div class="tiles">${(all?GROUPS:GROUPS.slice(0,10)).map(g=>btn(`${gchip(g)}<span><b>${esc(g.name)}</b><small>${pl(thingsIn(g.id).length,'thing')}</small></span>`,{a:'bg',id:g.id},'tile tint',`style="--c:${g.col}"`)).join('')}</div>${btn(all?'Show only 10':`See all ${GROUPS.length} groups`,{a:'more',k:'tiles'})}`}`}
+
+function itemC(it){const C=st.c,t=tid(it)&&thing(tid(it)),g=t&&group(t.g),sp=spell(it.sp),open=C.exp==it.id;
+  return `${btn(`${t?gchip(g):`<span class="chip" style="--c:var(--warn)">${ic('q')}</span>`}<span class="grow"><b>${t?esc(t.name):'<span class="tag q">Not sorted</span>'}</b><span class="slip">${esc(sp.text)}</span><span class="note">For: ${esc(whoName(it.who))}</span></span>${priceBox(it)}`,{a:'exp',id:it.id},'item',`aria-expanded="${open}"`)}
+  ${open?`<div class="expand">${t?`<p>${it.size?'Size: '+esc(it.size)+'. ':''}${it.o?'You moved this item here by hand.':''}</p><div class="acts">${btn('Open '+esc(t.name),{a:'thing',id:t.id},'btn pri')}${btn('Move this item',{a:'moveitem',id:it.id})}${btn('Slip text is on the wrong thing?',{a:'movesp',id:sp.id})}</div>`:`<h3>What is it?</h3>${cands(it)}`}<div class="acts">${whoChip(it)}${btn('See payment',{a:'pay',id:it.id},'btn ghost')}</div></div>`:''}`}
+function layoutC(){const C=st.c,n=unsorted().length,res=st.q.trim()?find(st.q):null;
+  const all=slips().filter(s=>!C.only||slipItems(s.id).some(i=>!tid(i))),shown=st.more.has('slips')?all:all.slice(0,10);
+  const open=C.open===null?slips()[0].id:C.open;
+  return `${head()}<div class="row between"><div><h1 tabindex="-1">Purchases</h1><p class="note">${counts()}</p></div>${btn('Browse by group',{a:'browse'})}</div>${searchBox()}
+  ${res?`<section class="card"><div class="head"><h2>${pl(res.length,'result')}</h2>${btn('Close search',{a:'noq'},'btn ghost')}</div>${res.length?list('res'+st.q,res,resultRow(),'list','results'):'<p class="empty">Nothing matches. Try fewer letters.</p>'}</section>`:''}
+  ${n?`<div class="banner"><div><b>${pl(n,'item')} to sort</b>Menlo isn’t sure what they are.</div>${btn('Sort them',{a:'gosort'})}</div>`:''}
+  <div class="row between"><h2>Latest slips</h2>${n||C.only?btn(C.only?'Show every slip':'Only slips with items to sort',{a:'only'},'btn',`aria-pressed="${C.only}"`):''}</div>
+  ${shown.length?shown.map(s=>{const its=slipItems(s.id),o=open==s.id,u=its.filter(i=>!tid(i)).length,key='sl'+s.id;
+    return `<section class="card">${btn(`<span class="grow"><b>${esc(s.shop)}</b><br><span class="note">${fmt(s.date)} · ${pl(its.length,'item')}</span> ${u?`<span class="tag q">${u} to sort</span>`:''}</span><span class="price">${R(paid(s.id))}<small style="color:var(--sub)">${o?'Hide':'Show'} items</small></span>`,{a:'slip',id:s.id},'slip-h tint',`aria-expanded="${o}"`)}${o?`${list(key,its,itemC,'items','items')}${s.disc?`<div class="disc"><span>${esc(s.discName)} on the whole slip</span><b>-${R(s.disc)}</b></div>`:''}<div class="disc"><b>Total paid</b><b>${R(paid(s.id))}</b></div>`:''}</section>`}).join(''):'<p class="empty">No slips with items to sort.</p>'}
+  ${all.length>10?btn(st.more.has('slips')?'Show only 10 slips':`See all ${all.length} slips`,{a:'more',k:'slips'}):''}`}
+
+/* ---------- dialogs ---------- */
+const dh=(title,close,back)=>`<div class="dh">${back?btn(ic('left'),{a:back},'btn ghost','aria-label="Back"'):''}<h2 tabindex="-1">${title}</h2>${btn(ic('x'),{a:close},'btn ghost','aria-label="Close"')}</div>`;
+function drawerHtml(){const v=st.drawer.at(-1),back=st.drawer.length>1?'dback':null;
+  if(v.t=='thing')return dh(thing(v.id)?'Thing':'Gone','dclose',back)+`<div class="db"><section class="card">${thingView(v.id)}</section></div>`;
+  if(v.t=='sort')return dh('Items to sort','dclose',back)+`<div class="db"><section class="card pad">${sorter()}</section></div>`;
+  if(v.t=='groups')return dh('Browse by group','dclose',back)+`<div class="db"><section class="card">${list('groups',GROUPS,g=>btn(`${gchip(g)}<span class="grow">${esc(g.name)}</span><span class="count">${thingsIn(g.id).length}</span>`,{a:'dgroup',id:g.id},'pick',`style="--c:${g.col}"`),'list','groups')}</section></div>`;
+  const g=group(v.id),ts=thingsIn(g.id);return dh(esc(g.name),'dclose',back)+`<div class="db"><section class="card">${ts.length?list('g'+g.id,ts,t=>thingRow(t),'list','things'):'<p class="empty">No things in this group.</p>'}</section></div>`}
+
+function pickRows(d){const q=d.q.trim();let res=q?find(q).map(r=>r.t):[];
+  if(!q){const src=d.from&&thing(d.from);res=src?thingsIn(src.g):d.item&&item(d.item).cands?item(d.item).cands.map(thing).filter(Boolean):[]}
+  res=res.filter(t=>t.id!=d.from);
+  return `<p class="note">${q?pl(res.length,'result'):res.length?(d.from?'Things in the same group':'Menlo’s best guesses'):'Type to search.'}</p>${res.length?`<section class="card">${list('pick'+d.purpose+q,res,t=>{const g=group(t.g);return btn(`${gchip(g)}<span class="grow">${esc(t.name)}<small>${esc(g.name)} · ${pl(itemsOf(t.id).length,'item')}</small></span>`,{a:'chose',id:t.id},'pick',`style="--c:${g.col}"`)},'list','things')}</section>`:q?'<p class="empty">Nothing matches.</p>':''}`}
+const groupSelect=sel=>`<select id="fg">${GROUPS.map(g=>`<option value="${g.id}" ${g.id==sel?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`;
+function dlgHtml(){const d=st.dlg;
+  if(d.t=='pick')return dh(d.title,'close')+`<div class="db">${d.lead}<label class="f">Search things<input type="search" id="pq" value="${esc(d.q)}" autocomplete="off" autofocus></label><div id="pres" style="display:grid;gap:10px">${pickRows(d)}</div>${d.purpose!='join'?btn('It’s new: make a new thing',{a:'picknew'}):''}</div>`;
+  if(d.t=='new')return dh('A new thing','close')+`<form class="db" id="form">${d.lead||''}<label class="f">Name, as you’d write it on a shopping list<input type="text" id="fn" value="${esc(d.name||'')}" autocomplete="off" required autofocus maxlength="60"></label><label class="f">Group${groupSelect(d.g)}</label><button class="btn pri">Next</button></form>`;
+  if(d.t=='confirm')return dh(d.title,'close')+`<div class="db">${d.body}<div class="row">${btn(d.ok,{a:'ok'},'btn pri','autofocus')}${d.swap?btn(d.swap,{a:'swap'}):''}${btn('Cancel',{a:'close'},'btn ghost')}</div></div>`;
+  if(d.t=='rename')return dh('Rename','close')+`<form class="db" id="form"><label class="f">Name<input type="text" id="fn" value="${esc(thing(d.id).name)}" required autofocus maxlength="60" autocomplete="off"></label><p class="note">The slips’ own text stays as it is.</p><button class="btn pri">Save name</button></form>`;
+  if(d.t=='regroup')return dh('Change group','close')+`<form class="db" id="form"><label class="f">Group for ${esc(thing(d.id).name)}${groupSelect(thing(d.id).g)}</label><button class="btn pri">Move to this group</button></form>`;
+  if(d.t=='who'){const it=item(d.id),w=it.who;const c=(type,name,label)=>btn(`${ic(whoIcon({type,name}))}<span>${label||name}</span>`,{a:'setwho',type,name},'who '+type,`aria-pressed="${w.type==type&&(type=='gift'||(w.name||'')==name)}"`);
+    const t=tid(it)&&thing(tid(it));
+    return dh('Who or what was it for?','close')+`<div class="db"><p><b>${esc(t?t.name:spell(it.sp).text)}</b> · ${fmt(slip(it.slip).date)} · ${R(it.price-it.disc)}<br><span class="note">This changes this item only.</span></p>
+    <fieldset><legend>Everyone, no one in particular</legend><div class="choices">${c('house','','The household')}</div></fieldset>
+    <fieldset><legend>A person</legend><div class="choices">${['Member A','Member B','Child A'].map(n=>c('person',n)).join('')}</div></fieldset>
+    <fieldset><legend>A thing</legend><div class="choices">${['The car','The flat','The garden'].map(n=>c('thing',n)).join('')}</div></fieldset>
+    <form id="form" class="card pad" style="display:grid;gap:10px"><label class="f">A gift, or someone outside the household<input type="text" id="fn" value="${w.type=='gift'?esc(w.name):''}" placeholder="Name (you can leave this empty)" autocomplete="off" maxlength="60"></label><button class="who gift" style="justify-self:start">${ic('gift')}<span>Save as gift or outside</span></button></form>
+    <fieldset><legend>No answer</legend><div class="choices">${c('unknown','','Not known')}</div></fieldset></div>`}
+  const it=item(d.id),s=slip(it.slip),its=slipItems(s.id),full=its.reduce((n,i)=>n+i.price,0),off=its.reduce((n,i)=>n+i.disc,0)+s.disc;
+  return dh('Payment','close')+`<div class="db"><div><h3 style="font-size:20px">${esc(s.shop)}</h3><p class="note">${fmt(s.date)} · ${pl(its.length,'item')}</p></div><ul class="pay">${its.map(i=>{const t=tid(i)&&thing(tid(i));return `<li ${i.id==it.id?'style="background:var(--soft);padding-inline:8px;border-radius:8px"':''}><div class="l">${t?btn(esc(t.name),{a:'thing',id:t.id},'link'):'<span style="min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="tag q">Not sorted</span></span>'}<span>${R(i.price)}</span></div><span class="slip">${esc(spell(i.sp).text)}</span>${i.disc?`<div class="l d"><span>${esc(i.discName)}</span><span>-${R(i.disc)}</span></div><div class="l"><span>Paid</span><b>${R(i.price-i.disc)}</b></div>`:''}</li>`}).join('')}</ul>
+  <div class="pay"><div class="l"><span>Items at full price</span><span>${R(full)}</span></div>${off-s.disc?`<div class="l d"><span>Discounts on items</span><span>-${R(off-s.disc)}</span></div>`:''}${s.disc?`<div class="l d"><span>${esc(s.discName)} on the whole slip</span><span>-${R(s.disc)}</span></div>`:''}<div class="l total"><span>Total paid</span><span>${R(full-off)}</span></div></div></div>`}
+
+/* ---------- drawing ---------- */
+const keyOf=el=>el&&el.dataset&&el.dataset.a?el.tagName+JSON.stringify(el.dataset)+(el.className||''):el&&el.id?'#'+el.id:null;
+function drawToast(){$('toast').innerHTML=toast?`<div class="toast ${toast.canUndo&&undo.length?'':'x'}"><span>${esc(toast.msg)}</span>${toast.canUndo&&undo.length?btn('Undo',{a:'undo'},''):''}</div>`:'';
+  // A modal dialog makes the rest inert, so the toast moves into the one on top.
+  const host=dlg.open?dlg:drawer.open?drawer:document.body;host.appendChild($('toast'))}
+function draw(){
+  document.body.appendChild($('toast'));
+  app.innerHTML=st.page=='home'?head()+home():st.v=='a'?layoutA():st.v=='b'?layoutB():layoutC();
+  if(st.drawer.length){const top=drawer.scrollTop;drawer.innerHTML=drawerHtml();if(!drawer.open)drawer.showModal();drawer.scrollTop=top}else if(drawer.open){drawer.close();drawer.innerHTML=''}
+  if(st.dlg){const top=dlg.scrollTop;dlg.innerHTML=dlgHtml();if(!dlg.open)dlg.showModal();dlg.scrollTop=top}else if(dlg.open){dlg.close();dlg.innerHTML=''}
+  document.querySelectorAll('nav.side button').forEach(b=>{const on=b.dataset.v==st.page;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
+  $('bar').innerHTML='<em>Mockup</em>'+[['a','Look it up'],['b','Tidy up first'],['c','By slip']].map(([k,l])=>btn(`${k.toUpperCase()}<span class="long">: ${l}</span>`,{a:'layout',v:k},'',`aria-pressed="${st.v==k}" aria-label="${k.toUpperCase()}: ${l}"`)).join('');
+  drawToast()}
+const scope=()=>dlg.open?dlg:drawer.open?drawer:document.body;
+const focusKey=k=>{if(!k)return false;const el=[...scope().querySelectorAll('button,input,select')].find(e=>keyOf(e)==k&&e.offsetParent!==null);if(el)el.focus({preventScroll:true});return!!el};
+let openers=[];
+function redraw(from){const depth=()=>(st.drawer.length?1:0)+(st.dlg?1:0);const before=(drawer.open?1:0)+(dlg.open?1:0),k=keyOf(from);
+  const keep=keyOf(document.activeElement);draw();const after=depth();
+  if(after>before){openers.push(k);if(toast&&!toast.canUndo){toast=null;drawToast()}const f=scope().querySelector('[autofocus]')||scope().querySelector('h2');f&&f.focus()}
+  else if(after<before){const o=openers.splice(after);if(!focusKey(o[0])){const hd=scope().querySelector('h1,h2');hd&&hd.focus({preventScroll:true})}}
+  else if(!focusKey(k)&&!focusKey(keep)){const hd=scope().querySelector('[autofocus]')||[...scope().querySelectorAll('h1,h2')].find(e=>e.offsetParent!==null);hd&&(hd.tabIndex=-1,hd.focus({preventScroll:true}))}}
+
+/* ---------- actions ---------- */
+function openThing(id){st.dlg=null;const t=thing(id);
+  if(st.v=='a'){st.page='purchases';st.a.t=id;if(st.a.g=='sort'||!st.q)st.a.g=t.g;st.a.step=3;scrollTo(0,0)}
+  else if(st.v=='b'){if(!(st.b.view.at(-1)?.id==id))st.b.view.push({t:'thing',id});scrollTo(0,0)}
+  else{if(!(st.drawer.at(-1)?.id==id))st.drawer.push({t:'thing',id});drawer.scrollTop=0}}
+const used=(sp,t)=>db.items.filter(i=>i.sp==sp&&!i.o).length;
+function answer(itemId,t){const it=item(itemId),sp=spell(it.sp),name=thing(t).name;
+  change(()=>{sp.t=t;const n=db.items.filter(i=>i.sp==sp.id&&!i.o);n.forEach(i=>i.who=i.who.type=='unknown'?DEF(thing(t)):i.who);db.skipped=db.skipped.filter(x=>x!=itemId);st.sortId=null;return `Sorted: ${sp.text} is ${name} (${pl(n.length,'item')}).`})}
+function newThing(name,g){const old=db.things.find(t=>t.name.toLowerCase()==name.toLowerCase());return old||mkThing(name,g)}
+function confirmMove(d,target,isNew){ // target: {id} or {name,g}
+  const name=isNew?target.name:thing(target.id).name,make=()=>isNew?newThing(target.name,target.g).id:target.id;
+  const nn=isNew?`<p>${esc(name)} is a new thing in ${esc(group(target.g).name)}.</p>`:'';
+  if(d.purpose=='spell'){const sp=spell(d.sp),n=used(sp.id),hand=db.items.filter(i=>i.sp==sp.id&&i.o).length;
+    st.dlg={t:'confirm',title:'Move this slip text?',ok:`Move and correct ${pl(n,'item')}`,body:`${nn}<p><span class="slip said">${esc(sp.text)}</span> (${esc(sp.shop)}) will mean <b>${esc(name)}</b>, not ${esc(thing(sp.t).name)}.</p><p>This corrects <b>${pl(n,'item')}</b> you bought, and every new slip with this text.</p>${hand?`<p class="note">${pl(hand,'item')} you moved by hand stays where you put it.</p>`:''}`,
+      run:()=>{const id=make(),old=thing(sp.t).name;sp.t=id;return `Moved ${sp.text} from ${old} to ${name}: ${pl(n,'item')} corrected.`}}}
+  else{const it=item(d.item),sp=spell(it.sp),old=thing(tid(it)).name;
+    st.dlg={t:'confirm',title:'Move just this item?',ok:'Move this item',body:`${nn}<p>Only the item of ${fmt(slip(it.slip).date)} (${R(it.price-it.disc)}) moves from ${esc(old)} to <b>${esc(name)}</b>.</p><p><span class="slip said">${esc(sp.text)}</span> still means ${esc(thing(sp.t).name)} for other items and new slips.</p>`,
+      run:()=>{const id=make();it.o=id==sp.t?null:id;return `Moved 1 item from ${old} to ${name}.`}}}}
+function confirmJoin(from,into){const a=thing(from),b=thing(into),ns=spellsOf(from).length,ni=itemsOf(from).length;
+  st.dlg={t:'confirm',title:'Join these two?',ok:'Join them',swap:`Keep the name “${a.name}” instead`,from,into,
+    body:`<p><b>${esc(a.name)}</b> and <b>${esc(b.name)}</b> become one thing, called <b>${esc(b.name)}</b>, in ${esc(group(b.g).name)}.</p><ul class="list card"><li class="pad">${esc(a.name)} goes away.</li><li class="pad">Its ${pl(ns,'spelling')} and ${pl(ni,'item')} move to ${esc(b.name)}.</li><li class="pad">New slips with those spellings go to ${esc(b.name)} too.</li></ul>`,
+    run:()=>{db.spellings.forEach(s=>{if(s.t==from)s.t=into});db.items.forEach(i=>{if(i.o==from)i.o=into;if(i.cands)i.cands=[...new Set(i.cands.map(c=>c==from?into:c))]});
+      const an=a.name,bn=b.name;db.things=db.things.filter(t=>t.id!=from);
+      db.items.forEach(i=>{if(i.o&&i.o==spell(i.sp).t)i.o=null});
+      if(st.a.t==from)st.a.t=into;st.b.view.forEach(v=>{if(v.id==from)v.id=into});st.drawer.forEach(v=>{if(v.id==from)v.id=into});
+      return `Joined ${an} into ${bn}.`}}}
+
+const ACT={
+  layout:d=>{st.v=d.v;st.page='purchases';st.q='';st.drawer=[];st.dlg=null;st.more.clear();history.replaceState(null,'','#'+d.v);scrollTo(0,0)},
+  nav:d=>{st.page=d.v;scrollTo(0,0)},
+  gosort:()=>{st.page='purchases';st.q='';st.sortId=null;if(st.v=='a'){st.a.g='sort';st.a.step=unsorted().length?3:2}else if(st.v=='b'){st.b.view=[];st.b.all=false}else st.drawer=[{t:'sort'}];scrollTo(0,0)},
+  more:d=>st.more.has(d.k)?st.more.delete(d.k):st.more.add(d.k),
+  thing:d=>openThing(d.id),
+  ag:d=>{st.q='';st.a.g=d.id;st.a.step=2;if(d.id!='sort'&&thing(st.a.t)?.g!=d.id)st.a.t=thingsIn(d.id)[0]?.id||null},
+  astep:d=>{st.a.step=+d.v},
+  asel:d=>{st.sortId=d.id;if(st.v=='a'){st.a.step=3}},
+  ball:()=>{st.b.all=!st.b.all},
+  bg:d=>{st.b.view.push({t:'group',id:d.id});scrollTo(0,0)},
+  bback:()=>{st.b.view.pop();scrollTo(0,0)},
+  noq:()=>{st.q=''},
+  only:()=>{st.c.only=!st.c.only;st.c.open=null;st.more.delete('slips');if(st.c.only)st.c.open=slips().find(s=>slipItems(s.id).some(i=>!tid(i)))?.id||null},
+  slip:d=>{const cur=st.c.open===null?slips()[0].id:st.c.open;st.c.open=cur==d.id?'':d.id},
+  exp:d=>{st.c.exp=st.c.exp==d.id?null:d.id},
+  browse:()=>{st.drawer=[{t:'groups'}]},
+  dgroup:d=>{st.drawer.push({t:'group',id:d.id});drawer.scrollTop=0},
+  dback:()=>{st.drawer.pop();drawer.scrollTop=0},
+  dclose:()=>{st.drawer=[]},
+  close:()=>{st.dlg=null},
+  pay:d=>{st.dlg={t:'pay',id:d.id}},
+  who:d=>{st.dlg={t:'who',id:d.id}},
+  setwho:d=>setWho({type:d.type,name:d.name}),
+  rename:d=>{st.dlg={t:'rename',id:d.id}},
+  regroup:d=>{st.dlg={t:'regroup',id:d.id}},
+  join:d=>{st.dlg={t:'pick',purpose:'join',from:d.id,q:'',title:'Join with another',lead:`<p>Which thing is the same as <b>${esc(thing(d.id).name)}</b>?</p>`}},
+  movesp:d=>{const s=spell(d.id);st.dlg={t:'pick',purpose:'spell',sp:s.id,from:s.t,q:'',title:'What is it really?',lead:`<p><span class="slip said">${esc(s.text)}</span> from ${esc(s.shop)} is on ${esc(thing(s.t).name)}.</p>`}},
+  moveitem:d=>{const it=item(d.id);st.dlg={t:'pick',purpose:'item',item:it.id,from:tid(it),q:'',title:'Move just this item',lead:`<p>${fmt(slip(it.slip).date)} · <span class="slip said">${esc(spell(it.sp).text)}</span></p>`}},
+  else:d=>{st.dlg={t:'pick',purpose:'sort',item:d.id,q:'',title:'Something else',lead:`<p>The slip says <span class="slip said">${esc(spell(item(d.id).sp).text)}</span></p>`}},
+  new:d=>{st.dlg={t:'new',purpose:'sort',item:d.id,lead:`<p>The slip says <span class="slip said">${esc(spell(item(d.id).sp).text)}</span></p>`}},
+  picknew:()=>{const d=st.dlg;st.dlg={t:'new',purpose:d.purpose,item:d.item,sp:d.sp,name:d.q,g:d.from?thing(d.from).g:null,lead:d.lead}},
+  chose:d=>{const p=st.dlg;if(p.purpose=='join')confirmJoin(p.from,d.id);else if(p.purpose=='sort'){st.dlg=null;answer(p.item,d.id)}else confirmMove(p,{id:d.id})},
+  answer:d=>answer(d.id,d.t),
+  skip:d=>{db.skipped=db.skipped.filter(x=>x!=d.id);db.skipped.push(d.id);st.sortId=null;
+    const u=unsorted(),fresh=u.filter(i=>!db.skipped.includes(i.id));toast={msg:fresh.length?'Left for later.':'You skipped them all. They stay here, and nothing else waits for them.',canUndo:false};say(toast.msg,false);st.c.exp=null},
+  swap:()=>{const d=st.dlg;confirmJoin(d.into,d.from)},
+  ok:()=>{const run=st.dlg.run;st.dlg=null;change(run)},
+  undo:()=>{const [o,n]=JSON.parse(undo.pop());db=o;nextId=n;say('Undone.',false);
+    st.drawer=st.drawer.filter(v=>v.t!='thing'||thing(v.id));st.b.view=st.b.view.filter(v=>v.t!='thing'||thing(v.id));if(!thing(st.a.t))st.a.t=null}
+};
+function setWho(w){const it=item(st.dlg.id);st.dlg=null;change(()=>{it.who=w;return 'Now for: '+whoName(w)+'.'})}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;ACT[b.dataset.a](b.dataset);redraw(b)});
+document.addEventListener('submit',e=>{e.preventDefault();const d=st.dlg,from=document.activeElement,n=($('fn')?.value||'').trim().replace(/\s+/g,' ');
+  if(d.t=='rename'){const t=thing(d.id);if(!n)return;const other=db.things.find(x=>x.id!=t.id&&x.name.toLowerCase()==n.toLowerCase());
+    if(other){confirmJoin(t.id,other.id);st.dlg.body=`<p>There is already a thing called <b>${esc(other.name)}</b>.</p>`+st.dlg.body}
+    else{st.dlg=null;if(n!=t.name)change(()=>{const o=t.name;t.name=n;return `Renamed ${o} to ${n}.`})}}
+  else if(d.t=='regroup'){const t=thing(d.id),g=$('fg').value;st.dlg=null;if(g!=t.g)change(()=>{t.g=g;if(st.a.t==t.id)st.a.g=g;return `${t.name} is now in ${group(g).name}.`})}
+  else if(d.t=='who')setWho({type:'gift',name:n});
+  else if(d.t=='new'){if(!n)return;const g=$('fg').value,old=db.things.find(t=>t.name.toLowerCase()==n.toLowerCase());
+    if(d.purpose=='sort'){st.dlg=null;const it=item(d.item),sp=spell(it.sp);change(()=>{const t=newThing(n,g);sp.t=t.id;it.who=DEF(t);db.skipped=db.skipped.filter(x=>x!=it.id);st.sortId=null;return old?`${old.name} already existed, so the item went there.`:`New thing: ${n}. 1 item sorted.`})}
+    else confirmMove(d,old?{id:old.id}:{name:n,g},!old)}
+  redraw(from)});
+document.addEventListener('input',e=>{const el=e.target;
+  if(el.id=='q'){st.q=el.value;if(st.v=='a'){st.a.step=st.q.trim()?2:1}const pos=el.selectionStart;draw();const q=$('q');q.focus({preventScroll:true});try{q.setSelectionRange(pos,pos)}catch{}}
+  else if(el.id=='pq'){st.dlg.q=el.value;$('pres').innerHTML=pickRows(st.dlg)}});
+for(const d of [dlg,drawer])d.addEventListener('cancel',e=>{e.preventDefault();if(d==dlg)st.dlg=null;else st.drawer=[];redraw()});
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(/^[abc]$/.test(v)&&v!=st.v){ACT.layout({v});redraw()}});
+draw();
+}
+</script></body></html>
