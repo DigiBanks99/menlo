@@ -1,7 +1,9 @@
 using Menlo.Application.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Collections.Concurrent;
 using Testcontainers.PostgreSql;
 
 namespace Menlo.Api.Tests;
@@ -54,8 +56,10 @@ public sealed class ProgramStartupTests : TestFixture
     [Test]
     public void CreateClient_WithInvalidAuthenticationConfiguration()
     {
+        using StartupFailures failures = new();
         using TestWebApplicationFactory factory = new()
         {
+            ConfigureTestServices = services => services.AddSingleton<ILoggerProvider>(failures),
             ConfigurationOverrides = new Dictionary<string, string?>
             {
                 ["AzureAd:Instance"] = string.Empty,
@@ -71,7 +75,10 @@ public sealed class ProgramStartupTests : TestFixture
             _ = client.GetAsync("/auth/user", TestContext.Current!.Execution.CancellationToken).GetAwaiter().GetResult();
         };
 
-        OptionsValidationException exception = act.ShouldThrow<OptionsValidationException>();
+        // The failed host is disposed on its own thread, so CreateClient throws either the validation failure or an
+        // ObjectDisposedException. The host logs the failure before it is disposed.
+        act.ShouldThrow<Exception>();
+        OptionsValidationException exception = failures.Exceptions.OfType<OptionsValidationException>().ShouldHaveSingleItem();
 
         ItShouldIncludeAuthenticationValidationFailures(exception);
     }
@@ -93,5 +100,28 @@ public sealed class ProgramStartupTests : TestFixture
         exception.Failures.ShouldContain("TenantId is required.");
         exception.Failures.ShouldContain("ClientId is required.");
         exception.Failures.ShouldContain("Either ClientSecret or ClientCertificates is required.");
+    }
+
+    private sealed class StartupFailures : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<Exception> Exceptions { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (exception is not null)
+            {
+                Exceptions.Enqueue(exception);
+            }
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
