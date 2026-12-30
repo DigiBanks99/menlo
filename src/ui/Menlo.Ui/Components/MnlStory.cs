@@ -39,6 +39,10 @@ public sealed record MnlStory(MnlIconName Icon, string Title, string Text)
 
     /// <summary>Gets where to read more about it, or <see langword="null"/> for nowhere.</summary>
     public MnlStoryLink? Link { get; init; }
+
+    /// <summary>Gets the page that says more, shown as a button on the open story and as a link on its title in the list, or
+    /// <see langword="null"/> for none.</summary>
+    public MnlStoryLink? More { get; init; }
 }
 
 /// <summary>

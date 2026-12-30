@@ -53,7 +53,16 @@
                     <MnlListItem data-testid="mnl-story-panel-row">
                         <Leading><MnlIconChip Icon="story.Icon" Tone="Open.Tone" /></Leading>
                         <ChildContent>
-                            <h3 class="mnl-story-panel__name">@story.Title</h3>
+                            <h3 class="mnl-story-panel__name">
+                                @if (story.More is { } more)
+                                {
+                                    <a href="@more.Href">@story.Title</a>
+                                }
+                                else
+                                {
+                                    @story.Title
+                                }
+                            </h3>
                             <span class="mnl-story-panel__text">@story.Text @story.Meaning @string.Join(' ', story.Others)</span>
                         </ChildContent>
                         <Trailing>
@@ -144,10 +153,14 @@
                         <p><a href="@link.Href" data-testid="mnl-story-panel-link">@link.Text</a></p>
                     }
                 </div>
-                @if (Buttons is not null || HasList)
+                @if (Buttons is not null || HasList || open.More is not null)
                 {
                     <div class="mnl-story-panel__foot">
                         @Buttons?.Invoke(open)
+                        @if (open.More is { } more)
+                        {
+                            <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Href="@more.Href" data-testid="mnl-story-panel-more">@more.Text</MnlButton>
+                        }
                         @if (HasList)
                         {
                             <MnlButton id="@($"{Id}-switch")" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ListChecks" Href="@AllHref"

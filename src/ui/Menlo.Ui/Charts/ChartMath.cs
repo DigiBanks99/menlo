@@ -62,6 +62,25 @@ public static class ChartMath
     }
 
     /// <summary>
+    /// Splits values into the runs between their gaps, each with the position it starts at.
+    /// </summary>
+    public static IReadOnlyList<(int Start, IReadOnlyList<decimal> Values)> Runs(IReadOnlyList<decimal?> values)
+    {
+        List<(int Start, IReadOnlyList<decimal> Values)> runs = [];
+        for (int start = 0; start < values.Count; start++)
+        {
+            List<decimal> run = [.. values.Skip(start).TakeWhile(value => value is not null).OfType<decimal>()];
+            if (run.Count > 0)
+            {
+                runs.Add((start, run));
+                start += run.Count;
+            }
+        }
+
+        return runs;
+    }
+
+    /// <summary>
     /// Formats a coordinate for an SVG attribute: invariant culture, at most two decimals.
     /// </summary>
     public static string Coordinate(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
@@ -76,8 +95,19 @@ public static class ChartMath
 /// A named set of values, one per category, drawn as one colour in a bar or line chart.
 /// </summary>
 /// <param name="Name">The series name, shown in the legend.</param>
-/// <param name="Values">One value per category, in category order.</param>
-public sealed record MnlChartSeries(string Name, IReadOnlyList<decimal> Values);
+/// <param name="Values">One value per category, in category order. A category without a value is a gap.</param>
+public sealed record MnlChartSeries(string Name, IReadOnlyList<decimal?> Values)
+{
+    /// <summary>Gets whether a line chart draws it as a quiet, dashed line, such as a plan next to what happened.</summary>
+    public bool IsDashed { get; init; }
+}
+
+/// <summary>
+/// A mark on a line chart, at something that is worth knowing about a category.
+/// </summary>
+/// <param name="Index">The category's position, from 0.</param>
+/// <param name="Text">What it marks, shown on hover.</param>
+public sealed record MnlChartMark(int Index, string Text);
 
 /// <summary>
 /// One segment of a donut chart.

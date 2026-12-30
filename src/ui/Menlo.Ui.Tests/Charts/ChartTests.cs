@@ -106,6 +106,52 @@ public sealed class ChartTests
     }
 
     [Test]
+    public async Task GivenGapsADashedSeriesAndAMark_WhenTheLineChartIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlLineChart>(new Dictionary<string, object?>
+        {
+            ["Title"] = "Groceries",
+            ["Categories"] = new[] { "Jan", "Feb", "Mar", "Apr", "May" },
+            ["Series"] = new MnlChartSeries[] { new("Recorded", [100m, 200m, null, 300m, null]), new("Planned", [100m, 100m, 100m, 100m, 100m]) { IsDashed = true } },
+            ["Marks"] = new MnlChartMark[] { new(3, "April: a new amount") },
+            ["IsLong"] = true,
+            ["AxisLabels"] = new Dictionary<int, string> { [0] = "2028" }
+        });
+
+        IHtmlCollection<IElement> lines = document.QuerySelectorAll("polyline");
+
+        ItShouldBreakTheLineAtEachGap();
+        ItShouldDrawOnlyThePlanDashed();
+        ItShouldExplainTheMark();
+        ItShouldLabelOnlyWhatIsAskedFor();
+
+        void ItShouldBreakTheLineAtEachGap()
+        {
+            lines.Length.ShouldBe(3);
+            lines[0].GetAttribute("points")!.Split(' ').Length.ShouldBe(2);
+            lines[1].GetAttribute("points")!.Split(' ').Distinct().ShouldHaveSingleItem();
+            document.QuerySelectorAll(".mnl-chart__point[data-series='1'] title").Select(title => title.TextContent)
+                .ShouldBe(["Recorded, Jan: 100", "Recorded, Feb: 200", "Recorded, Apr: 300"]);
+        }
+
+        void ItShouldDrawOnlyThePlanDashed()
+        {
+            lines.Select(line => line.GetAttribute("data-dashed")).ShouldBe([null, null, "true"]);
+            document.QuerySelectorAll(".mnl-chart__swatch").Select(swatch => swatch.GetAttribute("data-dashed")).ShouldBe([null, "true"]);
+        }
+
+        void ItShouldExplainTheMark()
+        {
+            IElement mark = document.QuerySelectorAll(".mnl-chart__mark").ShouldHaveSingleItem();
+            mark.Find("title").TextContent.ShouldBe("April: a new amount");
+            mark.Find("circle").GetAttribute("cx").ShouldBe(document.QuerySelectorAll(".mnl-chart__point[data-series='1']")[2].GetAttribute("cx"));
+        }
+
+        void ItShouldLabelOnlyWhatIsAskedFor() =>
+            document.QuerySelectorAll("text").Select(text => text.TextContent).ShouldBe(["0", "100", "200", "300", "2028"]);
+    }
+
+    [Test]
     public async Task GivenSlices_WhenTheDonutChartIsRendered()
     {
         IDocument document = await Rendered.ComponentAsync<MnlDonutChart>(new Dictionary<string, object?>

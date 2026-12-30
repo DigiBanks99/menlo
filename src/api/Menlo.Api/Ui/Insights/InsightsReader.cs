@@ -1,4 +1,5 @@
 using Menlo.Application.Insights;
+using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Insights;
 using Menlo.Lib.Insights.Entities;
 
@@ -23,6 +24,13 @@ public sealed record YearStories(
     /// <param name="story">The story.</param>
     public PutAwayInsight? AwayBy(Story story) => PutAway.FirstOrDefault(insight => insight.Hides(Year.Year, story));
 }
+
+/// <summary>
+/// A line over the years, with the inflation to compare it with.
+/// </summary>
+/// <param name="Line">The line.</param>
+/// <param name="Inflation">The inflation, or <see langword="null"/> when none is known.</param>
+public sealed record LineFigures(LineOverYears Line, Inflation? Inflation);
 
 /// <summary>
 /// Reads what Insights shows, and keeps what was put away.
@@ -52,6 +60,16 @@ public sealed class InsightsReader(HouseholdHistoryQuery history, IInflationRate
             await suggestions.OfYearAsync(found.CurrentMonth.Year, cancellationToken),
             counts);
     }
+
+    /// <summary>Follows a line through every year it has.</summary>
+    /// <param name="found">The household's history.</param>
+    /// <param name="line">The line of any year.</param>
+    /// <param name="cancellationToken">A token to cancel the read.</param>
+    /// <returns>The line with the inflation to compare it with, or <see langword="null"/> when no year has it.</returns>
+    public async Task<LineFigures?> LineAsync(HouseholdHistory found, LineId line, CancellationToken cancellationToken) =>
+        LineOverYears.Of(found, line) is { } years
+            ? new LineFigures(years, years.Level is { } level ? await inflation.OnAsync(found.LastCoveredDay(level.Year), cancellationToken) : null)
+            : null;
 
     /// <summary>Puts a story away, or brings it back, and reads what is away now.</summary>
     /// <param name="stories">What stands out in the year.</param>

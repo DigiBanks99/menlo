@@ -6,7 +6,7 @@
     @for (int index = 0; index < Labels.Count; index++)
     {
         <li class="mnl-chart__legend-item">
-            <span class="mnl-chart__swatch" data-series="@ChartMath.ColourSlot(index)" aria-hidden="true"></span>
+            <span class="mnl-chart__swatch" data-series="@ChartMath.ColourSlot(index)" data-dashed="@Css.Flag(Dashed.Contains(index))" aria-hidden="true"></span>
             @Labels[index]
         </li>
     }
@@ -16,4 +16,8 @@
     /// <summary>The series names, in the order the chart draws them.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<string> Labels { get; set; } = [];
+
+    /// <summary>The positions, from 0, of the series that are drawn as a dashed line.</summary>
+    [Parameter]
+    public IReadOnlyList<int> Dashed { get; set; } = [];
 }

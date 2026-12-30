@@ -21,7 +21,7 @@
 
             @for (int series = 0; series < Series.Count; series++)
             {
-                decimal value = category < Series[series].Values.Count ? Series[series].Values[category] : 0m;
+                decimal value = Series[series].Values.ElementAtOrDefault(category) ?? 0m;
                 double barHeight = ChartMath.Scale(value, _top, PlotHeight);
                 double x = groupX + GroupPadding + (series * _barWidth);
                 <rect class="mnl-chart__bar"
@@ -76,7 +76,7 @@
 
     protected override void OnParametersSet()
     {
-        decimal max = Series.SelectMany(series => series.Values).DefaultIfEmpty(0m).Max();
+        decimal max = Series.SelectMany(series => series.Values).Max() ?? 0m;
         _ticks = ChartMath.Ticks(max);
         _top = _ticks[^1];
         _groupWidth = (Width - MarginLeft - MarginRight) / (double)Math.Max(Categories.Count, 1);

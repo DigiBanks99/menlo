@@ -58,7 +58,10 @@ internal static class StoryBuilder
                     TabOf(story.Findings[0], worthThinkingAbout),
                     story.Findings[0].Effect,
                     story.Findings,
-                    StoryText.Of(story.Findings, view.Year, isOver, view.History.Members)))
+                    StoryText.Of(story.Findings, view.Year, isOver, view.History.Members))
+                {
+                    Line = LineOf(story.Findings, view)
+                })
                 .OrderBy(story => story.Tab)
                 .ThenByDescending(story => story.Effect)
                 .ThenBy(story => story.Findings[0].About.Name, StringComparer.OrdinalIgnoreCase)
@@ -76,6 +79,15 @@ internal static class StoryBuilder
 
     private static IReadOnlyList<Finding> LargestFirst(IEnumerable<Finding> findings) =>
         [.. findings.OrderByDescending(finding => finding.Effect).ThenBy(finding => finding.About.Name, StringComparer.OrdinalIgnoreCase)];
+
+    // A category that rises without one of its lines standing out has the line that rose most
+    private static HistoryLine? LineOf(IReadOnlyList<Finding> findings, YearInView view) =>
+        findings.Select(finding => finding.Line).FirstOrDefault(line => line is not null)
+        ?? findings
+            .Select(finding => finding.About is HistoryCategory category ? category.Id : (CategoryId?)null)
+            .Where(category => category is not null)
+            .SelectMany(category => view.CostLines.Where(line => line.CategoryId == category))
+            .MaxBy(line => view.Follow(line).Costs.Comparable(view.Year).Sum(month => month.Now.Amount - month.Before.Amount));
 
     private static StoryTab TabOf(Finding largest, decimal worthThinkingAbout) => largest switch
     {

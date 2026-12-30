@@ -1,0 +1,110 @@
+@* One line over every year it has: what was recorded and planned, and the changes in its plan that Menlo knows the cause of. *@
+<AppPage Page="Page" Title="@Model.Name">
+    <MnlStack Gap="MnlGap.Lg" data-testid="line-figures-page">
+        <MnlCluster>
+            <MnlButton Href="@Model.BackUrl" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ChevronLeft" data-testid="line-figures-back">Back to Insights</MnlButton>
+        </MnlCluster>
+        <div>
+            <MnlEyebrow Tone="MnlTextTone.Subtle">@Model.Category</MnlEyebrow>
+            <MnlHeading Level="1" Size="MnlTextSize.Xxxl" data-testid="line-figures-title">@Model.Name</MnlHeading>
+        </div>
+
+        @if (Model.Chart is { } chart)
+        {
+            <MnlCard>
+                <MnlSplit Ratio="MnlSplitRatio.AutoEnd">
+                    <MnlLineChart Title="@chart.Title"
+                                  Categories="chart.Months"
+                                  Series="chart.Series"
+                                  Marks="chart.Marks"
+                                  IsLong="true"
+                                  AxisLabels="chart.Years"
+                                  Format="MoneyFormat.WholeRand"
+                                  data-testid="line-figures-chart" />
+                    @if (Model.Changes.Count > 0)
+                    {
+                        <div>
+                            <MnlHeading Level="2" Size="MnlTextSize.Md" id="line-figures-changes">What changed in the plan</MnlHeading>
+                            <ul class="line-figures__changes" role="list" aria-labelledby="line-figures-changes" data-testid="line-figures-changes">
+                                @foreach (string change in Model.Changes)
+                                {
+                                    <li>@change</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </MnlSplit>
+            </MnlCard>
+
+            <MnlGrid Columns="MnlGridColumns.Three" data-testid="line-figures">
+                @foreach (MnlFigure figure in Model.Figures)
+                {
+                    <MnlCard><MnlStat Label="@figure.Name" Value="@figure.Amount" /></MnlCard>
+                }
+            </MnlGrid>
+
+            <MnlDisclosure data-testid="line-figures-table">
+                <Summary>All months in a table</Summary>
+                <ChildContent>
+                    <table class="line-figures__table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Month</th>
+                                <th scope="col">Recorded</th>
+                                <th scope="col">Planned</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (LineFiguresMonth month in Model.Months)
+                            {
+                                <tr>
+                                    <th scope="row">@month.Name</th>
+                                    @if (month.Recorded is null)
+                                    {
+                                        <td colspan="2">Not complete</td>
+                                    }
+                                    else
+                                    {
+                                        <td>@month.Recorded</td>
+                                        <td>@month.Planned</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </ChildContent>
+            </MnlDisclosure>
+        }
+        else
+        {
+            <MnlEmptyState Title="No month is complete yet"
+                           Message="The figures start when the statements of every account for a month are imported and finished."
+                           Bordered="true"
+                           data-testid="line-figures-empty" />
+        }
+
+        @if (Model.Others.Count > 0)
+        {
+            <div>
+                <MnlHeading Level="2" Size="MnlTextSize.Lg">Also in @Model.Category</MnlHeading>
+                <ul class="line-figures__others" role="list" data-testid="line-figures-others">
+                    @foreach (MnlStoryLink other in Model.Others)
+                    {
+                        <li><a href="@other.Href">@other.Text</a></li>
+                    }
+                </ul>
+            </div>
+        }
+        <MnlCluster>
+            <MnlButton Href="@Model.BudgetUrl" Variant="MnlButtonVariant.Secondary" data-testid="line-figures-budget">Open the line in the budget</MnlButton>
+        </MnlCluster>
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public LineFiguresPageModel Model { get; set; } = null!;
+}
