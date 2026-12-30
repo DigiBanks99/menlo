@@ -229,6 +229,33 @@ app.BrowserErrors.ShouldBeEmpty();
 - The tests drive the installed Chrome, so there is nothing to download. Set `MENLO_E2E_BROWSER_CHANNEL` to another channel (such as `msedge`), or to `bundled` after running `playwright install chromium`. Set `MENLO_E2E_HEADED=1` to watch.
 - Run only them with `--treenode-filter "/*/*/*/*[Category=E2E]"`.
 
+## Use the made-up household
+
+`Menlo.DemoHousehold` builds a household with two members, two cheque accounts, a credit card, four complete years and the current year up to the end of last month. Everything in it is made up and written out, so it is the same every time.
+
+There are two: `MadeUpHousehold.Tuning` and `MadeUpHousehold.KeptApart`. Both have the same scenarios, with other names, amounts and months. The second is kept apart from tuning, to test the result with.
+
+```csharp
+MadeUpHousehold household = MadeUpHousehold.Tuning(MadeUpHousehold.TestDate);
+```
+
+- `Budgets`, `Payments`, `Statements` and `Inflation` hold the household.
+- `Expected` lists the insights it must give for each year, with the effect in rand. The figures are for `TestDate`, so tests build it for that date. The list is written by hand: when you change a scenario, work out its figures again.
+- `Quiet` lists what must not give an insight, and on which line.
+- `DemoDatabase.FillAsync` empties the database `menlo-demo` and saves a household in it. It refuses any other database, and any environment that isn't Development.
+
+A scenario is one line of the script in `TuningHousehold.cs` or `KeptApartHousehold.cs`: what is planned and what is recorded in each month of each year.
+
+### See it in the app
+
+Turn on `Menlo:DemoHousehold` and start Menlo. The tuning household is saved again on every start, as of today, in a database beside your own, which isn't touched:
+
+```shell
+Menlo__DemoHousehold=true aspire start
+```
+
+Sign out and in again after you turn the setting on or off, and after a restart with it on: your user isn't in the new database until you do.
+
 ## Pick a factory
 
 | Factory | Use it for | User context |

@@ -24,6 +24,8 @@ Where the code lives and how the projects depend on each other.
 ```mermaid
 flowchart LR
     AppHost[Menlo.AppHost] --> Api[Menlo.Api]
+    AppHost --> Demo[Menlo.DemoHousehold]
+    Demo --> Application
     Api --> Application[Menlo.Application]
     Api --> AI[Menlo.AI]
     Api --> Lib[Menlo.Lib]
@@ -37,13 +39,14 @@ flowchart LR
 | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `Menlo.Api`             | `src/api/Menlo.Api`           | The ASP.NET host: endpoints and handlers by feature (`Auth`, `Budget`), the pages under `Ui`, plus anti-forgery, forwarded headers and OpenAPI. |
 | `Menlo.AppHost`         | `src/api/Menlo.AppHost`       | The Aspire AppHost for local development: the API, PostgreSQL and the llama.cpp server. |
-| `Menlo.Lib`             | `src/lib/Menlo.Lib`           | The domain, by feature (`Auth`, `Budget`, `GlobalVariables`, `Users`), and the shared building blocks in `Common`. No infrastructure. |
+| `Menlo.DemoHousehold`   | `src/api/Menlo.DemoHousehold` | Two made-up households with years of history for the tests, and the command that saves one of them for local development (see [How to test](../guides/testing-howto.md#use-the-made-up-household)). It isn't in the production image. |
+| `Menlo.Lib`             | `src/lib/Menlo.Lib`           | The domain, by feature (`Auth`, `Budget`, `GlobalVariables`, `Insights`, `Users`), and the shared building blocks in `Common`. No infrastructure. |
 | `Menlo.Application`     | `src/lib/Menlo.Application`   | EF Core persistence: `MenloDbContext`, the slice context interfaces, entity configurations, interceptors and migrations (see [Persistence](persistence.md)). |
 | `Menlo.AI`              | `src/lib/Menlo.AI`            | Chat and vision services over the llama.cpp server.                                                                 |
 | `Menlo.ServiceDefaults` | `src/lib/Menlo.ServiceDefaults` | Aspire service defaults: service discovery, resilience, health checks and OpenTelemetry.                                             |
 | `Menlo.Ui`              | `src/ui/Menlo.Ui`             | The design system: tokens, components, layouts, charts and the gallery (see [Design System](design-system.md)). It references no other Menlo project. |
 
-Each project except the AppHost and service defaults has a `.Tests` project beside it: `Menlo.Api.Tests`, `Menlo.Lib.Tests`, `Menlo.Application.Tests`, `Menlo.AI.Tests` and `Menlo.Ui.Tests`. See [How to test](../guides/testing-howto.md).
+Each project except the AppHost, the made-up household and the service defaults has a `.Tests` project: `Menlo.Api.Tests`, `Menlo.Lib.Tests`, `Menlo.Application.Tests`, `Menlo.AI.Tests` and `Menlo.Ui.Tests`. See [How to test](../guides/testing-howto.md).
 
 ## The UI
 

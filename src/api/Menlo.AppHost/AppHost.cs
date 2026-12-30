@@ -1,3 +1,4 @@
+using Aspire.Hosting.Dotnet;
 using Menlo.AppHost;
 using Microsoft.Extensions.Hosting;
 
@@ -9,8 +10,20 @@ IResourceBuilder<PostgresServerResource> postgres = builder
     .WithDataVolume("postgres-menlo")
     .WithPgAdmin();
 
+// Opt-in: run the API with a made-up household that has years of history, in a database of its own.
+// Enable with `aspire secret set Menlo:DemoHousehold true` or the `Menlo__DemoHousehold` environment variable.
+bool demoHousehold = bool.TryParse(builder.Configuration["Menlo:DemoHousehold"], out bool demo) && demo;
+
 IResourceBuilder<PostgresDatabaseResource> db = postgres
-    .AddDatabase("menlo");
+    .AddDatabase(demoHousehold ? "menlo-demo" : "menlo");
+
+IResourceBuilder<DotnetProjectResource>? fillDemoHousehold = demoHousehold
+    ? builder
+        .AddDotnetProject("demo-household", Path.Join(builder.AppHostDirectory, "..", "Menlo.DemoHousehold"))
+        .WithReference(db, "menlo")
+        .WithEnvironment("DOTNET_ENVIRONMENT", builder.Environment.EnvironmentName)
+        .WaitFor(db)
+    : null;
 
 // llama.cpp's OpenAI-compatible server in router mode: it serves the models named in llama/models.ini and loads
 // one on its first request, downloading it from Hugging Face into the cache volume the first time.
@@ -46,6 +59,7 @@ if (bundledUi)
         // Mirrors deployment/docker-compose.prod.yml, where Postgres does not offer SSL
         .WithEnvironment("ConnectionStrings__menlo", ReferenceExpression.Create($"{db.Resource.ConnectionStringExpression};SSL Mode=Disable"))
         .WaitFor(db)
+        .WaitForCompletionOf(fillDemoHousehold)
         .WithEnvironment("Menlo__AI__Endpoint", aiEndpoint)
         .WaitFor(llama)
         .WithEntraIdCredentials(builder)
@@ -59,8 +73,9 @@ if (bundledUi)
 builder
     .AddDotnetProject("api", Path.Join(builder.AppHostDirectory, "..", "Menlo.Api"))
     .WithHttpHealthCheck("health")
-    .WithReference(db)
+    .WithReference(db, "menlo")
     .WaitFor(db)
+    .WaitForCompletionOf(fillDemoHousehold)
     .WithEnvironment("Menlo__AI__Endpoint", aiEndpoint)
     .WaitFor(llama)
     .WithEntraIdCredentials(builder)
