@@ -421,6 +421,7 @@ From [Spec: Year copy](https://github.com/DigiBanks99/menlo/issues/717), as far 
 - **Lines planned at R0 in every month of this year are dismissed when the checklist says so** (`dismissZeroLines`), and carried otherwise. Event lines and payslips' net pay lines aren't among them: an event line has its own choice, and a payslip stands on its net pay. Proposal changes that name a dismissed line are dismissed, and a proposal left with no change is dismissed too, unless a change was dismissed because its trigger had happened.
 - **Seasonal variations are carried** in the same months at the same rate, each under a new ID, and planned from January: they aren't part of the baseline, so a variation shaping December doesn't raise next year's baseline. Every chosen month counts in next year, even one that was frozen when the variation was added.
 - **Overrides and actuals stay behind**: no overrides, payments or splits are copied, and each planned amount's calculated amount is the same as its amount.
+- **The home loan** carries with its lines, and starts with what is owed at the end of December. See [The home loan](#the-home-loan).
 - **Copying when next year has a budget is refused**; there's no merge. The handler checks first, and the unique index on `year` refuses one that slips past the check.
 
 | Endpoint | Answers |
@@ -604,7 +605,12 @@ In the budget:
 - **Removing a line** of the loan, any of the six, is refused while the loan is there (`Budget.LineInUse`).
 - **A rental unit's share** can be given with the loan (`HomeLoanRentalShare`): a rental unit and a percentage from 0 to 100. It becomes a rental share on the interest and on the homeowner's insurance, from the first open month, and on no other line. An unknown unit or another percentage is refused before anything changes (`Budget.RentalUnitNotFound`, `Budget.InvalidRentalShare`). The rental view and the tax-year report read it as any rental share.
 - **Removing the loan** (`Budget.RemoveHomeLoan`) keeps its lines. The interest and the capital keep what they plan from the current month as typed amounts.
-- **Year copy** gives next year's budget no loan. The two lines start from the amount that was worked out for December.
+- **Year copy** ([Task: Copy the home loan to next year's budget](https://github.com/DigiBanks99/menlo/issues/1218)) gives next year's budget its own home loan (`HomeLoan.IsCarriedOver`). It starts with what is owed at the end of December and the months left then, on next year's copies of the lines.
+  - The interest and the capital are planned from it for all twelve months, with the lines that follow them. The repayment is worked out in January, as in any loan's first month, so it can differ by some cents from December's.
+  - The interest rates come from the global variables: the one that counts on 1 January, and those that start later in the year. When none counts on 1 January, the loan keeps the last rate it had.
+  - The loan's lines are always copied, also when lines at R0 are dismissed, and the checklist doesn't ask about them.
+  - A loan that is paid off by the end of December isn't copied. Its lines are copied, or dismissed, as any others.
+- **A change after the copy.** When a month of the interest or the capital is typed over or that is taken away, a proposal is committed, or the loan is set up again, the start of next year's copied loan is worked out again and its months are planned, in the same save (`Budget.CarryHomeLoanTo`, called through `HomeLoanCarryOver`). The years after it follow in turn. Setting the loan up again also reads the rates again. A loan that was set up in next year's own budget keeps what was typed, and removing this year's loan leaves next year's as it is.
 - `Budget.HomeLoanMonths` answers with the loan's months in the year, for reading.
 - It is stored in `budget.home_loans`, one row for a budget, with its rates in `budget.home_loan_rates`. It raises `HomeLoanSetUpEvent` and `HomeLoanRemovedEvent`.
 

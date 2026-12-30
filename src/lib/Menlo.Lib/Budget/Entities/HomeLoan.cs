@@ -30,7 +30,8 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
         LineId? extraPaymentsLineId,
         LineId? homeownersInsuranceLineId,
         LineId? bondInsuranceLineId,
-        LineId? monthlyFeeLineId)
+        LineId? monthlyFeeLineId,
+        bool isCarriedOver)
     {
         Id = id;
         BudgetId = budgetId;
@@ -43,6 +44,7 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
         HomeownersInsuranceLineId = homeownersInsuranceLineId;
         BondInsuranceLineId = bondInsuranceLineId;
         MonthlyFeeLineId = monthlyFeeLineId;
+        IsCarriedOver = isCarriedOver;
     }
 
     /// <summary>
@@ -58,7 +60,7 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
     /// <summary>
     /// Gets what is owed at the end of <see cref="OwedAtEndOf"/>.
     /// </summary>
-    public Money Owed { get; }
+    public Money Owed { get; private set; }
 
     /// <summary>
     /// Gets the month at the end of which <see cref="Owed"/> is owed, as its first day.
@@ -73,7 +75,7 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
     /// <summary>
     /// Gets the months left after <see cref="OwedAtEndOf"/>.
     /// </summary>
-    public int MonthsLeft { get; }
+    public int MonthsLeft { get; private set; }
 
     /// <summary>
     /// Gets the interest rates the loan uses, in the order of their dates.
@@ -97,6 +99,12 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
 
     /// <summary>Gets the line for the bank's monthly fee, if there is one.</summary>
     public LineId? MonthlyFeeLineId { get; }
+
+    /// <summary>
+    /// Gets whether year copy made this loan, so it starts with what last year's loan owes at the end of December and moves
+    /// with it. One that was set up in this budget starts with what was typed.
+    /// </summary>
+    public bool IsCarriedOver { get; }
 
     private AuditInfo _audit;
 
@@ -126,7 +134,8 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
         DateOnly owedAtEndOf,
         int monthsLeft,
         IEnumerable<HomeLoanRate> rates,
-        IReadOnlyDictionary<HomeLoanLineKind, LineId> lines)
+        IReadOnlyDictionary<HomeLoanLineKind, LineId> lines,
+        bool isCarriedOver = false)
     {
         LineId? LineFor(HomeLoanLineKind kind) => lines.TryGetValue(kind, out LineId line) ? line : null;
 
@@ -141,10 +150,53 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
             extraPaymentsLineId: LineFor(HomeLoanLineKind.ExtraPayments),
             homeownersInsuranceLineId: LineFor(HomeLoanLineKind.HomeownersInsurance),
             bondInsuranceLineId: LineFor(HomeLoanLineKind.BondInsurance),
-            monthlyFeeLineId: LineFor(HomeLoanLineKind.MonthlyFee));
+            monthlyFeeLineId: LineFor(HomeLoanLineKind.MonthlyFee),
+            isCarriedOver: isCarriedOver);
         loan._rates.AddRange(rates);
 
         return loan;
+    }
+
+    /// <summary>
+    /// Gets the line for one of the things the loan pays, or <see langword="null"/> when it has none.
+    /// </summary>
+    /// <param name="kind">What the line is for.</param>
+    public LineId? LineFor(HomeLoanLineKind kind) => kind switch
+    {
+        HomeLoanLineKind.Interest => InterestLineId,
+        HomeLoanLineKind.Capital => CapitalLineId,
+        HomeLoanLineKind.ExtraPayments => ExtraPaymentsLineId,
+        HomeLoanLineKind.HomeownersInsurance => HomeownersInsuranceLineId,
+        HomeLoanLineKind.BondInsurance => BondInsuranceLineId,
+        HomeLoanLineKind.MonthlyFee => MonthlyFeeLineId,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The home loan has no such line.")
+    };
+
+    /// <summary>
+    /// Starts the loan again from what last year's loan owes at the end of December. Only the budget calls this.
+    /// </summary>
+    /// <param name="owed">What is owed.</param>
+    /// <param name="monthsLeft">The months left.</param>
+    /// <param name="rates">The interest rates to use from now on, or <see langword="null"/> to keep those it has.</param>
+    /// <returns>Whether anything changed.</returns>
+    internal bool Restart(Money owed, int monthsLeft, IReadOnlyList<HomeLoanRate>? rates)
+    {
+        bool sameRates = rates is null
+            || rates.Select(rate => (rate.CountsFrom, rate.Percent)).SequenceEqual(Rates.Select(rate => (rate.CountsFrom, rate.Percent)));
+        if (owed == Owed && monthsLeft == MonthsLeft && sameRates)
+        {
+            return false;
+        }
+
+        Owed = owed;
+        MonthsLeft = monthsLeft;
+        if (!sameRates)
+        {
+            _rates.Clear();
+            _rates.AddRange(rates!);
+        }
+
+        return true;
     }
 
     /// <summary>

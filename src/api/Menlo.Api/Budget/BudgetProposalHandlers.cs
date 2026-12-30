@@ -288,13 +288,14 @@ public sealed class BudgetProposalHandlers(
             return new BudgetNotFoundError(year);
         }
 
-        Result<IReadOnlyList<CommittedLine>, BudgetError> committed = budget.CommitProposal(
-            new ProposalId(proposalId),
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()));
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        Result<IReadOnlyList<CommittedLine>, BudgetError> committed = budget.CommitProposal(new ProposalId(proposalId), currentMonth);
         if (committed.IsFailure)
         {
             return committed.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 

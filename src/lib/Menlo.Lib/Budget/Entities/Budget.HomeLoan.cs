@@ -4,6 +4,8 @@ using Menlo.Lib.Budget.Events;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.GlobalVariables;
+using Menlo.Lib.GlobalVariables.ValueObjects;
 using System.Globalization;
 
 namespace Menlo.Lib.Budget.Entities;
@@ -66,7 +68,7 @@ public sealed partial class Budget
         }
 
         DateOnly firstMonth = owedAtEndOf.AddMonths(1);
-        List<HomeLoanRate> rates = RatesFrom(setup, firstMonth);
+        List<HomeLoanRate> rates = RatesFrom(setup.Rates, Year, firstMonth);
         if (rates.Count == 0 || rates[0].CountsFrom > firstMonth)
         {
             return new HomeLoanRateMissingError(firstMonth);
@@ -306,11 +308,11 @@ public sealed partial class Budget
     }
 
     // The rates the loan uses this year: the one that counts on its first day, and those that start later in the year
-    private List<HomeLoanRate> RatesFrom(HomeLoanSetup setup, DateOnly firstMonth)
+    private static List<HomeLoanRate> RatesFrom(IEnumerable<Dated<InterestRate>> dated, int year, DateOnly firstMonth)
     {
-        List<HomeLoanRate> rates = [.. setup.Rates.OrderBy(rate => rate.CountsFrom).Select(rate => new HomeLoanRate(rate.CountsFrom, rate.Value.Percent))];
+        List<HomeLoanRate> rates = [.. dated.OrderBy(rate => rate.CountsFrom).Select(rate => new HomeLoanRate(rate.CountsFrom, rate.Value.Percent))];
         int first = rates.FindLastIndex(rate => rate.CountsFrom <= firstMonth);
-        DateOnly end = new(Math.Max(Year, firstMonth.Year), 12, 31);
+        DateOnly end = new(Math.Max(year, firstMonth.Year), 12, 31);
 
         return [.. rates.Skip(Math.Max(first, 0)).Where(rate => rate.CountsFrom <= end)];
     }

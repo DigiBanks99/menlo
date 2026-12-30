@@ -189,6 +189,7 @@ public sealed record BudgetCopyPageModel(
                 "Yearly changes are planned again at last year's rate, except on lines that follow inflation.",
                 "Seasonal variations and proposals carry over.",
                 "Triggers that happened are folded into the baseline; ones still expected carry, with a past month moved to January.",
+                .. checklist.CarriesHomeLoan ? ["The home loan carries with its lines, and starts with what is owed at the end of December."] : Array.Empty<string>(),
                 "Overrides and actuals stay behind."
             ],
             years.Contains(next) ? $"{nextText} already has a budget, and a copy can't be merged into it." : null);

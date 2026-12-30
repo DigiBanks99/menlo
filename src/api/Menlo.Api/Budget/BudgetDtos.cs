@@ -107,16 +107,18 @@ public sealed record CopyTriggerChoiceDto(Guid Id, bool Realized);
 /// <param name="Triggers">The year's triggers, earliest month first, each with whether it has happened.</param>
 /// <param name="EventLines">The year's event lines, to keep or dismiss, by name.</param>
 /// <param name="ZeroLines">The lines planned at R0 in every month of the year, to dismiss or keep, by name. An event line
-/// isn't one.</param>
+/// isn't one, and neither is a line of a home loan that carries.</param>
 /// <param name="Inflation">The inflation that counts on 1 January of next year, as a percentage such as 5, or
 /// <see langword="null"/> when there is no figure.</param>
 /// <param name="InflationLines">The lines that can follow inflation, by category and then by name.</param>
+/// <param name="CarriesHomeLoan">Whether the home loan carries. For the page; the JSON leaves it out.</param>
 public sealed record CopyChecklistDto(
     IReadOnlyList<TriggerDto> Triggers,
     IReadOnlyList<CopyChecklistLineDto> EventLines,
     IReadOnlyList<CopyChecklistLineDto> ZeroLines,
     decimal? Inflation,
-    IReadOnlyList<CopyInflationLineDto> InflationLines);
+    IReadOnlyList<CopyInflationLineDto> InflationLines,
+    [property: JsonIgnore] bool CarriesHomeLoan = false);
 
 /// <summary>
 /// A line that can follow inflation, on the checklist. Its amounts go by the triggers as the budget records them.

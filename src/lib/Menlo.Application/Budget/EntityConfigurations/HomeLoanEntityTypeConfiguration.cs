@@ -16,7 +16,7 @@ public sealed class HomeLoanEntityTypeConfiguration : IEntityTypeConfiguration<H
     {
         builder.ToTable("home_loans", "budget", table =>
         {
-            table.HasCheckConstraint("ck_home_loans_owed", "owed > 0");
+            table.HasCheckConstraint("ck_home_loans_owed", "owed > 0 OR (is_carried_over AND owed = 0)");
             table.HasCheckConstraint("ck_home_loans_months_left", $"months_left >= 1 AND months_left <= {HomeLoan.MaxMonthsLeft}");
         });
 
@@ -55,6 +55,9 @@ public sealed class HomeLoanEntityTypeConfiguration : IEntityTypeConfiguration<H
 
         builder.Property(loan => loan.MonthlyFeeLineId)
             .IsRequired(false);
+
+        builder.Property(loan => loan.IsCarriedOver)
+            .IsRequired();
 
         // The rates are copied from the global variables when the loan is planned, one for a date
         builder.OwnsMany(loan => loan.Rates, rates =>

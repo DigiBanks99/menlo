@@ -6,7 +6,6 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.GlobalVariables;
-using Menlo.Lib.GlobalVariables.Enums;
 using Menlo.Lib.GlobalVariables.ValueObjects;
 using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 
@@ -14,7 +13,7 @@ namespace Menlo.Api.Budget;
 
 /// <summary>
 /// Reads, sets up and removes a budget's home loan. The interest rates come from the global variables and are copied into
-/// the loan.
+/// the loan. When next year's budget has a copy of the loan, setting this one up starts that copy again.
 /// </summary>
 public sealed class BudgetHomeLoanHandlers(
     IBudgetContext context,
@@ -65,11 +64,13 @@ public sealed class BudgetHomeLoanHandlers(
         };
 
         List<Payer> payers = BudgetLineHandlers.ToPayers(request.Payers);
+        IReadOnlyList<Dated<InterestRate>> rates = await variables.InterestRatesAsync(cancellationToken);
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         HomeLoanSetup setup = new(
             Money.Create(request.Owed, PlanCalculator.Currency).Value,
             request.OwedAtEndOf,
             request.MonthsLeft,
-            await RatesAsync(cancellationToken),
+            rates,
             Choice(HomeLoanLineKind.Interest) ?? new NewHomeLoanLine(),
             Choice(HomeLoanLineKind.Capital) ?? new NewHomeLoanLine(),
             Choice(HomeLoanLineKind.ExtraPayments),
@@ -83,13 +84,14 @@ public sealed class BudgetHomeLoanHandlers(
         Result<HomeLoan, BudgetError> set = budget.SetUpHomeLoan(
             setup,
             await lineHandlers.SignedInAsync(payers, null, cancellationToken),
-            BudgetCalendar.CurrentMonth(time.GetUtcNow()),
+            currentMonth,
             await lineHandlers.ExistingUnitsAsync(request.RentalUnitId, cancellationToken));
         if (set.IsFailure)
         {
             return set.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken, rates);
         await context.SaveChangesAsync(cancellationToken);
 
         return UnitResult.Success<BudgetError>();
@@ -173,7 +175,7 @@ public sealed class BudgetHomeLoanHandlers(
         return new HomeLoanSetupDto(
             months.IsSuccess ? months.Value : [],
             months.IsSuccess ? null : months.Error.Message,
-            [.. (await RatesAsync(cancellationToken)).Select(rate => new HomeLoanRateDto(rate.Value.Percent, rate.CountsFrom))],
+            [.. (await variables.InterestRatesAsync(cancellationToken)).Select(rate => new HomeLoanRateDto(rate.Value.Percent, rate.CountsFrom))],
             [
                 .. budget.Lines
                     .Where(BudgetAggregate.CanBeUsedForHomeLoan)
@@ -183,12 +185,4 @@ public sealed class BudgetHomeLoanHandlers(
             await memberHandlers.ListAsync(cancellationToken),
             await rentalUnitHandlers.ListAsync(cancellationToken));
     }
-
-    private async Task<IReadOnlyList<Dated<InterestRate>>> RatesAsync(CancellationToken cancellationToken) =>
-    [
-        .. (await variables.HistoryAsync(GlobalVariableKind.InterestRate, cancellationToken))
-            .Select(entry => entry.Value is InterestRate rate ? new Dated<InterestRate>(rate, entry.CountsFrom) : null)
-            .OfType<Dated<InterestRate>>()
-            .OrderBy(rate => rate.CountsFrom)
-    ];
 }

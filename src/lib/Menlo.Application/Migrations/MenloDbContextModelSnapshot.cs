@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230175104_AddKnownTaxes";
+    public override string LastMigrationId => "20261230181326_AddHomeLoanCarriedOver";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -457,6 +457,10 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("interest_line_id");
 
+                b.Property<bool>("IsCarriedOver")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_carried_over");
+
                 b.Property<Guid?>("MonthlyFeeLineId")
                     .HasColumnType("uuid")
                     .HasColumnName("monthly_fee_line_id");
@@ -506,7 +510,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_home_loans_months_left", "months_left >= 1 AND months_left <= 480");
 
-                        t.HasCheckConstraint("ck_home_loans_owed", "owed > 0");
+                        t.HasCheckConstraint("ck_home_loans_owed", "owed > 0 OR (is_carried_over AND owed = 0)");
                     });
             });
 

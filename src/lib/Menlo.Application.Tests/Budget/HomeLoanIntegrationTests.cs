@@ -171,6 +171,38 @@ public sealed class HomeLoanIntegrationTests(PersistenceFixture fixture)
             .SingleAsync(Cancellation)).ShouldBe(0));
     }
 
+    [Test]
+    public async Task ACopiedLoanIsStartedAgainWithTheChangeToTheYearBeforeIt()
+    {
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears(2)).Value;
+        DateOnly january = new(budget.Year, 1, 1);
+        HomeLoan loan = budget.SetUpHomeLoan(Setup(budget.Year, wilma), Members(wilma), january).Value;
+        BudgetAggregate next = budget.CopyToNextYear(currentMonth: january).Value;
+        await SaveAsync(budget);
+        await SaveAsync(next);
+
+        BudgetAggregate copied = (await LoadAsync(next.Year)).ShouldNotBeNull();
+        await InContextAsync(async context =>
+        {
+            BudgetAggregate first = (await context.LoadBudgetAsync(budget.Year, Cancellation))!;
+            BudgetAggregate second = (await context.LoadBudgetAsync(next.Year, Cancellation))!;
+            first.Override(loan.CapitalLineId, 12, Rand(5_000_000), january);
+            first.CarryHomeLoanTo(second, january, [Rate(new DateOnly(budget.Year, 6, 15), 9m), Rate(new DateOnly(next.Year, 3, 1), 8m)]).ShouldBeTrue();
+        });
+        BudgetAggregate stored = (await LoadAsync(next.Year)).ShouldNotBeNull();
+
+        copied.HomeLoan.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            l => l.IsCarriedOver.ShouldBeTrue(),
+            l => l.MonthsLeft.ShouldBe(228),
+            l => l.Rates.ShouldHaveSingleItem().Percent.ShouldBe(10.25m));
+        stored.HomeLoan.ShouldNotBeNull().ShouldSatisfyAllConditions(
+            l => l.Id.ShouldBe(copied.HomeLoan!.Id),
+            l => l.Owed.ShouldBe(Rand(0)),
+            l => l.Rates.Select(r => (r.CountsFrom, r.Percent)).ShouldBe([(new DateOnly(budget.Year, 6, 15), 9m), (new DateOnly(next.Year, 3, 1), 8m)]));
+        Planned(stored, stored.HomeLoan!.InterestLineId).ShouldAllBe(month => month.Amount == 0m);
+    }
+
     private async Task<(int Year, HomeLoan Loan)> SavedLoanAsync(User payer)
     {
         BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;
