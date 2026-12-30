@@ -7,6 +7,7 @@ using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.ForwardedHeaders;
+using Menlo.Api.Insights;
 using Menlo.Api.Mcp;
 using Menlo.Api.OpenApi;
 using Menlo.Api.Purchases;
@@ -33,6 +34,7 @@ builder
     .AddMenloAi()
     .AddMenloOpenApi()
     .AddMenloBudget()
+    .AddMenloInsights()
     .AddMenloReceipts()
     .AddMenloPurchases()
     .AddMenloStatements()

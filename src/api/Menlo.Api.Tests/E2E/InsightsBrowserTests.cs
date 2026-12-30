@@ -1,4 +1,8 @@
+using Menlo.Api.Insights;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Lib.Insights;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -164,6 +168,54 @@ public sealed class InsightsBrowserTests(InsightsFixture insights, BrowserFixtur
 
         await page.GetByTestId("line-figures-back").ClickAsync();
         await Expect(story).ToHaveTextAsync("School fees went up and stayed up");
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    [Test]
+    [Arguments(390, ColorScheme.Light)]
+    [Arguments(1_280, ColorScheme.Dark)]
+    public async Task AYearIsWorkedOutAgainWhileThePageIsUsedAndThenShowsTheNewResult(int width, ColorScheme scheme)
+    {
+        FixedTimeProvider clock = new(new DateTimeOffset(2028, 10, 3, 0, 14, 0, TimeSpan.Zero));
+        ScriptedInflation inflation = new();
+        PostgresTestWebApplicationFactory factory = insights.CreateFactoryOn(
+            await insights.CopyAsync(),
+            clock: clock,
+            configureServices: services => services.Replace(ServiceDescriptor.Singleton<IInflationRates>(inflation)));
+        await using AppSession app = await browser.StartAsync(factory, new ViewportSize { Width = width, Height = 844 }, scheme);
+        InsightsRuns runs = factory.Services.GetRequiredService<InsightsRuns>();
+        runs.StartOrJoin(2028);
+        await runs.WhenIdleAsync();
+        clock.Now = new DateTimeOffset(2028, 10, 10, 10, 0, 0, TimeSpan.Zero);
+        TaskCompletionSource<Inflation?> gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        inflation.Answer = (_, _) => gate.Task;
+        IPage page = app.Page;
+        await page.GotoAsync("/insights");
+        await page.EvaluateAsync("() => { window.stayed = true; }");
+        ILocator text = page.GetByTestId("insights-run-text");
+        ILocator start = page.GetByTestId("insights-run-start");
+        await Expect(text).ToHaveTextAsync("Worked out on 3 October");
+
+        await start.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(text).ToHaveTextAsync("Working it out…");
+        await Expect(start).ToBeDisabledAsync();
+        await Expect(start).ToBeFocusedAsync();
+        (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).ShouldBe(width);
+
+        await page.Locator("#insights-panel-tab-well").ClickAsync();
+        await Expect(page.Locator("[data-testid='mnl-story-panel-open'] h3")).ToHaveTextAsync("Fuel is better than plan");
+        await Expect(page.GetByTestId("insights-inflation")).ToHaveCountAsync(0);
+        gate.SetResult(null);
+
+        LocatorAssertionsToHaveTextOptions patient = new() { Timeout = 15_000 };
+        await Expect(text).ToHaveTextAsync("Worked out today at 12:00", patient);
+        await Expect(page.GetByTestId("insights-inflation")).ToContainTextAsync("Costs aren't compared with inflation");
+        await Expect(page.Locator("[data-testid='mnl-story-panel-open'] h3")).ToHaveTextAsync("Fuel is better than plan");
+        await Expect(start).ToBeEnabledAsync();
+        await page.UrlMatchesAsync("/insights\\?year=2028&tab=well$");
+        (await page.EvaluateAsync<bool>("() => window.stayed === true")).ShouldBeTrue();
         app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }

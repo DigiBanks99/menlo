@@ -249,6 +249,10 @@ public class AgentFrameworkBudgetAnalyser : IBudgetImpactAnalyser
 | **Planning Optimization** | Schedule conflict detection, meal planning | Qwen3.5-4B         | Family preference learning      |
 | **Predictive Insights**   | Budget variance, maintenance scheduling    | Qwen3.5-4B         | Time-series pattern recognition |
 
+### Work at Night
+
+The budget agent and Insights run in the API's own process, one after the other, so that they never compete for the model. `BudgetAgentWorker` starts the agent at 02:00 and the run of Insights once the agent's has ended. See [The nightly run and Check now](budget-domain.md#the-nightly-run-and-check-now) and [When Insights is worked out](budget-domain.md#when-insights-is-worked-out).
+
 ### AI Architecture Constraints
 
 **CONSTRAINT AI-001**: All AI models must run locally via llama.cpp (no external API calls)

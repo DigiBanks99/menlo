@@ -1,7 +1,7 @@
 @using Menlo.Api.Ui.Statements
 @* How a year is going or went against its plan, and why, from what was recorded in the months the statements cover. *@
 <AppPage Page="Page" Title="Insights">
-    <div id="@InsightsRegion.Id" class="insights" data-testid="insights-page">
+    <div id="@InsightsRegion.Id" class="insights" data-testid="insights-page" @attributes="InsightsRegion.Reload">
         <header class="insights__header">
             <div>
                 @if (Model.Year is { } months)
@@ -9,6 +9,10 @@
                     <MnlEyebrow Tone="MnlTextTone.Subtle" data-testid="insights-months">@months.Months</MnlEyebrow>
                 }
                 <MnlHeading Level="1" Size="MnlTextSize.Xxxl">Insights</MnlHeading>
+                @if (Model.Run is { } run)
+                {
+                    <InsightsRunRegion Model="run" />
+                }
             </div>
             @if (Model.Years is { IsPicker: false } few)
             {

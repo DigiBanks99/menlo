@@ -92,6 +92,9 @@ internal static class UiEvents
 
     /// <summary>A statement's rows changed as a whole: the statement's page reloads its review.</summary>
     public const string StatementChanged = "statement-changed";
+
+    /// <summary>A run of Insights ended: the Insights page reloads what it shows.</summary>
+    public const string InsightsWorkedOut = "insights-worked-out";
 }
 
 /// <summary>

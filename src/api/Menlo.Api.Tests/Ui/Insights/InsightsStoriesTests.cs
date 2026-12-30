@@ -61,6 +61,7 @@ public sealed class InsightsStoriesTests
     {
         HistoryYear year = new(2028, [], [], MemberActuals.From([]));
         HouseholdHistory history = new(new DateOnly(2028, 10, 1), [year], new StatementCoverage([]));
-        return InsightsStories.Of(history, new YearStories(year, [], [], [], inflation), new InsightsQuery(2028));
+        YearVerdict verdict = new(2028, false, [], 0m, 0m, VarianceBand.OnPlan, [], null);
+        return InsightsStories.Of(history, new YearStories(year, new YearResult(verdict, [], inflation), [], []), new InsightsQuery(2028));
     }
 }

@@ -1,3 +1,4 @@
+using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Insights;
 using System.Globalization;
 
@@ -111,6 +112,20 @@ internal static class InsightsRegion
         ["hx-target"] = $"#{StoriesId}",
         ["hx-swap"] = "outerHTML",
         ["hx-sync"] = $"{Selector}:replace"
+    };
+
+    /// <summary>
+    /// What loads the region again when a run ended, at the address the page has by then. It waits for what the member is
+    /// doing, since an answer that replaced the link they pressed would lose the press.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> Reload { get; } = new Dictionary<string, object>
+    {
+        ["hx-get"] = string.Empty,
+        ["hx-trigger"] = $"{UiEvents.InsightsWorkedOut} from:body",
+        ["hx-target"] = "this",
+        ["hx-select"] = Selector,
+        ["hx-swap"] = "outerHTML",
+        ["hx-sync"] = "this:queue last"
     };
 
     /// <summary>The attributes of a link in the year picker.</summary>

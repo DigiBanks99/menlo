@@ -58,6 +58,7 @@ Each kind is one small function in `HomeTasks.cs` that turns what a handler read
 `/insights` says how a year is going or went, and why, and `/insights?year={year}` shows that year. It opens this year when it has a covered month, and otherwise the latest year that has one, also for an address with a year that can't be chosen. Whoever may view the budget may open it. It is `InsightsPage` in `src/api/Menlo.Api/Ui/Insights`, and everything is in one region, `#insights-region`.
 
 - **Header.** The months it is based on, such as "January to September", and the choice of year. Each year with a covered month has a dot in its judgement's colour, with the judgement in words. Up to four years are side by side (`MnlSegmented`), and more are in an `MnlPicker`. A choice swaps the region and replaces the address, so a reload keeps it.
+- **When it was worked out.** Under the title, such as "Worked out today at 02:14" or "Worked out on 3 October. The last try didn't finish.", with the button **Work it out again**. While a run is going it says "Working it out…" and the button is off. The rest of the page can still be used, and shows the new result when the run is done.
 - **Waiting months.** Months with payments that aren't covered don't count. A sentence names them with the accounts whose statements are missing or still have to be finished.
 - **Banner.** The conclusion, such as "You kept R 21 871 less than planned", in the judgement's colour. Under it are the judgement in words, the three largest reasons and, for this year, where the year ends at the pace of the last three covered months.
 - **Figures.** Recorded Net, Planned Net and the four largest effects.
@@ -78,12 +79,16 @@ Each kind is one small function in `HomeTasks.cs` that turns what a handler read
 | --- | --- |
 | `POST /insights/{year}/put-away` with `key` | Puts the story away |
 | `POST /insights/{year}/bring-back` with `key` | Brings it back |
+| `POST /insights/{year}/runs` | Works the year out again in the background, or joins the run that is going. It answers at once with `#insights-run`, or redirects to the year without htmx |
+| `GET /insights/runs/latest?year={year}` | Answers 204 while a run is going, and then with `#insights-run` and the event `insights-worked-out` |
 
-Both take the `tab`, `item` and `all` of the page and answer with `#insights-stories`, or redirect to the page without htmx. Sending either twice changes nothing more. A key that isn't one of the year's stories changes nothing, and a toast says that it has changed.
+While a run is going, `#insights-run` asks the last address every 5 seconds. `#insights-region` listens for the event and loads the page's own address again.
+
+The first two take the `tab`, `item` and `all` of the page and answer with `#insights-stories`, or redirect to the page without htmx. Sending either of them twice changes nothing more. A key that isn't one of the year's stories changes nothing, and a toast says that it has changed.
 
 The links in the panel swap only `#insights-stories` and replace the address. Choosing another year starts at its first tab again.
 
-With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. `InsightFinder` finds the stories and writes their sentences, `InsightsReader` reads what was put away and the open suggestions, and `InsightsStories` puts them in the panel. `LineOverYears` follows one line. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
+With no covered month it shows a message and a link to the statements. The banner, the years' dots and the stories are from the result that the last run kept. A year with no kept result is worked out while the page opens, by `YearVerdict` and `InsightFinder`. `InsightsReader` reads both, with what was put away and the open suggestions, which are always current, as the months that wait for a statement are. `InsightsStories` puts the stories in the panel. `LineOverYears` follows one line, and is always worked out while its page opens. See [When Insights is worked out](../explanations/budget-domain.md#when-insights-is-worked-out), [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
 
 ### A line over the years
 

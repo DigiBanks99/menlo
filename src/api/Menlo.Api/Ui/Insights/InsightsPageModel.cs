@@ -14,7 +14,8 @@ namespace Menlo.Api.Ui.Insights;
 /// <param name="Year">The chosen year, or <see langword="null"/> while no month is covered.</param>
 /// <param name="Years">Chooses the year, or <see langword="null"/> while no month is covered.</param>
 /// <param name="Stories">The year's stories, or <see langword="null"/> while no month is covered.</param>
-public sealed record InsightsPageModel(InsightsYearModel? Year, InsightsYears? Years, InsightsStories? Stories)
+/// <param name="Run">When the year was worked out, or <see langword="null"/> while no month is covered.</param>
+public sealed record InsightsPageModel(InsightsYearModel? Year, InsightsYears? Years, InsightsStories? Stories, InsightsRunModel? Run)
 {
     /// <summary>
     /// The year to show: the chosen one, or this year, or else the latest year with a covered month.
@@ -34,29 +35,29 @@ public sealed record InsightsPageModel(InsightsYearModel? Year, InsightsYears? Y
     /// Insights for a year.
     /// </summary>
     /// <param name="history">The household's history.</param>
-    /// <param name="stories">What stands out in the year to show, or <see langword="null"/> while no month is covered.</param>
+    /// <param name="shown">The year to show, or <see langword="null"/> while no month is covered.</param>
     /// <param name="members">The members, who name the accounts a month waits for.</param>
     /// <param name="query">The page's state.</param>
     /// <param name="picked">Whether the year was just chosen in the picker.</param>
     public static InsightsPageModel Of(
         HouseholdHistory history,
-        YearStories? stories,
+        ShownYear? shown,
         IReadOnlyList<MemberDto> members,
         InsightsQuery query,
         bool picked)
     {
-        if (stories is null)
+        if (shown is null)
         {
-            return new InsightsPageModel(null, null, null);
+            return new InsightsPageModel(null, null, null, null);
         }
 
-        List<YearVerdict> verdicts = [.. history.CoveredYears.Select(year => YearVerdict.Of(history, year))];
-        YearVerdict verdict = verdicts.Single(verdict => verdict.Year == stories.Year.Year);
+        YearStories stories = shown.Stories;
 
         return new InsightsPageModel(
-            InsightsYearModel.Of(verdict, [.. history.Waiting(stories.Year).SelectMany(waiting => InsightsPresentation.Waiting(waiting, members))]),
-            InsightsYears.Of(verdicts, stories.Year.Year, picked),
-            InsightsStories.Of(history, stories, query));
+            InsightsYearModel.Of(stories.Result.Verdict, [.. history.Waiting(stories.Year).SelectMany(waiting => InsightsPresentation.Waiting(waiting, members))]),
+            InsightsYears.Of(shown.Verdicts, stories.Year.Year, picked),
+            InsightsStories.Of(history, stories, query),
+            shown.Run);
     }
 }
 
