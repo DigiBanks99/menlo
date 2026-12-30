@@ -1,0 +1,42 @@
+@inherits MnlComponent
+@*
+    Where a panel that shows one thing at a time is: a mark for each, the open one wider, and "2 of 5". Each mark is a link.
+    Use it at the top of what is open, and MnlStepList beside it on a wide screen.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-step-marks")">
+    <nav class="mnl-step-marks__links" aria-label="@Label" data-testid="@($"{TestId}-marks")">
+        @foreach ((int index, MnlStep step) in Steps.Index())
+        {
+            <a @attributes="LinkAttributes?.Invoke(step.Href)" id="@($"{Id}-{index + 1}")" class="mnl-step-marks__mark" href="@step.Href"
+               data-tone="@Css.Token(step.Tone)" aria-label="@($"{index + 1}: {step.Title}")"
+               aria-current="@(index + 1 == Current ? "true" : null)"></a>
+        }
+    </nav>
+    <span class="mnl-step-marks__count" data-testid="@($"{TestId}-count")">@Current of @Steps.Count</span>
+</div>
+
+@code {
+    /// <summary>What the id of each link starts with. It must be unique in the page and stay the same between swaps.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>What the links are for, such as "Tasks".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The things, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlStep> Steps { get; set; } = [];
+
+    /// <summary>The position of the open one, from 1.</summary>
+    [Parameter, EditorRequired]
+    public int Current { get; set; }
+
+    /// <summary>What the test ids of the marks and the count start with.</summary>
+    [Parameter]
+    public string TestId { get; set; } = "mnl-step";
+
+    /// <summary>Extra attributes for each link, given its address, such as <c>hx-*</c> to swap a region.</summary>
+    [Parameter]
+    public Func<string, IReadOnlyDictionary<string, object>>? LinkAttributes { get; set; }
+}

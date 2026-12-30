@@ -12,6 +12,7 @@ using Menlo.Lib.Common;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.GlobalVariables;
+using Menlo.Lib.Insights;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,6 +69,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IGlobalVariableContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<IGlobalVariables, GlobalVariableStore>();
         builder.Services.AddScoped<HouseholdHistoryQuery>();
+        builder.Services.AddScoped<IInflationRates, InflationRates>();
         builder.Services.AddScoped<UserProvisioningService>();
         builder.Services.AddScoped<IUserProvisioningService>(sp => sp.GetRequiredService<UserProvisioningService>());
         builder.Services.AddSingleton<UserProfileUpdates>();

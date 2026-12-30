@@ -597,6 +597,28 @@ How a year went against its plan, on [Insights](../reference/app-shell.md#insigh
 - **The effects** are what makes the difference, the largest first, and they add up to it. Each is a line, except that a category with unsorted payments is listed once in the place of its lines. The reasons are the effects in the direction of the difference, or every effect when the year is on plan.
 - **The pace** says how far from plan this year ends. It takes the year's difference so far, and for every month of the year that isn't in the figures the average difference of the last three covered months. A year that is over, one with fewer than three covered months and one with every month covered have no pace.
 
+### What stands out in a year
+
+From [Spec: Insights on price rises and what goes well](https://github.com/DigiBanks99/menlo/issues/1198). `InsightFinder.Find(history, inflation, year)` (`Menlo.Lib.Insights`) finds the **stories** of a year, on each read, from what was recorded up to the end of it. A story holds a **finding**: a kind, a line, its effect in rand, the member behind it and the figures its sentences use. The numbers in the rules are constants in `InsightRules`.
+
+| Kind | A fixed cost | A variable cost |
+| --- | --- | --- |
+| **Jump** | It changed by more than the on-plan band (5% or R50) and stayed within that band of the new amount for 3 months | |
+| **Climbing** | Its last two changes were both up and in the last 24 covered months, the last one in this year | Of the 36 pairs that its last 9 months make, at least 28 go up |
+| **Above inflation** | The last month that has the same month last year rose by more than inflation | Over at least 6 months that have the same month last year, two of every three are higher and the average rose by more than inflation |
+| **Going well** | On plan or better over at least 3 months | The same |
+
+- **Which months count.** A month counts when it is covered and the line's category has no unsorted payments in it, from the first month in which the line has something planned or recorded. A month with nothing recorded is R0 for a variable cost and is left out for a fixed one.
+- **One line, one finding.** A jump goes before climbing, and climbing before above inflation. A line that is going well is any line for which none of those is found. Event and provision lines and income are only looked at for going well.
+- **A line through the years** is followed by the line it was copied from, so a new name changes nothing.
+- **No season is a climb.** When the last 3 months aren't above the same ones last year, a variable cost isn't climbing. Without those months, a line with a seasonal variation isn't either.
+- **A jump belongs to the year** in which it had stayed for 3 months.
+- **The effect** of climbing and above inflation is what was recorded in the year less the same months last year. Without last year it is the last 3 of the 9 months less the first 3, for each month of the year. The effect of a jump is the new amount less the old one, for each month of the year since. A line that didn't cost more this way is no rise. The effect of going well is how much better than plan the line is.
+- **The tab.** An effect of at least 0.5% of the income recorded in the year's covered months is worth thinking about, and a smaller one is to keep an eye on.
+- **The member behind a rise** is the one whose payments make up more than half of it. Nobody is named when it is shared, or when another member's payments fell by more than half of it.
+- **Known causes.** The sentences name a yearly change of the line, or a realized trigger that raised it.
+- **Inflation** comes from `IInflationRates`, for the last day of the year's last covered month: the [inflation rate](../reference/global-variables.md) that counts then. With none, nothing is above inflation.
+
 ### What needs the household
 
 From [Spec: Budget tasks on Home](https://github.com/DigiBanks99/menlo/issues/1177). `BudgetAttention.Of(budget, actuals, currentMonth)` (`Menlo.Lib.Home`) finds what in this year's budget the household should look at. Only the stored plan is read, and nothing is stored.

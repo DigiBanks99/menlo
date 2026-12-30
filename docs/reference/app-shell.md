@@ -61,8 +61,18 @@ Each kind is one small function in `HomeTasks.cs` that turns what a handler read
 - **Waiting months.** Months with payments that aren't covered don't count. A sentence names them with the accounts whose statements are missing or still have to be finished.
 - **Banner.** The conclusion, such as "You kept R 21 871 less than planned", in the judgement's colour. Under it are the judgement in words, the three largest reasons and, for this year, where the year ends at the pace of the last three covered months.
 - **Figures.** Recorded Net, Planned Net and the four largest effects.
+- **Stories.** `MnlStoryPanel` with what stands out in the year, in three tabs: "Worth thinking about", "Keep an eye on it" and "Going well". The first ten of a tab are shown one at a time, the largest effect first, and See all lists every one. A line under the panel says so when the year is compared with inflation of an earlier year, or when Menlo has no figure for inflation, with a link to [Settings](global-variables.md#in-settings).
 
-With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) for the rules.
+| Parameter | Value |
+| --- | --- |
+| `year` | The year |
+| `tab` | `thinking`, `watching` or `well`. Without it, or with another value, the first tab that has something opens |
+| `item` | The position of the open story, from 1 |
+| `all` | `true` lists every story of the tab |
+
+The links in the panel swap only `#insights-stories` and replace the address. Choosing another year starts at its first tab again.
+
+With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. `InsightFinder` finds the stories and writes their sentences, and `InsightsStories` puts them in the panel. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
 
 ## Settings
 

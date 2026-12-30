@@ -1,0 +1,39 @@
+@inherits MnlComponent
+@*
+    The names of everything a panel shows one at a time, to go to one directly. Put it beside what is open on a wide
+    screen. On a narrow one the panel's own See all does its job.
+*@
+<ol @attributes="Attributes" class="@RootClass("mnl-step-list")" role="list" aria-label="@Label">
+    @foreach ((int index, MnlStep step) in Steps.Index())
+    {
+        <li>
+            <a @attributes="LinkAttributes?.Invoke(step.Href)" id="@($"{Id}-{index + 1}")" class="mnl-step-list__link" href="@step.Href"
+               aria-current="@(index + 1 == Current ? "true" : null)">
+                <MnlIconChip Icon="step.Icon" Tone="step.Tone" />
+                <span class="mnl-step-list__name">@step.Title</span>
+            </a>
+        </li>
+    }
+</ol>
+
+@code {
+    /// <summary>What the id of each link starts with. It must be unique in the page and stay the same between swaps.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>What the list is, such as "All tasks".</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>The things, in order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlStep> Steps { get; set; } = [];
+
+    /// <summary>The position of the open one, from 1.</summary>
+    [Parameter, EditorRequired]
+    public int Current { get; set; }
+
+    /// <summary>Extra attributes for each link, given its address, such as <c>hx-*</c> to swap a region.</summary>
+    [Parameter]
+    public Func<string, IReadOnlyDictionary<string, object>>? LinkAttributes { get; set; }
+}

@@ -59,7 +59,7 @@ This split is what makes the UI testable at three speeds. A view model builder i
 
 ## Where the page's state lives
 
-A page's state is in its URL. The year that Insights shows is a query-string parameter (`year`). So:
+A page's state is in its URL. The year, tab and story that Insights shows are query-string parameters (`year`, `tab`, `item`). So:
 
 - A reload, the back button and a shared link show the same thing.
 - The server needs no session state for the UI.

@@ -1,3 +1,4 @@
+@using Menlo.Api.Ui.Settings
 @using Menlo.Api.Ui.Statements
 @* How a year is going or went against its plan, and why, from what was recorded in the months the statements cover. *@
 <AppPage Page="Page" Title="Insights">
@@ -72,6 +73,35 @@
                     </NetCards>
                 </ChildContent>
             </MnlPageHeader>
+
+            @if (Model.Stories is { } stories)
+            {
+                <div id="@InsightsRegion.StoriesId" class="insights__stories">
+                    <MnlStoryPanel Id="insights-panel"
+                                   Label="What stands out"
+                                   Tabs="stories.Tabs"
+                                   Open="stories.Open"
+                                   Stories="stories.Shown"
+                                   Current="stories.Query.Item"
+                                   ShowAll="stories.Query.All"
+                                   StoryHref="@(position => (stories.Query with { Item = position, All = false }).Url())"
+                                   AllHref="@((stories.Query with { Item = 1, All = true }).Url())"
+                                   LinkAttributes="InsightsRegion.GoTo"
+                                   EmptyTitle="@stories.EmptyTitle"
+                                   EmptyMessage="@stories.EmptyMessage"
+                                   data-testid="insights-panel" />
+                    @if (stories.Inflation is not null)
+                    {
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="insights-inflation">
+                            @stories.Inflation
+                            @if (stories.NeedsInflation)
+                            {
+                                <a href="@SettingsSections.GlobalVariables">Add it in Settings</a>
+                            }
+                        </MnlText>
+                    }
+                </div>
+            }
         }
         else
         {

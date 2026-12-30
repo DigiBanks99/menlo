@@ -118,85 +118,9 @@
   gap: var(--mnl-space-2);
 }
 
-.mnl-task-panel__progress {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--mnl-space-3);
-}
-
-.mnl-task-panel__marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--mnl-space-2);
-  min-width: 0;
-}
-
-/* The mark is slim, and the link around it is tall enough to hit */
-.mnl-task-panel__mark {
-  --mnl-mark: var(--mnl-subtext);
-
-  display: grid;
-  align-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--mnl-radius-sm);
-}
-
-.mnl-task-panel__mark::before {
-  height: 0.6rem;
-  border-radius: var(--mnl-radius-full);
-  background-color: var(--mnl-mark);
-  opacity: 0.45;
-  content: '';
-}
-
-.mnl-task-panel__mark[data-tone='warning'] { --mnl-mark: var(--mnl-warning); }
-.mnl-task-panel__mark[data-tone='error'] { --mnl-mark: var(--mnl-error); }
-
-.mnl-task-panel__mark[aria-current] {
-  width: 3rem;
-}
-
-.mnl-task-panel__mark[aria-current]::before {
-  opacity: 1;
-}
-
-.mnl-task-panel__count {
-  font-size: var(--mnl-text-sm);
-  line-height: 1.5rem;
-  white-space: nowrap;
-  color: var(--mnl-quiet);
-}
-
 /* On a narrow screen See all does this list's job */
 .mnl-task-panel__queue {
   display: none;
-}
-
-.mnl-task-panel__link {
-  display: flex;
-  align-items: center;
-  gap: var(--mnl-space-3);
-  padding: var(--mnl-space-2);
-  border-radius: var(--mnl-radius-md);
-  font-size: var(--mnl-text-sm);
-  text-decoration: none;
-  color: var(--mnl-text);
-}
-
-.mnl-task-panel__link:hover {
-  background-color: var(--mnl-surface-alt);
-}
-
-.mnl-task-panel__link[aria-current] {
-  background-color: var(--mnl-accent-soft);
-  font-weight: var(--mnl-weight-semibold);
-}
-
-.mnl-task-panel__name {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 39.99rem) {
@@ -218,7 +142,6 @@
 
   .mnl-task-panel__queue {
     display: block;
-    padding: var(--mnl-space-2);
     border-inline-start: 1px solid var(--mnl-border-subtle);
   }
 }

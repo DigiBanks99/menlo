@@ -1,0 +1,180 @@
+namespace Menlo.Ui.Tests.Components;
+
+public sealed class StoryPanelTests
+{
+    private const string Tabs = "[data-testid=mnl-story-panel-tabs] a";
+    private const string Empty = "[data-testid=mnl-story-panel-empty]";
+    private const string Open = "[data-testid=mnl-story-panel-open]";
+    private const string Next = "[data-testid=mnl-story-panel-next]";
+    private const string Switch = "[data-testid=mnl-story-panel-switch]";
+    private const string Queue = "[data-testid=mnl-story-panel-queue]";
+    private const string Marks = "[data-testid=mnl-story-panel-marks]";
+    private const string Row = "[data-testid=mnl-story-panel-row]";
+
+    private static readonly MnlStory Bread = new(MnlIconName.TrendingUp, "Bread keeps going up", "It went from R 20 to R 25.")
+    {
+        Effect = new MnlFigure("so far this year", "R 45"),
+        Parts = [new MnlStoryPart("Inflation", "R 1 a month", 25), new MnlStoryPart("The rest", "R 4 a month", 100)],
+        Meaning = "Most of it is flour.",
+        Options = [new MnlFigure("Baking it", "saves about R 60 a year"), new MnlFigure("Planning for it", string.Empty)]
+    };
+
+    [Test]
+    public async Task GivenNoStories_WhenTheTabIsOpen()
+    {
+        IDocument document = await RenderAsync([]);
+
+        ItShouldSayWhy();
+        ItShouldStillOfferTheTabs();
+
+        void ItShouldSayWhy()
+        {
+            document.Find(Empty).TextContent.ShouldContain("Nothing yet");
+            document.Find(Empty).TextContent.ShouldContain("It needs more months.");
+            document.QuerySelector(Open).ShouldBeNull();
+            document.QuerySelector(Switch).ShouldBeNull();
+        }
+
+        void ItShouldStillOfferTheTabs() => document.QuerySelectorAll(Tabs).Length.ShouldBe(2);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task GivenOneStory_WhenTheTabIsOpen(bool showAll)
+    {
+        IDocument document = await RenderAsync([Bread], showAll: showAll);
+
+        ItShouldTellTheWholeStory();
+        ItShouldOfferNoOtherStory();
+        ItShouldMarkTheOpenTab();
+
+        void ItShouldTellTheWholeStory()
+        {
+            IElement open = document.Find(Open);
+            open.Find("h3").TextContent.ShouldBe("Bread keeps going up");
+            open.TextContent.ShouldContain("It went from R 20 to R 25.");
+            document.Find("[data-testid=mnl-story-panel-effect]").TextContent.ShouldContain("R 45");
+            document.Find("[data-testid=mnl-story-panel-effect]").TextContent.ShouldContain("so far this year");
+            document.QuerySelectorAll("[data-testid=mnl-story-panel-parts] progress").Select(bar => bar.GetAttribute("value")).ShouldBe(["25", "100"]);
+            document.Find("[data-testid=mnl-story-panel-parts]").TextContent.ShouldContain("R 4 a month");
+            document.Find("[data-testid=mnl-story-panel-meaning]").TextContent.ShouldContain("Most of it is flour.");
+            document.Find("[data-testid=mnl-story-panel-options]").TextContent.ShouldContain("saves about R 60 a year");
+        }
+
+        void ItShouldOfferNoOtherStory()
+        {
+            document.QuerySelector(Next).ShouldBeNull();
+            document.QuerySelector(Switch).ShouldBeNull();
+            document.QuerySelector(Queue).ShouldBeNull();
+            document.QuerySelector(Marks).ShouldBeNull();
+        }
+
+        void ItShouldMarkTheOpenTab()
+        {
+            document.QuerySelectorAll(Tabs).Select(tab => tab.GetAttribute("aria-current")).ShouldBe(["true", null]);
+            document.Find("section").GetAttribute("data-tone").ShouldBe("warning");
+            document.Find("h2").TextContent.ShouldBe("Worth a look");
+            document.Find("section").GetAttribute("aria-labelledby").ShouldBe(document.Find("h2").Id);
+        }
+    }
+
+    [Test]
+    public async Task GivenAStoryWithOnlyASentence_WhenItIsOpen()
+    {
+        IDocument document = await RenderAsync([new MnlStory(MnlIconName.CircleCheck, "Milk is on plan", "You paid what you planned.")]);
+
+        ItShouldLeaveOutTheRest();
+
+        void ItShouldLeaveOutTheRest()
+        {
+            foreach (string part in new[] { "effect", "parts", "meaning", "options" })
+            {
+                document.QuerySelector($"[data-testid=mnl-story-panel-{part}]").ShouldBeNull(part);
+            }
+        }
+    }
+
+    [Test]
+    [Arguments(0, "Story 1", "1 of 10", "Next", "/list?story=2")]
+    [Arguments(1, "Story 1", "1 of 10", "Next", "/list?story=2")]
+    [Arguments(9, "Story 9", "9 of 10", "Next", "/list?story=10")]
+    [Arguments(10, "Story 10", "10 of 10", "Start again", "/list?story=1")]
+    [Arguments(12, "Story 10", "10 of 10", "Start again", "/list?story=1")]
+    public async Task GivenTwelveStories_WhenOneIsShownAtATime(int current, string title, string count, string next, string href)
+    {
+        IDocument document = await RenderAsync(Twelve(), current);
+
+        ItShouldGoThroughTheFirstTen();
+        ItShouldOfferAllOfThem();
+        ItShouldGiveEveryLinkItsAttributesAndAnIdOfItsOwn();
+
+        void ItShouldGoThroughTheFirstTen()
+        {
+            document.Find($"{Open} h3").TextContent.ShouldBe(title);
+            document.Find("[data-testid=mnl-story-panel-count]").TextContent.ShouldBe(count);
+            document.Find(Next).TextContent.Trim().ShouldBe(next);
+            document.Find(Next).GetAttribute("href").ShouldBe(href);
+            document.QuerySelectorAll($"{Queue} a").Length.ShouldBe(10);
+        }
+
+        void ItShouldOfferAllOfThem()
+        {
+            document.Find(Switch).TextContent.Trim().ShouldBe("See all 12");
+            document.Find(Switch).GetAttribute("href").ShouldBe("/list?all=true");
+        }
+
+        void ItShouldGiveEveryLinkItsAttributesAndAnIdOfItsOwn()
+        {
+            IElement[] links = [.. document.QuerySelectorAll("a")];
+            links.ShouldAllBe(link => link.GetAttribute("hx-get") == link.GetAttribute("href"));
+            links.Select(link => link.Id).ShouldAllBe(id => !string.IsNullOrEmpty(id));
+            links.Select(link => link.Id).ShouldBeUnique();
+        }
+    }
+
+    [Test]
+    public async Task GivenTwelveStories_WhenAllAreShown()
+    {
+        IDocument document = await RenderAsync(Twelve(), current: 3, showAll: true);
+
+        ItShouldListEveryOne();
+        ItShouldOfferTheWayBack();
+
+        void ItShouldListEveryOne()
+        {
+            document.QuerySelectorAll(Row).Length.ShouldBe(12);
+            document.Find("[data-testid=mnl-story-panel-all]").TextContent.ShouldBe("All 12");
+            document.QuerySelector(Open).ShouldBeNull();
+        }
+
+        void ItShouldOfferTheWayBack()
+        {
+            document.Find(Switch).TextContent.Trim().ShouldBe("One at a time");
+            document.Find(Switch).GetAttribute("href").ShouldBe("/list?story=3");
+        }
+    }
+
+    private static MnlStory[] Twelve() =>
+        [.. Enumerable.Range(1, 12).Select(number => new MnlStory(MnlIconName.Zap, $"Story {number}", "It went up."))];
+
+    private static async Task<IDocument> RenderAsync(MnlStory[] stories, int current = 1, bool showAll = false)
+    {
+        MnlStoryTab look = new("look", "Worth a look", stories.Length, MnlIconName.Lightbulb, MnlTone.Warning, "/list?tab=look");
+        return await Rendered.ComponentAsync<MnlStoryPanel>(new Dictionary<string, object?>
+        {
+            ["Id"] = "stories",
+            ["Label"] = "What stands out",
+            ["Tabs"] = new[] { look, new MnlStoryTab("fine", "Fine", 0, MnlIconName.Check, MnlTone.Success, "/list?tab=fine") },
+            ["Open"] = look,
+            ["Stories"] = stories,
+            ["Current"] = current,
+            ["ShowAll"] = showAll,
+            ["StoryHref"] = (Func<int, string>)(position => $"/list?story={position}"),
+            ["AllHref"] = "/list?all=true",
+            ["LinkAttributes"] = (Func<string, IReadOnlyDictionary<string, object>>)(url => new Dictionary<string, object> { ["hx-get"] = url }),
+            ["EmptyTitle"] = "Nothing yet",
+            ["EmptyMessage"] = "It needs more months."
+        });
+    }
+}

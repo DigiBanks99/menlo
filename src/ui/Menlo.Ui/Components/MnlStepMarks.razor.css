@@ -1,0 +1,53 @@
+.mnl-step-marks {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--mnl-space-3);
+}
+
+.mnl-step-marks__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mnl-space-2);
+  min-width: 0;
+}
+
+/* The mark is slim, and the link around it is tall enough to hit */
+.mnl-step-marks__mark {
+  --mnl-mark: var(--mnl-subtext);
+
+  display: grid;
+  align-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--mnl-radius-sm);
+}
+
+.mnl-step-marks__mark::before {
+  height: 0.6rem;
+  border-radius: var(--mnl-radius-full);
+  background-color: var(--mnl-mark);
+  opacity: 0.45;
+  content: '';
+}
+
+.mnl-step-marks__mark[data-tone='success'] { --mnl-mark: var(--mnl-success); }
+.mnl-step-marks__mark[data-tone='info'] { --mnl-mark: var(--mnl-info); }
+.mnl-step-marks__mark[data-tone='warning'] { --mnl-mark: var(--mnl-warning); }
+.mnl-step-marks__mark[data-tone='error'] { --mnl-mark: var(--mnl-error); }
+
+.mnl-step-marks__mark[aria-current] {
+  width: 3rem;
+}
+
+.mnl-step-marks__mark[aria-current]::before {
+  opacity: 1;
+}
+
+/* A panel on a tint sets a quiet colour that stays readable there */
+.mnl-step-marks__count {
+  font-size: var(--mnl-text-sm);
+  line-height: 1.5rem;
+  white-space: nowrap;
+  color: var(--mnl-quiet, var(--mnl-subtext));
+}

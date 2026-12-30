@@ -1,3 +1,4 @@
+using Menlo.Lib.Insights;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Insights;
@@ -6,17 +7,61 @@ namespace Menlo.Api.Ui.Insights;
 /// The state in the address of Insights.
 /// </summary>
 /// <param name="Year">The chosen year, or <see langword="null"/> for the one Insights opens on.</param>
-public sealed record InsightsQuery(int? Year = null)
+/// <param name="Tab">The chosen tab, or <see langword="null"/> for the first one that has something.</param>
+/// <param name="Item">The position of the open story, from 1.</param>
+/// <param name="All">Whether every story of the tab is listed.</param>
+public sealed record InsightsQuery(int? Year = null, StoryTab? Tab = null, int Item = 1, bool All = false)
 {
     /// <summary>The page's path.</summary>
     public const string Path = "/insights";
 
-    /// <summary>Reads the address. Anything that isn't a number is no choice.</summary>
-    public static InsightsQuery From(HttpRequest request) => new(
-        int.TryParse(request.Query["year"], NumberStyles.None, CultureInfo.InvariantCulture, out int year) ? year : null);
+    private static readonly IReadOnlyDictionary<StoryTab, string> Tabs = new Dictionary<StoryTab, string>
+    {
+        [StoryTab.WorthThinkingAbout] = "thinking",
+        [StoryTab.KeepAnEyeOnIt] = "watching",
+        [StoryTab.GoingWell] = "well"
+    };
 
-    /// <summary>The page's address.</summary>
-    public string Url() => Year is { } year ? $"{Path}?year={year.ToString(CultureInfo.InvariantCulture)}" : Path;
+    /// <summary>Reads the address. Anything it doesn't know is no choice.</summary>
+    public static InsightsQuery From(HttpRequest request) => new(
+        Number(request.Query["year"]),
+        Tabs.Where(tab => tab.Value == request.Query["tab"]).Select(tab => (StoryTab?)tab.Key).SingleOrDefault(),
+        Number(request.Query["item"]) ?? 1,
+        request.Query["all"] == "true");
+
+    /// <summary>What a tab is called in the address.</summary>
+    /// <param name="tab">The tab.</param>
+    public static string KeyOf(StoryTab tab) => Tabs[tab];
+
+    /// <summary>The page's address. What is as the page opens is left out.</summary>
+    public string Url()
+    {
+        List<string> parts = [];
+        if (Year is { } year)
+        {
+            parts.Add($"year={year.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (Tab is { } tab)
+        {
+            parts.Add($"tab={KeyOf(tab)}");
+        }
+
+        if (Item > 1)
+        {
+            parts.Add($"item={Item.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        if (All)
+        {
+            parts.Add("all=true");
+        }
+
+        return parts.Count == 0 ? Path : $"{Path}?{string.Join('&', parts)}";
+    }
+
+    private static int? Number(string? text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? number : null;
 }
 
 /// <summary>
@@ -26,6 +71,9 @@ internal static class InsightsRegion
 {
     /// <summary>The id of the region's element.</summary>
     public const string Id = "insights-region";
+
+    /// <summary>The id of the element with the stories, which their links swap on its own.</summary>
+    public const string StoriesId = "insights-stories";
 
     private const string Selector = $"#{Id}";
 
@@ -40,6 +88,15 @@ internal static class InsightsRegion
         ["hx-swap"] = "outerHTML",
         ["hx-replace-url"] = "true",
         ["hx-sync"] = $"{Selector}:replace"
+    };
+
+    /// <summary>The attributes of a link within the stories.</summary>
+    /// <param name="url">The link's address.</param>
+    public static IReadOnlyDictionary<string, object> GoTo(string url) => new Dictionary<string, object>(Swap)
+    {
+        ["hx-get"] = url,
+        ["hx-target"] = $"#{StoriesId}",
+        ["hx-select"] = $"#{StoriesId}"
     };
 
     /// <summary>The attributes of a link in the year picker.</summary>

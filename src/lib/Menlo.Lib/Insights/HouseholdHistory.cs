@@ -1,6 +1,7 @@
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Statements;
 
 namespace Menlo.Lib.Insights;
@@ -19,8 +20,34 @@ public sealed record HistoryCategory(CategoryId Id, string Name);
 /// <param name="Name">Its name that year.</param>
 /// <param name="CategoryId">The lowest-level category it is in.</param>
 /// <param name="Direction">Whether it is income or an expense.</param>
+/// <param name="Type">Its type.</param>
 /// <param name="Planned">What it plans in each month, January first.</param>
-public sealed record HistoryLine(LineId Id, string Name, CategoryId CategoryId, LineDirection Direction, IReadOnlyList<decimal> Planned);
+public sealed record HistoryLine(
+    LineId Id,
+    string Name,
+    CategoryId CategoryId,
+    LineDirection Direction,
+    LineType Type,
+    IReadOnlyList<decimal> Planned)
+{
+    /// <summary>Gets the line of the year before that it was copied from, or <see langword="null"/> when it was new.</summary>
+    public LineId? CopiedFrom { get; init; }
+
+    /// <summary>Gets whether its plan has a seasonal variation.</summary>
+    public bool IsSeasonal { get; init; }
+
+    /// <summary>Gets the rises that its plan knows of, by month.</summary>
+    public IReadOnlyList<KnownRise> KnownRises { get; init; } = [];
+}
+
+/// <summary>
+/// A rise that a line's plan knows of: a yearly change, or what a trigger that has happened changed.
+/// </summary>
+/// <param name="Month">The month it starts in, from 1 to 12.</param>
+/// <param name="Percent">The percentage it goes up by, or <see langword="null"/> when it is an amount.</param>
+/// <param name="Amount">The amount it goes up by, or <see langword="null"/> when it is a percentage.</param>
+/// <param name="Trigger">The trigger's name, or <see langword="null"/> for a yearly change.</param>
+public sealed record KnownRise(int Month, decimal? Percent, decimal? Amount, string? Trigger = null);
 
 /// <summary>
 /// A budget year: its lines and what was recorded.
@@ -52,6 +79,11 @@ public sealed record WaitingMonths(IReadOnlyList<int> Months, IReadOnlyList<Unco
 public sealed record HouseholdHistory(DateOnly CurrentMonth, IReadOnlyList<HistoryYear> Years, StatementCoverage Coverage)
 {
     /// <summary>
+    /// Gets the names of the members.
+    /// </summary>
+    public IReadOnlyDictionary<UserId, string> Members { get; init; } = new Dictionary<UserId, string>();
+
+    /// <summary>
     /// Gets the years with a covered month, the oldest first.
     /// </summary>
     public IReadOnlyList<HistoryYear> CoveredYears => [.. Years.Where(year => CoveredMonths(year.Year).Count > 0)];
@@ -61,6 +93,12 @@ public sealed record HouseholdHistory(DateOnly CurrentMonth, IReadOnlyList<Histo
     /// </summary>
     /// <param name="year">The calendar year.</param>
     public IReadOnlyList<int> CoveredMonths(int year) => [.. MonthsOfYear.Where(month => Coverage.Covers(new DateOnly(year, month, 1)))];
+
+    /// <summary>
+    /// Gets the last day of the last covered month of a year.
+    /// </summary>
+    /// <param name="year">A calendar year with a covered month.</param>
+    public DateOnly LastCoveredDay(int year) => new DateOnly(year, CoveredMonths(year)[^1], 1).AddMonths(1).AddDays(-1);
 
     /// <summary>
     /// Gets the months of a year that have payments but aren't covered, together where the same accounts keep them

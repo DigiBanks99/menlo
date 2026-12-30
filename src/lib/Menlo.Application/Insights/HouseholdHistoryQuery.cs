@@ -1,6 +1,8 @@
+using Menlo.Application.Auth;
 using Menlo.Application.Budget;
 using Menlo.Application.Statements;
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Insights;
 using Menlo.Lib.Statements;
@@ -14,11 +16,12 @@ namespace Menlo.Application.Insights;
 /// </summary>
 /// <param name="budgets">The budget slice of the database.</param>
 /// <param name="statements">The statements slice of the database.</param>
+/// <param name="users">The members, by name.</param>
 /// <param name="timeProvider">Says what the current month is.</param>
-public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementContext statements, TimeProvider timeProvider)
+public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementContext statements, IUserContext users, TimeProvider timeProvider)
 {
     /// <summary>
-    /// Reads every year, in one query each for the budgets, the payments and the statements.
+    /// Reads every year. It takes a few queries, however many years there are.
     /// </summary>
     /// <param name="cancellationToken">A token to cancel the read.</param>
     public async Task<HouseholdHistory> ReadAsync(CancellationToken cancellationToken)
@@ -40,8 +43,17 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                         line.Name,
                         line.CategoryId,
                         line.Direction,
-                        Planned = line.PlannedAmounts.Select(planned => new { planned.Month, planned.Amount }).ToList()
+                        line.LineType,
+                        line.CopiedFromLineId,
+                        IsSeasonal = line.SeasonalVariations.Any(),
+                        Planned = line.PlannedAmounts.Select(planned => new { planned.Month, planned.Amount }).ToList(),
+                        YearlyChanges = line.YearlyChanges.Select(change => new { change.FromMonth, change.Percent, change.Amount }).ToList(),
+                        ConditionalChanges = line.ConditionalChanges.Select(change => new { change.TriggerId, change.Percent, change.Amount }).ToList()
                     })
+                    .ToList(),
+                Triggers = budget.Triggers
+                    .Where(trigger => trigger.State == TriggerState.Realized)
+                    .Select(trigger => new { trigger.Id, trigger.Name, trigger.ExpectedMonth })
                     .ToList()
             })
             .AsSplitQuery()
@@ -61,11 +73,30 @@ public sealed class HouseholdHistoryQuery(IBudgetContext budgets, IStatementCont
                             line.Name,
                             line.CategoryId,
                             line.Direction,
-                            Months(line.Planned.Select(planned => (planned.Month, planned.Amount.Amount)))))
+                            line.LineType,
+                            Months(line.Planned.Select(planned => (planned.Month, planned.Amount.Amount))))
+                        {
+                            CopiedFrom = line.CopiedFromLineId,
+                            IsSeasonal = line.IsSeasonal,
+                            KnownRises =
+                            [
+                                .. line.YearlyChanges
+                                    .Select(change => new KnownRise(change.FromMonth, change.Percent, change.Amount?.Amount))
+                                    .Concat(line.ConditionalChanges.Join(
+                                        year.Triggers,
+                                        change => change.TriggerId,
+                                        trigger => trigger.Id,
+                                        (change, trigger) => new KnownRise(trigger.ExpectedMonth, change.Percent, change.Amount?.Amount, trigger.Name)))
+                                    .Where(rise => (rise.Percent ?? rise.Amount) > 0m)
+                            ]
+                        })
                     ],
                     MemberActuals.From(splits[year.Id])))
             ],
-            await ReadCoverageAsync(cancellationToken));
+            await ReadCoverageAsync(cancellationToken))
+        {
+            Members = await users.Users.AsNoTracking().ToDictionaryAsync(user => user.Id, user => user.DisplayName, cancellationToken)
+        };
     }
 
     private async Task<ILookup<BudgetId, MemberSplit>> ReadSplitsAsync(CancellationToken cancellationToken)

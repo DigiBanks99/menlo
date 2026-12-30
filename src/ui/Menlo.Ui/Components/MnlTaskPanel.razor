@@ -49,18 +49,7 @@
             <div class="mnl-task-panel__open" data-tone="@Css.Token(open.Tone)" data-testid="mnl-task-panel-open">
                 @if (Tasks.Count > 1)
                 {
-                    <div class="mnl-task-panel__progress">
-                        <nav class="mnl-task-panel__marks" aria-label="Tasks" data-testid="mnl-task-panel-marks">
-                            @for (int i = 1; i <= Tasks.Count; i++)
-                            {
-                                string url = TaskHref(i);
-                                <a @attributes="LinkAttributes?.Invoke(url)" id="@($"{Id}-mark-{i}")" class="mnl-task-panel__mark" href="@url"
-                                   data-tone="@Css.Token(Tasks[i - 1].Tone)" aria-label="@($"{i}: {Tasks[i - 1].Title}")"
-                                   aria-current="@CurrentAt(i)"></a>
-                            }
-                        </nav>
-                        <span class="mnl-task-panel__count" data-testid="mnl-task-panel-count">@Position of @Tasks.Count</span>
-                    </div>
+                    <MnlStepMarks Id="@($"{Id}-mark")" Label="Tasks" Steps="Steps" Current="Position" TestId="mnl-task-panel" LinkAttributes="LinkAttributes" />
                 }
                 <div class="mnl-task-panel__about">
                     <span class="mnl-task-panel__level">@open.Level</span>
@@ -80,19 +69,10 @@
             </div>
             @if (Tasks.Count > 1)
             {
-                <ol class="mnl-task-panel__queue" role="list" aria-label="All tasks" data-testid="mnl-task-panel-queue">
-                    @for (int i = 1; i <= Tasks.Count; i++)
-                    {
-                        MnlTask queued = Tasks[i - 1];
-                        string url = TaskHref(i);
-                        <li>
-                            <a @attributes="LinkAttributes?.Invoke(url)" id="@($"{Id}-task-{i}")" class="mnl-task-panel__link" href="@url" aria-current="@CurrentAt(i)">
-                                <MnlIconChip Icon="queued.Icon" Tone="queued.Tone" />
-                                <span class="mnl-task-panel__name">@queued.Title</span>
-                            </a>
-                        </li>
-                    }
-                </ol>
+                <div class="mnl-task-panel__queue">
+                    <MnlStepList Id="@($"{Id}-task")" Label="All tasks" Steps="Steps" Current="Position" LinkAttributes="LinkAttributes"
+                                 data-testid="mnl-task-panel-queue" />
+                </div>
             }
         </div>
     }
@@ -149,5 +129,5 @@
 
     private int Position => Math.Clamp(Current, 1, Math.Max(1, Tasks.Count));
 
-    private string? CurrentAt(int position) => position == Position ? "true" : null;
+    private IReadOnlyList<MnlStep> Steps => [.. Tasks.Select((task, index) => new MnlStep(task.Title, task.Tone, task.Icon, TaskHref(index + 1)))];
 }
