@@ -13,16 +13,16 @@
             {
                 <input type="hidden" name="@GlobalVariableFormModel.VersionField" value="@version" />
             }
-            @if (Model.Salary is { } salary)
+            @if (Model.Input is SalaryIncreaseInput salary)
             {
-                <SalaryIncreaseRows Model="salary" Action="@Model.Action" />
+                <SalaryIncreaseRows Model="@SalaryIncreaseFields.For(salary, Model.Members, Model.Errors)" Action="@Model.Action" />
             }
-            else
+            else if (Model.Input is PercentageInput percentage)
             {
-                <MnlFormField Label="Percentage" For="@GlobalVariableFormModel.PercentField" Required="true" Hint="For example 10.25"
-                              Error="@Model.Errors.For(GlobalVariableFormModel.PercentField)">
-                    <MnlInput Name="@GlobalVariableFormModel.PercentField" Value="@Model.Percent" Required="true" autofocus="true"
-                              Invalid="@Model.Errors.Has(GlobalVariableFormModel.PercentField)"
+                <MnlFormField Label="Percentage" For="@PercentageInput.PercentField" Required="true" Hint="For example 10.25"
+                              Error="@Model.Errors.For(PercentageInput.PercentField)">
+                    <MnlInput Name="@PercentageInput.PercentField" Value="@percentage.Percent" Required="true" autofocus="true"
+                              Invalid="@Model.Errors.Has(PercentageInput.PercentField)"
                               inputmode="decimal" autocomplete="off" data-testid="global-variable-percent" />
                 </MnlFormField>
             }

@@ -8,27 +8,26 @@
         <legend class="salary-increase__name">@member.Name</legend>
         @foreach (SalaryIncreaseRow row in member.Rows)
         {
-            string? error = Model.ErrorOf(row);
             <div class="salary-increase__row" data-testid="salary-increase-row">
-                <input type="hidden" name="@GlobalVariableFormModel.MemberField" value="@member.Id" />
-                <MnlSelect Name="@GlobalVariableFormModel.MonthField" Id="@row.MonthId" Value="@row.Month" Options="SalaryIncreaseFields.Months"
-                           autofocus="@Model.TakesFocus(row)" aria-label="Month" data-testid="salary-increase-month" />
-                <MnlInput Name="@GlobalVariableFormModel.IncreaseField" Id="@row.Field" Value="@row.Percent" Invalid="@(error is not null)"
+                <input type="hidden" name="@row.Input.MemberField" value="@member.Id" />
+                <MnlSelect Name="@row.Input.MonthField" Id="@row.MonthId" Value="@row.Month" Options="SalaryIncreaseFields.Months"
+                           autofocus="@row.TakesFocus" aria-label="Month" data-testid="salary-increase-month" />
+                <MnlInput Name="@row.Input.PercentField" Id="@row.PercentId" Value="@row.Input.Percent" Invalid="@(row.Error is not null)"
                           inputmode="decimal" autocomplete="off" aria-label="Percentage" data-testid="salary-increase-percent" />
                 <span aria-hidden="true">%</span>
                 <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash" aria-label="Remove this increase" title="Remove this increase"
-                           name="@GlobalVariableFormModel.RemoveField" value="@row.Position"
+                           name="@SalaryIncreaseInput.RemoveField" value="@row.Input.Position"
                            hx-post="@Action" hx-target="closest form" hx-swap="outerHTML" data-testid="salary-increase-remove" />
-                @if (error is not null)
+                @if (row.Error is not null)
                 {
-                    <p class="salary-increase__error" id="@($"{row.Field}-error")" data-testid="@($"error-{row.Field}")">@error</p>
+                    <p class="salary-increase__error" id="@($"{row.PercentId}-error")" data-testid="@($"error-{row.PercentId}")">@row.Error</p>
                 }
             </div>
         }
         @if (member.CanAdd)
         {
             <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" aria-label="@member.AddLabel"
-                       autofocus="@Model.TakesFocus(member)" name="@GlobalVariableFormModel.AddField" value="@member.Id"
+                       autofocus="@member.TakesFocus" name="@SalaryIncreaseInput.AddField" value="@member.Id"
                        hx-post="@Action" hx-target="closest form" hx-swap="outerHTML" data-testid="salary-increase-add">Add an increase</MnlButton>
         }
     </fieldset>

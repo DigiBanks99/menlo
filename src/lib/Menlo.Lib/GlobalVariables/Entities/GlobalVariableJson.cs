@@ -19,15 +19,14 @@ internal static class GlobalVariableJson
     };
 
     /// <summary>Reads a value of a kind.</summary>
-    // No arm for a number that isn't a kind: CS8509 then makes a new kind without an arm an error
-#pragma warning disable CS8524
+    /// <exception cref="ArgumentOutOfRangeException">The kind isn't one of the variables.</exception>
     public static GlobalVariable Read(GlobalVariableKind kind, string json) => kind switch
     {
         GlobalVariableKind.InterestRate => Read<InterestRate>(json),
         GlobalVariableKind.InflationRate => Read<InflationRate>(json),
-        GlobalVariableKind.SalaryIncrease => Read<SalaryIncrease>(json)
+        GlobalVariableKind.SalaryIncrease => Read<SalaryIncrease>(json),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "There is no such global variable.")
     };
-#pragma warning restore CS8524
 
     private static T Read<T>(string json) =>
         JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Web)
