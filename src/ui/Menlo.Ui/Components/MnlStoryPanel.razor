@@ -63,6 +63,7 @@
                                     @story.Title
                                 }
                             </h3>
+                            @LabelOf(story)
                             <span class="mnl-story-panel__text">@story.Text @story.Meaning @string.Join(' ', story.Others)</span>
                         </ChildContent>
                         <Trailing>
@@ -90,6 +91,7 @@
                     <div class="mnl-story-panel__lead">
                         <MnlIconChip Icon="open.Icon" Tone="Open.Tone" />
                         <div>
+                            @LabelOf(open)
                             <h3 class="mnl-story-panel__title">@open.Title</h3>
                             <p>@open.Text</p>
                         </div>
@@ -119,6 +121,18 @@
                         <div data-testid="mnl-story-panel-meaning">
                             <h4 class="mnl-story-panel__name">What it means</h4>
                             <p>@open.Meaning</p>
+                        </div>
+                    }
+                    @if (open.PossibleReasons.Count > 0)
+                    {
+                        <div data-testid="mnl-story-panel-reasons">
+                            <h4 class="mnl-story-panel__name">Possible reasons</h4>
+                            <ul class="mnl-story-panel__others" role="list">
+                                @foreach (string reason in open.PossibleReasons)
+                                {
+                                    <li>@reason</li>
+                                }
+                            </ul>
                         </div>
                     }
                     @if (open.Others.Count > 0)
@@ -279,6 +293,10 @@
     /// <summary>More about why there are none.</summary>
     [Parameter]
     public string? EmptyMessage { get; set; }
+
+    private static RenderFragment? LabelOf(MnlStory story) => story.Label is { } label
+        ? @<MnlTag data-testid="mnl-story-panel-label">@label</MnlTag>
+        : null;
 
     private string TitleId => $"{Id}-title";
 

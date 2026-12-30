@@ -92,7 +92,19 @@ public sealed class YearFingerprintTests
     {
         YearFingerprint.Of(Before, Prices with { Percent = 4.6m }, 2028).ShouldNotBe(Fingerprint);
         YearFingerprint.Of(Before, null, 2028).ShouldNotBe(Fingerprint);
-        YearFingerprint.Of(Before, Prices, 2028, InsightRules.Version + 1).ShouldNotBe(Fingerprint);
+        YearFingerprint.Of(Before, Prices, 2028, rules: InsightRules.Version + 1).ShouldNotBe(Fingerprint);
+    }
+
+    [Test]
+    public void ItChangesWithWhoWritesTheStories()
+    {
+        StoryAuthor author = new("model", 1);
+        string written = YearFingerprint.Of(Before, Prices, 2028, author);
+
+        written.ShouldNotBe(Fingerprint);
+        YearFingerprint.Of(Before, Prices, 2028, author with { Model = "other" }).ShouldNotBe(written);
+        YearFingerprint.Of(Before, Prices, 2028, author with { PromptVersion = 2 }).ShouldNotBe(written);
+        YearFingerprint.Of(Before, Prices, 2028, author).ShouldBe(written);
     }
 
     [Test]

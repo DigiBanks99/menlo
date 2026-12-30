@@ -21,8 +21,9 @@ public static class YearFingerprint
     /// <param name="history">The household's history.</param>
     /// <param name="inflation">The inflation that counts for the year, or <see langword="null"/> when none is known.</param>
     /// <param name="year">The calendar year.</param>
+    /// <param name="author">Who writes the stories, or <see langword="null"/> when they are told in simple sentences.</param>
     /// <param name="rules">The version of the rules.</param>
-    public static string Of(HouseholdHistory history, Inflation? inflation, int year, int rules = InsightRules.Version)
+    public static string Of(HouseholdHistory history, Inflation? inflation, int year, StoryAuthor? author = null, int rules = InsightRules.Version)
     {
         ArgumentNullException.ThrowIfNull(history);
 
@@ -30,6 +31,7 @@ public static class YearFingerprint
         var read = new
         {
             Rules = rules,
+            Author = author,
             IsOver = year < history.CurrentMonth.Year,
             Inflation = inflation,
             Members = history.Members.OrderBy(member => member.Key.Value).Select(member => new { member.Key, member.Value }),

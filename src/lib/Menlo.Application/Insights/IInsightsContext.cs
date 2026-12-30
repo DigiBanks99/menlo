@@ -14,5 +14,8 @@ public interface IInsightsContext
     /// <summary>The runs that worked them out.</summary>
     DbSet<InsightsRun> InsightsRuns { get; }
 
+    /// <summary>What the model wrote for the stories.</summary>
+    DbSet<KeptText> KeptTexts { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

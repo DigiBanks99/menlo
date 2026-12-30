@@ -57,6 +57,12 @@ public sealed class AiSettings
     public TimeSpan MappingTimeout { get; init; } = TimeSpan.FromMinutes(3);
 
     /// <summary>
+    /// How long one call that writes a story of Insights may take before it is cancelled. It starts once the call is through
+    /// the model gate.
+    /// </summary>
+    public TimeSpan StoryTimeout { get; init; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>
     /// How long the analysis agent's whole run, every model call and tool call in it, may take before it is cancelled. It
     /// starts once the run is through the model gate.
     /// </summary>

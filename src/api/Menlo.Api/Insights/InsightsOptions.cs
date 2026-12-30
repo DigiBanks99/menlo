@@ -1,7 +1,7 @@
 namespace Menlo.Api.Insights;
 
 /// <summary>
-/// Whether and how often Insights is worked out at night and how long a run may take, bound from <c>Menlo:Insights</c>.
+/// Whether and how often Insights is worked out at night, how long a run may take and who writes its stories, bound from <c>Menlo:Insights</c>.
 /// </summary>
 public sealed class InsightsOptions
 {
@@ -21,4 +21,9 @@ public sealed class InsightsOptions
     /// How long one run may take before it is stopped. The years that are done by then are kept.
     /// </summary>
     public TimeSpan RunTimeout { get; init; } = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// Whether the model writes the stories. While it is off, or when it can't, they are told in simple sentences.
+    /// </summary>
+    public bool Stories { get; init; }
 }

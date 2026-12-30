@@ -42,7 +42,8 @@ public sealed record StoryText(
     /// <summary>Gets the other findings of a joined story in sentences, or none.</summary>
     public IReadOnlyList<string> Others { get; init; } = [];
 
-    private static readonly NumberFormatInfo Numbers = new() { NumberGroupSeparator = "\u00a0", NumberDecimalSeparator = "." };
+    /// <summary>Gets what the model thinks could be behind it, or none. They are guesses, never facts.</summary>
+    public IReadOnlyList<string> PossibleCauses { get; init; } = [];
 
     /// <summary>
     /// Writes down a story. Its largest finding gives the title and the first sentence, and the others follow in
@@ -65,11 +66,35 @@ public sealed record StoryText(
             Parts = shares.Count > 1 ? shares : largest.Parts,
             Others =
             [
-                .. findings.Skip(1)
-                    .Select(finding => Of(finding, year, isOver, members))
-                    .Select(text => string.Join(' ', new[] { $"{text.Title}.", text.Sentence, text.Meaning }.OfType<string>()))
+                .. findings.Skip(1).Select(finding => InOneLine(finding, year, isOver, members))
             ]
         };
+    }
+
+    /// <summary>
+    /// Puts the model's text in the place of the simple sentences. The parts stay, and so does an option with an amount,
+    /// because every figure comes from the rules. The other findings stay too, so that none of them is lost.
+    /// </summary>
+    /// <param name="text">A text that passed <see cref="StoryCheck"/>.</param>
+    public StoryText With(WrittenText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return this with
+        {
+            Title = Wording.KeepTogether(text.Title),
+            Sentence = Wording.KeepTogether(text.Sentence),
+            Meaning = Wording.KeepTogether(text.Meaning),
+            PossibleCauses = [.. text.PossibleCauses.Select(Wording.KeepTogether)],
+            Options = [.. Options.Where(option => option.SavesAYear is not null), .. text.Options.Select(option => new StoryOption(Wording.KeepTogether(option)))]
+        };
+    }
+
+    /// <summary>Tells one finding in simple sentences, one after the other.</summary>
+    internal static string InOneLine(Finding finding, int year, bool isOver, IReadOnlyDictionary<UserId, string> members)
+    {
+        StoryText text = Of(finding, year, isOver, members);
+        return string.Join(' ', new[] { $"{text.Title}.", text.Sentence, text.Meaning }.OfType<string>());
     }
 
     private static StoryText Of(Finding finding, int year, bool isOver, IReadOnlyDictionary<UserId, string> members)
@@ -84,15 +109,15 @@ public sealed record StoryText(
                 finding,
                 members,
                 $"{name} {(isOver ? "kept" : isPlural ? "keep" : "keeps")} going up",
-                $"{They(finding)} went from {Rand(finding, FactName.From)} a month in {Month(finding.FromMonth, year)} to {Rand(finding, FactName.To)} in {Month(finding.ToMonth, year)}."),
+                $"{They(finding)} went from {Rand(finding, FactName.From)} a month in {Wording.Month(finding.FromMonth, year)} to {Rand(finding, FactName.To)} in {Wording.Month(finding.ToMonth, year)}."),
             InsightKind.Jump => Rise(
                 finding,
                 members,
                 $"{name} went up and stayed up",
-                $"{They(finding)} went from {Rand(finding, FactName.From)} to {Rand(finding, FactName.To)} in {Month(finding.ToMonth, year)}."),
+                $"{They(finding)} went from {Rand(finding, FactName.From)} to {Rand(finding, FactName.To)} in {Wording.Month(finding.ToMonth, year)}."),
             InsightKind.EveryYearAgain => Plain(
                 $"{name} {(isPlural ? "are" : "is")} higher {Season(finding.HighMonths)}",
-                $"{They(finding)} cost about {Rand(finding, FactName.ExtraAMonth)} a month more in {Months(finding.HighMonths)}, two years in a row. The plan doesn't expect it.",
+                $"{They(finding)} cost about {Rand(finding, FactName.ExtraAMonth)} a month more in {Wording.Months(finding.HighMonths)}, two years in a row. The plan doesn't expect it.",
                 "Adding a seasonal variation to the plan"),
             InsightKind.PlanIsAlwaysWrong => Plain(
                 $"{name} {(isPlural ? "cost" : "costs")} more than you plan, every year",
@@ -133,8 +158,8 @@ public sealed record StoryText(
     private static string IncomeChange(decimal percent) => percent switch
     {
         0m => "stayed the same",
-        < 0m => $"went down {Percent(-percent)}",
-        _ => Percent(percent)
+        < 0m => $"went down {Wording.Percent(-percent)}",
+        _ => Wording.Percent(percent)
     };
 
     private static string Habit(Finding finding)
@@ -153,7 +178,7 @@ public sealed record StoryText(
     {
         string cost = isOver ? "cost" : IsPlural(finding.About.Name) ? "cost" : "costs";
         decimal more = finding[FactName.AMonthNow].GetValueOrDefault() - finding[FactName.AMonthBefore].GetValueOrDefault();
-        return $"{They(finding)} {cost} {Rand(finding, FactName.AMonthNow)} a month, {Rand(more)} more than a year {(isOver ? "before" : "ago")}. "
+        return $"{They(finding)} {cost} {Rand(finding, FactName.AMonthNow)} a month, {Wording.Rand(more)} more than a year {(isOver ? "before" : "ago")}. "
             + $"That is {Percent(finding, FactName.RisePercent)}, and inflation was {Percent(finding, FactName.InflationPercent)}.";
     }
 
@@ -190,10 +215,10 @@ public sealed record StoryText(
 
         sentences.AddRange((finding.Line?.KnownRises ?? []).OrderBy(rise => rise.Month).Select(rise =>
         {
-            string much = rise.Percent is { } percent ? Percent(percent) : Rand(rise.Amount.GetValueOrDefault());
+            string much = rise.Percent is { } percent ? Wording.Percent(percent) : Wording.Rand(rise.Amount.GetValueOrDefault());
             return rise.Trigger is { } trigger
-                ? $"Its plan went up by {much} in {Month(rise.Month)}, because of \"{trigger}\"."
-                : $"It has a yearly change of {much} in {Month(rise.Month)}.";
+                ? $"Its plan went up by {much} in {Wording.Month(rise.Month)}, because of \"{trigger}\"."
+                : $"It has a yearly change of {much} in {Wording.Month(rise.Month)}.";
         }));
 
         return sentences.Count == 0 ? null : string.Join(' ', sentences);
@@ -213,7 +238,7 @@ public sealed record StoryText(
             ? $"You {(isIncome ? "received" : "paid")} what you planned in all {months.ToString("0", CultureInfo.InvariantCulture)} months."
             : Math.Round(more, MidpointRounding.AwayFromZero) == 0m
                 ? $"You {did} what you planned {soFar}."
-                : $"You {did} {Rand(Math.Abs(more))} {(more > 0m ? "more" : "less")} than planned {soFar}{(isBetter ? "." : ", which is close to the plan.")}";
+                : $"You {did} {Wording.Rand(Math.Abs(more))} {(more > 0m ? "more" : "less")} than planned {soFar}{(isBetter ? "." : ", which is close to the plan.")}";
 
         return new StoryText($"{finding.About.Name} {be} {(isBetter ? "better than" : "on")} plan", sentence, [], Meaning: null, []);
     }
@@ -234,7 +259,7 @@ public sealed record StoryText(
     // Winter is June to August here. Other months are named, or a year has too many of them for a name
     private static string Season(IReadOnlyList<int> months) => months switch
     {
-        [var only] => $"every {Month(only)}",
+        [var only] => $"every {Wording.Month(only)}",
         _ when months.All(month => month is >= 6 and <= 8) => "every winter",
         _ when months.All(month => month is 12 or <= 2) => "every summer",
         _ when months.All(month => month is >= 3 and <= 5) => "every autumn",
@@ -242,44 +267,9 @@ public sealed record StoryText(
         _ => "in the same months every year"
     };
 
-    // "June to August", or "December to February" across the end of the year
-    private static string Months(IReadOnlyList<int> months)
-    {
-        List<(int First, int Last)> runs = [];
-        foreach (int month in months)
-        {
-            if (runs.Count > 0 && runs[^1].Last == month - 1)
-            {
-                runs[^1] = (runs[^1].First, month);
-            }
-            else
-            {
-                runs.Add((month, month));
-            }
-        }
-
-        if (runs is [(1, var last), .., (var first, PlanCalculator.MonthsInYear)] and { Count: > 1 })
-        {
-            runs = [.. runs[1..^1], (first, last)];
-        }
-
-        List<string> names = [.. runs.Select(run => run.First == run.Last ? Month(run.First) : $"{Month(run.First)} to {Month(run.Last)}")];
-        return names.Count == 1 ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
-    }
-
     private static string Text(decimal? number) => number.GetValueOrDefault().ToString("0", CultureInfo.InvariantCulture);
 
-    private static string Month(DateOnly? month, int year) => month is { } date
-        ? date.Year == year ? Month(date.Month) : $"{Month(date.Month)} {date.Year.ToString(CultureInfo.InvariantCulture)}"
-        : throw new ArgumentNullException(nameof(month));
+    private static string Rand(Finding finding, FactName name) => Wording.Rand(finding[name].GetValueOrDefault());
 
-    private static string Month(int month) => CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month);
-
-    private static string Rand(Finding finding, FactName name) => Rand(finding[name].GetValueOrDefault());
-
-    private static string Rand(decimal amount) => "R\u00a0" + Math.Round(amount, MidpointRounding.AwayFromZero).ToString("N0", Numbers);
-
-    private static string Percent(Finding finding, FactName name) => Percent(finding[name].GetValueOrDefault());
-
-    private static string Percent(decimal percent) => $"{percent.ToString("0.#", CultureInfo.InvariantCulture)}%";
+    private static string Percent(Finding finding, FactName name) => Wording.Percent(finding[name].GetValueOrDefault());
 }

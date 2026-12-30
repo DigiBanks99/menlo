@@ -47,14 +47,16 @@ public sealed class YearInsightsTests
             FromMonth = new DateOnly(2028, 1, 1),
             Band = VarianceBand.Better
         };
-        StoryText text = new("Title", "Sentence", [new StoryPart("Inflation", 5m, true)], null, [new StoryOption("Save", 100m), new StoryOption("Wait")]) { Others = ["Another."] };
-        YearResult result = new(Verdict, [new Story("key", StoryTab.KeepAnEyeOnIt, 120.25m, [finding], text) { Line = finding.Line }], new Inflation(4.5m, new DateOnly(2027, 1, 1)));
+        StoryText text = new("Title", "Sentence", [new StoryPart("Inflation", 5m, true)], null, [new StoryOption("Save", 100m), new StoryOption("Wait")]) { Others = ["Another."], PossibleCauses = ["A guess"] };
+        YearResult result = new(Verdict, [new Story("key", StoryTab.KeepAnEyeOnIt, 120.25m, [finding], text) { Line = finding.Line, IsNoticed = true, TextHash = "abc" }], new Inflation(4.5m, new DateOnly(2027, 1, 1)));
 
         YearResult read = InsightsJson.Read(InsightsJson.Write(result)).ShouldNotBeNull();
 
         InsightsJson.Write(read).ShouldBe(InsightsJson.Write(result));
         read.Verdict.Effects.ShouldBe(result.Verdict.Effects);
         read.Stories[0].Text.Options.ShouldBe(text.Options);
+        read.Stories[0].Text.PossibleCauses.ShouldBe(["A guess"]);
+        (read.Stories[0].IsNoticed, read.Stories[0].TextHash).ShouldBe((true, "abc"));
         read.Stories[0].Findings[0].Facts.ShouldBe(finding.Facts, ignoreOrder: true);
         read.Stories[0].Findings[0].Band.ShouldBe(VarianceBand.Better);
         read.Stories[0].Findings[0].About.Name.ShouldBe(about.Name);
@@ -69,6 +71,20 @@ public sealed class YearInsightsTests
     [Arguments("""{"verdict":null,"stories":[],"inflation":null}""")]
     [Arguments("""{"stories":[{"key":"a","tab":"Elsewhere"}]}""")]
     public void AResultOfAnotherVersionCountsAsNone(string json) => InsightsJson.Read(json).ShouldBeNull();
+
+    [Test]
+    public void TextsAreReadBackAndThoseOfAnotherVersionCountAsNone()
+    {
+        WrittenText text = new("Title", "Sentence", "Meaning", ["Cause"], ["Option"]) { UsedFacts = ["F1", "F2"] };
+
+        WrittenText read = InsightsJson.ReadTexts(InsightsJson.WriteTexts([text])).ShouldNotBeNull().ShouldHaveSingleItem();
+
+        (read.Title, read.Sentence, read.Meaning).ShouldBe(("Title", "Sentence", "Meaning"));
+        read.PossibleCauses.ShouldBe(["Cause"]);
+        read.Options.ShouldBe(["Option"]);
+        read.UsedFacts.ShouldBe(["F1", "F2"]);
+        InsightsJson.ReadTexts("""[{"title":"Only this"}]""").ShouldBeNull();
+    }
 
     [Test]
     public void AYearIsOutdatedOnlyWithAnotherFingerprint()

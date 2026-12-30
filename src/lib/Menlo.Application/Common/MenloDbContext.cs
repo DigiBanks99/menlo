@@ -53,6 +53,8 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
 
     public DbSet<InsightsRun> InsightsRuns => Set<InsightsRun>();
 
+    public DbSet<KeptText> KeptTexts => Set<KeptText>();
+
     public DbSet<ProductGroup> ProductGroups => Set<ProductGroup>();
 
     public DbSet<Product> Products => Set<Product>();
