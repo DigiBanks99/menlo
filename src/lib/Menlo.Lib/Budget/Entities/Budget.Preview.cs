@@ -90,7 +90,8 @@ public sealed partial class Budget
         ];
     }
 
-    // The lines the changes name or whose trigger they move, then the lines that follow one, directly or through others, whose plan changes, and
+    // The lines the changes name or whose trigger they move, then the lines that follow one, directly or through others, whose plan changes
+    // (the home loan's interest and capital move together, so one follows the other), and
     // then the proposals' new lines. They are worked out in the order the plan replans them, with the proposals'
     // percentages in place of the stored ones, so a line that follows another reads its previewed amounts
     private List<PreviewedLine> PreviewLines(
@@ -114,7 +115,11 @@ public sealed partial class Budget
         Money AmountOf(LineId lineId, int month) =>
             byLine.TryGetValue(lineId, out PreviewedLine? shown) ? shown.Months[month - 1].Amount : StoredAmount(lineId, month);
 
-        List<LineId> roots = [.. changed.Select(line => line.Id), .. newLines.Select(line => line.Change.NewLineId!.Value)];
+        IReadOnlyList<HomeLoanMonth> loanMonths = HomeLoan is { } loan
+            ? HomeLoanMonths(loan, firstOpenMonth, id => WithChanges(LayersOf(_lines.Find(l => l.Id == id)!), [.. changes[id]], firstOpenMonth).Overrides)
+            : [];
+        IReadOnlyCollection<LineId> roots = WithHomeLoanLines(
+            [.. changed.Select(line => line.Id), .. newLines.Select(line => line.Change.NewLineId!.Value)]);
         foreach (LineId lineId in new PercentageGraph(shapes, _payslips).FollowersInOrder(roots, includeRoots: true))
         {
             if (_lines.Find(l => l.Id == lineId) is not { } line)
@@ -125,7 +130,8 @@ public sealed partial class Budget
             }
 
             List<ProposalChange> toLine = [.. changes[line.Id]];
-            PreviewedLine shown = PreviewLine(line, toLine, percentages[lineId], AmountOf, currentMonth, firstOpenMonth, triggers);
+            PreviewedLine shown = PreviewLine(
+                line, toLine, percentages[lineId], WorkedOut(line, percentages[lineId], AmountOf, loanMonths), currentMonth, firstOpenMonth, triggers);
             if (changedIds.Contains(line.Id))
             {
                 byLine[line.Id] = shown;
@@ -306,32 +312,26 @@ public sealed partial class Budget
             IsLoop: true);
     }
 
-    // A line with the changes to it on top of its stored layers. A line that is worked out, from its percentage or as a
-    // payslip's net pay, plans that in place of its layers, from what amountOf says the lines it follows plan. An
+    // A line with the changes to it on top of its stored layers. A line that is worked out, from its percentage, as a
+    // payslip's net pay or by the home loan, plans that in place of its layers. An
     // override wins in its month either way, and a frozen month keeps what is stored. A line whose percentage is cleared
     // starts from what it plans now as typed amounts
     private PreviewedLine PreviewLine(
         Line line,
         IReadOnlyList<ProposalChange> changes,
         Percentage? percentage,
-        Func<LineId, int, Money> amountOf,
+        Func<int, Money>? workedOut,
         DateOnly currentMonth,
         int firstOpenMonth,
         TriggerPlan triggers)
     {
         IReadOnlyDictionary<TriggerId, int> triggerMonths = triggers.Months;
-        LineLayers stored = new(
-            line.Changes,
-            line.ConditionalChanges,
-            line.LineType == LineType.Event ? line.EventAmounts : null,
-            line.Overrides,
-            line.YearlyChanges,
-            line.SeasonalVariations);
+        LineLayers stored = LayersOf(line);
         LineLayers start = line.Percentage is not null && percentage is null
             ? stored with { Changes = line.TypedFrom(firstOpenMonth), ConditionalChanges = [], YearlyChanges = [], SeasonalVariations = [] }
             : stored;
         LineLayers proposed = WithChanges(start, changes, firstOpenMonth);
-        IReadOnlyList<PlannedMonth> open = WorkedOut(line.Id, percentage, amountOf) is { } workedOut
+        IReadOnlyList<PlannedMonth> open = workedOut is not null
             ? PlanWorkedOut(workedOut, proposed.Overrides, firstOpenMonth)
             : PlanCalculator.Calculate(
                 proposed.Changes,
@@ -385,6 +385,24 @@ public sealed partial class Budget
             RentalShares = PreviewRentalShares(line, changes, firstOpenMonth, triggers)
         };
     }
+
+    private static LineLayers LayersOf(Line line) => new(
+        line.Changes,
+        line.ConditionalChanges,
+        line.LineType == LineType.Event ? line.EventAmounts : null,
+        line.Overrides,
+        line.YearlyChanges,
+        line.SeasonalVariations);
+
+    // What a line of the plan is worked out at for a month, the home loan's interest and capital from its months
+    private Func<int, Money>? WorkedOut(
+        Line line,
+        Percentage? percentage,
+        Func<LineId, int, Money> amountOf,
+        IReadOnlyList<HomeLoanMonth> loanMonths) =>
+        HomeLoan is { } loan && loan.WorksOut(line.Id)
+            ? WorkedOutByHomeLoan(loan, line, loanMonths)
+            : WorkedOut(line.Id, percentage, amountOf);
 
     // What a line that isn't typed plans for a month, as a replan works it out: net pay from its payslip's lines, or a
     // percentage of its base. Nothing for a line that plans its own layers

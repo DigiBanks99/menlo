@@ -213,7 +213,7 @@ public static class BudgetProposalEndpoints
             TriggerNotFoundError => BudgetEndpoints.Problem(error, "The budget has no such trigger", StatusCodes.Status404NotFound),
             EventAmountMonthFrozenError or TriggerMonthFrozenError or OverrideMonthFrozenError or YearlyChangeMonthFrozenError or SeasonalVariationMonthsFrozenError
                 or RentalShareNotExpenseError or RentalUnitNotFoundError or EventLineCannotFollowError or NetPayCannotFollowError
-                or PercentageCycleError or LineIsCalculatedError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
+                or PercentageCycleError or LineIsCalculatedError or LineIsWorkedOutByHomeLoanError or NotAnEventLineError or CategoryNotFoundError or CategoryNotLowestLevelError
                 or PayerNotAMemberError or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError =>
                 BudgetEndpoints.Problem(error, title, StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(error, title, StatusCodes.Status400BadRequest)

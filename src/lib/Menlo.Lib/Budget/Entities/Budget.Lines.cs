@@ -204,6 +204,11 @@ public sealed partial class Budget
             return payslip.Error;
         }
 
+        if (IsWorkedOutByHomeLoan(lineId) && (payslip.Value is not null || changes.LineType == LineType.Event))
+        {
+            return new LineIsWorkedOutByHomeLoanError(lineId);
+        }
+
         // A payslip line stays in its payslip: a line outside one can join one, but none moves to another
         if (payslip.Value is not null && line.PayslipId is { } current && current != payslip.Value.Id)
         {
@@ -287,13 +292,19 @@ public sealed partial class Budget
     /// <param name="lineId">The line to remove.</param>
     /// <param name="hasPayments">Whether any payment other than Nothing this month has a split on the line.</param>
     /// <param name="hasFrozenPlannedAmount">Whether the line has a non-zero planned amount in a frozen month.</param>
-    /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget or it is in use.</returns>
+    /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget, the home
+    /// loan uses it, or it is in use.</returns>
     public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
         if (line is null)
         {
             return new LineNotFoundError(lineId);
+        }
+
+        if (HomeLoan?.Uses(lineId) == true)
+        {
+            return new LineInUseError(lineId, $"The home loan uses {line.Name}, so it can't be removed. Remove the home loan first.");
         }
 
         if (FollowersProblem(line, null) is { } followers)

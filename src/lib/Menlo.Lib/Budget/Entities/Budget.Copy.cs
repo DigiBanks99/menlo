@@ -138,7 +138,7 @@ public sealed partial class Budget
         foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers);
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, IsWorkedOutByHomeLoan(line.Id));
         }
 
         // In the order this budget holds them

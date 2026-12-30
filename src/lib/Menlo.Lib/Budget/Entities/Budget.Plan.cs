@@ -64,9 +64,9 @@ public sealed partial class Budget
                 return new LineNotFoundError(amount.LineId);
             }
 
-            if (line.Percentage is not null)
+            if (WorkedOutProblem(line) is { } workedOut)
             {
-                return new LineIsCalculatedError(line.Id);
+                return workedOut;
             }
 
             lines.Add((line, amount.Amount));
@@ -203,9 +203,9 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (line.Percentage is not null)
+        if (WorkedOutProblem(line) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         YearlyChange yearly = line.AddYearlyChange(YearlyChangeId.NewId(), fromMonth, percent, amount);
@@ -379,9 +379,9 @@ public sealed partial class Budget
             return new TriggerNotFoundError(triggerId);
         }
 
-        if (line.Percentage is not null)
+        if (WorkedOutProblem(line) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         ConditionalChange conditional = line.AddConditionalChange(triggerId, percent, amount);
@@ -461,9 +461,9 @@ public sealed partial class Budget
             return new LineNotFoundError(lineId);
         }
 
-        if (line.Percentage is not null)
+        if (WorkedOutProblem(line) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         if (line.LineType == LineType.Event)
@@ -516,12 +516,13 @@ public sealed partial class Budget
 
     // Recalculates a line from the current month with every trigger at the month it is expected in now, then the lines
     // that follow it and the lines that follow those, in the order each one is worked out after what it follows. A
-    // payslip's net pay, and a percentage line, are worked out from what they follow instead of from typed amounts: an
-    // earnings line recalculates the lines that follow its payslip's gross, and net pay follows every line of its payslip
+    // payslip's net pay, a percentage line and the home loan's interest and capital are worked out from what they follow
+    // instead of from typed amounts: an earnings line recalculates the lines that follow its payslip's gross, and net
+    // pay follows every line of its payslip
     private IReadOnlyList<PlannedAmount> Replan(Line line, DateOnly currentMonth)
     {
         IReadOnlyList<PlannedAmount> written = ReplanOne(line, currentMonth);
-        foreach (LineId follower in Graph().FollowersInOrder([line.Id], includeRoots: false))
+        foreach (LineId follower in Graph().FollowersInOrder(WithHomeLoanLines([line.Id]), includeRoots: true).Where(id => id != line.Id))
         {
             ReplanOne(_lines.Find(l => l.Id == follower)!, currentMonth);
         }
@@ -534,6 +535,11 @@ public sealed partial class Budget
         if (_payslips.Find(p => p.NetPayLineId == line.Id) is { } ownNetPay)
         {
             return ReplanNetPay(ownNetPay, line, currentMonth);
+        }
+
+        if (HomeLoan is { } loan && loan.WorksOut(line.Id))
+        {
+            return line.ReplanCalculated(Year, currentMonth, WorkedOutByHomeLoan(loan, line, HomeLoanMonths(currentMonth)));
         }
 
         return line.Percentage is { } percentage

@@ -155,6 +155,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<PayslipIdValueConverter>();
 
         configurationBuilder
+            .Properties<HomeLoanId>()
+            .HaveConversion<HomeLoanIdValueConverter>();
+
+        configurationBuilder
             .Properties<GlobalVariableValueId>()
             .HaveConversion<GlobalVariableValueIdValueConverter>();
 

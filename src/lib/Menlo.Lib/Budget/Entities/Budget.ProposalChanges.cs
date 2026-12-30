@@ -54,9 +54,9 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (IsCalculated(changes, lineId))
+        if (WorkedOutProblem(changes, lineId) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         if (target.Value == LineType.Event)
@@ -221,9 +221,9 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (IsCalculated(changes, lineId))
+        if (WorkedOutProblem(changes, lineId) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         if (!HasTrigger(changes, triggerId))
@@ -329,9 +329,9 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (IsCalculated(changes, lineId))
+        if (WorkedOutProblem(changes, lineId) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         return ProposalChange.YearlyChange(proposalId, lineId, fromMonth, percent, amount);
@@ -378,9 +378,9 @@ public sealed partial class Budget
             return target.Error;
         }
 
-        if (IsCalculated(changes, lineId))
+        if (WorkedOutProblem(changes, lineId) is { } workedOut)
         {
-            return new LineIsCalculatedError(lineId);
+            return workedOut;
         }
 
         if (target.Value == LineType.Event)

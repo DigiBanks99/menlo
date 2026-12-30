@@ -89,7 +89,10 @@ public enum RefusalReason
     PayersNotLookedUp = 17,
 
     /// <summary>A follow has no level to plan: nothing is recorded for the line in a completed month, or what is being paid is below zero.</summary>
-    NothingBeingPaid = 18
+    NothingBeingPaid = 18,
+
+    /// <summary>The home loan works out the line's amounts.</summary>
+    HomeLoanLine = 19
 }
 
 /// <summary>
@@ -577,6 +580,11 @@ public sealed class ProposalCheck
         if (line.RentalUnitId is not null)
         {
             return Refuse(RefusalReason.UtilityRecoveryLine, $"{line.Name} is utility recovery, and those lines are never changed.");
+        }
+
+        if (_budget.HomeLoan?.WorksOut(line.Id) == true)
+        {
+            return Refuse(RefusalReason.HomeLoanLine, $"The home loan works out {line.Name}, and that line is never changed.");
         }
 
         if (line.HasRentalShares)
