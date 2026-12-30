@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 using Testcontainers.PostgreSql;
 using TUnit.Core.Interfaces;
 
@@ -34,6 +35,11 @@ public sealed class PersistenceFixture : IAsyncInitializer, IAsyncDisposable
     /// <param name="count">How many years in a row to take: more than one for a test that copies a budget to next year.</param>
     /// <returns>The first of the years.</returns>
     public int TakeYears(int count = 1) => Interlocked.Add(ref _nextYear, count) - count;
+
+    /// <summary>The connection string of another database on the same server. It exists once it is migrated.</summary>
+    /// <param name="database">The database's name.</param>
+    public string ConnectionStringOf(string database) =>
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database, SslMode = SslMode.Disable, IncludeErrorDetail = true }.ConnectionString;
 
     public async Task InitializeAsync()
     {

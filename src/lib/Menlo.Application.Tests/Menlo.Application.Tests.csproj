@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Menlo.Application\Menlo.Application.csproj" />
+    <ProjectReference Include="..\..\api\Menlo.DemoHousehold\Menlo.DemoHousehold.csproj" />
   </ItemGroup>
 
 </Project>
