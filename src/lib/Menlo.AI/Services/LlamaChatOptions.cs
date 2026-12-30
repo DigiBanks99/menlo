@@ -39,12 +39,12 @@ internal static class LlamaChatOptions
     }
 
     // The field is not part of the OpenAI schema, so it is added to the request body through the SDK's JSON patch.
-#pragma warning disable SCME0001 // JsonPatch is experimental
     private static ChatCompletionOptions WithThinkingDisabled(ChatCompletionOptions? options = null)
     {
         options ??= new ChatCompletionOptions();
+#pragma warning disable SCME0001 // Patch is experimental in OpenAI 2.15.0
         options.Patch.Set("$.chat_template_kwargs.enable_thinking"u8, false);
+#pragma warning restore SCME0001
         return options;
     }
-#pragma warning restore SCME0001
 }
