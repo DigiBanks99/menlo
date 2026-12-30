@@ -41,13 +41,11 @@
                     </MnlStack>
                 </Hero>
                 <ChildContent>
-                    <div class="home__figures">
-                        <MnlCard><MnlStat Label="Expected Net" Value="@net.Expected" Tone="@net.Tone" data-testid="home-expected-net" /></MnlCard>
-                        <MnlCard><MnlStat Label="Planned Net" Value="@net.Planned" data-testid="home-planned-net" /></MnlCard>
-                        <div class="home__difference">
-                            <MnlCard><MnlFigureList Title="@net.Difference" Figures="@net.Effects" data-testid="home-difference" /></MnlCard>
-                        </div>
-                    </div>
+                    <NetCards>
+                        <Net><MnlStat Label="Expected Net" Value="@net.Expected" Tone="@net.Tone" data-testid="home-expected-net" /></Net>
+                        <Planned><MnlStat Label="Planned Net" Value="@net.Planned" data-testid="home-planned-net" /></Planned>
+                        <Difference><MnlFigureList Title="@net.Difference" Figures="@net.Effects" data-testid="home-difference" /></Difference>
+                    </NetCards>
                 </ChildContent>
             </MnlPageHeader>
 

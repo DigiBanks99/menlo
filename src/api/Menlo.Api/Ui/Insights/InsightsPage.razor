@@ -1,0 +1,94 @@
+@using Menlo.Api.Ui.Statements
+@* How a year is going or went against its plan, and why, from what was recorded in the months the statements cover. *@
+<AppPage Page="Page" Title="Insights">
+    <div id="@InsightsRegion.Id" class="insights" data-testid="insights-page">
+        <header class="insights__header">
+            <div>
+                @if (Model.Year is { } months)
+                {
+                    <MnlEyebrow Tone="MnlTextTone.Subtle" data-testid="insights-months">@months.Months</MnlEyebrow>
+                }
+                <MnlHeading Level="1" Size="MnlTextSize.Xxxl">Insights</MnlHeading>
+            </div>
+            @if (Model.Years is { IsPicker: false } few)
+            {
+                <MnlSegmented Id="insights-years"
+                              Label="Year"
+                              Segments="few.Segments"
+                              Value="@few.Current.Name"
+                              data-testid="insights-years"
+                              @attributes="InsightsRegion.Swap" />
+            }
+            else if (Model.Years is { } years)
+            {
+                <MnlPicker Id="insights-year-menu"
+                           Label="Year"
+                           Items="years.All"
+                           Selected="years.Current"
+                           Href="@(year => year.Url)"
+                           ItemAttributes="InsightsRegion.Pick"
+                           ButtonAttributes="@(new Dictionary<string, object> { ["data-testid"] = "insights-year-button", ["autofocus"] = years.TakesFocus })"
+                           data-testid="insights-years">
+                    <ValueTemplate Context="year">
+                        <MnlDot Tone="year.Judgement.Tone" />
+                        <span data-testid="insights-year-current">@year.Name</span>
+                    </ValueTemplate>
+                    <ItemTemplate Context="year">
+                        <MnlDot Tone="year.Judgement.Tone" />
+                        <span class="insights__year">@year.Name</span>
+                        <MnlText Inline="true" Tone="MnlTextTone.Subtle">@year.Judgement.Text</MnlText>
+                    </ItemTemplate>
+                </MnlPicker>
+            }
+        </header>
+
+        @if (Model.Year is { } shown)
+        {
+            @if (shown.Waiting.Count > 0)
+            {
+                <div data-testid="insights-waiting">
+                    @foreach (string waiting in shown.Waiting)
+                    {
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@waiting</MnlText>
+                    }
+                </div>
+            }
+
+            <MnlPageHeader Tone="@shown.Tone" data-testid="insights-banner">
+                <Hero>
+                    <MnlStack Gap="MnlGap.Xs">
+                        <MnlText Size="MnlTextSize.Md" Tone="MnlTextTone.Inherit" Weight="MnlWeight.Semibold" data-testid="insights-question">@shown.Question</MnlText>
+                        <MnlHeading Level="2" Size="MnlTextSize.Display" data-testid="insights-title">@shown.Title</MnlHeading>
+                        <div class="insights__reasons">
+                            <MnlText Size="MnlTextSize.Md" Tone="MnlTextTone.Inherit" data-testid="insights-reasons">@shown.Reasons</MnlText>
+                        </div>
+                    </MnlStack>
+                </Hero>
+                <ChildContent>
+                    <NetCards>
+                        <Net><MnlStat Label="Recorded Net" Value="@shown.Recorded" Tone="@shown.Tone" data-testid="insights-recorded-net" /></Net>
+                        <Planned><MnlStat Label="Planned Net" Value="@shown.Planned" data-testid="insights-planned-net" /></Planned>
+                        <Difference><MnlFigureList Title="What made the difference" Figures="@shown.Effects" data-testid="insights-effects" /></Difference>
+                    </NetCards>
+                </ChildContent>
+            </MnlPageHeader>
+        }
+        else
+        {
+            <MnlEmptyState Title="No month is complete yet"
+                           Message="Insights starts when the statements of every account for a month are imported and finished."
+                           Bordered="true"
+                           data-testid="insights-empty">
+                <MnlButton Href="@StatementsUrls.Path" data-testid="insights-statements">Go to statements</MnlButton>
+            </MnlEmptyState>
+        }
+    </div>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public InsightsPageModel Model { get; set; } = null!;
+}

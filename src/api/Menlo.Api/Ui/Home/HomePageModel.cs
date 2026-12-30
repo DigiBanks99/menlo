@@ -1,4 +1,5 @@
 using Menlo.Api.Budget;
+using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
@@ -107,7 +108,7 @@ public sealed record HomeNet(
     /// <param name="net">What the month is heading for.</param>
     public static HomeNet Of(ExpectedNet net)
     {
-        (string judgement, MnlTone tone) = JudgementOf(net.Band);
+        PlanJudgement judgement = PlanJudgement.Of(net.Band);
         List<MnlFigure> effects = [.. net.Effects.Take(EffectsShown).Select(effect => FigureOf(effect.Name, effect.Amount))];
         if (net.Effects.Count > EffectsShown)
         {
@@ -116,28 +117,18 @@ public sealed record HomeNet(
         }
 
         return new HomeNet(
-            judgement,
-            tone,
+            judgement.Text,
+            judgement.Tone,
             MoneyFormat.WholeRand(net.Expected),
             MoneyFormat.WholeRand(net.Planned),
             DifferenceOf(net.Difference),
             effects);
 
-        // An effect against the difference stays neutral, so good news in a bad month isn't red
         MnlFigure FigureOf(string name, decimal amount) => new(
             name,
             MoneyFormat.WholeRand(amount),
-            Math.Sign(amount) == Math.Sign(net.Difference) ? tone : MnlTone.Neutral);
+            judgement.ToneOf(amount, net.Difference));
     }
-
-    /// <summary>The words and the colour of a judgement.</summary>
-    internal static (string Judgement, MnlTone Tone) JudgementOf(VarianceBand band) => band.Name switch
-    {
-        nameof(VarianceBand.Better) => ("Better than plan", MnlTone.Info),
-        nameof(VarianceBand.Worse) => ("Worse than plan", MnlTone.Warning),
-        nameof(VarianceBand.WellWorse) => ("Well worse than plan", MnlTone.Error),
-        _ => ("On plan", MnlTone.Success)
-    };
 
     // Less than half a rand isn't worth saying: it would read "R 0 less than planned"
     private static string DifferenceOf(decimal difference) => Math.Round(difference, MidpointRounding.AwayFromZero) switch

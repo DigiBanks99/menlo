@@ -587,6 +587,16 @@ What a month is heading for, from [Spec: Home says if the month is on plan](http
 - Unsorted payments count as the member's who made them. What is left of the category's plan after them is spread over its lines by what is left on each, and then shared by who pays.
 - An unsorted refund on a category with nothing still to come isn't counted for the member who got it, as it isn't for the household.
 
+### The year's verdict
+
+How a year went against its plan, on [Insights](../reference/app-shell.md#insights), from [Spec: The Insights page and the year's verdict](https://github.com/DigiBanks99/menlo/issues/1197). `HouseholdHistory` (`Menlo.Lib.Insights`) holds every budget year with what was recorded in it and the statements' coverage. `YearVerdict.Of` works out one year from it, on each read, and nothing is stored.
+
+- **Only covered months count.** A month is [covered](../reference/statements.md#planned-but-not-found) when finished statements hold every day of it for every account the household imported.
+- **Recorded only.** Actuals are what was recorded, unsorted payments included. The plan never stands in, unlike in the grid: in a covered month, nothing recorded means nothing was paid.
+- **The verdict** is `VarianceBands.Judge` of the recorded net against the planned net of those months, with higher better.
+- **The effects** are what makes the difference, the largest first, and they add up to it. Each is a line, except that a category with unsorted payments is listed once in the place of its lines. The reasons are the effects in the direction of the difference, or every effect when the year is on plan.
+- **The pace** says how far from plan this year ends. It takes the year's difference so far, and for every month of the year that isn't in the figures the average difference of the last three covered months. A year that is over, one with fewer than three covered months and one with every month covered have no pace.
+
 ### What needs the household
 
 From [Spec: Budget tasks on Home](https://github.com/DigiBanks99/menlo/issues/1177). `BudgetAttention.Of(budget, actuals, currentMonth)` (`Menlo.Lib.Home`) finds what in this year's budget the household should look at. Only the stored plan is read, and nothing is stored.

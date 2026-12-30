@@ -60,7 +60,7 @@ The UI is server-rendered HTML in two places (see [UI Architecture](../explanati
 | `src/ui/Menlo.Ui/Gallery` | The component gallery served at `/design`. |
 | `src/ui/Menlo.Ui/Utilities` | Pure helpers: money formatting and class names. |
 | `src/ui/Menlo.Ui/wwwroot` | Tokens and base styles, `menlo.js`, and the vendored htmx and fonts. |
-| `src/api/Menlo.Api/Ui/<Feature>` | A feature's pages, fragments, view models and endpoints (`Home`, `Budgets`, `Analytics`, `Settings`, `SignIn`, `Errors`, `Design`). |
+| `src/api/Menlo.Api/Ui/<Feature>` | A feature's pages, fragments, view models and endpoints (`Home`, `Budgets`, `Insights`, `Settings`, `SignIn`, `Errors`, `Design`). |
 | `src/api/Menlo.Api/Ui/Shared` | The page frame, rendering helpers, toasts, htmx response headers and form errors. |
 
 There is no Node toolchain: no `package.json`, bundler or frontend build step.

@@ -68,7 +68,7 @@ Every component passes attributes it doesn't declare to its root element, so `id
 | `MnlDot` | A small dot in the colour of a tone, beside the text that says what it means. It is hidden from screen readers. |
 | `MnlIconChip` | An icon in a soft round fill, before the text it belongs to. `Tone` colours it. It is hidden from screen readers. |
 | `MnlAvatar` | A person, shown as their initials. |
-| `MnlSegmented` | Mutually exclusive views, such as Yearly and Monthly. One joined, pill-shaped group that never wraps: it scrolls sideways inside its frame. |
+| `MnlSegmented` | Mutually exclusive views, such as Yearly and Monthly. One joined, pill-shaped group that never wraps: it scrolls sideways inside its frame. A choice can have a dot in the colour of a status (`Dot`), with its meaning for a screen reader (`DotLabel`). |
 | `MnlThemeToggle` | The light and dark switch. |
 
 ### Surfaces and feedback

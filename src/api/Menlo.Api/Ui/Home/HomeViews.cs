@@ -142,8 +142,8 @@ public sealed record HomeViewPicker(IReadOnlyList<HomeView> Views, HomeView Curr
 
         HomeView ViewOf(Guid? member, string name, ExpectedNet net)
         {
-            (string judgement, MnlTone tone) = HomeNet.JudgementOf(net.Band);
-            return new HomeView(member, name, judgement, tone, (query with { Member = member }).Url());
+            PlanJudgement judgement = PlanJudgement.Of(net.Band);
+            return new HomeView(member, name, judgement.Text, judgement.Tone, (query with { Member = member }).Url());
         }
     }
 }

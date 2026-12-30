@@ -22,14 +22,14 @@ public sealed class UiShellTests : TestFixture
         await using TestWebApplicationFactory factory = new() { SimulateUnauthenticated = true };
         using HttpClient client = factory.CreateClient(NoRedirects);
 
-        HttpResponseMessage response = await client.GetAsync("/analytics?period=year", Cancellation);
+        HttpResponseMessage response = await client.GetAsync("/insights?year=2027", Cancellation);
 
         ItShouldSendThemToSignInAndRememberWhereTheyWereGoing();
 
         void ItShouldSendThemToSignInAndRememberWhereTheyWereGoing()
         {
             response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
-            response.Headers.Location!.OriginalString.ShouldBe("/sign-in?returnUrl=%2Fanalytics%3Fperiod%3Dyear");
+            response.Headers.Location!.OriginalString.ShouldBe("/sign-in?returnUrl=%2Finsights%3Fyear%3D2027");
         }
     }
 
@@ -38,7 +38,7 @@ public sealed class UiShellTests : TestFixture
     {
         await using TestWebApplicationFactory factory = new() { SimulateUnauthenticated = true };
         using HttpClient client = factory.CreateClient(NoRedirects);
-        HttpRequestMessage request = new(HttpMethod.Get, "/analytics?q=a&b=\"c\"");
+        HttpRequestMessage request = new(HttpMethod.Get, "/insights?q=a&b=\"c\"");
         request.Headers.Add("Sec-Fetch-Site", "cross-site");
 
         HttpResponseMessage response = await client.SendAsync(request, Cancellation);
@@ -51,8 +51,8 @@ public sealed class UiShellTests : TestFixture
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
             IElement refresh = document.QuerySelector("meta[http-equiv='refresh']")!;
-            refresh.GetAttribute("content").ShouldBe("0;url=/analytics?q=a&b=%22c%22");
-            document.QuerySelector("a")!.GetAttribute("href").ShouldBe("/analytics?q=a&b=%22c%22");
+            refresh.GetAttribute("content").ShouldBe("0;url=/insights?q=a&b=%22c%22");
+            document.QuerySelector("a")!.GetAttribute("href").ShouldBe("/insights?q=a&b=%22c%22");
         }
 
         void ItShouldNotBeCached() => response.Headers.CacheControl!.NoStore.ShouldBeTrue();
@@ -64,7 +64,7 @@ public sealed class UiShellTests : TestFixture
         await using TestWebApplicationFactory factory = new() { SimulateUnauthenticated = true };
         using HttpClient client = factory.CreateClient(NoRedirects);
 
-        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Get, "/analytics");
+        HttpResponseMessage response = await client.HtmxAsync(HttpMethod.Get, "/insights");
 
         ItShouldAnswer401SoTheScriptCanSendTheBrowserToSignIn();
 
@@ -78,7 +78,7 @@ public sealed class UiShellTests : TestFixture
         await using TestWebApplicationFactory factory = new() { SimulateUnauthenticated = true };
         using HttpClient client = factory.CreateClient(NoRedirects);
 
-        HttpResponseMessage response = await client.GetAsync("/sign-in?returnUrl=%2Fanalytics", Cancellation);
+        HttpResponseMessage response = await client.GetAsync("/sign-in?returnUrl=%2Finsights", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
 
         ItShouldShowTheSignInButtonThatLeavesTheAppWithoutHtmx();
@@ -88,7 +88,7 @@ public sealed class UiShellTests : TestFixture
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
             IElement button = document.ByTestId("sign-in-button");
-            button.GetAttribute("href").ShouldBe("/auth/login?returnUrl=%2Fanalytics");
+            button.GetAttribute("href").ShouldBe("/auth/login?returnUrl=%2Finsights");
             button.GetAttribute("hx-boost").ShouldBe("false");
         }
 
@@ -135,14 +135,14 @@ public sealed class UiShellTests : TestFixture
         await using TestWebApplicationFactory factory = new();
         using HttpClient client = factory.CreateClient(NoRedirects);
 
-        HttpResponseMessage response = await client.GetAsync("/sign-in?returnUrl=%2Fanalytics", Cancellation);
+        HttpResponseMessage response = await client.GetAsync("/sign-in?returnUrl=%2Finsights", Cancellation);
 
         ItShouldTakeThemWhereTheyWereGoing();
 
         void ItShouldTakeThemWhereTheyWereGoing()
         {
             response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
-            response.Headers.Location!.OriginalString.ShouldBe("/analytics");
+            response.Headers.Location!.OriginalString.ShouldBe("/insights");
         }
     }
 
@@ -170,7 +170,7 @@ public sealed class UiShellTests : TestFixture
         void ItShouldShowTheNavigationWithHomeCurrent()
         {
             document.ByTestId("mnl-nav-item-/").GetAttribute("aria-current").ShouldBe("page");
-            document.ByTestId("mnl-nav-item-/analytics").HasAttribute("aria-current").ShouldBeFalse();
+            document.ByTestId("mnl-nav-item-/settings").HasAttribute("aria-current").ShouldBeFalse();
         }
 
         void ItShouldShowWhoIsSignedInAndSignOutInTheUserMenu()
@@ -202,7 +202,7 @@ public sealed class UiShellTests : TestFixture
     [Arguments("true", true)]
     [Arguments("false", false)]
     [Arguments(null, false)]
-    public async Task GivenTheBudgetFlag_WhenOpeningAPage_ThenTheBudgetNavigationItemFollowsIt(string? flag, bool shown)
+    public async Task GivenTheBudgetFlag_WhenOpeningAPage_ThenTheBudgetsAndInsightsItemsFollowIt(string? flag, bool shown)
     {
         await using TestWebApplicationFactory factory = new()
         {
@@ -213,32 +213,36 @@ public sealed class UiShellTests : TestFixture
         };
         using HttpClient client = factory.CreateClient(NoRedirects);
 
+        // The address of the page that Insights replaced
         HttpResponseMessage response = await client.GetAsync("/analytics", Cancellation);
         IHtmlDocument document = await response.DocumentAsync();
 
-        ItShouldShowTheBudgetItemOnlyWhileTheFlagIsOn();
-        ItShouldAlwaysShowHomeAnalyticsAndSettings();
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        ItShouldShowThemOnlyWhileTheFlagIsOn();
+        ItShouldAlwaysShowHomeAndSettings();
 
-        void ItShouldShowTheBudgetItemOnlyWhileTheFlagIsOn() =>
+        void ItShouldShowThemOnlyWhileTheFlagIsOn()
+        {
             (document.FindByTestId("mnl-nav-item-/budgets") is not null).ShouldBe(shown);
+            (document.FindByTestId("mnl-nav-item-/insights")?.TextContent.Trim() == "Insights").ShouldBe(shown);
+        }
 
-        void ItShouldAlwaysShowHomeAnalyticsAndSettings()
+        void ItShouldAlwaysShowHomeAndSettings()
         {
             document.ByTestId("mnl-nav-item-/").ShouldNotBeNull();
-            document.ByTestId("mnl-nav-item-/analytics").ShouldNotBeNull();
             document.ByTestId("mnl-nav-item-/settings").ShouldNotBeNull();
         }
     }
 
     [Test]
-    public async Task GivenSomeoneWithoutABudgetRole_WhenOpeningAnalytics()
+    public async Task GivenSomeoneWithoutABudgetRole_WhenOpeningInsights()
     {
         await using TestWebApplicationFactory factory = new() { UserRoles = [] };
         using HttpClient client = factory.CreateClient(NoRedirects);
 
-        HttpResponseMessage page = await client.GetAsync("/analytics", Cancellation);
+        HttpResponseMessage page = await client.GetAsync("/insights", Cancellation);
         IHtmlDocument document = await page.DocumentAsync();
-        HttpResponseMessage fragment = await client.HtmxAsync(HttpMethod.Get, "/analytics");
+        HttpResponseMessage fragment = await client.HtmxAsync(HttpMethod.Get, "/insights");
 
         ItShouldShowTheNoAccessPage();
         ItShouldAnswerAFragmentRequestWithABare403();
@@ -250,6 +254,17 @@ public sealed class UiShellTests : TestFixture
         }
 
         void ItShouldAnswerAFragmentRequestWithABare403() => fragment.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Test]
+    public async Task GivenBudgetsAreSwitchedOff_WhenOpeningInsights_ThenItIsNotFound()
+    {
+        await using TestWebApplicationFactory factory = new();
+        using HttpClient client = factory.CreateClient(NoRedirects);
+
+        HttpResponseMessage response = await client.GetAsync("/insights", Cancellation);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Test]
@@ -410,37 +425,6 @@ public sealed class UiShellTests : TestFixture
             assets.Count.ShouldBeGreaterThanOrEqualTo(6);
             assets.ShouldAllBe(asset => asset.StartsWith('/'));
             statuses.ShouldAllBe(status => status == HttpStatusCode.OK);
-        }
-    }
-
-    [Test]
-    public async Task GivenAPeriod_WhenOpeningAnalytics()
-    {
-        await using TestWebApplicationFactory factory = new();
-        using HttpClient client = factory.CreateClient(NoRedirects);
-
-        IHtmlDocument quarter = await (await client.GetAsync("/analytics?period=quarter", Cancellation)).DocumentAsync();
-        IHtmlDocument unknown = await (await client.GetAsync("/analytics?period=decade", Cancellation)).DocumentAsync();
-
-        ItShouldShowTheChosenPeriod();
-        ItShouldFallBackToTheCurrentMonthForAnUnknownPeriod();
-        ItShouldShowTheSampleFigures();
-
-        void ItShouldShowTheChosenPeriod()
-        {
-            quarter.ByTestId("budget-analytics-period-select").QuerySelector("option[selected]")!.GetAttribute("value").ShouldBe("quarter");
-            quarter.ByTestId("budget-analytics-hero").ShouldNotBeNull();
-            quarter.ByTestId("budget-analytics-category-1").TextContent.ShouldContain("budgeted in This Quarter");
-        }
-
-        void ItShouldFallBackToTheCurrentMonthForAnUnknownPeriod() =>
-            unknown.ByTestId("budget-analytics-period-select").QuerySelector("option[selected]")!.GetAttribute("value").ShouldBe("current");
-
-        void ItShouldShowTheSampleFigures()
-        {
-            quarter.QuerySelectorAll("[data-testid^='budget-analytics-stat-']").Length.ShouldBe(4);
-            quarter.QuerySelectorAll("[data-testid^='budget-analytics-category-']").Length.ShouldBe(6);
-            quarter.QuerySelectorAll("[data-testid^='budget-analytics-insight-']").Length.ShouldBe(3);
         }
     }
 }

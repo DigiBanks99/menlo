@@ -19,7 +19,7 @@ public sealed class HomeBrowserTests(PostgresApiFixture fixture, BrowserFixture 
         await using AppSession app = await browser.StartAsync(July(year));
         IPage page = app.Page;
         HomeMonth month = await FuelPaidByBenAsync(app.Services, year);
-        await page.GotoAsync("/analytics");
+        await page.GotoAsync("/settings/global-variables");
         await page.GotoAsync("/");
         await page.EvaluateAsync("() => { window.stayed = true; }");
 
@@ -37,7 +37,7 @@ public sealed class HomeBrowserTests(PostgresApiFixture fixture, BrowserFixture 
         await Expect(page.GetByTestId("home-view-button")).Not.ToBeFocusedAsync();
 
         await page.GoBackAsync();
-        await page.UrlMatchesAsync("/analytics$");
+        await page.UrlMatchesAsync("/settings/global-variables$");
         app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
 

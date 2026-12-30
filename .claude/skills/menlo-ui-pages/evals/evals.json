@@ -3,20 +3,20 @@
   "evals": [
     {
       "id": 0,
-      "prompt": "On the analytics page, add a small line under each category's name in the category breakdown that shows how much is left, like 'R 450 left'. Show nothing when the category is at or over its allocation.",
-      "expected_output": "The amount and its wording are computed in C# (AnalyticsPageModel, the AnalyticsCategory record or an AnalyticsPresentation helper gets a formatted string or null), not in AnalyticsPage.razor. The page renders it with MnlText only when present. A test in Menlo.Api.Tests/Ui checks the text appears and is absent when nothing is left.",
+      "prompt": "On the Insights page, add a small line under the Recorded Net that shows how much of every rand that came in was kept, like 'R 450 of every R 1 000 kept'. Show nothing when nothing was kept.",
+      "expected_output": "The amount and its wording are computed in C# (the InsightsYearModel record or an InsightsPresentation helper gets a formatted string or null), not in InsightsPage.razor. The page renders it with MnlText only when present. A test in Menlo.Api.Tests/Ui checks the text appears and is absent when nothing was kept.",
       "assertions": [
-        { "id": "text-in-model", "text": "The 'R 450 left' text (including currency formatting) is built in C# (endpoint, view model or a presentation helper), not in the .razor file", "weight": 2 },
-        { "id": "no-rule-in-razor", "text": "AnalyticsPage.razor contains no arithmetic, comparison or number formatting for the new line", "weight": 2 },
+        { "id": "text-in-model", "text": "The 'R 450 of every R 1 000 kept' text (including currency formatting) is built in C# (endpoint, view model or a presentation helper), not in the .razor file", "weight": 2 },
+        { "id": "no-rule-in-razor", "text": "InsightsPage.razor contains no arithmetic, comparison or number formatting for the new line", "weight": 2 },
         { "id": "uses-design-system", "text": "The line is rendered with a design-system component (MnlText) and no new CSS or inline style", "weight": 1 },
         { "id": "model-not-db", "text": "The data comes through the view model (or a <Feature>Ui adapter and its DTO), not a new database query in the UI endpoint", "weight": 1 },
-        { "id": "page-test", "text": "A test under src/api/Menlo.Api.Tests/Ui requests /analytics and asserts the new text, including the nothing-left case", "weight": 1 }
+        { "id": "page-test", "text": "A test under src/api/Menlo.Api.Tests/Ui requests /insights and asserts the new text, including the nothing-kept case", "weight": 1 }
       ]
     },
     {
       "id": 1,
-      "prompt": "Add a note form to the analytics page: I want an 'Add note' button that opens a panel with a single text field (max 200 characters, required). On save it should show a toast 'Note saved.' and the note should appear under the period selector. Assume a handler SavePeriodNoteHandler already exists behind PUT /api/analytics/{period}/note.",
-      "expected_output": "A NoteFormPanel (MnlPanel) and NoteForm (form with hx-put, hx-target=this, hx-swap=outerHTML, novalidate) fragment; GET endpoint returning the panel via Render.Fragment, opened with hx-target MnlPanel.HostSelector; PUT endpoint that parses into a model with FormErrors, calls the handler through an AnalyticsUi adapter, returns Render.Invalid (422) on validation failure, and HxResponse().Toast(...).ClosePanel().Raise(event).NoContent on success; the region showing the note listens for that event; CanEditBudget policy; tests for invalid and valid submits.",
+      "prompt": "Add a note form to the Insights page: I want an 'Add note' button that opens a panel with a single text field (max 200 characters, required). On save it should show a toast 'Note saved.' and the note should appear under the choice of year. Assume a handler SaveYearNoteHandler already exists behind PUT /api/insights/{year}/note.",
+      "expected_output": "A NoteFormPanel (MnlPanel) and NoteForm (form with hx-put, hx-target=this, hx-swap=outerHTML, novalidate) fragment; GET endpoint returning the panel via Render.Fragment, opened with hx-target MnlPanel.HostSelector; PUT endpoint that parses into a model with FormErrors, calls the handler through an InsightsUi adapter, returns Render.Invalid (422) on validation failure, and HxResponse().Toast(...).ClosePanel().Raise(event).NoContent on success; the region showing the note listens for that event; CanEditBudget policy; tests for invalid and valid submits.",
       "assertions": [
         { "id": "panel-fragment", "text": "The form is opened as an MnlPanel fragment swapped into MnlPanel.HostSelector, not a new page or inline toggle", "weight": 2 },
         { "id": "server-validation", "text": "Required and max-length are validated on the server into FormErrors, and the form has novalidate", "weight": 2 },

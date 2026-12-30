@@ -176,6 +176,36 @@ public sealed class FormComponentTests
     }
 
     [Test]
+    public async Task GivenDotsAndAnId_WhenTheSegmentedControlIsRendered()
+    {
+        IDocument document = await Rendered.ComponentAsync<MnlSegmented>(new Dictionary<string, object?>
+        {
+            ["Id"] = "years",
+            ["Label"] = "Year",
+            ["Value"] = "2027",
+            ["Segments"] = new MnlSegment[] { new("2026", "2026", "/y?year=2026"), new("2027", "2027", "/y?year=2027", MnlTone.Warning, "Worse than plan") }
+        });
+
+        IHtmlCollection<IElement> links = document.QuerySelectorAll("a");
+
+        ItShouldShowTheDotAndSayWhatItMeans();
+        ItShouldGiveEachLinkAnIdSoFocusStaysAfterASwap();
+
+        void ItShouldShowTheDotAndSayWhatItMeans()
+        {
+            links[0].QuerySelector(".mnl-dot").ShouldBeNull();
+            links[1].QuerySelector(".mnl-dot")!.GetAttribute("data-tone").ShouldBe("warning");
+            links[1].QuerySelector(".mnl-visually-hidden")!.TextContent.ShouldBe("Worse than plan");
+        }
+
+        void ItShouldGiveEachLinkAnIdSoFocusStaysAfterASwap()
+        {
+            document.Find("[role='group']").Id.ShouldBe("years");
+            links.Select(link => link.Id).ShouldBe(["years-2026", "years-2027"]);
+        }
+    }
+
+    [Test]
     public async Task GivenHtmxAttributes_WhenTheSegmentedControlIsRendered()
     {
         IDocument document = await Rendered.ComponentAsync<MnlSegmented>(new Dictionary<string, object?>

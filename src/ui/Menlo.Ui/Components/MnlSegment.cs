@@ -6,4 +6,6 @@ namespace Menlo.Ui.Components;
 /// <param name="Value">Identifies the choice.</param>
 /// <param name="Label">The text shown.</param>
 /// <param name="Href">Where the choice links to.</param>
-public sealed record MnlSegment(string Value, string Label, string Href);
+/// <param name="Dot">The colour of a dot before the label, or <see langword="null"/> for none.</param>
+/// <param name="DotLabel">What the dot means, for screen readers.</param>
+public sealed record MnlSegment(string Value, string Label, string Href, MnlTone? Dot = null, string? DotLabel = null);

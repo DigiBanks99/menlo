@@ -3,6 +3,7 @@ using Menlo.Application.Budget;
 using Menlo.Application.Common.Interceptors;
 using Menlo.Application.Common.Stamps;
 using Menlo.Application.GlobalVariables;
+using Menlo.Application.Insights;
 using Menlo.Application.Receipts;
 using Menlo.Application.Statements;
 using Menlo.Application.Users;
@@ -66,6 +67,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IStatementContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<IGlobalVariableContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<IGlobalVariables, GlobalVariableStore>();
+        builder.Services.AddScoped<HouseholdHistoryQuery>();
         builder.Services.AddScoped<UserProvisioningService>();
         builder.Services.AddScoped<IUserProvisioningService>(sp => sp.GetRequiredService<UserProvisioningService>());
         builder.Services.AddSingleton<UserProfileUpdates>();

@@ -1,0 +1,33 @@
+.insights {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mnl-space-6);
+}
+
+/* The years go under the title when they don't fit beside it */
+.insights__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mnl-space-3);
+}
+
+/* The year takes the room, so the dot stays beside it and the judgement goes to the end */
+.insights__year {
+  flex: 1;
+}
+
+/* A line that is easy to read */
+.insights__reasons {
+  max-width: 45rem;
+}
+
+/* A net of a year is long, so its size follows its card's width and it fits beside the other on a phone */
+.insights ::deep .mnl-stat {
+  container-type: inline-size;
+}
+
+.insights ::deep .mnl-stat__value {
+  font-size: min(var(--mnl-text-3xl), 17cqi);
+}
