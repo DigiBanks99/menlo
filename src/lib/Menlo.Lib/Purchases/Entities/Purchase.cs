@@ -28,7 +28,8 @@ public sealed class Purchase : IAggregateRoot<PurchaseId>, IAuditable
         MerchantKey? shopKey,
         DateOnly date,
         bool isRefund,
-        Money total)
+        Money total,
+        IReadOnlyList<PurchaseDiscount> discounts)
     {
         Id = id;
         PaymentId = paymentId;
@@ -38,6 +39,7 @@ public sealed class Purchase : IAggregateRoot<PurchaseId>, IAuditable
         Date = date;
         IsRefund = isRefund;
         Total = total;
+        Discounts = discounts;
     }
 
     /// <summary>Gets the unique identifier for this purchase.</summary>
@@ -66,6 +68,24 @@ public sealed class Purchase : IAggregateRoot<PurchaseId>, IAuditable
 
     /// <summary>Gets the items, at least one.</summary>
     public IReadOnlyList<PurchasedItem> Items => _items.AsReadOnly();
+
+    /// <summary>Gets the discounts on everything that was bought. A discount on one item is on that item instead.</summary>
+    public IReadOnlyList<PurchaseDiscount> Discounts { get; }
+
+    /// <summary>Gets what the items cost at full price. An item without a price counts as 0.</summary>
+    public decimal FullPrice => _items.Sum(item => item.Price?.Amount ?? 0m);
+
+    /// <summary>Gets the discounts on single items together.</summary>
+    public decimal DiscountOnItems => _items.Sum(item => item.Discount?.Amount ?? 0m);
+
+    /// <summary>Gets the discounts on everything together.</summary>
+    public decimal DiscountOnWhole => Discounts.Sum(discount => discount.Amount.Amount);
+
+    /// <summary>
+    /// Gets how much more the items come to than was paid: the full prices, less all discounts, less the total. It is below
+    /// zero when they come to less, and 0 when the purchase adds up.
+    /// </summary>
+    public decimal Difference => FullPrice - DiscountOnItems - DiscountOnWhole - Total.Amount;
 
     /// <summary>
     /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
@@ -109,7 +129,8 @@ public sealed class Purchase : IAggregateRoot<PurchaseId>, IAuditable
             shop is null ? null : MerchantKey.Of(shop),
             purchase.Date,
             purchase.IsRefund,
-            purchase.Total);
+            purchase.Total,
+            [.. purchase.Discounts]);
 
         foreach (NewPurchasedItem item in purchase.Items)
         {

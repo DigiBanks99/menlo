@@ -99,8 +99,10 @@ A photo can take minutes on CPU, so run vision calls as background work, not ins
 
 `IReceiptReader.ReadAsync(photos, started, cancellationToken)` reads 1 to 3 JPEG photos as the pages of one slip, in one vision call. The prompt and the JSON schema are in `ReceiptReader` so they are easy to tune.
 
-- The reply is JSON in a schema where every field is required but may be null: `total`, `date`, `merchant`, `isRefund`, `lines` (each a `description` and an `amount`, either may be null), `unreadLines` and `sawMoreThanOneTotal`. There are no confidence scores.
+- The reply is JSON in a schema where every field is required but may be null: `total`, `date`, `merchant`, `isRefund`, `lines` (each a `description`, an `amount` and a `discount`, any may be null), `discounts` (each a `text` and an `amount`), `unreadLines` and `sawMoreThanOneTotal`. There are no confidence scores.
 - Amounts are plain numbers in rand and become ZAR `Money`. A date that isn't `yyyy-MM-dd`, or a field of the wrong type, is left empty without failing the rest.
+- A line's `amount` is its full price. A discount printed under an item is that line's `discount`, and `discounts` holds the ones on the whole receipt. Discounts are kept as positive amounts, also when the model answers them below zero, and one of 0 or without an amount is left out.
+- When the full prices alone equal the total, and with the discounts they don't, the discounts were already in the prices and are dropped (`ReceiptReading.WithoutDiscountsAlreadyInThePrices`).
 - A reply that isn't JSON, or holds nothing, reads as an empty `ReceiptReading`; the receipt then couldn't be read.
 - A timeout throws `TimeoutException`; any other exception means the model couldn't be reached or answered. Nothing is logged.
 

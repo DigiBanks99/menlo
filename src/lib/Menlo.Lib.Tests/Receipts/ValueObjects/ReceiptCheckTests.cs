@@ -209,4 +209,47 @@ public sealed class ReceiptCheckTests
         check.Messages.ShouldBeEmpty();
         check.Payment.Member.ShouldBe(Member);
     }
+
+    [Test]
+    public void ADiscountOnTheWholeReceiptIsTakenOffTheSplits()
+    {
+        ReceiptReading reading = Reading(247.95m, OnGroceries(200m), Unsorted(62.95m)) with { Discounts = [new("Loyalty", Zar(10m)), new(null, Zar(5m))] };
+
+        ReceiptCheck check = ReceiptCheck.Of(ReceiptWith(reading));
+
+        check.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(188.59m), Zar(59.36m)]);
+        check.SharedDiscount.ShouldBe(Zar(15m));
+        check.Messages.ShouldBe(["R59.36 not sorted"]);
+    }
+
+    [Test]
+    public void WhatIsLeftAfterSharingFollowsTheRulesForItemsThatDontAddUp()
+    {
+        ReceiptCheck under = ReceiptCheck.Of(ReceiptWith(Reading(90m, OnGroceries(100m)) with { Discounts = [new(null, Zar(15m))] }));
+        ReceiptCheck over = ReceiptCheck.Of(ReceiptWith(Reading(80m, OnGroceries(100m)) with { Discounts = [new(null, Zar(15m))] }));
+
+        under.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(85m), Zar(5m)]);
+        under.Messages.ShouldBe(["The items add up to R85, the slip says R90", "R5 not sorted"]);
+        over.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(85m)]);
+        over.Messages.ShouldBe(["The items add up to R85, the slip says R80"]);
+    }
+
+    [Test]
+    public void ADiscountLargerThanTheSplitsIsNotShared()
+    {
+        ReceiptCheck check = ReceiptCheck.Of(ReceiptWith(Reading(40m, OnGroceries(50m)) with { Discounts = [new(null, Zar(60m))] }));
+
+        check.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(50m)]);
+        check.SharedDiscount.ShouldBeNull();
+        check.Messages.ShouldBe(["The items add up to R50, the slip says R40"]);
+    }
+
+    [Test]
+    public void ASplitThatWasDiscountedAwayIsLeftOut()
+    {
+        ReceiptCheck check = ReceiptCheck.Of(ReceiptWith(Reading(50m, OnGroceries(50m), Unsorted(0m))));
+
+        check.Payment.Splits.ShouldHaveSingleItem().LineId.ShouldBe(Groceries);
+        check.Messages.ShouldBeEmpty();
+    }
 }

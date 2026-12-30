@@ -1,6 +1,7 @@
 using AngleSharp.Html.Dom;
 using Menlo.Api.Budget;
 using Menlo.Api.Purchases;
+using Menlo.Api.Receipts;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Statements;
 using Menlo.Api.Tests.Ui;
@@ -62,16 +63,16 @@ public sealed class PurchaseTests(PostgresApiFixture fixture)
 
         void ItShouldKeepWhatWasReadOfEachItem() => purchase.Items.ShouldBe(
         [
-            new(1, "PNP TOM PRSV 450G", "450G", 34.99m, home.Groceries),
-            new(2, null, null, 15.01m, home.Groceries),
-            new(3, "Bus card", null, 30m, home.Transport),
-            new(4, "ROLLS X6", "X6", null, null)
+            new(1, "PNP TOM PRSV 450G", "450G", 34.99m, home.Groceries, null, 34.99m),
+            new(2, null, null, 15.01m, home.Groceries, null, 15.01m),
+            new(3, "Bus card", null, 30m, home.Transport, null, 30m),
+            new(4, "ROLLS X6", "X6", null, null, null, null)
         ]);
 
         void ItShouldCountTheItemsInThePaymentLists()
         {
-            listed.Purchase.ShouldBe(new PaymentPurchaseDto(purchase.Id, 4));
-            inCategory.ShouldHaveSingleItem().Purchase.ShouldBe(new PaymentPurchaseDto(purchase.Id, 4));
+            listed.Purchase.ShouldBe(new PaymentPurchaseDto(purchase.Id, 4, 0m));
+            inCategory.ShouldHaveSingleItem().Purchase.ShouldBe(new PaymentPurchaseDto(purchase.Id, 4, 0m));
         }
     }
 
@@ -149,7 +150,7 @@ public sealed class PurchaseTests(PostgresApiFixture fixture)
         PurchaseDto withoutTheLine = await PurchaseAsync(home, payment);
 
         changed.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (after with { Items = before.Items }).ShouldBe(before);
+        (after with { Items = before.Items, Discounts = before.Discounts }).ShouldBe(before);
         after.Items.ShouldBe(before.Items);
         withoutTheLine.Items.ShouldBe([before.Items[0] with { LineId = null }]);
     }
@@ -167,7 +168,7 @@ public sealed class PurchaseTests(PostgresApiFixture fixture)
 
         StatementHousehold.OutcomesOf(review).ShouldHaveSingleItem()!.ShouldStartWith("Same as 15 Mar, ");
         (await PurchaseAsync(home, payment)).Items.ShouldBe(before.Items);
-        (await home.PaymentsAsync(home.Groceries)).ShouldHaveSingleItem().Purchase.ShouldBe(new PaymentPurchaseDto(before.Id, 1));
+        (await home.PaymentsAsync(home.Groceries)).ShouldHaveSingleItem().Purchase.ShouldBe(new PaymentPurchaseDto(before.Id, 1, 0m));
     }
 
     [Test]
@@ -182,6 +183,77 @@ public sealed class PurchaseTests(PostgresApiFixture fixture)
         purchase.IsRefund.ShouldBeTrue();
         purchase.Items.ShouldHaveSingleItem().Price.ShouldBe(50m);
     }
+
+    [Test]
+    public async Task EachDiscountIsKeptWhereItBelongsAndTheSplitsAddUpAfterIt()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        Guid receipt = await AddAsync(home, ReadReceipts.Discounted(home.Year, home.Groceries, home.Transport));
+
+        ReceiptReadingDto reading = (await GetAsync<ReceiptDto>(home, $"receipts/{receipt}")).Reading!;
+        ReceiptCheckDto check = await GetAsync<ReceiptCheckDto>(home, $"receipts/{receipt}/check");
+        PaymentDto payment = await SaveCheckedAsync(home, receipt, check);
+        PurchaseDto purchase = await PurchaseAsync(home, payment);
+
+        ItShouldAnswerWhatWasRead();
+        ItShouldShareTheDiscountOverTheSplits();
+        ItShouldKeepTheDiscounts();
+
+        void ItShouldAnswerWhatWasRead() => reading.ShouldSatisfyAllConditions(
+            r => r.Lines[1].ShouldBe(new ReceiptLineDto("PNP GRND COFFEE 250G", new(89.99m, "ZAR"), new(20m, "ZAR"))),
+            r => r.Discounts.ShouldBe([new("Loyalty discount", new(15m, "ZAR"))]),
+            r => r.Difference.ShouldBe(0m));
+
+        void ItShouldShareTheDiscountOverTheSplits() => check.ShouldSatisfyAllConditions(
+            c => c.Payment.Splits.Select(split => split.Amount).ShouldBe([188.59m, 59.36m]),
+            c => c.Discounts.ShouldBe([new("Loyalty discount", new(15m, "ZAR"))]),
+            c => c.SharedDiscount.ShouldBe(15m),
+            c => c.Difference.ShouldBe(0m),
+            c => c.Messages.ShouldBeEmpty());
+
+        void ItShouldKeepTheDiscounts() => purchase.ShouldSatisfyAllConditions(
+            p => p.Items[1].ShouldBe(new(2, "PNP GRND COFFEE 250G", "250G", 89.99m, home.Groceries, 20m, 69.99m)),
+            p => p.Discounts.ShouldBe([new("Loyalty discount", 15m)]),
+            p => p.FullPrice.ShouldBe(282.95m),
+            p => p.DiscountOnItems.ShouldBe(20m),
+            p => p.DiscountOnWhole.ShouldBe(15m),
+            p => p.Difference.ShouldBe(0m));
+    }
+
+    [Test]
+    public async Task AReceiptThatWasReadBeforeDiscountsWereIsStillCheckedAndSaved()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        Guid receipt = await AddAsync(home, ReceiptReading.Empty with { Merchant = "Pick n Pay" });
+        string line = """{ "Description": "Bread", "Amount": { "Amount": 50, "Currency": "ZAR" } }""";
+        string old = $$"""
+            { "Total": { "Amount": 50, "Currency": "ZAR" }, "Date": "{{home.Year}}-03-14", "Merchant": "Pick n Pay", "IsRefund": false,
+              "Lines": [ {{line}} ], "UnreadLines": 0, "SawMoreThanOneTotal": false,
+              "Splits": [ { "LineId": "{{home.Groceries}}", "CategoryId": null, "Amount": { "Amount": 50, "Currency": "ZAR" }, "Items": [ {{line}} ] } ] }
+            """;
+        using (IServiceScope scope = home.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<MenloDbContext>().Database.ExecuteSqlAsync(
+                $"UPDATE financial.receipts SET reading = {old}::jsonb WHERE id = {receipt}", Cancellation)).ShouldBe(1);
+        }
+
+        ReceiptCheckDto check = await GetAsync<ReceiptCheckDto>(home, $"receipts/{receipt}/check");
+        PurchaseDto purchase = await PurchaseAsync(home, await SaveCheckedAsync(home, receipt, check));
+
+        check.Messages.ShouldBeEmpty();
+        check.Discounts.ShouldBeEmpty();
+        purchase.Items.ShouldBe([new(1, "Bread", null, 50m, home.Groceries, null, 50m)]);
+        purchase.Discounts.ShouldBeEmpty();
+        purchase.Difference.ShouldBe(0m);
+    }
+
+    private static async Task<T> GetAsync<T>(StatementHousehold home, string path) =>
+        (await home.Client.GetFromJsonAsync<T>($"/api/budgets/{home.Year}/{path}", Cancellation))!;
+
+    private static Task<PaymentDto> SaveCheckedAsync(StatementHousehold home, Guid receipt, ReceiptCheckDto check) => SaveAsync(
+        home,
+        receipt,
+        Payment(home, check.Payment.Amount!.Value, [.. check.Payment.Splits.Select(split => (split.LineId!.Value, split.Amount))]));
 
     private static Task<Guid> AddAsync(StatementHousehold home, ReceiptReading reading) =>
         ReadReceipts.AddAsync(home.Services, home.Year, home.Member, reading);

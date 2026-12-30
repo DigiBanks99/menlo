@@ -4,8 +4,8 @@
     the note or the splits asks the server for the form again with its defaults filled in; the member's own choices
     stay. It answers 422 with this form again and its errors. The same form changes a payment that is recorded: it then
     hints when the date moves into another year, and warns about a possible duplicate with Save anyway. Checking a receipt
-    fills it in from the read slip: it marks the fields the agent couldn't read, shows the rule messages above the splits,
-    and its Cancel goes back to the budget view the receipt came from.
+    fills it in from the read slip: it marks the fields the agent couldn't read, shows the rule messages above the splits and
+    says when a discount was shared over them, and its Cancel goes back to the budget view the receipt came from.
 *@
 <form class="budget-payment-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
       data-testid="budget-payment-form">
@@ -93,6 +93,10 @@
                         }
                     </ul>
                 </MnlAlert>
+            }
+            @if (Model.Receipt?.SharedDiscount is { } shared)
+            {
+                <MnlText Tone="MnlTextTone.Subtle" data-testid="receipt-check-shared-discount">@shared</MnlText>
             }
             @for (int index = 0; index < Model.Splits.Count; index++)
             {

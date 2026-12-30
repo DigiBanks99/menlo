@@ -45,7 +45,13 @@ public sealed record FilledInPayment(
 /// <param name="Payment">The payment filled in.</param>
 /// <param name="CouldntRead">The fields the reading left empty, in form order.</param>
 /// <param name="Messages">What doesn't add up or stand right, in plain words.</param>
-public sealed record ReceiptCheck(FilledInPayment Payment, IReadOnlyList<ReceiptFormField> CouldntRead, IReadOnlyList<string> Messages)
+/// <param name="SharedDiscount">The discount on the whole receipt that was taken off the splits, each its share, or
+/// <see langword="null"/> when none was.</param>
+public sealed record ReceiptCheck(
+    FilledInPayment Payment,
+    IReadOnlyList<ReceiptFormField> CouldntRead,
+    IReadOnlyList<string> Messages,
+    Money? SharedDiscount)
 {
     private const int DateToleranceInMonths = 1;
 
@@ -61,7 +67,7 @@ public sealed record ReceiptCheck(FilledInPayment Payment, IReadOnlyList<Receipt
         DateOnly? date = reading.Date;
         string? note = string.IsNullOrWhiteSpace(reading.Merchant) ? null : reading.Merchant.Trim();
 
-        List<ProposedSplit> splits = [.. reading.Splits];
+        (List<ProposedSplit> splits, Money? sharedDiscount) = SplitsLessDiscount(reading);
         List<string> messages = [];
 
         if (reading.SawMoreThanOneTotal == true)
@@ -122,7 +128,24 @@ public sealed record ReceiptCheck(FilledInPayment Payment, IReadOnlyList<Receipt
             receipt.TakenBy,
             note,
             splits);
-        return new ReceiptCheck(payment, couldntRead, messages);
+        return new ReceiptCheck(payment, couldntRead, messages, sharedDiscount);
+    }
+
+    // A payment can't have a split of R0, so one that was discounted away is left out
+    private static (List<ProposedSplit> Splits, Money? Shared) SplitsLessDiscount(ReceiptReading reading)
+    {
+        IReadOnlyList<decimal> shares = ReceiptDiscount.Share(
+            reading.Discounts.Sum(discount => discount.Amount.Amount),
+            [.. reading.Splits.Select(split => split.Amount.Amount)]);
+        decimal shared = shares.Sum();
+
+        return (
+            [
+                .. reading.Splits
+                    .Select((split, index) => split with { Amount = split.Amount with { Amount = split.Amount.Amount - shares[index] } })
+                    .Where(split => split.Amount.Amount != 0m)
+            ],
+            shared == 0m ? null : reading.Discounts[0].Amount with { Amount = shared });
     }
 
     private static bool IsMoreThanAMonthFromTheDayTaken(DateOnly date, DateTimeOffset takenAt)

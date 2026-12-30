@@ -79,4 +79,41 @@ public sealed class PurchaseTests
         purchase.IsFailure.ShouldBeTrue();
         purchase.Error.ShouldBeOfType<EmptyPurchasedItemError>().Position.ShouldBe(2);
     }
+
+    [Test]
+    [Arguments(65, 0)]
+    [Arguments(45, 20)]
+    [Arguments(70, -5)]
+    public void TheDifferenceIsHowMuchMoreTheItemsComeToThanWasPaid(decimal total, decimal difference)
+    {
+        Purchase purchase = Purchase.Record(Discounted(total, 70m)).Value;
+
+        purchase.ShouldSatisfyAllConditions(
+            p => p.FullPrice.ShouldBe(100m),
+            p => p.DiscountOnItems.ShouldBe(20m),
+            p => p.DiscountOnWhole.ShouldBe(15m),
+            p => p.Difference.ShouldBe(difference),
+            p => p.Discounts.ShouldBe([new("Loyalty", Zar(10m)), new(null, Zar(5m))]),
+            p => p.Items.Select(item => (item.Discount, item.Paid)).ShouldBe([(Zar(20m), Zar(50m)), (null, Zar(30m))]));
+    }
+
+    [Test]
+    public void AnItemWithoutAPriceCountsAsNothingSoThePurchaseDoesntAddUp()
+    {
+        Purchase purchase = Purchase.Record(Discounted(65m, null)).Value;
+
+        purchase.Items[0].Paid.ShouldBeNull();
+        purchase.Difference.ShouldBe(-70m);
+    }
+
+    // Coffee less R20, bread at R30, and R15 off everything
+    private static NewPurchase Discounted(decimal total, decimal? coffee) =>
+        Bought(
+            "Pick n Pay",
+            new NewPurchasedItem("COFFEE", coffee is { } price ? Zar(price) : null, Groceries, Zar(20m)),
+            new NewPurchasedItem("BREAD", Zar(30m), Groceries)) with
+        {
+            Total = Zar(total),
+            Discounts = [new("Loyalty", Zar(10m)), new(null, Zar(5m))]
+        };
 }

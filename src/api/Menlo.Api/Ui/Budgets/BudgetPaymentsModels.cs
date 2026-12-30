@@ -62,6 +62,7 @@ public sealed record BudgetPaymentsTarget(Guid Id, int Month, bool IsCategory = 
 /// <param name="RowId">The row's id in the page, which closing the receipt goes back to.</param>
 /// <param name="Items">How many items were bought, such as "6 items", or "Items not known". Null for income and Nothing this month.</param>
 /// <param name="ItemsUrl">Where the receipt with the items opens, or null when they aren't known.</param>
+/// <param name="DoesntAddUp">What the row says when the items don't add up to what was paid, or null when they do or aren't known.</param>
 /// <param name="LineName">Under a category, the line the split is on; null for an unsorted split and under a line.</param>
 /// <param name="SortUrl">Where Sort it loads the form that puts an unsorted split on a line; null for any other split.</param>
 public sealed record BudgetPaymentItem(
@@ -80,6 +81,7 @@ public sealed record BudgetPaymentItem(
     string RowId,
     string? Items,
     string? ItemsUrl,
+    string? DoesntAddUp,
     string? LineName = null,
     string? SortUrl = null)
 {
@@ -129,7 +131,8 @@ public sealed record BudgetPaymentItem(
                 { IsNothingThisMonth: true } or { Kind: PaymentKind.IncomePayment } => null,
                 _ => ItemsNotKnown
             },
-            payment.Purchase is { } purchase ? PurchasesUrls.Receipt(purchase.Id, $"{view}#{BudgetLinks.PaymentRow(payment.SplitId)}") : null);
+            payment.Purchase is { } purchase ? PurchasesUrls.Receipt(purchase.Id, $"{view}#{BudgetLinks.PaymentRow(payment.SplitId)}") : null,
+            PurchasesPresentation.DoesntAddUp(payment.Purchase?.Difference ?? 0m, payment.Kind == PaymentKind.Refund));
 
     private static string ItemsText(int count) => count == 1 ? "1 item" : $"{count.ToString(CultureInfo.InvariantCulture)} items";
 
@@ -206,7 +209,12 @@ public sealed record BudgetPaymentTarget(string Value, string Label, bool IsInco
 /// <param name="CouldntRead">The fields the reading left empty: <c>amount</c>, <c>date</c> or <c>note</c>.</param>
 /// <param name="Messages">What doesn't add up or stand right, in plain words.</param>
 /// <param name="CloseUrl">Where Cancel goes back to.</param>
-public sealed record BudgetPaymentReceipt(IReadOnlyList<string> CouldntRead, IReadOnlyList<string> Messages, string CloseUrl);
+/// <param name="SharedDiscount">What the form says about a discount that was shared over the splits, or null when none was.</param>
+public sealed record BudgetPaymentReceipt(
+    IReadOnlyList<string> CouldntRead,
+    IReadOnlyList<string> Messages,
+    string CloseUrl,
+    string? SharedDiscount);
 
 /// <summary>One split of the form: where it goes and, when the payment has several, how much.</summary>
 public sealed record BudgetPaymentSplitInput(string Target, string Amount);

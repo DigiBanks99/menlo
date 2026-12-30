@@ -93,4 +93,12 @@ public sealed class ProposedSplitTests
 
     [Test]
     public void NoItemsMakeNoSplits() => ProposedSplit.Group([], []).ShouldBeEmpty();
+
+    [Test]
+    public void AnItemCountsAtWhatWasPaidForIt()
+    {
+        ReceiptLine[] items = [Item("Coffee", 90m) with { Discount = Zar(20m) }, Item("Bread", 30m)];
+
+        ProposedSplit.Group(items, [new(Groceries, null), new(Groceries, null)]).ShouldHaveSingleItem().Amount.ShouldBe(Zar(100m));
+    }
 }

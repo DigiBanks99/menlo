@@ -29,6 +29,32 @@ public sealed record ReceiptReading(
     public IReadOnlyList<ProposedSplit> Splits { get; init; } = [];
 
     /// <summary>
+    /// Gets the discounts on the whole receipt. A discount on one item is on its <see cref="ReceiptLine"/> instead.
+    /// </summary>
+    public IReadOnlyList<ReceiptDiscount> Discounts { get; init; } = [];
+
+    /// <summary>
+    /// Gets how much more the items come to than was paid: the full prices, less all discounts, less the total. It is below
+    /// zero when they come to less, and <see langword="null"/> when the total wasn't read. An item without a price counts as 0.
+    /// </summary>
+    public decimal? Difference => Total is { } total ? FullPrice - DiscountsTogether - total.Amount : null;
+
+    private decimal FullPrice => Lines.Sum(line => line.Amount?.Amount ?? 0m);
+
+    private decimal DiscountsTogether =>
+        Lines.Sum(line => line.Discount?.Amount ?? 0m) + Discounts.Sum(discount => discount.Amount.Amount);
+
+    /// <summary>
+    /// Drops the discounts when they were already in the prices: the full prices alone equal the total, and with the discounts
+    /// they don't.
+    /// </summary>
+    /// <returns>The reading without its discounts, or as it was.</returns>
+    public ReceiptReading WithoutDiscountsAlreadyInThePrices() =>
+        Total is { } total && FullPrice == total.Amount && DiscountsTogether != 0m
+            ? this with { Lines = [.. Lines.Select(line => line with { Discount = null })], Discounts = [] }
+            : this;
+
+    /// <summary>
     /// Gets a reading with nothing in it.
     /// </summary>
     public static ReceiptReading Empty { get; } = new(null, null, null, null, [], null, null);
@@ -47,9 +73,15 @@ public sealed record ReceiptReading(
 /// One line item read from a receipt. Either part may be empty.
 /// </summary>
 /// <param name="Description">What the line is for.</param>
-/// <param name="Amount">The line's amount.</param>
-public sealed record ReceiptLine(string? Description, Money? Amount)
+/// <param name="Amount">The line's full price.</param>
+/// <param name="Discount">The discount on this line, as a positive amount, or <see langword="null"/> when it has none.</param>
+public sealed record ReceiptLine(string? Description, Money? Amount, Money? Discount = null)
 {
+    /// <summary>
+    /// Gets what was paid for the line: its full price less its discount. <see langword="null"/> when the price wasn't read.
+    /// </summary>
+    public Money? Paid => Amount is { } amount ? amount with { Amount = amount.Amount - (Discount?.Amount ?? 0m) } : null;
+
     /// <summary>
     /// Gets whether anything of the line was read.
     /// </summary>

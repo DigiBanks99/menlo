@@ -44,8 +44,10 @@ internal sealed class PurchaseStore(IPurchaseContext context) : IPurchases
         return await context.Purchases
             .AsNoTracking()
             .Where(purchase => paymentIds.Contains(purchase.PaymentId))
-            .Select(purchase => new { purchase.PaymentId, purchase.Id, Items = purchase.Items.Count })
-            .ToDictionaryAsync(purchase => purchase.PaymentId, purchase => new ItemCount(purchase.Id, purchase.Items), cancellationToken);
+            .ToDictionaryAsync(
+                purchase => purchase.PaymentId,
+                purchase => new ItemCount(purchase.Id, purchase.Items.Count, purchase.Difference),
+                cancellationToken);
     }
 
     /// <inheritdoc />

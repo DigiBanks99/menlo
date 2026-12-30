@@ -17,11 +17,11 @@ public readonly record struct ItemPlacement(LineId? LineId, CategoryId? Category
 
 /// <summary>
 /// A split the agent proposes for a receipt: some of the read items grouped onto one budget line, or unsorted on a
-/// category. Its amount is the sum of its items. A member can change it before saving the payment.
+/// category. Its amount is what was paid for its items, so after their own discounts. A member can change it before saving the payment.
 /// </summary>
 /// <param name="LineId">The budget line, or null for an unsorted split.</param>
 /// <param name="CategoryId">The category of an unsorted split, or null when none is named.</param>
-/// <param name="Amount">The sum of the items.</param>
+/// <param name="Amount">What was paid for the items together.</param>
 /// <param name="Items">The read items in the split, in the slip's order.</param>
 public sealed record ProposedSplit(LineId? LineId, CategoryId? CategoryId, Money Amount, IReadOnlyList<ReceiptLine> Items)
 {
@@ -68,5 +68,5 @@ public sealed record ProposedSplit(LineId? LineId, CategoryId? CategoryId, Money
     }
 
     private static Money Sum(List<ReceiptLine> items) =>
-        Money.Create(items.Sum(item => item.Amount!.Value.Amount), items[0].Amount!.Value.Currency).Value;
+        Money.Create(items.Sum(item => item.Paid!.Value.Amount), items[0].Amount!.Value.Currency).Value;
 }

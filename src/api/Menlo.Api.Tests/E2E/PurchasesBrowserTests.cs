@@ -22,6 +22,55 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
     [Test]
     [Arguments(ColorScheme.Light)]
     [Arguments(ColorScheme.Dark)]
+    public async Task AMemberChecksAReceiptWithDiscountsAndSeesHowItAddsUp(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        await month.PlanAsync("Shopping", "Household", LineDirection.Expense, 500);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Discounted(year, groceries, month.LineOf("Household")),
+            TestPhotos.Jpeg(400, 600),
+            BudgetLinks.Line(year, 3, [month.CategoryOf("Shopping")], groceries).Split('#')[0]);
+
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await Expect(page.GetByTestId("receipt-check-shared-discount")).ToHaveTextAsync("The discount of R 15.00 is shared over the splits");
+        await Expect(page.GetByTestId("receipt-check-message")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("budget-payment-split-amount")).ToHaveCountAsync(2);
+        await Expect(page.GetByTestId("budget-payment-split-amount").First).ToHaveValueAsync("188.59");
+        await Expect(page.GetByTestId("budget-payment-split-amount").Last).ToHaveValueAsync("59.36");
+        await ItShouldNotScrollSideways();
+
+        await page.GetByTestId("budget-payment-save").ClickAsync();
+        await page.GetByTestId("budget-payment-items").ClickAsync();
+        await Expect(page.GetByTestId("purchase-receipt-item-sums").GetByRole(AriaRole.Listitem)).ToHaveTextAsync(
+            ["Full price R 89.99", "Discount −R 20.00", "Paid R 69.99"]);
+        await Expect(page.GetByTestId("purchase-receipt-sums").GetByRole(AriaRole.Listitem)).ToHaveTextAsync(
+        [
+            "Items at full price R 282.95",
+            "Discounts on items −R 20.00",
+            "Discount on the whole receipt −R 15.00"
+        ]);
+        await Expect(page.GetByTestId("purchase-receipt-total")).ToContainTextAsync("R 247.95");
+        await Expect(page.GetByTestId("purchase-receipt-doesnt-add-up")).ToHaveCountAsync(0);
+        await ItShouldNotScrollSideways();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
     public async Task AMemberSavesAReceiptAndOpensItsItemsFromThePayment(ColorScheme scheme)
     {
         int year = TestYears.Next();

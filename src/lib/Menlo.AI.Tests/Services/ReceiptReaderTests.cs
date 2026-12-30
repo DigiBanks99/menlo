@@ -57,7 +57,7 @@ public sealed class ReceiptReaderTests
         void ItShouldAskForTheJsonSchema() => body["response_format"]!.ShouldSatisfyAllConditions(
             format => format["type"]!.GetValue<string>().ShouldBe("json_schema"),
             format => format["json_schema"]!["name"]!.GetValue<string>().ShouldBe(ReceiptReader.SchemaName),
-            format => format["json_schema"]!["schema"]!["required"]!.AsArray().Count.ShouldBe(7));
+            format => format["json_schema"]!["schema"]!["required"]!.AsArray().Count.ShouldBe(8));
 
         void ItShouldSayWhenItStartsBeforeAskingTheModel() => events.ShouldBe(["started after 0 requests"]);
 
@@ -125,6 +125,49 @@ public sealed class ReceiptReaderTests
             r => r.Lines.ShouldBe([new ReceiptLine("Bread", null)]),
             r => r.UnreadLines.ShouldBeNull(),
             r => r.SawMoreThanOneTotal.ShouldBeNull());
+    }
+
+    [Test]
+    public void DiscountsAreRead()
+    {
+        ReceiptReading reading = ReceiptReader.Parse("""
+            { "total": 85, "lines": [
+                { "description": "Coffee", "amount": 90, "discount": 20 },
+                { "description": "Onions", "amount": 30, "discount": 0 } ],
+              "discounts": [ { "text": "Loyalty", "amount": -10 }, { "text": null, "amount": 5 }, { "text": "You saved", "amount": null } ] }
+            """);
+
+        ItShouldKeepEachDiscountWhereItBelongsAsAPositiveAmount();
+
+        void ItShouldKeepEachDiscountWhereItBelongsAsAPositiveAmount()
+        {
+            reading.Lines.ShouldBe([new ReceiptLine("Coffee", Zar(90m), Zar(20m)), new ReceiptLine("Onions", Zar(30m))]);
+            reading.Discounts.ShouldBe([new ReceiptDiscount("Loyalty", Zar(10m)), new ReceiptDiscount(null, Zar(5m))]);
+        }
+    }
+
+    [Test]
+    public void DiscountsThatWereAlreadyInThePricesAreDropped()
+    {
+        ReceiptReading reading = ReceiptReader.Parse("""
+            { "total": 70, "lines": [ { "description": "Coffee", "amount": 70, "discount": 20 } ],
+              "discounts": [ { "text": "Loyalty", "amount": 15 } ] }
+            """);
+
+        reading.Lines.ShouldBe([new ReceiptLine("Coffee", Zar(70m))]);
+        reading.Discounts.ShouldBeEmpty();
+    }
+
+    [Test]
+    [Arguments("""{ "description": "Bread", "amount": 20 }""", "null")]
+    [Arguments("""{ "description": "Bread", "amount": 20, "discount": "some" }""", "\"none\"")]
+    [Arguments("""{ "description": "Bread", "amount": 20, "discount": null }""", """[ "Loyalty", { "text": "Loyalty", "amount": "ten" } ]""")]
+    public void ThereAreNoDiscountsOrTheyHaveTheWrongType(string line, string discounts)
+    {
+        ReceiptReading reading = ReceiptReader.Parse($$"""{ "total": 20, "lines": [ {{line}} ], "discounts": {{discounts}} }""");
+
+        reading.Lines.ShouldBe([new ReceiptLine("Bread", Zar(20m))]);
+        reading.Discounts.ShouldBeEmpty();
     }
 
     [Test]

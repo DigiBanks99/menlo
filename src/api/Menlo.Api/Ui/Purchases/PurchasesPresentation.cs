@@ -1,4 +1,5 @@
 using Menlo.Application.Purchases;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Purchases;
@@ -30,4 +31,14 @@ public static class PurchasesPresentation
 
         return saved.KnownGroup is { } group ? $"{done}. You already had the group {group}, so it was used." : done;
     }
+
+    /// <summary>
+    /// What a receipt whose items don't add up says, such as "Doesn't add up. The items come to R 20.00 more than was paid.", or
+    /// null when they do.
+    /// </summary>
+    /// <param name="difference">How much more the items come to than was paid, less when it is below zero.</param>
+    /// <param name="isRefund">Whether the money was paid back.</param>
+    public static string? DoesntAddUp(decimal difference, bool isRefund) => difference == 0m
+        ? null
+        : $"Doesn't add up. The items come to {MoneyFormat.Rand(Math.Abs(difference))} {(difference > 0m ? "more" : "less")} than was paid{(isRefund ? " back" : string.Empty)}.";
 }

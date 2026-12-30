@@ -26,10 +26,11 @@ public sealed class ReceiptPersistenceTests(PersistenceFixture fixture)
         Date: new DateOnly(2026, 11, 27),
         Merchant: "The corner shop",
         IsRefund: false,
-        Lines: [new ReceiptLine("Bread", Money.Create(20.50m, "ZAR").Value), new ReceiptLine(null, Money.Create(230m, "ZAR").Value)],
+        Lines: [new ReceiptLine("Bread", Money.Create(20.50m, "ZAR").Value, Money.Create(2m, "ZAR").Value), new ReceiptLine(null, Money.Create(230m, "ZAR").Value)],
         UnreadLines: 1,
         SawMoreThanOneTotal: null)
     {
+        Discounts = [new ReceiptDiscount("Loyalty", Money.Create(15m, "ZAR").Value), new ReceiptDiscount(null, Money.Create(1m, "ZAR").Value)],
         Splits =
         [
             new ProposedSplit(Groceries, null, Money.Create(20.50m, "ZAR").Value, [new ReceiptLine("Bread", Money.Create(20.50m, "ZAR").Value)]),
@@ -87,6 +88,7 @@ public sealed class ReceiptPersistenceTests(PersistenceFixture fixture)
                 r => r.Merchant.ShouldBe(Reading.Merchant),
                 r => r.IsRefund.ShouldBe(false),
                 r => r.Lines.ShouldBe(Reading.Lines),
+                r => r.Discounts.ShouldBe(Reading.Discounts),
                 r => r.UnreadLines.ShouldBe(1),
                 r => r.SawMoreThanOneTotal.ShouldBeNull(),
                 r => r.Splits.Select(Describe).ShouldBe(Reading.Splits.Select(Describe)));

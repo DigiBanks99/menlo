@@ -4,6 +4,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Purchases;
 using Menlo.Api.Tests.Statements;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Receipts.ValueObjects;
 using System.Net;
@@ -52,6 +53,7 @@ public sealed class PurchaseReceiptPageTests(PostgresApiFixture fixture)
                 total => total.ShouldStartWith("Total paid"),
                 total => total.ShouldEndWith("R 50.00"));
             receipt.FindByTestId("purchase-receipt-item-returned").ShouldBeNull();
+            receipt.FindByTestId("purchase-receipt-item-sums").ShouldBeNull();
         }
 
         void ItShouldCloseBackToThePayment()
@@ -122,6 +124,48 @@ public sealed class PurchaseReceiptPageTests(PostgresApiFixture fixture)
     }
 
     [Test]
+    public async Task AReceiptWithDiscountsShowsHowItsItemsComeToTheTotal()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        await SaveAsync(home, 247.95m, ReadReceipts.Discounted(home.Year, home.Groceries, home.Transport));
+
+        IHtmlDocument page = await home.PageAsync(await ReceiptUrlAsync(home));
+
+        Plain(page, "purchase-receipt-item-price").ShouldBe(["R 24.99", "R 105.02", "R 62.95"]);
+        Rows("purchase-receipt-item-sums").ShouldBe(["Full price R 89.99", "Discount −R 20.00", "Paid R 69.99"]);
+        Rows("purchase-receipt-sums").ShouldBe(["Items at full price R 282.95", "Discounts on items −R 20.00", "Discount on the whole receipt −R 15.00"]);
+        page.FindByTestId("purchase-receipt-doesnt-add-up").ShouldBeNull();
+
+        string[] Rows(string testId) =>
+        [
+            .. page.ByTestId(testId).QuerySelectorAll("li").Select(row => string.Join(' ', row.Children.Select(cell => cell.TextContent.Replace('\u00a0', ' '))))
+        ];
+    }
+
+    [Test]
+    public async Task AReceiptThatDoesntAddUpSaysSoOnThePageAndOnThePaymentsLink()
+    {
+        const string Problem = "Doesn't add up. The items come to R 20.00 more than was paid.";
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        await SaveAsync(home, PaymentKind.ExpensePayment, ("Bread", 70m));
+
+        IHtmlDocument budget = await home.PageAsync($"/budgets?year={home.Year}&open=all&pay={home.Groceries}-3");
+        IHtmlDocument page = await home.PageAsync(await ReceiptUrlAsync(home));
+
+        budget.ByTestId("budget-payment-items").TextContent.Trim().ShouldBe("1 item");
+        budget.ByTestId("budget-payment-doesnt-add-up").GetAttribute("aria-label")!.Replace('\u00a0', ' ').ShouldBe(Problem);
+        Plain(page, "purchase-receipt-doesnt-add-up").ShouldBe([Problem]);
+    }
+
+    [Test]
+    [Arguments(5, false, "Doesn't add up. The items come to R 5.00 more than was paid.")]
+    [Arguments(-5, false, "Doesn't add up. The items come to R 5.00 less than was paid.")]
+    [Arguments(-5, true, "Doesn't add up. The items come to R 5.00 less than was paid back.")]
+    [Arguments(0, false, null)]
+    public void ADifferenceReadsInWords(int difference, bool isRefund, string? text) =>
+        PurchasesPresentation.DoesntAddUp(difference, isRefund)?.Replace('\u00a0', ' ').ShouldBe(text);
+
+    [Test]
     public async Task SomeoneWhoCanOnlyViewSeesThePageAndSomeoneWithoutARoleDoesNot()
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
@@ -164,6 +208,10 @@ public sealed class PurchaseReceiptPageTests(PostgresApiFixture fixture)
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    private static async Task SaveAsync(StatementHousehold home, decimal total, ReceiptReading reading) => await home.PostAsync<PaymentDto>(
+        $"/api/budgets/{home.Year}/receipts/{await ReadReceipts.AddAsync(home.Services, home.Year, home.Member, reading)}/payment",
+        new RecordPaymentRequest(PaymentKind.ExpensePayment, new DateOnly(home.Year, 3, 14), total, home.Member, null, [new(home.Groceries, null, total)]));
 
     private static async Task<PaymentDto> SaveAsync(StatementHousehold home, PaymentKind kind, params (string Text, decimal? Price)[] items)
     {
