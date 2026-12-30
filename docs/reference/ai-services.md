@@ -2,7 +2,7 @@
 
 `Menlo.AI` gives the API a chat service, a vision service and a decision-model chat client, all backed by a local llama.cpp `llama-server` through its OpenAI-compatible API. It uses Microsoft Agent Framework (`Microsoft.Agents.AI`) and `Microsoft.Extensions.AI`. Why llama.cpp and Agent Framework, and not Ollama and Semantic Kernel, is in [ADR-006](../decisions/adr-006-llamacpp-and-agent-framework.md).
 
-The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`, and the statement suggestion worker (see [Statements](statements.md#suggested-lines)) calls the chat model through `IMerchantMapper`. The `/api/ai/health` endpoint calls the chat service.
+The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`, and the statement suggestion worker (see [Statements](statements.md#suggested-lines)) calls the chat model through `IMerchantMapper`. The run of [Insights](../explanations/budget-domain.md#stories-written-by-the-model) calls it through `IStoryWriter`. The `/api/ai/health` endpoint calls the chat service.
 
 ## How a call flows
 
@@ -35,6 +35,8 @@ flowchart LR
 | `IModelProbe` → `ModelProbe`                 | Singleton | Asks llama-server for `/models` with the key and a 3 s patience; logs why when it is offline   |
 | `IReceiptReader` → `ReceiptReader`           | Scoped    | Reads a slip's photos into a `ReceiptReading`                                                  |
 | `IMerchantMapper` → `MerchantMapper`         | Scoped    | Suggests a budget line for each merchant on a bank statement                                   |
+| `IStoryWriter` → `StoryWriter`               | Scoped    | Writes the stories of Insights                                                                 |
+| `IChatClient` keyed `Menlo.AI.Story`         | Singleton | Chat client for `ChatModel` that writes stories, with a longer network timeout and no retries  |
 | `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 | `ProposalAgent`                              | Scoped    | The budget agent's candidates: an agent over the chat client with the proposal tools           |
 
@@ -58,6 +60,7 @@ Settings bind from `Menlo:AI` (`AiSettings`) and are validated on start.
 | `Menlo:AI:EnableThinking` | `false`      | When false, each request sends `chat_template_kwargs.enable_thinking = false`                           |
 | `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the production VM                 |
 | `Menlo:AI:MappingTimeout` | 3 minutes    | Positive, at most one day. How long one call that maps receipt items or merchants onto budget lines may take once it is through the gate |
+| `Menlo:AI:StoryTimeout`   | 3 minutes    | Positive, at most one day. How long one call that writes a story of Insights may take once it is through the gate |
 | `Menlo:AI:AnalysisTimeout` | 10 minutes  | Positive, at most one day. How long the analysis agent's whole run may take once it is through the gate |
 | `Menlo:AI:AnalysisMaxIterations` | 12    | From 1 to 100. How many times the analysis agent may go back to the model after tool calls in one run   |
 | `Menlo:AI:ProposalTimeout` | 10 minutes  | Positive, at most one day. How long the proposal agent's whole run may take once it is through the gate |
@@ -114,6 +117,18 @@ A photo can take minutes on CPU, so run vision calls as background work, not ins
 - `unsorted`, a merchant the reply leaves out, a key that wasn't offered and a reply that isn't JSON all come back as no line.
 - It fails as the receipt reader does: `TimeoutException` after `MappingTimeout`, and any other exception when the model couldn't be reached. Nothing is logged.
 
+## The story writer
+
+`IStoryWriter` writes the stories of Insights, one text call each. `StoryWriter` holds both prompts and both JSON schemas.
+
+- `WriteAsync(facts, refused, cancellationToken)` writes one story from its facts: a title, a sentence, what it means, possible causes and what to consider. After a refusal it gets its first text back with the reason.
+- `NoticeAsync(facts, year, cancellationToken)` looks for at most two things that only show when the year's facts are put together. Facts have short keys (`F1`), and the schema allows only the keys offered.
+- Both get finished facts as sentences and no tools, never think, and stop after 1000 tokens. A reply that isn't the JSON asked for comes back as nothing.
+- It fails as the receipt reader does: `TimeoutException` after `StoryTimeout`, and any other exception when the model couldn't be reached. Nothing is logged.
+- `Author` is the model and `PromptVersion`. Raise `PromptVersion` with any change to the prompts, the schemas or `StoryCheck`, so that every text is written again.
+
+What it writes isn't checked here: see [Stories written by the model](../explanations/budget-domain.md#stories-written-by-the-model).
+
 ## `/api/ai/health`
 
 `GET /api/ai/health` sends a fixed prompt through `IChatService`. Like every `/api` route it needs a signed-in user.
@@ -144,7 +159,7 @@ Production starts no model server. The API container uses host networking and ca
 
 ## Tests
 
-- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe`, `ReceiptReader` and the mappers over a substitute `IChatClient`, and tests the registration and request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
+- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe`, `ReceiptReader` and the mappers over a substitute `IChatClient`, and tests the registration, `StoryWriter` and the request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
 - `TestWebApplicationFactory` replaces `IChatService` and `IVisionService` with substitutes unless `UseMockAiServices = false`.
 - `AiLiveTests` (`Menlo.Api.Tests`) and `VisionLiveTests` (`Menlo.AI.Tests`) call a real `llama-server`. They're skipped unless `MENLO_AI_LIVE_ENDPOINT` is set to its base URL including `/v1`, for example the Aspire `llama` resource's URL, so CI never needs a model. The vision test can take minutes on CPU.
 

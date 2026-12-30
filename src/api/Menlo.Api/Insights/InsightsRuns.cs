@@ -145,6 +145,8 @@ public sealed class InsightsRuns(
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         KeptInsights kept = scope.ServiceProvider.GetRequiredService<KeptInsights>();
+        KeptTexts keptTexts = scope.ServiceProvider.GetRequiredService<KeptTexts>();
+        StoryTexts texts = scope.ServiceProvider.GetRequiredService<StoryTexts>();
         IInflationRates inflation = scope.ServiceProvider.GetRequiredService<IInflationRates>();
 
         HouseholdHistory history = await scope.ServiceProvider.GetRequiredService<HouseholdHistoryQuery>().ReadAsync(cancellationToken);
@@ -155,20 +157,43 @@ public sealed class InsightsRuns(
             Night => history.CoveredYears.OrderByDescending(year => year.Year == history.CurrentMonth.Year).ThenByDescending(year => year.Year)
         };
 
-        foreach (HistoryYear year in years)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            Inflation? counts = await inflation.OnAsync(history.LastCoveredDay(year.Year), cancellationToken);
-            string fingerprint = YearFingerprint.Of(history, counts, year.Year);
-            if (reason is Night && before.TryGetValue(year.Year, out YearInsights? last) && !last.IsOutdated(fingerprint))
+            foreach (HistoryYear year in years)
             {
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+
+                Inflation? counts = await inflation.OnAsync(history.LastCoveredDay(year.Year), cancellationToken);
+                string fingerprint = YearFingerprint.Of(history, counts, year.Year, texts.Author);
+                before.TryGetValue(year.Year, out YearInsights? last);
+                if (reason is Night && last is not null && !last.IsOutdated(fingerprint))
+                {
+                    continue;
+                }
+
+                // What is kept without all of the model's texts has the fingerprint of simple sentences, so the next night finds it outdated
+                YearResult result = YearResult.Of(history, year, counts);
+                string simple = YearFingerprint.Of(history, counts, year.Year);
+                WrittenYear written;
+                try
+                {
+                    written = await texts.WriteAsync(history, result, cancellationToken);
+                }
+                catch (Exception) when (cancellationToken.IsCancellationRequested && last?.Result is null)
+                {
+                    await kept.KeepAsync(result, simple, time.GetUtcNow(), CancellationToken.None);
+                    throw;
+                }
+
+                await kept.KeepAsync(written.Result, written.IsComplete ? fingerprint : simple, time.GetUtcNow(), cancellationToken);
+                done.Add(written.Result);
             }
 
-            YearResult result = YearResult.Of(history, year, counts);
-            await kept.KeepAsync(result, fingerprint, time.GetUtcNow(), cancellationToken);
-            done.Add(result);
+            await keptTexts.CleanUpAsync(time.GetUtcNow(), cancellationToken);
+        }
+        finally
+        {
+            texts.LogCounts();
         }
     }
 

@@ -768,7 +768,24 @@ From [Spec: Work out the insights at night](https://github.com/DigiBanks99/menlo
 | `Menlo:Insights:EveryDays` | `1` | How many calendar days there are from one completed night to the next. It is counted from the saved runs, so a restart changes nothing, and a night that didn't complete is tried again the next night |
 | `Menlo:Insights:RunTimeout` | `02:00:00` | How long a run may take before it is stopped |
 
+| `Menlo:Insights:Stories` | `false` | Whether the model writes the stories, at night and on request |
+
 They are checked when the app starts, and a wrong one stops it.
+
+### Stories written by the model
+
+From [Spec: Stories written by the model](https://github.com/DigiBanks99/menlo/issues/1203). With `Menlo:Insights:Stories` on, a run has the local model write each story of a year from facts that the rules worked out. The rules find every story, its effect, its parts and its tab. The model only words them, and the rules' simple sentences are always there to fall back on.
+
+- **What it gets.** `YearFacts` turns a story's findings into finished sentences with the figures in them. The model gets no tools, no payments and no figures to work with. `StoryTexts` (`Menlo.Api/Insights`) asks for one story at a time through [`IStoryWriter`](../reference/ai-services.md#the-story-writer).
+- **What it writes.** A title, a sentence, what it means, at most 3 possible causes and at most 3 things to consider. Options of the rules that save an amount stay, and so does "What goes with it".
+- **The check.** `StoryCheck` refuses a text with an empty or too long part (a title over 80 characters, a sentence over 200, a meaning over 400, a cause or option over 120), with a figure, month or name that the facts don't have, that says something rose or fell when the facts don't, or that tells the household what it must do. Numbers in words count as figures.
+- **One more try.** A refused text is asked for once more, with the reason. When that is refused too, the story keeps its simple sentences.
+- **Menlo noticed.** For the current year, one more call may connect facts of at least two different stories into something new, at most two times. These pass the same check, have no effect in rand, and come last on "Keep an eye on it". The key is made of the stories they connect, so one that is put away stays away.
+- **Names are data.** A merchant's name comes from a bank, so it is only ever shown as text.
+- **Keeping the texts.** `KeptText` keeps what passed by the hash of the facts, the prompt's version and the model, so the same facts are never written about twice. A text that no year has used for 90 days is removed at the end of a run. The model and the prompt's version are also in the year's fingerprint while the setting is on, so turning it on, turning it off or changing either works every year out again.
+- **When the model is down.** The year is kept with simple sentences and is due again the next night. After 3 calls in a row without an answer the model isn't asked again in that run.
+- **When the run is out of time.** The texts that are done are kept. The year keeps its last result, and with none it is kept with its simple sentences. It is due again the next night.
+- **The log.** One line for each run counts the texts that were written, kept from before and refused, with the reasons, and never holds a fact or a text.
 
 ### What needs the household
 

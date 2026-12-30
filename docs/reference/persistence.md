@@ -32,7 +32,7 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | `IPurchaseContext`  | `Purchases`, each loaded with its items, `Products`, `ProductGroups`, `Spellings`, `ItemMatches` and `PutOffTexts`. Features use [`IPurchases`](purchases.md) instead |
 | `IStatementContext` | `Statements` (a statement's rows are included when needed, and change only through it) |
 | `IGlobalVariableContext` | `GlobalVariableValues`, each with its own `xmin` token. Features use [`IGlobalVariables`](global-variables.md) instead |
-| `IInsightsContext` | `PutAwayInsights`, one row for a year and a story's key. `YearInsights`, one row a year with its result as `jsonb`. `InsightsRuns`, one row for each run that ended |
+| `IInsightsContext` | `PutAwayInsights`, one row for a year and a story's key. `YearInsights`, one row a year with its result as `jsonb`. `InsightsRuns`, one row for each run that ended. `KeptTexts`, one row for each set of facts the model wrote from, with its texts as `jsonb` |
 
 ### Schemas
 
@@ -42,7 +42,7 @@ Each bounded context gets its own schema:
 - `budget`: budgeting
 - `financial`: receipts and statements
 - `purchases`: what was bought with a payment, and the products it is sorted into
-- `insights`: the result of each year, the runs that worked them out and the stories that were put away
+- `insights`: the result of each year, the runs that worked them out, the texts the model wrote and the stories that were put away
 
 The tables, keys and indexes are in each context's entity configurations (`src/lib/Menlo.Application/<Context>/EntityConfigurations/`) and the migrations.
 

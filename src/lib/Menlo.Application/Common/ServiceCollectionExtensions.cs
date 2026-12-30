@@ -79,6 +79,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<LineSuggestionsQuery>();
         builder.Services.AddScoped<PutAwayInsights>();
         builder.Services.AddScoped<KeptInsights>();
+        builder.Services.AddScoped<KeptTexts>();
         builder.Services.AddScoped<IInflationRates, InflationRates>();
         builder.Services.AddScoped<UserProvisioningService>();
         builder.Services.AddScoped<IUserProvisioningService>(sp => sp.GetRequiredService<UserProvisioningService>());

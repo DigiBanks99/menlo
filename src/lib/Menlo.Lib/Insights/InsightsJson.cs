@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Menlo.Lib.Insights;
 
 /// <summary>
-/// A year's result as the JSON it is kept as.
+/// A year's result, and the model's texts, as the JSON they are kept as.
 /// </summary>
 public static class InsightsJson
 {
@@ -26,11 +26,23 @@ public static class InsightsJson
     /// <summary>Reads a result.</summary>
     /// <param name="json">The JSON.</param>
     /// <returns>The result, or <see langword="null"/> when this version can't read it.</returns>
-    public static YearResult? Read(string json)
+    public static YearResult? Read(string json) => Read<YearResult>(json);
+
+    /// <summary>Writes texts of the model.</summary>
+    /// <param name="texts">The texts.</param>
+    public static string WriteTexts(IReadOnlyList<WrittenText> texts) => JsonSerializer.Serialize(texts, Options);
+
+    /// <summary>Reads texts of the model.</summary>
+    /// <param name="json">The JSON.</param>
+    /// <returns>The texts, or <see langword="null"/> when this version can't read them.</returns>
+    public static IReadOnlyList<WrittenText>? ReadTexts(string json) => Read<IReadOnlyList<WrittenText>>(json);
+
+    private static T? Read<T>(string json)
+        where T : class
     {
         try
         {
-            return JsonSerializer.Deserialize<YearResult>(json, Options);
+            return JsonSerializer.Deserialize<T>(json, Options);
         }
         catch (JsonException)
         {

@@ -13,6 +13,7 @@ public static class InsightsServiceCollectionExtensions
             .Validate(o => o.RunTimeout > TimeSpan.Zero, $"{InsightsOptions.SectionName}:RunTimeout must be positive.")
             .ValidateOnStart();
         builder.Services.AddSingleton<InsightsRuns>();
+        builder.Services.AddScoped<StoryTexts>();
         return builder;
     }
 }

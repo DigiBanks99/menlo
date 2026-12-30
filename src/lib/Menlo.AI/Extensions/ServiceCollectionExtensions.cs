@@ -24,7 +24,7 @@ public static class ServiceCollectionExtensions
 
     // A day is far beyond any real call and keeps the timeout (plus margin) within what CancelAfter accepts.
     private static readonly TimeSpan MaxVisionTimeout = TimeSpan.FromDays(1);
-    private static readonly TimeSpan VisionNetworkTimeoutMargin = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan NetworkTimeoutMargin = TimeSpan.FromMinutes(1);
 
     extension(IHostApplicationBuilder builder)
     {
@@ -53,6 +53,9 @@ public static class ServiceCollectionExtensions
                 .Validate(
                     settings => settings.MappingTimeout > TimeSpan.Zero && settings.MappingTimeout <= MaxVisionTimeout,
                     $"{AiSettings.SectionName}:MappingTimeout must be positive and at most {MaxVisionTimeout}.")
+                .Validate(
+                    settings => settings.StoryTimeout > TimeSpan.Zero && settings.StoryTimeout <= MaxVisionTimeout,
+                    $"{AiSettings.SectionName}:StoryTimeout must be positive and at most {MaxVisionTimeout}.")
                 .Validate(
                     settings => settings.AnalysisTimeout > TimeSpan.Zero && settings.AnalysisTimeout <= MaxVisionTimeout,
                     $"{AiSettings.SectionName}:AnalysisTimeout must be positive and at most {MaxVisionTimeout}.")
@@ -87,18 +90,20 @@ public static class ServiceCollectionExtensions
                     .Build(sp);
             });
 
+            // A story can take longer than the SDK's network timeout too, and with the model down a retry only costs the night
+            builder.Services.AddKeyedSingleton<IChatClient>(AiClientKeys.Story, (sp, _) =>
+            {
+                AiSettings settings = sp.GetRequiredService<IOptions<AiSettings>>().Value;
+                return CreatePatientClient(sp, settings, settings.StoryTimeout).GetChatClient(settings.ChatModel).AsIChatClient();
+            });
+
             // Vision calls can take minutes, so they get their own client: the SDK's 100 s network timeout would cut them
             // off, and its retries would repeat a call that already ran to the timeout. VisionService enforces the timeout;
             // the network timeout sits a margin above it, so it never fires first.
             builder.Services.AddKeyedSingleton<AIAgent>(VisionService.AgentKey, (sp, _) =>
             {
                 AiSettings settings = sp.GetRequiredService<IOptions<AiSettings>>().Value;
-                OpenAIClient client = CreateClient(sp, settings, options =>
-                {
-                    options.NetworkTimeout = settings.VisionTimeout + VisionNetworkTimeoutMargin;
-                    options.RetryPolicy = new ClientRetryPolicy(maxRetries: 0);
-                });
-                return client.GetChatClient(settings.VisionModel).AsIChatClient().AsAIAgent();
+                return CreatePatientClient(sp, settings, settings.VisionTimeout).GetChatClient(settings.VisionModel).AsIChatClient().AsAIAgent();
             });
 
             // Every model call goes through one gate: llama-server answers one request at a time
@@ -110,12 +115,21 @@ public static class ServiceCollectionExtensions
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
             builder.Services.AddScoped<IReceiptItemMapper, ReceiptItemMapper>();
             builder.Services.AddScoped<IMerchantMapper, MerchantMapper>();
+            builder.Services.AddScoped<IStoryWriter, StoryWriter>();
             builder.Services.AddScoped<AnalysisAgent>();
             builder.Services.AddScoped<ProposalAgent>();
 
             return builder;
         }
     }
+
+    // For calls with a timeout of their own, which the network timeout must not come before
+    private static OpenAIClient CreatePatientClient(IServiceProvider sp, AiSettings settings, TimeSpan timeout) =>
+        CreateClient(sp, settings, options =>
+        {
+            options.NetworkTimeout = timeout + NetworkTimeoutMargin;
+            options.RetryPolicy = new ClientRetryPolicy(maxRetries: 0);
+        });
 
     private static OpenAIClient CreateClient(IServiceProvider sp, AiSettings settings, Action<OpenAIClientOptions> configure)
     {

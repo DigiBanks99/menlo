@@ -24,9 +24,15 @@ public enum StoryTab
 /// <param name="Effect">Its effect in rand: the largest of its findings. They are never added up, because two of them can
 /// count the same rand.</param>
 /// <param name="Findings">What was found, the largest effect first.</param>
-/// <param name="Text">It in simple sentences.</param>
+/// <param name="Text">It in simple sentences, or as the model wrote it.</param>
 public sealed record Story(string Key, StoryTab Tab, decimal Effect, IReadOnlyList<Finding> Findings, StoryText Text)
 {
     /// <summary>Gets the line whose figures say most about it: the one with the largest effect, or <see langword="null"/> when it isn't about a line or a category.</summary>
     public HistoryLine? Line { get; init; }
+
+    /// <summary>Gets whether the model found it, by connecting what the rules found.</summary>
+    public bool IsNoticed { get; init; }
+
+    /// <summary>Gets the hash that the model's text is kept by, or <see langword="null"/> when it is told in simple sentences.</summary>
+    public string? TextHash { get; init; }
 }

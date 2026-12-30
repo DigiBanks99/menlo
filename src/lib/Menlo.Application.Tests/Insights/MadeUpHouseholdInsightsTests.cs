@@ -108,6 +108,33 @@ public sealed class MadeUpHouseholdInsightsTests(PersistenceFixture fixture)
         });
     }
 
+    [Test]
+    [MethodDataSource(nameof(Households))]
+    public async Task EverySimpleSentenceSaysWhatTheModelsFactsSay(Func<DateOnly, MadeUpHousehold> build)
+    {
+        MadeUpHousehold household = build(MadeUpHousehold.TestDate);
+        await using ServiceProvider services = Database();
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        (HouseholdHistory history, IInflationRates rates) = await SavedAsync(household, scope.ServiceProvider);
+
+        foreach (HistoryYear year in history.CoveredYears)
+        {
+            YearResult result = YearResult.Of(history, year, await rates.OnAsync(history.LastCoveredDay(year.Year), Cancellation));
+            YearFacts facts = new(history, result);
+            foreach (Story story in result.Stories)
+            {
+                // The meaning can be longer than the model's may be, and there can be none
+                string[] meanings = story.Text.Meaning?.Split(". ") ?? ["It is so."];
+                foreach (string text in meanings.Concat(story.Text.Others.SelectMany(other => other.Split(". "))))
+                {
+                    WrittenText simple = new(story.Text.Title, story.Text.Sentence, text, [], [.. story.Text.Options.Select(option => option.Text)]);
+
+                    StoryCheck.Check(simple, facts.Of(story))?.Explanation.ShouldBeNull($"{story.Key} in {year.Year}: {text}");
+                }
+            }
+        }
+    }
+
     private static async Task<(HouseholdHistory History, IInflationRates Rates)> SavedAsync(MadeUpHousehold household, IServiceProvider services)
     {
         await services.GetRequiredService<DemoDatabase>().FillAsync(household, Environments.Development, Cancellation);

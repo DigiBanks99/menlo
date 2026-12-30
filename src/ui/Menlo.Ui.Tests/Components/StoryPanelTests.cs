@@ -97,7 +97,7 @@ public sealed class StoryPanelTests
 
         void ItShouldLeaveOutTheRest()
         {
-            foreach (string part in new[] { "effect", "parts", "meaning", "others", "options" })
+            foreach (string part in new[] { "label", "effect", "parts", "meaning", "reasons", "others", "options" })
             {
                 document.QuerySelector($"[data-testid=mnl-story-panel-{part}]").ShouldBeNull(part);
             }
@@ -223,6 +223,32 @@ public sealed class StoryPanelTests
         button.GetAttribute("href").ShouldBe("/figures");
         button.TextContent.Trim().ShouldBe("See the figures");
         list.QuerySelectorAll("[data-testid=mnl-story-panel-row] h3 a").ShouldHaveSingleItem().GetAttribute("href").ShouldBe("/figures");
+    }
+
+    [Test]
+    public async Task GivenAStoryWithGuessesAndALabel_WhenItIsOpenOrInTheList()
+    {
+        MnlStory[] stories = [Bread with { PossibleReasons = ["Flour may cost more", "A <b>new</b> baker"], Label = "Found by hand" }];
+
+        IDocument open = await RenderAsync(stories);
+        IElement row = (await RenderAsync([.. stories, .. Twelve()], showAll: true)).QuerySelectorAll(Row)[0];
+
+        ItShouldSayThatTheyAreGuesses();
+        ItShouldShowTheLabelInBothAndTheGuessesOnlyInTheOpenStory();
+
+        void ItShouldSayThatTheyAreGuesses()
+        {
+            IElement reasons = open.Find("[data-testid=mnl-story-panel-reasons]");
+            reasons.Find("h4").TextContent.ShouldBe("Possible reasons");
+            reasons.QuerySelectorAll("li").Select(reason => reason.TextContent).ShouldBe(["Flour may cost more", "A <b>new</b> baker"]);
+        }
+
+        void ItShouldShowTheLabelInBothAndTheGuessesOnlyInTheOpenStory()
+        {
+            open.Find("[data-testid=mnl-story-panel-label]").TextContent.ShouldBe("Found by hand");
+            row.Find("[data-testid=mnl-story-panel-label]").TextContent.ShouldBe("Found by hand");
+            row.TextContent.ShouldNotContain("Flour may cost more");
+        }
     }
 
     private static MnlStory[] Twelve() =>

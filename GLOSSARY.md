@@ -299,8 +299,12 @@ _Avoid_: Bank import, transaction file
 A month that the finished statements of every account the household has imported include whole. Only then does a planned line with nothing recorded count as planned, but not found.
 
 **Story**:
-One thing Insights tells the household about a year in simple sentences, such as a cost that rose faster than inflation or a line that is on plan. It has an effect in rand, and is worth thinking about, something to keep an eye on, or going well. What is found about one category is one story. A member can put a story away for everyone, until its effect is more than a fifth larger.
+One thing Insights tells the household about a year, in simple sentences or in the words of the model, such as a cost that rose faster than inflation or a line that is on plan. It has an effect in rand, and is worth thinking about, something to keep an eye on, or going well. What is found about one category is one story. A member can put a story away for everyone, until its effect is more than a fifth larger.
 _Avoid_: Alert, notification, advice
+
+**Menlo noticed**:
+The label of a story that the model found by connecting what the rules found about different things. It has no effect in rand.
+_Avoid_: AI insight, prediction
 
 **Statement row**:
 One line of a statement: its date, description and amount, and whether money came in or went out. On a cheque account it also has the balance after it, which should follow from the row before. A row Menlo couldn't read is kept as its text only. A member decides each row: it becomes a payment, it is the same as one typed in by hand, or it is not a payment. For a merchant the household hasn't decided about before, the agent may suggest a line, which counts only once a member confirms it. A row that another statement already brought in is set aside.

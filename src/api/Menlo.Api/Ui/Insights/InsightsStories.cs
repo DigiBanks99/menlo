@@ -79,7 +79,7 @@ public sealed record InsightsStories(
                 .Where(story => story.Tab == open)
                 .Select(story => (Story: story, Away: stories.AwayBy(story)))
                 .Where(story => story.Away is not null)
-                .Select(story => new MnlStory(IconOf(story.Story.Findings[0].Kind), story.Story.Text.Title, PutAwayBy(story.Away!, history)) { Key = story.Story.Key })
+                .Select(story => new MnlStory(IconOf(story.Story), story.Story.Text.Title, PutAwayBy(story.Away!, history)) { Key = story.Story.Key })
         ];
 
         return new InsightsStories(
@@ -140,14 +140,16 @@ public sealed record InsightsStories(
         decimal largest = story.Text.Parts.Select(part => part.Amount).DefaultIfEmpty().Max();
         bool isOnPlan = first.Band == VarianceBand.OnPlan;
 
-        return new MnlStory(IconOf(first.Kind), story.Text.Title, story.Text.Sentence)
+        return new MnlStory(IconOf(story), story.Text.Title, story.Text.Sentence)
         {
-            Effect = isOnPlan ? null : new MnlFigure(WhenOf(first, when), MoneyFormat.WholeRand(story.Effect)),
+            Label = story.IsNoticed ? "Menlo noticed" : null,
+            Effect = isOnPlan || story.IsNoticed ? null : new MnlFigure(WhenOf(first, when), MoneyFormat.WholeRand(story.Effect)),
             Parts = [.. story.Text.Parts.Select(part => new MnlStoryPart(
                 part.Name,
                 MoneyFormat.WholeRand(part.Amount) + (part.IsAMonth ? " a month" : string.Empty),
                 part.Amount / largest * 100m))],
             Meaning = story.Text.Meaning,
+            PossibleReasons = story.Text.PossibleCauses,
             Others = story.Text.Others,
             Key = story.Key,
             Link = suggestion,
@@ -167,6 +169,8 @@ public sealed record InsightsStories(
         { Kind: InsightKind.CannotBeCutButHurts } => $"in {InsightRules.HurtingMonths} months",
         _ => year
     };
+
+    private static MnlIconName IconOf(Story story) => story.IsNoticed ? MnlIconName.Lightbulb : IconOf(story.Findings[0].Kind);
 
     private static MnlIconName IconOf(InsightKind kind) => kind switch
     {

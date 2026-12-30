@@ -28,6 +28,12 @@ public sealed record MnlStory(MnlIconName Icon, string Title, string Text)
     /// <summary>Gets what it means, or <see langword="null"/> to leave it out.</summary>
     public string? Meaning { get; init; }
 
+    /// <summary>Gets what could be behind it, or none. They are guesses, so they have a heading of their own.</summary>
+    public IReadOnlyList<string> PossibleReasons { get; init; } = [];
+
+    /// <summary>Gets a small label that says where it comes from, or <see langword="null"/> for none.</summary>
+    public string? Label { get; init; }
+
     /// <summary>Gets what else belongs to it, each in sentences, or none.</summary>
     public IReadOnlyList<string> Others { get; init; } = [];
 
