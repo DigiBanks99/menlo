@@ -67,6 +67,19 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
             ]
             : [];
 
+        // A tax worked out from a known tax is changed on its payslip's page
+        if (line.FollowsKnownTax)
+        {
+            return new(
+                line.Name,
+                "Its tax is worked out from the last known tax, on its payslip's page. Choose what else to change.",
+                [
+                    new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
+                    .. whoPays,
+                    .. rental
+                ]);
+        }
+
         // A percentage line's amount is worked out from its base: only its percentage, a month's override and who pays
         // change it. Typed amounts, yearly changes, seasonal variations and conditional changes go on the base
         if (line.Percentage is not null && line.LineType != LineType.Event)

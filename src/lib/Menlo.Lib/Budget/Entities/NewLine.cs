@@ -16,6 +16,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// <param name="TakesPayments">Whether payments can be recorded on it. On by default; off for a payslip line.</param>
 /// <param name="PayslipId">The payslip the line is part of, when it is a payslip line.</param>
 /// <param name="PayslipKind">What the line is on its payslip. Given with the payslip, and only then.</param>
+/// <param name="IsTaxed">Whether a company contribution is taxed.</param>
 public sealed record NewLine(
     CategoryId CategoryId,
     string? Name,
@@ -27,4 +28,5 @@ public sealed record NewLine(
     RentalUnitId? RentalUnitId = null,
     bool TakesPayments = true,
     PayslipId? PayslipId = null,
-    PayslipKind? PayslipKind = null);
+    PayslipKind? PayslipKind = null,
+    bool IsTaxed = true);

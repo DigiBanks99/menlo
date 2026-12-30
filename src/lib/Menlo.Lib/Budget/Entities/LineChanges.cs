@@ -16,6 +16,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// then.</param>
 /// <param name="PayslipKind">What the line is on that payslip.</param>
 /// <param name="Percentage">Sets or clears the line's percentage (see <see cref="PercentageChange"/>); left out, it stays.</param>
+/// <param name="IsTaxed">Whether a company contribution is taxed.</param>
 public sealed record LineChanges(
     CategoryId? CategoryId = null,
     string? Name = null,
@@ -25,7 +26,8 @@ public sealed record LineChanges(
     bool? CanBeCut = null,
     PayslipId? PayslipId = null,
     PayslipKind? PayslipKind = null,
-    PercentageChange? Percentage = null);
+    PercentageChange? Percentage = null,
+    bool? IsTaxed = null);
 
 /// <summary>
 /// A change to a line's percentage.

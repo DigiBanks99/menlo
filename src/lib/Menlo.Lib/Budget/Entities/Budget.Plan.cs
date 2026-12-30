@@ -542,6 +542,11 @@ public sealed partial class Budget
             return line.ReplanCalculated(Year, currentMonth, WorkedOutByHomeLoan(loan, line, HomeLoanMonths(currentMonth)));
         }
 
+        if (_payslips.Find(p => p.KnownTaxLineId == line.Id) is { } taxed)
+        {
+            return line.ReplanCalculated(Year, currentMonth, month => TaxFor(taxed, month, StoredAmount));
+        }
+
         return line.Percentage is { } percentage
             ? line.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.PercentOf(percentage.Rate, BaseAmountFor(percentage, month, StoredAmount)))
             : line.Replan(Year, currentMonth, _triggers.ToDictionary(t => t.Id, t => t.ExpectedMonth));
@@ -549,6 +554,10 @@ public sealed partial class Budget
 
     private IReadOnlyList<PlannedAmount> ReplanNetPay(Payslip payslip, Line netPay, DateOnly currentMonth) =>
         netPay.ReplanCalculated(Year, currentMonth, month => PayslipCalculator.NetPay(PayslipLinesFor(payslip, month, StoredAmount)));
+
+    // What a payslip's last known tax makes its tax for a month, as amountOf reads each line
+    private Money TaxFor(Payslip payslip, int month, Func<LineId, int, Money> amountOf) =>
+        PayslipCalculator.Tax(payslip.KnownTaxes, month, PayslipCalculator.TaxableIncome(PayslipLinesFor(payslip, month, amountOf)));
 
     // What a line plans for a month as stored; a month nothing is planned for plans R0
     private static Money StoredAmount(Line line, int month) =>
@@ -573,14 +582,14 @@ public sealed partial class Budget
     }
 
     // What each of a payslip's lines plans for a month, as amountOf reads each line
-    private IEnumerable<(PayslipKind Kind, Money Amount)> PayslipLinesFor(Payslip payslip, int month, Func<LineId, int, Money> amountOf) =>
+    private IEnumerable<PayslipAmount> PayslipLinesFor(Payslip payslip, int month, Func<LineId, int, Money> amountOf) =>
         _lines
             .Where(l => l.PayslipId == payslip.Id && l.PayslipKind is not null)
-            .Select(l => (l.PayslipKind!.Value, amountOf(l.Id, month)));
+            .Select(l => new PayslipAmount(l.PayslipKind!.Value, amountOf(l.Id, month), l.IsTaxed));
 
     /// <summary>
-    /// Reads a payslip's taxable income for each month of the year: its earnings plus company contributions, less
-    /// deductions before tax, as the lines plan them. A month nothing is planned for reads R0. It is worked out on each
+    /// Reads a payslip's taxable income for each month of the year: its earnings plus the company contributions that are
+    /// taxed, less deductions before tax, as the lines plan them. A month nothing is planned for reads R0. It is worked out on each
     /// read and not stored.
     /// </summary>
     /// <param name="payslipId">The payslip.</param>

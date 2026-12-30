@@ -1,0 +1,59 @@
+/* The months sit in a frame of their own; on a narrow phone they scroll sideways inside it. */
+.budget-pay__scroll {
+    overflow-x: auto;
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-lg);
+    background: var(--mnl-surface);
+    box-shadow: var(--mnl-shadow-sm);
+}
+
+.budget-pay__scroll:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: -2px;
+}
+
+.budget-pay__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--mnl-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.budget-pay__table th,
+.budget-pay__table td {
+    padding: var(--mnl-space-2) var(--mnl-space-3);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+    text-align: end;
+}
+
+.budget-pay__table td {
+    white-space: nowrap;
+}
+
+.budget-pay__table thead th {
+    background: var(--mnl-surface-alt);
+    font-weight: var(--mnl-weight-semibold);
+}
+
+.budget-pay__table th:first-child {
+    text-align: start;
+}
+
+.budget-pay__table tbody th {
+    font-weight: var(--mnl-weight-regular);
+}
+
+.budget-pay__table tbody tr:last-child > * {
+    border-block-end: 0;
+}
+
+@media (max-width: 30rem) {
+    .budget-pay__table {
+        font-size: var(--mnl-text-xs);
+    }
+
+    .budget-pay__table th,
+    .budget-pay__table td {
+        padding-inline: var(--mnl-space-2);
+    }
+}

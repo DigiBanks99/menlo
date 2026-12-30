@@ -58,6 +58,18 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     /// </summary>
     public LineId NetPayLineId { get; }
 
+    private readonly List<KnownTax> _knownTaxes = [];
+
+    /// <summary>
+    /// Gets the tax of the real payslips the member typed in, at most one for a month.
+    /// </summary>
+    public IReadOnlyList<KnownTax> KnownTaxes => _knownTaxes.AsReadOnly();
+
+    /// <summary>
+    /// Gets the tax line worked out from <see cref="KnownTaxes"/>, or <see langword="null"/> when there are none.
+    /// </summary>
+    public LineId? KnownTaxLineId { get; private set; }
+
     private AuditInfo _audit;
 
     /// <summary>
@@ -91,6 +103,53 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     /// Renames the payslip. Only the budget calls this, once it has checked the name.
     /// </summary>
     internal void Rename(string name) => Name = name;
+
+    /// <summary>
+    /// Adds a known tax, or replaces the one from the same month. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal KnownTax SetKnownTax(LineId lineId, int month, Money tax, Money taxableIncome, decimal topRate)
+    {
+        KnownTaxLineId = lineId;
+        KnownTax? known = _knownTaxes.Find(k => k.Month == month);
+        if (known is null)
+        {
+            known = new KnownTax(month, tax, taxableIncome, topRate);
+            _knownTaxes.Add(known);
+        }
+        else
+        {
+            known.Tax = tax;
+            known.TaxableIncome = taxableIncome;
+            known.TopRate = topRate;
+        }
+
+        return known;
+    }
+
+    /// <summary>
+    /// Removes the known tax from a month. Without any left, no line is worked out from them. Only the budget calls this.
+    /// </summary>
+    /// <returns>Whether there was one.</returns>
+    internal bool RemoveKnownTax(int month)
+    {
+        bool removed = _knownTaxes.RemoveAll(k => k.Month == month) > 0;
+        if (_knownTaxes.Count == 0)
+        {
+            KnownTaxLineId = null;
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Forgets every known tax, when the tax line they are for is removed. Only the budget calls this.
+    /// </summary>
+    internal void ForgetKnownTaxes()
+    {
+        _knownTaxes.Clear();
+        KnownTaxLineId = null;
+    }
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>

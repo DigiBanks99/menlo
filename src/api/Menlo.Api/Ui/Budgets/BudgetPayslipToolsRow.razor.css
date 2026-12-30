@@ -12,3 +12,12 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
 }
+
+.budget-payslip-tools__link {
+    color: inherit;
+}
+
+.budget-payslip-tools__link:focus-visible {
+    outline: 2px solid var(--mnl-focus-ring);
+    outline-offset: 2px;
+}

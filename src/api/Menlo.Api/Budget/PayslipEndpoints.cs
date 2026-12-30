@@ -15,6 +15,7 @@ public static class PayslipEndpoints
     public static IHostApplicationBuilder AddMenloPayslips(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<PayslipHandlers>();
+        builder.Services.AddScoped<PayslipTaxHandlers>();
         return builder;
     }
 

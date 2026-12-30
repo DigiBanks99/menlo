@@ -118,6 +118,7 @@ public sealed record BudgetPayslipGridRow(
         HashSet<Guid> payslipLines = [.. payslips.SelectMany(payslip => payslip.Lines.Select(line => line.Line.LineId))];
         HashSet<Guid> categoriesOfPayslipLines = [.. payslips.SelectMany(payslip => payslip.Lines.Select(line => line.Line.CategoryId))];
         HashSet<Guid> shownCategories = [.. rows.Select(row => row.Id)];
+        Dictionary<Guid, IReadOnlyList<BudgetLayerLetters?>> layers = rows.SelectMany(row => row.Lines).ToDictionary(line => line.Id, line => line.Layers);
 
         return
         [
@@ -130,7 +131,7 @@ public sealed record BudgetPayslipGridRow(
                     .. payslips
                         .Where(payslip => HomeOf(payslip, shownCategories) == row.Id)
                         .OrderBy(payslip => payslip.Name, StringComparer.OrdinalIgnoreCase)
-                        .Select(payslip => Of(payslip, row.Level, query, currentMonth))
+                        .Select(payslip => Of(payslip, row.Level, layers, query, currentMonth))
                 ]
             })
         ];
@@ -149,7 +150,12 @@ public sealed record BudgetPayslipGridRow(
         return earnings ?? net;
     }
 
-    private static BudgetPayslipGridRow Of(ViewPayslipDto payslip, string under, BudgetQuery query, DateOnly currentMonth)
+    private static BudgetPayslipGridRow Of(
+        ViewPayslipDto payslip,
+        string under,
+        IReadOnlyDictionary<Guid, IReadOnlyList<BudgetLayerLetters?>> layers,
+        BudgetQuery query,
+        DateOnly currentMonth)
     {
         ViewLineDto net = payslip.Lines.First(line => line.IsNetPay).Line;
 
@@ -158,7 +164,7 @@ public sealed record BudgetPayslipGridRow(
             net.LineId,
             payslip.Name,
             under,
-            BudgetPayslipBlockModel.For(payslip, []),
+            BudgetPayslipBlockModel.For(payslip, [], layers),
             net.Planned,
             [
                 .. net.Actual.Select((actual, index) => actual is { } amount

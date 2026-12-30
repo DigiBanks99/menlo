@@ -68,7 +68,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.RentalUnitId is { } unit ? new RentalUnitId(unit) : null,
                 true,
                 request.PayslipId is { } payslipId ? new PayslipId(payslipId) : null,
-                request.PayslipKind),
+                request.PayslipKind,
+                request.IsTaxed),
             members,
             tags,
             await ExistingUnitsAsync(request.RentalUnitId, cancellationToken));
@@ -213,7 +214,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 request.CanBeCut,
                 request.PayslipId is { } payslip ? new PayslipId(payslip) : null,
                 request.PayslipKind,
-                percentage.Value),
+                percentage.Value,
+                request.IsTaxed),
             members,
             tags,
             hasPayments,
@@ -330,7 +332,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
 
         LineId id = new(lineId);
         LineUsage usage = await lineUsage.OfAsync(id, cancellationToken);
-        UnitResult<BudgetError> removed = budget.RemoveLine(id, usage.HasPaymentsToKeep, usage.HasFrozenPlannedAmount);
+        UnitResult<BudgetError> removed = budget.RemoveLine(id, usage.HasPaymentsToKeep, usage.HasFrozenPlannedAmount, BudgetCalendar.CurrentMonth(time.GetUtcNow()));
         if (removed.IsFailure)
         {
             return removed;
@@ -479,5 +481,6 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 [.. month.OrderBy(change => change.UserId.Value).Select(change => new PayerDto(change.UserId.Value, change.Percent))]))],
         [.. line.TriggeredPayerChanges.Select(change => BudgetPlanHandlers.ToDto(change, line.Id))],
         [.. line.TriggeredRentalShares.OrderBy(share => share.Sequence).Select(share => BudgetPlanHandlers.ToDto(share, line.Id))],
-        ToDto(line.Percentage, baseName));
+        ToDto(line.Percentage, baseName),
+        line.IsTaxed);
 }

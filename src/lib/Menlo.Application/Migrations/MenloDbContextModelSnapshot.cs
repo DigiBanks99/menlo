@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230170935_AddYearInsightsAndRuns";
+    public override string LastMigrationId => "20261230175104_AddKnownTaxes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -558,6 +558,12 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasDefaultValue(false)
                     .HasColumnName("follows_inflation");
 
+                b.Property<bool>("IsTaxed")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(true)
+                    .HasColumnName("is_taxed");
+
                 b.Property<string>("LineType")
                     .IsRequired()
                     .HasMaxLength(20)
@@ -780,6 +786,10 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("BudgetId")
                     .HasColumnType("uuid")
                     .HasColumnName("budget_id");
+
+                b.Property<Guid?>("KnownTaxLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("known_tax_line_id");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -3003,6 +3013,50 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_payslips_users_owner_id");
+
+                b.OwnsMany("Menlo.Lib.Budget.ValueObjects.KnownTax", "KnownTaxes", b1 =>
+                    {
+                        b1.Property<Guid>("PayslipId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("payslip_id");
+
+                        b1.Property<int>("Month")
+                            .HasColumnType("integer")
+                            .HasColumnName("month");
+
+                        b1.Property<decimal>("Tax")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("tax");
+
+                        b1.Property<decimal>("TaxableIncome")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("taxable_income");
+
+                        b1.Property<decimal>("TopRate")
+                            .HasPrecision(9, 4)
+                            .HasColumnType("numeric(9,4)")
+                            .HasColumnName("top_rate");
+
+                        b1.HasKey("PayslipId", "Month")
+                            .HasName("pk_payslip_known_taxes");
+
+                        b1.ToTable("payslip_known_taxes", "budget", t =>
+                            {
+                                t.HasCheckConstraint("ck_payslip_known_taxes_amounts", "tax >= 0 AND taxable_income >= 0");
+
+                                t.HasCheckConstraint("ck_payslip_known_taxes_month", "month BETWEEN 0 AND 12");
+
+                                t.HasCheckConstraint("ck_payslip_known_taxes_top_rate", "top_rate >= 0 AND top_rate <= 100");
+                            });
+
+                        b1.WithOwner()
+                            .HasForeignKey("PayslipId")
+                            .HasConstraintName("fk_payslip_known_taxes_payslips_payslip_id");
+                    });
+
+                b.Navigation("KnownTaxes");
             });
 
         modelBuilder.Entity("Menlo.Lib.Budget.Entities.Proposal", b =>

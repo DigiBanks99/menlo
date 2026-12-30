@@ -127,8 +127,8 @@ public static class PlanCalculator
     /// <param name="eventAmounts">An event line's amounts; <see langword="null"/> for a line that isn't an event line.</param>
     /// <param name="month">The month, from 1 to 12.</param>
     /// <param name="seasonalVariations">The line's seasonal variations; none when left out.</param>
-    /// <param name="percentage">Whether the month's amount is worked out from the line's percentage, which replaces the
-    /// baseline and every layer on it.</param>
+    /// <param name="workedOut">What works out the month's amount: the line's percentage, the home loan or its payslip's last
+    /// known tax. It replaces the baseline and every layer on it. <see langword="null"/> when the line plans typed amounts.</param>
     public static IReadOnlyList<PlanLayer> LayersFor(
         IReadOnlyCollection<DatedChange> changes,
         IReadOnlyCollection<YearlyChange> yearlyChanges,
@@ -275,6 +275,8 @@ public enum PlanLayer
 
     /// <summary>What the home loan works out for its interest or capital line.</summary>
     HomeLoan,
+    /// <summary>A tax line's amount, worked out from its payslip's last known tax.</summary>
+    WorkedOut,
 
     /// <summary>An override that replaces the calculated amount.</summary>
     Override

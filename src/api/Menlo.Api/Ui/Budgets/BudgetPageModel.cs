@@ -1255,6 +1255,7 @@ public static class BudgetLayerKey
         new("SeasonalVariation", "S", "Seasonal variation", "a rise or fall in chosen months only"),
         new("Percentage", "P", "Percentage", "worked out as a percentage of another line"),
         new("HomeLoan", "L", "Home loan", "worked out by the home loan"),
+        new("WorkedOut", "W", "Worked out", "a payslip's tax, worked out from its last known tax"),
         new("Event", "E", "Event", "an event line's amount for the month"),
         new("Override", "O", "Override", "one month set by hand; the calculated amount sits beneath it")
     ];

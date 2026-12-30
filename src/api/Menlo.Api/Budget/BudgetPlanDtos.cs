@@ -180,6 +180,8 @@ public sealed record PlanCategoryDto(
 /// line a proposal stages. Not part of the JSON.</param>
 /// <param name="HomeLoan">What the home loan uses the line for, or <see langword="null"/> when it isn't one of the loan's.
 /// Not part of the JSON.</param>
+/// <param name="FollowsKnownTax">Whether the line is a payslip's tax worked out from its last known tax. Not part of the
+/// JSON.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -203,7 +205,8 @@ public sealed record PlanLineDto(
     IReadOnlyList<PlanRentalSharesDto>? RentalShares = null,
     [property: JsonIgnore] StoredChangesDto? Stored = null,
     [property: JsonIgnore] LineInflationDto? Inflation = null,
-    [property: JsonIgnore] HomeLoanLineKind? HomeLoan = null)
+    [property: JsonIgnore] HomeLoanLineKind? HomeLoan = null,
+    [property: JsonIgnore] bool FollowsKnownTax = false)
 {
     /// <summary>Whether the home loan works out what the line plans.</summary>
     [JsonIgnore]
@@ -211,7 +214,7 @@ public sealed record PlanLineDto(
 
     /// <summary>Whether what the line plans is worked out, so it takes no typed amounts.</summary>
     [JsonIgnore]
-    public bool IsWorkedOut => Percentage is not null || IsWorkedOutByHomeLoan;
+    public bool IsWorkedOut => Percentage is not null || IsWorkedOutByHomeLoan || FollowsKnownTax;
 }
 
 /// <summary>

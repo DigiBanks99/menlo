@@ -1,0 +1,58 @@
+@*
+    The tax of a real payslip: its month, the tax, the taxable earnings and the top rate. Choosing another month asks for
+    the form again and takes only the taxable earnings from the answer. It answers 422 with this form again, and its
+    errors.
+*@
+<form hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="known-tax-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="known-tax-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Notice is { } notice)
+            {
+                <MnlAlert Tone="MnlTone.Info" data-testid="known-tax-notice">@notice</MnlAlert>
+            }
+            @if (Model.TaxLines.Count > 0)
+            {
+                <MnlFormField Label="Tax line" For="known-tax-line" Error="@Model.Errors.For("lineId")" Hint="The one that is worked out from this tax.">
+                    <MnlSelect Name="lineId" Id="known-tax-line" Value="@Model.Input.LineId" Options="Model.TaxLines"
+                               Placeholder="Choose a tax line" Invalid="@Model.Errors.Has("lineId")" data-testid="known-tax-input-line" />
+                </MnlFormField>
+            }
+            <MnlFormField Label="Month" For="known-tax-month" Error="@Model.Errors.For("month")"
+                          Hint="It counts from this month on. A second one for a month replaces the first.">
+                <MnlSelect Name="month" Id="known-tax-month" Value="@Model.Input.Month" Options="Model.Months" Invalid="@Model.Errors.Has("month")"
+                           hx-get="@Model.RefreshUrl" hx-trigger="change"
+                           hx-target="#known-tax-taxable-field" hx-select="#known-tax-taxable-field" hx-swap="outerHTML"
+                           hx-sync="closest form:queue last"
+                           data-testid="known-tax-input-month" />
+            </MnlFormField>
+            <MnlFormField Label="Tax" For="known-tax-tax" Error="@Model.Errors.For("tax")">
+                <MnlAmountInput Name="tax" Id="known-tax-tax" Text="@Model.Input.Tax" Invalid="@Model.Errors.Has("tax")" data-testid="known-tax-input-tax" />
+            </MnlFormField>
+            <div id="known-tax-taxable-field">
+                <MnlFormField Label="Taxable earnings" For="known-tax-taxable" Error="@Model.Errors.For("taxableIncome")"
+                              Hint="If your payslip shows other taxable earnings, type those.">
+                    <MnlAmountInput Name="taxableIncome" Id="known-tax-taxable" Text="@Model.Input.TaxableIncome" Invalid="@Model.Errors.Has("taxableIncome")"
+                                    data-testid="known-tax-input-taxable" />
+                </MnlFormField>
+            </div>
+            <MnlFormField Label="Top rate (%)" For="known-tax-rate" Error="@Model.Errors.For("topRate")"
+                          Hint="The part of an extra R100 that goes to tax. Compare two payslips: the change in tax ÷ the change in taxable earnings.">
+                <MnlInput Name="topRate" Id="known-tax-rate" Value="@Model.Input.TopRate" Invalid="@Model.Errors.Has("topRate")"
+                          inputmode="decimal" autocomplete="off" placeholder="40" data-testid="known-tax-input-rate" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="known-tax-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetKnownTaxFormModel Model { get; set; } = null!;
+}

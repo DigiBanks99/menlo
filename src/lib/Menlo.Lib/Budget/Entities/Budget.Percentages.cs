@@ -22,7 +22,7 @@ public sealed partial class Budget
     /// <param name="percentage">The percentage, or <see langword="null"/> to clear it.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>The line, or why it was refused: the budget has no such line, or no such line or payslip as its base,
-    /// the line is an event line or a payslip's net pay, or the base follows the line, directly or through others.</returns>
+    /// the line is an event line, a payslip's net pay or a tax worked out from a known tax, or the base follows the line, directly or through others.</returns>
     public Result<Line, BudgetError> SetPercentage(LineId lineId, Percentage? percentage, DateOnly currentMonth)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -153,15 +153,21 @@ public sealed partial class Budget
     }
 
     // Why a line that is, or becomes, the type given and on the payslip with the kind given can't have the percentage; nothing when it can
-    private BudgetError? CheckPercentage(Line line, Percentage? percentage, LineType lineType, PayslipId? payslipId, PayslipKind? kind)
+    private BudgetError? CheckPercentage(Line line, Percentage? percentage, LineType lineType, PayslipId? payslipId, PayslipKind? kind, bool? isTaxed = null)
     {
         if (percentage is null)
         {
             return null;
         }
 
-        PercentageGraph.Shape asChanged = new(line.Id, line.Name, payslipId, kind, percentage);
-        return PercentageProblem(asChanged, lineType, [.. _lines.Select(l => l.Id == line.Id ? asChanged : PercentageGraph.Shape.Of(l))]);
+        PercentageGraph.Shape asChanged = ShapeOf(line) with
+        {
+            PayslipId = payslipId,
+            PayslipKind = kind,
+            Percentage = percentage,
+            IsTaxed = isTaxed ?? line.IsTaxed
+        };
+        return PercentageProblem(asChanged, lineType, [.. _lines.Select(l => l.Id == line.Id ? asChanged : ShapeOf(l))]);
     }
 
     // Why a line can't have the percentage a proposal would give it, with the proposal's other percentages and its new
@@ -184,7 +190,7 @@ public sealed partial class Budget
     // The plan's lines, then the new lines of the changes given, each with the percentage those changes leave it with
     private List<PercentageGraph.Shape> ShapesWith(IEnumerable<ProposalChange> changes)
     {
-        List<PercentageGraph.Shape> shapes = [.. _lines.Select(PercentageGraph.Shape.Of)];
+        List<PercentageGraph.Shape> shapes = [.. _lines.Select(ShapeOf)];
         List<ProposalChange> staged = [.. changes];
         shapes.AddRange(staged
             .Where(c => c.Kind == ProposalChangeKind.NewLine)
@@ -193,8 +199,8 @@ public sealed partial class Budget
         {
             int index = shapes.FindIndex(shape => shape.LineId == change.LineId);
 
-            // One staged before the home loan took the line over is left out, as its commit is refused
-            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId))
+            // One staged before the home loan or a known tax took the line over is left out, as its commit is refused
+            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId) && !shapes[index].FollowsTaxableIncome)
             {
                 shapes[index] = shapes[index] with { Percentage = change.Percentage };
             }
@@ -203,17 +209,26 @@ public sealed partial class Budget
         return shapes;
     }
 
-    // Why a line takes no typed amounts in a proposal; nothing when it does
-    private BudgetError? WorkedOutProblem(IReadOnlyList<ProposalChange> changes, LineId lineId) =>
-        IsWorkedOutByHomeLoan(lineId) ? new LineIsWorkedOutByHomeLoanError(lineId)
-        : IsCalculated(changes, lineId) ? new LineIsCalculatedError(lineId)
-        : null;
+    // Why a line takes no typed changes in a proposal: the home loan or a known tax works it out, or the proposal leaves it with
+    // a percentage, the one it stages or else the plan's own. Nothing when it takes them
+    private BudgetError? WorkedOutProblem(IReadOnlyList<ProposalChange> changes, LineId lineId)
+    {
+        if (IsWorkedOutByHomeLoan(lineId))
+        {
+            return new LineIsWorkedOutByHomeLoanError(lineId);
+        }
 
-    // Whether a proposal leaves a line with a percentage: the one it stages, or else the plan's own
-    private bool IsCalculated(IReadOnlyList<ProposalChange> changes, LineId lineId) =>
-        changes.FirstOrDefault(c => c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId) is { } staged
+        if (FollowsKnownTax(lineId))
+        {
+            return new LineFollowsKnownTaxError(lineId);
+        }
+
+        bool calculated = changes.FirstOrDefault(c => c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId) is { } staged
             ? staged.Percentage is not null
             : _lines.Find(l => l.Id == lineId)?.Percentage is not null;
+
+        return calculated ? new LineIsCalculatedError(lineId) : null;
+    }
 
     // Why a line can't have the percentage its shape has, among the lines given
     private BudgetError? PercentageProblem(PercentageGraph.Shape line, LineType lineType, IReadOnlyList<PercentageGraph.Shape> shapes)
@@ -244,6 +259,11 @@ public sealed partial class Budget
             return new NetPayCannotFollowError(line.LineId);
         }
 
+        if (line.FollowsTaxableIncome)
+        {
+            return new LineFollowsKnownTaxError(line.LineId);
+        }
+
         return CycleProblem(line, shapes);
     }
 
@@ -265,8 +285,15 @@ public sealed partial class Budget
         return new PercentageCycleError(line.LineId, $"{follows}, so {line.Name} can't follow {chain[0]}.");
     }
 
+    // The parts of a line of the plan that decide what its amount follows
+    private PercentageGraph.Shape ShapeOf(Line line) => new(line.Id, line.Name, line.PayslipId, line.PayslipKind, line.Percentage)
+    {
+        IsTaxed = line.IsTaxed,
+        FollowsTaxableIncome = FollowsKnownTax(line.Id)
+    };
+
     // What the plan's lines follow now
-    private PercentageGraph Graph() => new([.. _lines.Select(PercentageGraph.Shape.Of)], _payslips);
+    private PercentageGraph Graph() => new([.. _lines.Select(ShapeOf)], _payslips);
 
     // The lines that follow a line, or a payslip's gross, as a refusal that names them; nothing when none do
     private LineHasFollowersError? FollowersProblem(Line? line, Payslip? payslip)

@@ -159,7 +159,7 @@
                                     <th scope="row" class="budget-grid__name"><span class="budget-grid__label" data-testid="budget-payslip-label">@detail.Label</span></th>
                                     @for (int i = 0; i < Model.Months.Count; i++)
                                     {
-                                        <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-payslip-line-amount">@detail.Months[i]</td>
+                                        <td class="@Model.Months[i].ColumnClass" data-month="@Model.Months[i].State" data-testid="budget-payslip-line-amount">@detail.Months[i]<BudgetLayers Letters="detail.LayersIn(i)" /></td>
                                     }
                                     <td class="@Model.YearTile.ColumnClass" data-month="@Model.YearTile.State" data-testid="budget-payslip-total">@detail.Total</td>
                                 </tr>

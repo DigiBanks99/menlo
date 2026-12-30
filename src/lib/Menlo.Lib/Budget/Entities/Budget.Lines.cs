@@ -50,7 +50,7 @@ public sealed partial class Budget
         // A payslip line takes no payments: its plan stands in as its actual
         Line added = Line.Create(
             Id, ok.Category.Id, ok.Name, ok.Direction, ok.LineType, ok.Payers, ok.Beneficiary, line.CanBeCut, line.RentalUnitId,
-            takesPayments: line.TakesPayments && ok.Payslip is null, line.PayslipId, line.PayslipKind);
+            takesPayments: line.TakesPayments && ok.Payslip is null, line.PayslipId, line.PayslipKind, line.IsTaxed);
         _lines.Add(added);
         AddDomainEvent(new LineAddedEvent(Id, added.Id, ok.Category.Id, added.Name));
 
@@ -160,7 +160,7 @@ public sealed partial class Budget
     /// <param name="hasPayments">Whether any payment was recorded against the line. Payments live outside the budget,
     /// so the caller says; it matters when the changes put the line in a payslip.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. A change of the
-    /// percentage recalculates the line from it.</param>
+    /// percentage, or of what the line is on its payslip, recalculates the line and what follows it from it.</param>
     /// <returns>The changed line, or why it can't be changed. A line with payments, or one tied to a rental unit, can't
     /// be put in a payslip. Nothing changes when it can't.</returns>
     public Result<Line, BudgetError> EditLine(
@@ -215,9 +215,16 @@ public sealed partial class Budget
             return new PayslipLineCannotMoveError(lineId);
         }
 
+        // A tax worked out from a known tax stays its payslip's tax
+        if (FollowsKnownTax(lineId)
+            && (changes.LineType is LineType.Event || (changes.PayslipKind is { } newKind && newKind != line.PayslipKind)))
+        {
+            return new LineFollowsKnownTaxError(lineId);
+        }
+
         // A percentage is checked as the line will be once these changes are made: an event line follows nothing, and a
-        // payslip joined or a new kind on it can close a chain of lines that follow each other
-        if (changes.Percentage is not null || changes.PayslipId is not null || changes.LineType is not null)
+        // payslip joined, a new kind on it or being taxed can close a chain of lines that follow each other
+        if (changes.Percentage is not null || changes.PayslipId is not null || changes.LineType is not null || changes.IsTaxed is not null)
         {
             Percentage? percentage = changes.Percentage is { } edit ? edit.Value : line.Percentage;
             if (CheckPercentage(
@@ -225,7 +232,8 @@ public sealed partial class Budget
                     percentage,
                     changes.LineType ?? line.LineType,
                     changes.PayslipId ?? line.PayslipId,
-                    changes.PayslipKind ?? line.PayslipKind) is { } percentageProblem)
+                    changes.PayslipKind ?? line.PayslipKind,
+                    changes.IsTaxed) is { } percentageProblem)
             {
                 return percentageProblem;
             }
@@ -270,15 +278,24 @@ public sealed partial class Budget
             return missing;
         }
 
+        (PayslipKind?, bool) before = (line.PayslipKind, line.IsTaxed);
+        IReadOnlyList<LineId> followedBefore = Graph().FollowersInOrder([line.Id], includeRoots: true);
         bool moved = changes.CategoryId is { } target && target != line.CategoryId;
         line.Apply(
             name, changes.CategoryId, changes.LineType, changes.Payers, changes.Beneficiary, changes.CanBeCut,
-            changes.PayslipId, changes.PayslipKind);
+            changes.PayslipId, changes.PayslipKind, changes.IsTaxed);
         AddDomainEvent(new LineEditedEvent(Id, line.Id, line.CategoryId, line.Name, moved));
 
         if (changes.Percentage is { } change && change.Value != line.Percentage)
         {
             ApplyPercentage(line, change.Value, currentMonth!.Value);
+        }
+        else if (currentMonth is { } month && line.PayslipId is not null && before != (line.PayslipKind, line.IsTaxed))
+        {
+            foreach (LineId affected in Graph().FollowersInOrder(followedBefore, includeRoots: true))
+            {
+                ReplanOne(_lines.Single(l => l.Id == affected), month);
+            }
         }
 
         return line;
@@ -292,9 +309,11 @@ public sealed partial class Budget
     /// <param name="lineId">The line to remove.</param>
     /// <param name="hasPayments">Whether any payment other than Nothing this month has a split on the line.</param>
     /// <param name="hasFrozenPlannedAmount">Whether the line has a non-zero planned amount in a frozen month.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. Removing a payslip's
+    /// line recalculates the payslip's tax and net pay from it.</param>
     /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget, the home
     /// loan uses it, or it is in use.</returns>
-    public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount)
+    public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount, DateOnly? currentMonth = null)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
         if (line is null)
@@ -323,10 +342,20 @@ public sealed partial class Budget
                 lineId, "The line has an amount planned in a month that is already frozen, so it can't be removed.");
         }
 
+        IReadOnlyList<LineId> followed = Graph().FollowersInOrder([line.Id], includeRoots: false);
         _lines.Remove(line);
+        _payslips.Find(p => p.KnownTaxLineId == line.Id)?.ForgetKnownTaxes();
 
         // What proposals staged to the line has nothing left to change
         _proposals.ForEach(proposal => proposal.TakeOutLine(line.Id));
+        if (currentMonth is { } month)
+        {
+            foreach (LineId follower in followed)
+            {
+                ReplanOne(_lines.Single(l => l.Id == follower), month);
+            }
+        }
+
         ForgetSuggestionsAbout(line.Id);
         AddDomainEvent(new LineRemovedEvent(Id, line.Id, line.CategoryId, line.Name));
 

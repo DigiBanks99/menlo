@@ -99,6 +99,7 @@ public sealed record BudgetLineChoices(
 /// <param name="PayslipId">The payslip it is in, or empty when it is in none.</param>
 /// <param name="PayslipKind">What it is on the payslip, such as "Earning"; empty when it is in none.</param>
 /// <param name="RentalUnitId">The rental unit an income line is utility recovery for; empty when it is for none.</param>
+/// <param name="IsTaxed">Whether a company contribution is taxed; null when the form didn't ask.</param>
 public sealed record BudgetLineInput(
     string CategoryId,
     string Name,
@@ -110,7 +111,8 @@ public sealed record BudgetLineInput(
     bool CanBeCut,
     string PayslipId = "",
     string PayslipKind = "",
-    string RentalUnitId = "")
+    string RentalUnitId = "",
+    bool? IsTaxed = null)
 {
     /// <summary>The value of the beneficiary choice for the household.</summary>
     public const string Household = "household";
@@ -151,7 +153,8 @@ public sealed record BudgetLineInput(
         line.CanBeCut,
         line.PayslipId?.ToString() ?? string.Empty,
         line.PayslipKind?.ToString() ?? string.Empty,
-        line.RentalUnitId?.ToString() ?? string.Empty);
+        line.RentalUnitId?.ToString() ?? string.Empty,
+        line.IsTaxed);
 
     /// <summary>What a line's form sent. Payer rows with neither a member nor a share are left out.</summary>
     public static BudgetLineInput From(IFormCollection form)
@@ -178,7 +181,8 @@ public sealed record BudgetLineInput(
             form["canBeCut"].ToString() == "true",
             form["payslipId"].ToString(),
             form["payslipKind"].ToString(),
-            form["rentalUnitId"].ToString());
+            form["rentalUnitId"].ToString(),
+            form.ContainsKey("isTaxed") ? form["isTaxed"].Contains("true") : null);
     }
 
     /// <summary>
@@ -292,7 +296,7 @@ public sealed record BudgetLineInput(
         }
 
         return errors.IsValid
-            ? (new BudgetLineValues(categoryId, Name, direction, lineType!.Value, payers, beneficiary, newTag ? NewTag : null, CanBeCut, payslipId, payslipKind, rentalUnitId), errors)
+            ? (new BudgetLineValues(categoryId, Name, direction, lineType!.Value, payers, beneficiary, newTag ? NewTag : null, CanBeCut, payslipId, payslipKind, rentalUnitId, payslipKind == Lib.Budget.Entities.PayslipKind.CompanyContribution ? IsTaxed : null), errors)
             : (null, errors);
     }
 
@@ -390,6 +394,7 @@ public sealed record BudgetLinePayerInput(string MemberId, string Percent);
 /// <param name="PayslipId">The payslip it is in, or null.</param>
 /// <param name="PayslipKind">What it is on the payslip; null when it is in none.</param>
 /// <param name="RentalUnitId">The rental unit an income line is utility recovery for, or null.</param>
+/// <param name="IsTaxed">Whether a company contribution is taxed; null for any other line, and when the form didn't ask.</param>
 public sealed record BudgetLineValues(
     Guid CategoryId,
     string Name,
@@ -401,7 +406,8 @@ public sealed record BudgetLineValues(
     bool CanBeCut,
     Guid? PayslipId = null,
     PayslipKind? PayslipKind = null,
-    Guid? RentalUnitId = null);
+    Guid? RentalUnitId = null,
+    bool? IsTaxed = null);
 
 /// <summary>
 /// The form that adds a line or changes one, with what was typed and what was wrong with it.

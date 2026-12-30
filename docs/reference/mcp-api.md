@@ -112,7 +112,7 @@ These belong to the household, not to a year; `year` and `version` name the budg
 | `rename_payslips` | `{ payslipId, name }` | The net pay line is renamed too. |
 | `remove_payslips` | payslip id | Refused while it has lines, or while its net pay has payments or an amount in a frozen month. |
 
-Payslip lines are added with `add_lines` and joined to a payslip with `change_lines`. `list_payslips` reads them.
+Payslip lines are added with `add_lines` and joined to a payslip with `change_lines`. `list_payslips` reads them. A tax line worked out from its payslip's last known tax takes no typed amounts and no percentage, and stays the payslip's tax: the tools refuse them with `Budget.LineFollowsKnownTax`. No tool changes a known tax; a member does, on the payslip's page.
 
 #### Lines
 

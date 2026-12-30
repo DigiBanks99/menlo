@@ -107,6 +107,7 @@ public sealed record BudgetPlanFormModel(
                     Calculated = line switch
                     {
                         { IsWorkedOutByHomeLoan: true } => "Worked out by the home loan",
+                        { FollowsKnownTax: true } => "Worked out from the last known tax",
                         { Percentage: { } percentage } => BudgetPercentageText.Of(percentage),
                         _ => null
                     }

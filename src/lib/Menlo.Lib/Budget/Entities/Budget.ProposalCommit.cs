@@ -267,6 +267,9 @@ public sealed partial class Budget
                     when IsWorkedOutByHomeLoan(lineId):
                     return new LineIsWorkedOutByHomeLoanError(lineId);
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
+                    when FollowsKnownTax(lineId):
+                    return new LineFollowsKnownTaxError(lineId);
+                case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
                     when _lines.Find(l => l.Id == lineId)?.Percentage is not null && !percentages.Contains(lineId):
                     return new LineIsCalculatedError(lineId);
                 case ProposalChangeKind.PercentageChange

@@ -156,7 +156,7 @@ public sealed partial class Budget
         foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, inflation, IsWorkedOutByHomeLoan(line.Id));
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, inflation, IsWorkedOutByHomeLoan(line.Id) || FollowsKnownTax(line.Id));
         }
 
         // In the order this budget holds them
@@ -164,7 +164,7 @@ public sealed partial class Budget
 
         // A percentage line follows next year's copy of its base, at the same rate, and plans from next year's amounts, which
         // are entirely open. One whose base wasn't copied keeps the amounts it planned in December
-        List<Line> percentages = [];
+        List<Line> workedOut = [];
         foreach (Line line in _lines.Where(l => l.Percentage is not null && lines.ContainsKey(l.Id)))
         {
             Percentage original = line.Percentage!;
@@ -180,13 +180,25 @@ public sealed partial class Budget
             }
 
             lines[line.Id].SetPercentage(Percentage.Create(original.Rate, mapped).Value);
-            percentages.Add(lines[line.Id]);
+            workedOut.Add(lines[line.Id]);
         }
 
-        if (percentages.Count > 0)
+        // A payslip's latest known tax carries, as the tax of December of last year
+        foreach (Payslip payslip in _payslips.Where(p => p.KnownTaxLineId is not null && payslips.ContainsKey(p.Id)))
+        {
+            if (lines.TryGetValue(payslip.KnownTaxLineId!.Value, out Line? taxCopy))
+            {
+                KnownTax latest = payslip.KnownTaxes.MaxBy(k => k.Month)!;
+                next._payslips.Single(p => p.Id == payslips[payslip.Id])
+                    .SetKnownTax(taxCopy.Id, KnownTax.DecemberBefore, latest.Tax, latest.TaxableIncome, latest.TopRate);
+                workedOut.Add(taxCopy);
+            }
+        }
+
+        if (workedOut.Count > 0)
         {
             DateOnly january = new(next.Year, 1, 1);
-            foreach (LineId follower in next.Graph().FollowersInOrder([.. percentages.Select(l => l.Id)], includeRoots: true))
+            foreach (LineId follower in next.Graph().FollowersInOrder([.. workedOut.Select(l => l.Id)], includeRoots: true))
             {
                 next.ReplanOne(next._lines.Find(l => l.Id == follower)!, january);
             }

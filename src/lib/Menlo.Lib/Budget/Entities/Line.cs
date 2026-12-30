@@ -49,6 +49,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryTagId? beneficiaryTagId,
         PayslipId? payslipId,
         PayslipKind? payslipKind,
+        bool isTaxed,
         LineId? copiedFromLineId)
     {
         Id = id;
@@ -65,6 +66,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
         BeneficiaryTagId = beneficiaryTagId;
         PayslipId = payslipId;
         PayslipKind = payslipKind;
+        IsTaxed = isTaxed;
         CopiedFromLineId = copiedFromLineId;
     }
 
@@ -259,6 +261,12 @@ public sealed class Line : IEntity<LineId>, IAuditable
     public PayslipKind? PayslipKind { get; private set; }
 
     /// <summary>
+    /// Gets whether the line, as a payslip's company contribution, is taxed: it is then part of the payslip's taxable
+    /// income. On unless the member turns it off. It says nothing about any other line.
+    /// </summary>
+    public bool IsTaxed { get; private set; }
+
+    /// <summary>
     /// Gets the rate of the line's percentage: from 0 to 100 with up to four decimals. <see langword="null"/> when the
     /// line plans typed amounts.
     /// </summary>
@@ -402,7 +410,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
         RentalUnitId? rentalUnitId = null,
         bool takesPayments = true,
         PayslipId? payslipId = null,
-        PayslipKind? payslipKind = null)
+        PayslipKind? payslipKind = null,
+        bool isTaxed = true)
     {
         Line line = new(
             id: LineId.NewId(),
@@ -419,6 +428,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryTagId: beneficiary.TagId,
             payslipId: payslipId,
             payslipKind: payslipKind,
+            isTaxed: isTaxed,
             copiedFromLineId: null);
         line._payers.AddRange(payers);
         return line;
@@ -439,7 +449,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
     /// <param name="triggers">What year copy decided about the triggers.</param>
     /// <param name="inflation">The inflation that counts on 1 January of next year, or <see langword="null"/> when there is
     /// no figure. It only counts for a line that follows inflation.</param>
-    /// <param name="workedOut">Whether the home loan works out the line.</param>
+    /// <param name="workedOut">Whether the home loan or a known tax works out the line.</param>
     internal Line CopyToNextYear(BudgetId budgetId, CategoryId categoryId, PayslipId? payslipId, TriggerCopy triggers, decimal? inflation, bool workedOut = false)
     {
         Line copy = new(
@@ -457,6 +467,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             beneficiaryTagId: BeneficiaryTagId,
             payslipId: payslipId,
             payslipKind: PayslipKind,
+            isTaxed: IsTaxed,
             copiedFromLineId: Id)
         {
             FollowsInflation = FollowsInflation
@@ -479,8 +490,8 @@ public sealed class Line : IEntity<LineId>, IAuditable
             return copy;
         }
 
-        // A percentage line, or one the home loan works out, plans no typed amounts: it starts from what it plans in
-        // December, which is what it plans in next year if what works it out isn't copied, and carries no typed layers
+        // A line worked out by a percentage, the home loan or a known tax plans no typed amounts: it starts from what it
+        // plans in December, which is what it plans in next year if what works it out isn't copied, and carries no typed layers
         bool followed = workedOut || Percentage is not null;
 
         // A trigger that has happened is part of the baseline now; one still expected carries with its changes
@@ -890,6 +901,25 @@ public sealed class Line : IEntity<LineId>, IAuditable
     }
 
     /// <summary>
+    /// Takes away what the line was typed with from the first open month on: its dated changes from then, and its yearly
+    /// changes, conditional changes and seasonal variations. Frozen months keep what they planned. Only the budget calls
+    /// this, when the line starts to be worked out from a known tax.
+    /// </summary>
+    /// <param name="firstOpenMonth">The first open month. After December there is nothing left to take away.</param>
+    internal void DropTypedChangesFrom(int firstOpenMonth)
+    {
+        if (firstOpenMonth > PlanCalculator.MonthsInYear)
+        {
+            return;
+        }
+
+        _changes.RemoveAll(change => change.Month >= firstOpenMonth);
+        _yearlyChanges.Clear();
+        _conditionalChanges.Clear();
+        _seasonalVariations.Clear();
+    }
+
+    /// <summary>
     /// The dated changes the line has when what it planned beneath any override becomes typed amounts: its own before
     /// the first open month, then one for each run of equal months. Nothing on the line changes.
     /// </summary>
@@ -929,12 +959,14 @@ public sealed class Line : IEntity<LineId>, IAuditable
         Beneficiary? beneficiary,
         bool? canBeCut,
         PayslipId? payslipId = null,
-        PayslipKind? payslipKind = null)
+        PayslipKind? payslipKind = null,
+        bool? isTaxed = null)
     {
         Name = name ?? Name;
         CategoryId = categoryId ?? CategoryId;
         LineType = lineType ?? LineType;
         CanBeCut = canBeCut ?? CanBeCut;
+        IsTaxed = isTaxed ?? IsTaxed;
 
         if (payslipId is not null && payslipKind is not null)
         {
@@ -1420,7 +1452,7 @@ public sealed class Line : IEntity<LineId>, IAuditable
             _seasonalVariations));
 
     /// <summary>
-    /// Plans a line whose amounts are worked out, from a payslip, a percentage or the home loan, from the current month to
+    /// Plans a line whose amounts are worked out, from a payslip, a known tax, a percentage or the home loan, from the current month to
     /// December: each open month plans what is worked out, with an override on top. A frozen month is never written. Only the budget calls this.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>

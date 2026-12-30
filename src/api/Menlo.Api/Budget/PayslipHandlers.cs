@@ -189,7 +189,7 @@ public sealed class PayslipHandlers(IBudgetContext context, IUserContext users, 
         ];
     }
 
-    private static PayslipDto ToDto(BudgetAggregate budget, Payslip payslip)
+    internal static PayslipDto ToDto(BudgetAggregate budget, Payslip payslip)
     {
         Line netPay = budget.Lines.Single(line => line.Id == payslip.NetPayLineId);
         IReadOnlyList<Money> taxable = budget.TaxableIncome(payslip.Id).Value;

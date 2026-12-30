@@ -55,13 +55,21 @@ A payslip line taken from earnings before tax, such as a member's own pension co
 _Avoid_: Pre-tax deduction
 
 **Company contribution**:
-A payslip line the employer pays on a member's behalf, such as an employer pension contribution. It is never paid to the member, but it counts towards taxable income.
+A payslip line the employer pays on a member's behalf, such as an employer pension contribution. It is never paid to the member. It counts towards taxable income, unless the household says it isn't taxed.
 
 **Taxable income**:
-A payslip's earnings plus company contributions, minus deductions before tax. It is a plain sum to help plan the tax line, not a tax calculation.
+A payslip's earnings plus the company contributions that are taxed, minus deductions before tax. The payslip's page calls it taxable earnings.
+
+**Known tax**:
+The tax of a real payslip, with the month it is from, its taxable income and the member's top rate. The payslip's planned tax starts from it: the latest known tax at or before a month counts for that month.
+_Avoid_: Tax table, tax estimate
+
+**Top rate**:
+The part of an extra R100 of taxable income that goes to tax. A payslip's planned tax changes by it when the taxable income differs from the known tax's.
+_Avoid_: Tax bracket, marginal rate
 
 **Percentage line**:
-A budget line that plans a rate of what its base plans each month, from 0 to 100 with up to four decimals, rounded to the cent. It is worked out, so it takes no committed amounts, yearly changes, seasonal variations or conditional changes; a month can still be overridden. Clearing the percentage keeps what the line planned as typed amounts. A payslip's tax is a percentage line whose base is the payslip's gross. An event line and net pay can't be one.
+A budget line that plans a rate of what its base plans each month, from 0 to 100 with up to four decimals, rounded to the cent. It is worked out, so it takes no committed amounts, yearly changes, seasonal variations or conditional changes; a month can still be overridden. Clearing the percentage keeps what the line planned as typed amounts. A payslip's tax can be a percentage line whose base is the payslip's gross. An event line and net pay can't be one.
 _Avoid_: Tax rate, calculated line
 
 **Base**:

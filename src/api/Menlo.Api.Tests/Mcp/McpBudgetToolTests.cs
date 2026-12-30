@@ -1655,6 +1655,42 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
     }
 
     [Test]
+    public async Task GivenATaxLineWorkedOutFromAKnownTax_WhenChangingWhatItPlans()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid pay = (await session.AddCategoryAsync("Pay", parentId: null)).Id;
+        Guid salary = (await session.AddLineAsync(pay, "Salary", Payers(owner, 100), new { household = true })).Id;
+        Guid paye = (await session.AddLineAsync(pay, "PAYE", Payers(owner, 100), new { household = true })).Id;
+        Guid payslip = (await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" } }))
+            .Items.Single().GetProperty("id").GetGuid();
+        (await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = salary, payslipId = payslip, payslipKind = "earning" },
+            new { lineId = paye, payslipId = payslip, payslipKind = "tax" },
+        })).IsError.ShouldBeFalse();
+        await session.SetKnownTaxAsync(payslip, new SetKnownTaxRequest(0, 15_000m, 48_500m, 40m));
+
+        ToolResult raised = await session.CommitAsync(1, new[] { new { lineId = salary, amount = "50875" } });
+        ToolResult typed = await session.CommitAsync(1, new[] { new { lineId = paye, amount = "1" } });
+        ToolResult percentage = await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = paye, percentage = new { rate = 10, basePayslipId = payslip } },
+        });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        raised.IsError.ShouldBeFalse(raised.Text);
+        ItShouldRefuseAndSayWhoCanChangeIt(typed);
+        ItShouldRefuseAndSayWhoCanChangeIt(percentage);
+        session.Months(plan, paye).ShouldAllBe(month => month == 15_950m);
+
+        static void ItShouldRefuseAndSayWhoCanChangeIt(ToolResult refused) => refused.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("status").GetString().ShouldBe("refused"),
+            i => i.GetProperty("code").GetString().ShouldBe("Budget.LineFollowsKnownTax"),
+            i => i.GetProperty("reason").GetString().ShouldNotBeNull().ShouldContain("A member can remove the known tax in Menlo"));
+    }
+
+    [Test]
     public async Task GivenALineThatFollowsAnotherLine_WhenChangingItsAmountOrRemovingItsBase()
     {
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
@@ -2334,6 +2370,13 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
             }
 
             return new Session(factory, member, year, clock);
+        }
+
+        /// <summary>Gives a payslip a known tax, which only the UI can do.</summary>
+        public async Task SetKnownTaxAsync(Guid payslip, SetKnownTaxRequest known)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            (await scope.ServiceProvider.GetRequiredService<PayslipTaxHandlers>().SetAsync(Year, payslip, known, Cancellation)).IsSuccess.ShouldBeTrue();
         }
 
         public async Task<ToolResult> CallAsync(string tool, object arguments)

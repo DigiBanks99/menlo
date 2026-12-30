@@ -19,6 +19,8 @@ namespace Menlo.Api.Budget;
 /// left out: they default to the payslip's owner.</param>
 /// <param name="PayslipKind">What the line is on its payslip: <c>earning</c>, <c>companyContribution</c>,
 /// <c>deductionBeforeTax</c>, <c>tax</c> or <c>deductionAfterTax</c>.</param>
+/// <param name="IsTaxed">Whether a company contribution is taxed, which makes it part of the payslip's taxable income.
+/// On when left out.</param>
 public sealed record AddLineRequest(
     Guid CategoryId,
     string? Name,
@@ -29,7 +31,8 @@ public sealed record AddLineRequest(
     bool CanBeCut = false,
     Guid? RentalUnitId = null,
     Guid? PayslipId = null,
-    PayslipKind? PayslipKind = null);
+    PayslipKind? PayslipKind = null,
+    bool IsTaxed = true);
 
 /// <summary>
 /// A member who pays for a line, and the share they pay.
@@ -70,6 +73,7 @@ public sealed record BeneficiaryDto(Guid? MemberId = null, Guid? TagId = null, b
 /// added. Only an expense line has any.</param>
 /// <param name="Percentage">What the line plans as a percentage of its base each month, or <see langword="null"/>
 /// when it plans typed amounts.</param>
+/// <param name="IsTaxed">Whether it is taxed, when it is a company contribution on a payslip.</param>
 public sealed record LineDto(
     Guid Id,
     Guid CategoryId,
@@ -87,7 +91,8 @@ public sealed record LineDto(
     IReadOnlyList<LinePayersDto>? PayerChanges = null,
     IReadOnlyList<TriggeredPayersDto>? TriggeredPayers = null,
     IReadOnlyList<TriggeredRentalShareDto>? TriggeredRentalShares = null,
-    PercentageDto? Percentage = null);
+    PercentageDto? Percentage = null,
+    bool IsTaxed = true);
 
 /// <summary>
 /// A line's percentage: the rate of its base it plans each month.
@@ -135,6 +140,7 @@ public sealed record LineRentalShareDto(Guid RentalUnitId, int FromMonth, decima
 /// <param name="Percentage">The percentage the line plans of its base each month: <c>{ rate, baseLineId }</c> to follow a
 /// line or <c>{ rate, basePayslipId }</c> to follow a payslip's gross, the rate from 0 to 100 with up to four decimals;
 /// <see langword="null"/> to clear it. Left out, it stays.</param>
+/// <param name="IsTaxed">Whether a company contribution is taxed.</param>
 public sealed record EditLineRequest(
     Guid? CategoryId = null,
     string? Name = null,
@@ -144,7 +150,8 @@ public sealed record EditLineRequest(
     bool? CanBeCut = null,
     Guid? PayslipId = null,
     PayslipKind? PayslipKind = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PercentageValue? Percentage = null,
+    bool? IsTaxed = null);
 
 /// <summary>
 /// A household member: someone who has signed in, who can pay for a line or be its beneficiary.

@@ -1,6 +1,8 @@
 using Menlo.Application.Common;
+using Menlo.Application.Common.ValueConverters;
 using Menlo.Lib.Auth.Entities;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Budget.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,6 +15,9 @@ public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Pa
     /// an expression index on <c>(budget_id, owner_id, lower(name))</c>, which the migration makes in SQL.
     /// </summary>
     public const string NameIndexName = "ix_payslips_budget_owner_name";
+
+    private const int PercentPrecision = 9;
+    private const int PercentScale = 4;
 
     public void Configure(EntityTypeBuilder<Payslip> builder)
     {
@@ -41,6 +46,27 @@ public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Pa
         // The net pay is a line of the budget made with the payslip; the budget removes it with the payslip
         builder.Property(payslip => payslip.NetPayLineId)
             .IsRequired();
+
+        // The budget keeps this one of the payslip's tax lines while the payslip has a known tax
+        builder.Property(payslip => payslip.KnownTaxLineId)
+            .IsRequired(false);
+
+        // The tax of a real payslip, one for a month. Month 0 is December of the year before
+        builder.OwnsMany(payslip => payslip.KnownTaxes, known =>
+        {
+            known.ToTable("payslip_known_taxes", "budget", table =>
+            {
+                table.HasCheckConstraint("ck_payslip_known_taxes_month", "month BETWEEN 0 AND 12");
+                table.HasCheckConstraint("ck_payslip_known_taxes_amounts", "tax >= 0 AND taxable_income >= 0");
+                table.HasCheckConstraint("ck_payslip_known_taxes_top_rate", "top_rate >= 0 AND top_rate <= 100");
+            });
+            known.WithOwner().HasForeignKey("PayslipId");
+            known.HasKey("PayslipId", nameof(KnownTax.Month));
+            known.Property(tax => tax.Month).ValueGeneratedNever();
+            known.Property(tax => tax.Tax).HasRandAmount();
+            known.Property(tax => tax.TaxableIncome).HasRandAmount();
+            known.Property(tax => tax.TopRate).HasPrecision(PercentPrecision, PercentScale).IsRequired();
+        });
 
         builder.HasAuditInfo(payslip => payslip.AuditInfo);
     }

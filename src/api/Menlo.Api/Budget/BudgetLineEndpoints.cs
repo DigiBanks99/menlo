@@ -158,7 +158,7 @@ public static class BudgetLineEndpoints
             CategoryNotFoundError or CategoryNotLowestLevelError or PayerNotAMemberError
                 or BeneficiaryNotAMemberError or BeneficiaryTagNotFoundError or PayslipNotFoundError
                 or PayslipLineHasPaymentsError or PayslipLineHasRentalUnitError or PayslipLineCannotMoveError
-                or EventLineCannotFollowError or NetPayCannotFollowError or PercentageCycleError or LineIsWorkedOutByHomeLoanError =>
+                or EventLineCannotFollowError or NetPayCannotFollowError or PercentageCycleError or LineIsWorkedOutByHomeLoanError or LineFollowsKnownTaxError =>
                 BudgetEndpoints.Problem(edited.Error, "The line can't go there", StatusCodes.Status422UnprocessableEntity),
             _ => BudgetEndpoints.Problem(edited.Error, "The line can't be changed", StatusCodes.Status400BadRequest)
         };
