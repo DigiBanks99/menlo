@@ -104,9 +104,12 @@ public sealed record BudgetPlanFormModel(
                     BudgetLinePanelModel.EditUrl(query.Year, line.Id),
                     BudgetAdjustPanelModel.Url(query.Year, line.Id))
                 {
-                    Calculated = line.Percentage is { } percentage
-                        ? BudgetPercentageText.Of(percentage)
-                        : null
+                    Calculated = line switch
+                    {
+                        { IsWorkedOutByHomeLoan: true } => "Worked out by the home loan",
+                        { Percentage: { } percentage } => BudgetPercentageText.Of(percentage),
+                        _ => null
+                    }
                 })
             ],
             (query with { Edit = null }).Url(),

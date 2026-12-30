@@ -1277,7 +1277,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             YearlyDtos(previewed?.YearlyChanges ?? line.YearlyChanges, line.Id),
             ConditionalDtos(previewed?.ConditionalChanges ?? line.ConditionalChanges, line.Id, triggerMonths),
             previewed is null
-                ? [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths, line.Percentage is not null && BudgetCalendar.StateOf(budget.Year, month, currentMonth) != BudgetMonthState.Frozen))]
+                ? [.. Enumerable.Range(1, PlanCalculator.MonthsInYear).Select(month => ToMonthDto(line, month, triggerMonths, WorkedOutLayer(line, budget.HomeLoan, budget.Year, month, currentMonth)))]
                 : [.. previewed.Months.Select(ToMonthDto)],
             line.LineType,
             SeasonalDtos(previewed?.SeasonalVariations ?? line.SeasonalVariations, line.Id),
@@ -1298,7 +1298,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
                 ConditionalDtos(line.ConditionalChanges, line.Id, triggerMonths),
                 TriggeredPayersDtos(line.TriggeredPayerChanges, line.Id, triggerMonths),
                 TriggeredSharesDtos(line.TriggeredRentalShares, line.Id, triggerMonths)),
-            Inflation: new LineInflationDto(budget.CanFollowInflation(line), line.FollowsInflation, RiseDtos(line)));
+            Inflation: new LineInflationDto(budget.CanFollowInflation(line), line.FollowsInflation, RiseDtos(line)),
+            HomeLoan: budget.HomeLoan?.KindOf(line.Id));
     }
 
     private static IReadOnlyList<LineRiseDto> RiseDtos(Line line) =>
@@ -1413,8 +1414,15 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         month.CalculatedAmount?.Amount,
         month.IsProposed);
 
-    // A percentage line's open months are worked out from its base; its frozen months keep what they planned
-    private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths, bool worked)
+    // The open months of a percentage line, and of the home loan's interest and capital, are worked out; frozen months keep
+    // what they planned
+    private static PlanLayer? WorkedOutLayer(Line line, HomeLoan? loan, int year, int month, DateOnly currentMonth) =>
+        BudgetCalendar.StateOf(year, month, currentMonth) == BudgetMonthState.Frozen ? null
+        : loan?.WorksOut(line.Id, new DateOnly(year, month, 1)) == true ? PlanLayer.HomeLoan
+        : line.Percentage is not null ? PlanLayer.Percentage
+        : null;
+
+    private static PlanMonthDto ToMonthDto(Line line, int month, IReadOnlyDictionary<TriggerId, int> triggerMonths, PlanLayer? worked)
     {
         IReadOnlyCollection<EventAmount>? eventAmounts = line.LineType == LineType.Event ? line.EventAmounts : null;
         bool overridden = line.Overrides.Any(o => o.Month == month);

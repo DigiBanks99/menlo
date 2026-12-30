@@ -185,6 +185,10 @@
                                 {
                                     <span class="budget-grid__note" data-testid="budget-line-note">@line.Note</span>
                                 }
+                                @if (line.InHomeLoan)
+                                {
+                                    <a class="budget-grid__loan" href="@Model.HomeLoanUrl" aria-label="@($"Home loan, for {line.Name}")" data-testid="budget-line-home-loan">Home loan</a>
+                                }
                             </th>
                             @for (int i = 0; i < Model.Months.Count; i++)
                             {

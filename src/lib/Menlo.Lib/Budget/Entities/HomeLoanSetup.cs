@@ -20,6 +20,8 @@ namespace Menlo.Lib.Budget.Entities;
 /// <param name="Payers">Who pays for the new lines. It is only looked at when there is one.</param>
 /// <param name="CategoryName">The top-level category for the new lines, or <see langword="null"/> for
 /// <see cref="Budget.HomeLoanCategoryName"/>.</param>
+/// <param name="RentalShare">The share of the interest and the homeowner's insurance a rental unit carries, or
+/// <see langword="null"/> for none.</param>
 public sealed record HomeLoanSetup(
     Money Owed,
     DateOnly OwedAtEndOf,
@@ -32,7 +34,8 @@ public sealed record HomeLoanSetup(
     HomeLoanLineChoice? BondInsurance,
     HomeLoanLineChoice? MonthlyFee,
     IReadOnlyList<Payer> Payers,
-    string? CategoryName = null)
+    string? CategoryName = null,
+    HomeLoanRentalShare? RentalShare = null)
 {
     /// <summary>
     /// Gets the lines the member chose, with what each is for.
@@ -62,6 +65,13 @@ public sealed record HomeLoanSetup(
         }
     }
 }
+
+/// <summary>
+/// The share of the home loan a rental unit carries: of the interest and the homeowner's insurance, and nothing else.
+/// </summary>
+/// <param name="RentalUnitId">The rental unit.</param>
+/// <param name="Percent">The percentage of each line, from 0 to 100.</param>
+public sealed record HomeLoanRentalShare(RentalUnitId RentalUnitId, decimal Percent);
 
 /// <summary>
 /// Where a line of the home loan comes from.

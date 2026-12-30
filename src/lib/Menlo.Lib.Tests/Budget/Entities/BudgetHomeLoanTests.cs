@@ -448,6 +448,51 @@ public sealed class BudgetHomeLoanTests
         budget.Proposals.ShouldBeEmpty();
     }
 
+    [Test]
+    public void TheRentalUnitsShareGoesOnTheInterestAndTheInsuranceOnTheHouseOnly()
+    {
+        RentalUnitId cottage = RentalUnitId.NewId();
+        BudgetAggregate budget = NewBudget();
+
+        HomeLoan loan = budget.SetUpHomeLoan(
+            Setup() with
+            {
+                HomeownersInsurance = new NewHomeLoanLine(Rand(1_000)),
+                MonthlyFee = new NewHomeLoanLine(Rand(69)),
+                RentalShare = new HomeLoanRentalShare(cottage, 30m)
+            },
+            Members,
+            May,
+            new HashSet<RentalUnitId> { cottage }).Value;
+
+        foreach (LineId shared in new[] { loan.InterestLineId, loan.HomeownersInsuranceLineId!.Value })
+        {
+            budget.Lines.Single(l => l.Id == shared).RentalShares.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+                share => share.RentalUnitId.ShouldBe(cottage),
+                share => share.Percent.ShouldBe(30m),
+                share => share.FromMonth.ShouldBe(5));
+        }
+
+        budget.Lines.Where(l => l.Id != loan.InterestLineId && l.Id != loan.HomeownersInsuranceLineId)
+            .ShouldAllBe(line => line.RentalShares.Count == 0);
+    }
+
+    [Test]
+    public void AWrongRentalShareIsRefused()
+    {
+        ShouldRefuse<InvalidRentalShareError>(Setup() with { RentalShare = new HomeLoanRentalShare(RentalUnitId.NewId(), 101m) });
+        ShouldRefuse<RentalUnitNotFoundError>(Setup() with { RentalShare = new HomeLoanRentalShare(RentalUnitId.NewId(), 30m) });
+    }
+
+    [Test]
+    public void TheMonthsItCanBeOwedAtRunFromLastDecemberToTheCurrentOne()
+    {
+        NewBudget().HomeLoanStartMonths(new DateOnly(2027, 3, 1)).Value
+            .ShouldBe([new(2026, 12, 1), new(2027, 1, 1), new(2027, 2, 1), new(2027, 3, 1)]);
+        NewBudget().HomeLoanStartMonths(new DateOnly(2026, 11, 1)).IsFailure.ShouldBeTrue();
+        NewBudget().HomeLoanStartMonths(new DateOnly(2028, 1, 1)).IsFailure.ShouldBeTrue();
+    }
+
     private static TError ShouldRefuse<TError>(HomeLoanSetup setup)
         where TError : BudgetError
     {

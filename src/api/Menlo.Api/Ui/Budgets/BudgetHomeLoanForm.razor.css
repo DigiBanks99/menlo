@@ -1,0 +1,14 @@
+.home-loan-form {
+    max-inline-size: 48rem;
+}
+
+.home-loan-form__line {
+    display: grid;
+    gap: var(--mnl-space-2) var(--mnl-space-4);
+}
+
+@media (min-width: 40rem) {
+    .home-loan-form__line {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

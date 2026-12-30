@@ -49,6 +49,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetProposalPages();
         budgets.MapBudgetCopyPages();
         budgets.MapBudgetDeletePages();
+        budgets.MapBudgetHomeLoanPages();
         budgets.MapBudgetRentalUnitPages();
         budgets.MapBudgetPayslipPages();
         budgets.MapBudgetTagPages();
@@ -456,7 +457,7 @@ internal static class BudgetsEndpoints
         List<LineAmountDto> changes = [];
         foreach ((Guid lineId, string text) in AmountsOf(form["lineId"], form["amount"]))
         {
-            if (category.Lines.All(line => line.Id != lineId || line.Percentage is not null) || typed.ContainsKey(lineId))
+            if (category.Lines.All(line => line.Id != lineId || line.IsWorkedOut) || typed.ContainsKey(lineId))
             {
                 continue;
             }

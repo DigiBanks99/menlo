@@ -325,6 +325,9 @@ public sealed record BudgetPageModel(
     /// <summary>"open" while a side rail section is open, otherwise "closed". The CSS lays the frame out by it.</summary>
     public string RailState => OpenSection is null ? "closed" : "open";
 
+    /// <summary>The address of the year's home loan.</summary>
+    public string HomeLoanUrl => BudgetLinks.HomeLoan(Year);
+
     /// <summary>
     /// Builds the page for a year.
     /// </summary>
@@ -1076,6 +1079,7 @@ public sealed record BudgetCategoryRow(
 /// <param name="Actuals">For each month, what was recorded against its plan, or null for a month with no actual to show;
 /// null altogether for a line a proposal stages.</param>
 /// <param name="Amounts">What it plans for each of the twelve months, as numbers, which the roll-ups add.</param>
+/// <param name="InHomeLoan">Whether the home loan uses the line, so its name links to the loan's page.</param>
 public sealed record BudgetLineRow(
     Guid Id,
     string Name,
@@ -1092,7 +1096,8 @@ public sealed record BudgetLineRow(
     IReadOnlyList<BudgetActualCell?>? Actuals = null,
     string? TypeLabel = null,
     string? Note = null,
-    IReadOnlyList<decimal>? Amounts = null)
+    IReadOnlyList<decimal>? Amounts = null,
+    bool InHomeLoan = false)
 {
     /// <summary>What the line plans in a month, as a number; 0 when it isn't known.</summary>
     public decimal AmountIn(int index) => Amounts is { } amounts && index < amounts.Count ? amounts[index] : 0m;
@@ -1129,15 +1134,17 @@ public sealed record BudgetLineRow(
         BudgetActualCell.For(line),
         line.LineType?.ToString(),
         NoteOf(line),
-        line.Months);
+        line.Months,
+        line.HomeLoan is not null);
 
-    // The note under a line's name says what shapes it beyond its baseline: the layers its months report, by name
+    // The note under a line's name says what shapes it beyond its baseline: the layers its months report, by name. The home loan has
+    // a link there instead
     private static string? NoteOf(PlanLineDto line)
     {
         string[] shaping =
         [
             .. BudgetLayerKey.Entries
-                .Where(entry => entry.Layer is not ("Baseline" or "Event"))
+                .Where(entry => entry.Layer is not ("Baseline" or "Event" or "HomeLoan"))
                 .Where(entry => line.MonthLayers?.Any(month => month.Layers.Contains(entry.Layer)) == true)
                 .Select(entry => entry.Name.ToLowerInvariant())
         ];
@@ -1247,6 +1254,7 @@ public static class BudgetLayerKey
         new("ConditionalChange", "C", "Conditional change", "a rise or fall once a trigger's month comes"),
         new("SeasonalVariation", "S", "Seasonal variation", "a rise or fall in chosen months only"),
         new("Percentage", "P", "Percentage", "worked out as a percentage of another line"),
+        new("HomeLoan", "L", "Home loan", "worked out by the home loan"),
         new("Event", "E", "Event", "an event line's amount for the month"),
         new("Override", "O", "Override", "one month set by hand; the calculated amount sits beneath it")
     ];

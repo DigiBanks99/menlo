@@ -401,7 +401,7 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             : new HashSet<BeneficiaryTagId>();
     }
 
-    private async Task<IReadOnlySet<RentalUnitId>> ExistingUnitsAsync(
+    internal async Task<IReadOnlySet<RentalUnitId>> ExistingUnitsAsync(
         Guid? rentalUnitId,
         CancellationToken cancellationToken)
     {

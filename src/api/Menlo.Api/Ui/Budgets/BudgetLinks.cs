@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
@@ -32,6 +34,10 @@ internal static class BudgetLinks
     /// <param name="id">The payslip's ID.</param>
     public static string Payslip(int year, IReadOnlyList<Guid> categories, Guid id) =>
         $"{Opened(year, categories).Url()}#{PayslipRow(id)}";
+
+    /// <summary>The address of a year's home loan.</summary>
+    /// <param name="year">The calendar year.</param>
+    public static string HomeLoan(int year) => $"{BudgetQuery.Path}/{year.ToString(CultureInfo.InvariantCulture)}/home-loan";
 
     /// <summary>The id of a trigger's row.</summary>
     public static string TriggerRow(Guid id) => $"trigger-{id}";

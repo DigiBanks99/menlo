@@ -1,0 +1,81 @@
+@*
+    The home loan of a year's budget: what is owed, the interest rate, the repayment, the months left and the months of the
+    year. Without a loan it shows the form that sets one up, or says why there is none.
+*@
+<AppPage Page="Page" Title="Home loan">
+    <MnlStack Gap="MnlGap.Lg" data-testid="home-loan-page">
+        <MnlCluster>
+            <MnlButton Href="@Model.BackUrl" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.ChevronLeft"
+                       data-testid="home-loan-back">Back to the @Model.Budget</MnlButton>
+        </MnlCluster>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlEyebrow Tone="MnlTextTone.Subtle">@Model.Budget</MnlEyebrow>
+            <MnlHeading Level="1" data-testid="home-loan-title">Home loan</MnlHeading>
+        </MnlStack>
+
+        @if (Model.Loan is { } loan)
+        {
+            <MnlGrid Columns="MnlGridColumns.Four" data-testid="home-loan-figures">
+                @foreach (MnlFigure figure in loan.Figures)
+                {
+                    <MnlCard><MnlStat Label="@figure.Name" Value="@figure.Amount" /></MnlCard>
+                }
+            </MnlGrid>
+            @if (loan.Note is { } note)
+            {
+                <MnlAlert Tone="MnlTone.Info" data-testid="home-loan-note">@note</MnlAlert>
+            }
+            @if (loan.Months.Count > 0)
+            {
+                <MnlCard>
+                    <table class="home-loan__table" data-testid="home-loan-months">
+                        <caption class="mnl-visually-hidden">The home loan month by month</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Month</th>
+                                <th scope="col">Interest</th>
+                                <th scope="col">Capital</th>
+                                <th scope="col">You owe at the end</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (BudgetHomeLoanMonth month in loan.Months)
+                            {
+                                <tr data-testid="home-loan-month">
+                                    <th scope="row">@month.Name</th>
+                                    <td>@month.Interest</td>
+                                    <td>@month.Capital</td>
+                                    <td>@month.OwedAtEnd</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </MnlCard>
+            }
+            @if (loan.RemoveUrl is { } removeUrl)
+            {
+                <MnlCluster>
+                    <MnlButton Variant="MnlButtonVariant.Destructive" Icon="MnlIconName.Trash"
+                               hx-post="@removeUrl" hx-confirm="@BudgetHomeLoanView.RemoveConfirm" hx-swap="none"
+                               data-testid="home-loan-remove">Remove the home loan</MnlButton>
+                </MnlCluster>
+            }
+        }
+        else if (Model.Form is { } form)
+        {
+            <BudgetHomeLoanForm Model="form" />
+        }
+        else
+        {
+            <MnlEmptyState Title="No home loan" Message="@Model.Empty" Bordered="true" data-testid="home-loan-empty" />
+        }
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public BudgetHomeLoanPageModel Model { get; set; } = null!;
+}

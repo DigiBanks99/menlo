@@ -154,15 +154,31 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
     public bool WorksOut(LineId lineId) => lineId == InterestLineId || lineId == CapitalLineId;
 
     /// <summary>
+    /// Whether the loan works out what a line plans in a month: its interest and its capital, from its first month.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <param name="month">The month, as its first day.</param>
+    public bool WorksOut(LineId lineId, DateOnly month) => WorksOut(lineId) && month >= FirstMonth;
+
+    /// <summary>
+    /// What the loan uses a line for.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    /// <returns>What it is for, or <see langword="null"/> when it isn't one of the loan's.</returns>
+    public HomeLoanLineKind? KindOf(LineId lineId) =>
+        lineId == InterestLineId ? HomeLoanLineKind.Interest
+        : lineId == CapitalLineId ? HomeLoanLineKind.Capital
+        : lineId == ExtraPaymentsLineId ? HomeLoanLineKind.ExtraPayments
+        : lineId == HomeownersInsuranceLineId ? HomeLoanLineKind.HomeownersInsurance
+        : lineId == BondInsuranceLineId ? HomeLoanLineKind.BondInsurance
+        : lineId == MonthlyFeeLineId ? HomeLoanLineKind.MonthlyFee
+        : null;
+
+    /// <summary>
     /// Whether a line is one of the loan's, worked out or not.
     /// </summary>
     /// <param name="lineId">The line.</param>
-    public bool Uses(LineId lineId) =>
-        WorksOut(lineId)
-        || lineId == ExtraPaymentsLineId
-        || lineId == HomeownersInsuranceLineId
-        || lineId == BondInsuranceLineId
-        || lineId == MonthlyFeeLineId;
+    public bool Uses(LineId lineId) => KindOf(lineId) is not null;
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>

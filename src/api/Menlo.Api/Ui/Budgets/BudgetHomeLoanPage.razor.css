@@ -1,0 +1,26 @@
+.home-loan__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--mnl-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.home-loan__table th,
+.home-loan__table td {
+    padding: var(--mnl-space-2) var(--mnl-space-1);
+    border-block-end: 1px solid var(--mnl-border-subtle);
+    text-align: end;
+    vertical-align: bottom;
+}
+
+.home-loan__table td {
+    white-space: nowrap;
+}
+
+.home-loan__table th:first-child {
+    text-align: start;
+}
+
+.home-loan__table tbody th {
+    font-weight: var(--mnl-weight-regular);
+}
