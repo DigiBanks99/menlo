@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.AI.Interfaces;
+using Menlo.Api.Purchases;
 using Menlo.Api.Receipts;
 using Menlo.Api.Statements;
 using Menlo.Api.Tests.Fixtures;
@@ -50,6 +51,11 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
     /// Gets whether the worker that suggests lines for statements runs. By default it doesn't, so nothing is suggested.
     /// </summary>
     public bool RunStatementSuggestionWorker { get; init; }
+
+    /// <summary>
+    /// Gets whether the worker that matches purchased items runs. By default it doesn't, so an item stays as it was saved.
+    /// </summary>
+    public bool RunItemMatchingWorker { get; init; }
 
     /// <summary>
     /// Gets a hook to add or replace services, for example to stand a stub in for the model server.
@@ -180,6 +186,14 @@ public class TestWebApplicationFactory : WebApplicationFactory<Program>
             if (!RunStatementSuggestionWorker)
             {
                 foreach (ServiceDescriptor worker in services.Where(d => d.ImplementationType == typeof(StatementSuggestionWorker)).ToList())
+                {
+                    services.Remove(worker);
+                }
+            }
+
+            if (!RunItemMatchingWorker)
+            {
+                foreach (ServiceDescriptor worker in services.Where(d => d.ImplementationType == typeof(ItemMatchingWorker)).ToList())
                 {
                     services.Remove(worker);
                 }

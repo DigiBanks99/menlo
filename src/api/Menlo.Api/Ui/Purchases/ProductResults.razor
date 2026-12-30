@@ -1,0 +1,25 @@
+@* The products a search found, each a button that answers with it. *@
+<p class="product-results__message" role="status" data-testid="purchases-products-message">@Model.Message</p>
+@if (Model.Products.Count > 0)
+{
+    <ul class="product-results" role="list">
+        @foreach (ProductResult found in Model.Products)
+        {
+            ProductResult product = found;
+            <li>
+                <button type="submit" class="product-results__product" name="@PurchasesEndpoints.ProductField" value="@product.Id" data-testid="purchases-product">
+                    <span class="product-results__name">@product.Name</span>
+                    @if (product.Group is { } group)
+                    {
+                        <span class="product-results__group">@group</span>
+                    }
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ProductResultsModel Model { get; set; } = null!;
+}

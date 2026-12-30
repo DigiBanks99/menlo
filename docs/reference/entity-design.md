@@ -8,6 +8,7 @@
   - [Aggregate Design](#aggregate-design)
     - [Budget Aggregate](#budget-aggregate)
     - [Purchase Aggregate](#purchase-aggregate)
+    - [Product Aggregate](#product-aggregate)
     - [Planning \& Inventory Aggregate](#planning--inventory-aggregate)
     - [Household Bounded Context](#household-bounded-context)
       - [Household Configuration Aggregate](#household-configuration-aggregate)
@@ -63,6 +64,16 @@ The budget is being rebuilt from [Requirement: Budgeting](https://github.com/Dig
 - **Never changes** once it is recorded, so a later change to the payment leaves it as the receipt was.
 
 Other features record and read purchases through `IPurchases`. See [Purchases](purchases.md).
+
+### Product Aggregate
+
+**Root**: `Product`, in `Menlo.Lib.Purchases`
+
+- **Holds** a name, unique whatever the case of its letters, and at most one `ProductGroup` by ID.
+- **Is found through** a `Spelling`: one text at one shop, with the product it is, or none when it isn't a product.
+- **Is linked to** a purchased item by an `ItemMatch`, which follows a spelling. The purchase doesn't change.
+
+See [Sorting items into products](purchases.md#sorting-items-into-products).
 
 ### Planning & Inventory Aggregate
 

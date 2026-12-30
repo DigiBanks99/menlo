@@ -12,7 +12,7 @@ namespace Menlo.Api.Tests.Receipts;
 internal static class ReceiptHosts
 {
     /// <summary>
-    /// Creates the host. The receipts and statements are emptied first (tests that use them run one at a time), so no test
+    /// Creates the host. The receipts, statements and purchases are emptied first (tests that use them run one at a time), so no test
     /// sees another's, and the worker, when it runs, polls quickly.
     /// </summary>
     public static PostgresTestWebApplicationFactory Create(
@@ -27,7 +27,7 @@ internal static class ReceiptHosts
         {
             connection.Open();
             using NpgsqlCommand truncate = connection.CreateCommand();
-            truncate.CommandText = "TRUNCATE financial.receipts, financial.statements CASCADE";
+            truncate.CommandText = "TRUNCATE financial.receipts, financial.statements, purchases.purchases, purchases.spellings, purchases.products, purchases.put_off_texts CASCADE";
             truncate.ExecuteNonQuery();
         }
 

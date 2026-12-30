@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
+using Menlo.Api.Purchases;
 using Menlo.Api.Receipts.Photos;
 using Menlo.Application.Auth;
 using Menlo.Application.Receipts;
@@ -32,7 +33,8 @@ public sealed class ReceiptHandlers(
     TimeProvider timeProvider,
     ReceiptEvents events,
     PaymentHandlers payments,
-    IPurchases purchases)
+    IPurchases purchases,
+    ItemMatchingSignal matching)
 {
     /// <summary>
     /// Sends a receipt of 1 to 3 photos for the year. Each photo is checked to be an image and kept as a JPEG, and the
@@ -242,6 +244,7 @@ public sealed class ReceiptHandlers(
         receipts.Receipts.Remove(receipt);
         await receipts.SaveChangesAsync(cancellationToken);
         events.Changed();
+        matching.Ask();
         return recorded;
     }
 

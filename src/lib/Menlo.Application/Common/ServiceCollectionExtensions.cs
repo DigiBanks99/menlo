@@ -74,6 +74,7 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IGlobalVariables, GlobalVariableStore>();
         builder.Services.AddScoped<IGlobalVariableObserver, InflationObserver>();
         builder.Services.AddScoped<IPurchases, PurchaseStore>();
+        builder.Services.AddScoped<ItemSorting>();
         builder.Services.AddScoped<HouseholdHistoryQuery>();
         builder.Services.AddScoped<LineSuggestionsQuery>();
         builder.Services.AddScoped<PutAwayInsights>();

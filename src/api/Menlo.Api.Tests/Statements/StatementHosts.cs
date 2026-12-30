@@ -15,18 +15,18 @@ internal static class StatementHosts
     public static readonly string[] Passwords = ["not-this-one", TestStatement.Password];
 
     /// <summary>
-    /// Creates the host with no statements or receipts in the database: the pages count them together, so tests that use
+    /// Creates the host with no statements, receipts or purchases in the database: the pages count them together, so tests that use
     /// either run one at a time. A test that puts statements there first keeps them. With a
     /// model, the worker that suggests lines runs against it, and polls quickly.
     /// </summary>
-    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null, DateTimeOffset? now = null)
+    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null, DateTimeOffset? now = null, bool matchItems = false)
     {
         if (!keepStatements)
         {
             using NpgsqlConnection connection = new(fixture.ConnectionString);
             connection.Open();
             using NpgsqlCommand truncate = connection.CreateCommand();
-            truncate.CommandText = "TRUNCATE financial.statements, financial.receipts CASCADE";
+            truncate.CommandText = "TRUNCATE financial.statements, financial.receipts, purchases.purchases, purchases.spellings, purchases.products, purchases.put_off_texts CASCADE";
             truncate.ExecuteNonQuery();
         }
 
@@ -50,6 +50,7 @@ internal static class StatementHosts
             UseRealUserProvisioning = true,
             UserRoles = ["Menlo.User"],
             RunStatementSuggestionWorker = model is not null,
+            RunItemMatchingWorker = matchItems,
             UseMockAiServices = model is null,
             ConfigureTestServices = services =>
             {

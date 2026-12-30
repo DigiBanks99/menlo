@@ -3,6 +3,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Receipts;
 using Menlo.Api.Statements;
 using Menlo.Api.Ui.Shared;
+using Menlo.Application.Purchases;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Home;
@@ -26,6 +27,7 @@ internal static class HomeEndpoints
         [FromServices] ReceiptHandlers receipts,
         [FromServices] StatementHandlers statements,
         [FromServices] MemberHandlers members,
+        [FromServices] ItemSorting sorting,
         [FromServices] TimeProvider time,
         CancellationToken cancellationToken)
     {
@@ -51,7 +53,8 @@ internal static class HomeEndpoints
             ReceiptTasks.Of(await receipts.ListToCheckAsync(cancellationToken), today),
             StatementTasks.Of(await statements.ListUnfinishedAsync(cancellationToken), await members.ListAsync(cancellationToken), today),
             BudgetTasks.OfSuggestions(budget.Suggestions, today),
-            BudgetTasks.OfLines(budget.Lines, today));
+            BudgetTasks.OfLines(budget.Lines, today),
+            PurchaseTasks.Of((await sorting.ListAsync(cancellationToken)).Count, today));
 
         return Render.Page<HomePage>(
             context,
