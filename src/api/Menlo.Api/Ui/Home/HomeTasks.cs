@@ -2,6 +2,7 @@ using Menlo.Api.Budget;
 using Menlo.Api.Receipts;
 using Menlo.Api.Statements;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Api.Ui.Statements;
@@ -241,6 +242,26 @@ internal static class BudgetTasks
             ? BudgetLinks.Payslip(today.Year, categories, payslip.Value)
             : BudgetLinks.Line(today.Year, today.Month, categories, line.LineId.Value);
     }
+}
+
+/// <summary>
+/// The purchased items to sort as one task, however many there are.
+/// </summary>
+internal static class PurchaseTasks
+{
+    public static IReadOnlyList<HomeTask> Of(int unsorted, DateOnly today) => unsorted == 0
+        ? []
+        :
+        [
+            new HomeTask(
+                "items",
+                TaskLevel.WhenYouHaveTime,
+                today,
+                MnlIconName.ShoppingBasket,
+                PurchasesPresentation.ToSort(unsorted),
+                unsorted == 1 ? "Menlo doesn't know what it is yet." : "Menlo doesn't know what they are yet.",
+                new HomeTaskButton("Sort", PurchasesQuery.Path))
+        ];
 }
 
 /// <summary>

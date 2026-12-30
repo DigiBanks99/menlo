@@ -33,6 +33,14 @@ public interface IPurchases
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>The count for each payment whose items are known. A payment that is left out has none.</returns>
     Task<IReadOnlyDictionary<PaymentId, ItemCount>> CountItemsAsync(IReadOnlyCollection<PaymentId> paymentIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads what the items of a purchase are.
+    /// </summary>
+    /// <param name="purchaseId">The purchase.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The product of each sorted item, or that it isn't one, by the item's position. An item that is left out is unsorted.</returns>
+    Task<IReadOnlyDictionary<int, ItemAnswer>> AnswersOfAsync(PurchaseId purchaseId, CancellationToken cancellationToken);
 }
 
 /// <summary>

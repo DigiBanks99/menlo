@@ -1,0 +1,22 @@
+@* Finds a product by its name, and answers with the one that is chosen. The field is outside the form, so Enter in it chooses nothing. *@
+<MnlStack Gap="MnlGap.Sm">
+    <MnlFormField Label="Search your products" For="product-search">
+        <MnlInput Name="q" Id="product-search" Type="search" autocomplete="off" autofocus
+                  hx-get="@PurchasesQuery.SearchPath" hx-trigger="input changed delay:300ms" hx-target="@($"#{PurchasesRegion.ProductsId}")"
+                  hx-swap="innerHTML" hx-sync="this:replace" data-testid="purchases-search" />
+    </MnlFormField>
+    <form id="@PurchasesRegion.ProductsId" @attributes="PurchasesRegion.Send(PurchasesQuery.AnswerUrl(Item.Id))">
+        <ProductResults Model="Results" />
+    </form>
+    <MnlCluster>
+        <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.ChevronLeft" id="@PurchasesRegion.BackId" Href="@Item.Url(SortingStep.Choose)" data-testid="purchases-back" @attributes="PurchasesRegion.GoTo(Item.Url(SortingStep.Choose))">Back</MnlButton>
+    </MnlCluster>
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public OpenItemModel Item { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ProductResultsModel Results { get; set; } = null!;
+}

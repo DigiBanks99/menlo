@@ -1,5 +1,6 @@
 using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Insights;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Ui.Components;
 using Menlo.Ui.Layouts;
@@ -32,17 +33,18 @@ public sealed record PageContext(
     private static readonly MnlNavItem Home = new("Home", "/", MnlIconName.House);
     private static readonly MnlNavItem Budget = new("Budgets", "/budgets", MnlIconName.Wallet);
     private static readonly MnlNavItem Insights = new("Insights", InsightsQuery.Path, MnlIconName.TrendingUp);
+    private static readonly MnlNavItem Purchases = new("Purchases", PurchasesQuery.Path, MnlIconName.ShoppingBasket);
 
     /// <summary>The navigation items kept at the bottom of the menu, whichever features are on.</summary>
     public static IReadOnlyList<MnlNavItem> PinnedNavItems { get; } = [new("Settings", "/settings", MnlIconName.Settings)];
 
     /// <summary>
-    /// The app's primary navigation. The Budgets and Insights items show only while <see cref="BudgetFeatureFlag"/> is on, the first with
+    /// The app's primary navigation. The Budgets, Purchases and Insights items show only while <see cref="BudgetFeatureFlag"/> is on, the first with
     /// the count of receipts and statements waiting to be checked and the count of the agent's open suggestions.
     /// </summary>
     public static IReadOnlyList<MnlNavItem> NavItemsFor(IConfiguration configuration, ReceiptCountModel? receipts = null, int suggestions = 0) =>
         configuration.GetValue<bool>(BudgetFeatureFlag)
-            ? [Home, BudgetAgentNav.WithSuggestions(ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), suggestions), Insights]
+            ? [Home, BudgetAgentNav.WithSuggestions(ReceiptsNav.WithCount(Budget, receipts ?? new ReceiptCountModel(0)), suggestions), Purchases, Insights]
             : [Home];
 
     /// <summary>

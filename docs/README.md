@@ -102,7 +102,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 - **[Domain Abstractions API](reference/domain-abstractions-api.md)** - API reference for Entity, AggregateRoot, and Value Objects
 - **[Authentication API](reference/authentication-api.md)** - Sign-in, session cookie, anti-forgery, roles, policies and user resolution
 - **[Receipts API](reference/receipts-api.md)** - Sending, listing, reading, checking and discarding receipts, and what happens to their photos
-- **[Purchases](reference/purchases.md)** - What was bought with a payment: the items kept from a receipt, their sizes and budget lines, and the receipt page
+- **[Purchases](reference/purchases.md)** - What was bought with a payment: the items kept from a receipt, their sizes and budget lines, sorting them into products, and the receipt page
 - **[Statements](reference/statements.md)** - Uploading an FNB statement, how its rows are read, and what is kept
 - **[Global Variables](reference/global-variables.md)** - The interest rate, the inflation rate and the salary increase: asking for a value on a date, adding, correcting and removing one
 - **[Money API](reference/money-api.md)** - The `Money` value object: rounding, allocation and currency rules

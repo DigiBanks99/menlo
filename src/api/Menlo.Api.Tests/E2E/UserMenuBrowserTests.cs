@@ -130,13 +130,13 @@ public sealed class UserMenuBrowserTests(PostgresApiFixture fixture, BrowserFixt
         async Task ItShouldKeepSettingsOutOfTheBarAtTheBottom()
         {
             await Expect(page.GetByTestId("mnl-nav").Locator("a:visible")).ToHaveTextAsync(
-                [new Regex("Home"), new Regex("Budgets"), new Regex("Insights")]);
+                [new Regex("Home"), new Regex("Budgets"), new Regex("Purchases"), new Regex("Insights")]);
         }
 
         async Task ItShouldHoldEveryItemAndSignOut()
         {
             await Expect(menu.GetByRole(AriaRole.Link)).ToHaveTextAsync(
-                [new Regex("Home"), new Regex("Budgets"), new Regex("Insights"), new Regex("Settings")]);
+                [new Regex("Home"), new Regex("Budgets"), new Regex("Purchases"), new Regex("Insights"), new Regex("Settings")]);
             await Expect(page.GetByTestId("sign-out-button")).ToBeVisibleAsync();
         }
 

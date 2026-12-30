@@ -1,0 +1,95 @@
+@* The items to sort, with one open and the others beside it. An answer, Undo and Not now answer with this alone. *@
+<div id="@PurchasesRegion.Id" class="items-to-sort" data-testid="purchases-region">
+    <MnlCard>
+        <Header>
+            <MnlHeading Level="2" Size="MnlTextSize.Lg" tabindex="-1" autofocus="@Model.FocusTitle" data-testid="purchases-title">@Model.Title</MnlHeading>
+        </Header>
+        <ChildContent>
+            @if (Model.Open is { } open)
+            {
+                <div class="items-to-sort__split">
+                    <div class="items-to-sort__open" data-testid="purchases-open">
+                        @if (open.ShowMarks)
+                        {
+                            <MnlStepMarks Id="purchases-mark" Label="Items" Steps="open.Nearby" Current="open.Position" TestId="purchases" LinkAttributes="PurchasesRegion.GoTo" />
+                        }
+                        else if (open.HasOthers)
+                        {
+                            <MnlText Tone="MnlTextTone.Subtle" data-testid="purchases-count">@open.Count</MnlText>
+                        }
+
+                        <div>
+                            <MnlText Tone="MnlTextTone.Subtle">The receipt says</MnlText>
+                            <p class="items-to-sort__text" data-testid="purchases-text">@open.Text</p>
+                            <MnlCluster Justify="MnlJustify.Between">
+                                <MnlText Size="MnlTextSize.Md" data-testid="purchases-bought"><strong>@open.Shop</strong> · @open.Bought</MnlText>
+                                <MnlText Size="MnlTextSize.Md" Weight="MnlWeight.Semibold" Numeric="true" data-testid="purchases-price">@open.Price</MnlText>
+                            </MnlCluster>
+                        </div>
+
+                        @if (Model.CanEdit)
+                        {
+                            <div class="items-to-sort__answer">
+                                <MnlHeading Level="3" Size="MnlTextSize.Md">What is it?</MnlHeading>
+                                @switch (open.Step)
+                                {
+                                    case StepModel.Search search:
+                                        <ProductSearch Item="open" Results="search.Results" />
+                                        break;
+                                    case StepModel.New added:
+                                        <NewProductForm Item="open" Model="added.Form" />
+                                        break;
+                                    default:
+                                        <div class="items-to-sort__choices">
+                                            <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Search" FullWidth="true" Href="@open.Url(SortingStep.Search)"
+                                                       data-testid="purchases-something-else" @attributes="PurchasesRegion.GoTo(open.Url(SortingStep.Search))">Something else</MnlButton>
+                                            <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" FullWidth="true" Href="@open.Url(SortingStep.New)"
+                                                       data-testid="purchases-new" @attributes="PurchasesRegion.GoTo(open.Url(SortingStep.New))">It's new</MnlButton>
+                                            <MnlButton Variant="MnlButtonVariant.Secondary" FullWidth="true" hx-vals="@PurchasesEndpoints.NotAProductValues"
+                                                       data-testid="purchases-not-a-product" @attributes="PurchasesRegion.Send(PurchasesQuery.AnswerUrl(open.Id))">Not a product</MnlButton>
+                                            <MnlButton Variant="MnlButtonVariant.Ghost" FullWidth="true"
+                                                       data-testid="purchases-not-now" @attributes="PurchasesRegion.Send(PurchasesQuery.NotNowUrl(open.Id))">Not now</MnlButton>
+                                        </div>
+                                        break;
+                                }
+                            </div>
+                        }
+
+                        <MnlCluster>
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Receipt" Href="@open.ReceiptUrl" data-testid="purchases-see-receipt">See receipt</MnlButton>
+                            @if (!Model.CanEdit && open.NextUrl is { } next)
+                            {
+                                <MnlButton id="purchases-next" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Href="@next" data-testid="purchases-next" @attributes="PurchasesRegion.GoTo(next)">Next</MnlButton>
+                            }
+                        </MnlCluster>
+                    </div>
+                    @if (open.HasOthers)
+                    {
+                        <div class="items-to-sort__others">
+                            <MnlStepList Id="purchases-item" Label="Items to open" Steps="open.Nearby" Current="open.NearbyPosition" LinkAttributes="PurchasesRegion.GoTo" data-testid="purchases-others" />
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <MnlText Tone="MnlTextTone.Subtle" data-testid="purchases-sorted">Items that Menlo doesn't know show here after you save a receipt.</MnlText>
+            }
+        </ChildContent>
+    </MnlCard>
+</div>
+@if (Model.Undo is { } undo)
+{
+    <div hx-swap-oob="@MnlToastRegion.Append">
+        <MnlToast Toast="@(new MnlToastMessage(undo.Message, MnlTone.Success))">
+            <Action>
+                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" data-mnl-toast-dismiss="" data-testid="purchases-undo" @attributes="undo.Attributes">Undo</MnlButton>
+            </Action>
+        </MnlToast>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public PurchasesPageModel Model { get; set; } = null!;
+}

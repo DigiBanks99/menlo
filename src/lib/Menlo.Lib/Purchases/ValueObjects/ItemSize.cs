@@ -16,6 +16,13 @@ public static partial class ItemSize
     public static string? In(string? text) =>
         text is not null && Sizes().Matches(text) is { Count: > 0 } sizes ? sizes[^1].Value : null;
 
+    /// <summary>
+    /// Takes every size out of a text.
+    /// </summary>
+    /// <param name="text">The text, as it was printed.</param>
+    /// <returns>The rest of the text, with a space where each size was.</returns>
+    public static string Without(string text) => Sizes().Replace(text, " ");
+
     // A size stands on its own, but in 6X330ML the 330ML does too. Nothing is taken out of a longer number, such as the
     // price in "2 X 19.90".
     [GeneratedRegex(

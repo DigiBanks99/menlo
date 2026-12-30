@@ -53,6 +53,16 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
 
     public DbSet<InsightsRun> InsightsRuns => Set<InsightsRun>();
 
+    public DbSet<ProductGroup> ProductGroups => Set<ProductGroup>();
+
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<Spelling> Spellings => Set<Spelling>();
+
+    public DbSet<ItemMatch> ItemMatches => Set<ItemMatch>();
+
+    public DbSet<PutOffText> PutOffTexts => Set<PutOffText>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -182,6 +192,22 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
         configurationBuilder
             .Properties<InsightsRunId>()
             .HaveConversion<InsightsRunIdValueConverter>();
+
+        configurationBuilder
+            .Properties<ProductId>()
+            .HaveConversion<ProductIdValueConverter>();
+
+        configurationBuilder
+            .Properties<ProductGroupId>()
+            .HaveConversion<ProductGroupIdValueConverter>();
+
+        configurationBuilder
+            .Properties<SpellingId>()
+            .HaveConversion<SpellingIdValueConverter>();
+
+        configurationBuilder
+            .Properties<SpellingText>()
+            .HaveConversion<SpellingTextValueConverter>();
     }
 }
 

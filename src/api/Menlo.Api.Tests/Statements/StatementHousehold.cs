@@ -47,9 +47,9 @@ internal sealed class StatementHousehold : IAsyncDisposable
     public Guid Salary { get; private set; }
 
     /// <summary>Starts a household with a budget for a year no other test uses.</summary>
-    public static async Task<StatementHousehold> StartAsync(PostgresApiFixture fixture, bool withBudget = true, ScriptedModel? model = null, TimeSpan? mappingTimeout = null)
+    public static async Task<StatementHousehold> StartAsync(PostgresApiFixture fixture, bool withBudget = true, ScriptedModel? model = null, TimeSpan? mappingTimeout = null, bool matchItems = false)
     {
-        PostgresTestWebApplicationFactory factory = StatementHosts.Create(fixture, model: model, mappingTimeout: mappingTimeout);
+        PostgresTestWebApplicationFactory factory = StatementHosts.Create(fixture, model: model, mappingTimeout: mappingTimeout, matchItems: matchItems);
         HttpClient client = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
         StatementHousehold household = new(factory, client, TestYears.NextWithTheYearsAround());
         household.Member = Guid.Parse((await household.PageAsync("/statements")).ByTestId("statement-member").QuerySelector("option[selected]")!.GetAttribute("value")!);

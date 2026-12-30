@@ -202,7 +202,7 @@ public sealed class UiShellTests : TestFixture
     [Arguments("true", true)]
     [Arguments("false", false)]
     [Arguments(null, false)]
-    public async Task GivenTheBudgetFlag_WhenOpeningAPage_ThenTheBudgetsAndInsightsItemsFollowIt(string? flag, bool shown)
+    public async Task GivenTheBudgetFlag_WhenOpeningAPage_ThenTheBudgetsPurchasesAndInsightsItemsFollowIt(string? flag, bool shown)
     {
         await using TestWebApplicationFactory factory = new()
         {
@@ -224,6 +224,7 @@ public sealed class UiShellTests : TestFixture
         void ItShouldShowThemOnlyWhileTheFlagIsOn()
         {
             (document.FindByTestId("mnl-nav-item-/budgets") is not null).ShouldBe(shown);
+            (document.FindByTestId("mnl-nav-item-/purchases")?.TextContent.Trim() == "Purchases").ShouldBe(shown);
             (document.FindByTestId("mnl-nav-item-/insights")?.TextContent.Trim() == "Insights").ShouldBe(shown);
         }
 

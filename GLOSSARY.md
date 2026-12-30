@@ -279,6 +279,18 @@ _Avoid_: Basket, order, saved receipt
 One line of a purchase, as the shop printed it: its text, the size found in the text, its price, and the budget line it landed on. What wasn't read stays empty. On a refund it was returned, and its price stays positive.
 _Avoid_: Product, article, receipt line
 
+**Product**:
+Something the household buys, by the name it uses for it, such as "Tomatoes". A purchased item is sorted into at most one product, and shops may each print the same product differently.
+_Avoid_: Article, item, brand
+
+**Product group**:
+Products that belong together, such as Vegetables or Cleaning. A product is in one group or in none. It has nothing to do with a budget category.
+_Avoid_: Category, product type
+
+**Spelling**:
+How one shop prints one thing: a text without its sizes, at that shop, and the product it is. Menlo remembers it from a member's answer and sorts later items with it. A spelling can also say that the text isn't a product, such as a carrier bag.
+_Avoid_: Alias, mapping, rule
+
 **Statement**:
 What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It is finished when every row is decided. Until a row is confirmed it can be discarded, which deletes it for good, rows and all.
 _Avoid_: Bank import, transaction file

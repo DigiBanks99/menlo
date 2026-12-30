@@ -2,6 +2,7 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Lib.Common.Abstractions;
 using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
@@ -17,6 +18,9 @@ public static class PurchaseEndpoints
     public static IHostApplicationBuilder AddMenloPurchases(this IHostApplicationBuilder builder)
     {
         builder.Services.AddScoped<PurchaseHandlers>();
+        builder.Services.AddScoped<ProductCatalogue>();
+        builder.Services.AddSingleton<ItemMatchingSignal>();
+        builder.Services.AddHostedService<ItemMatchingWorker>();
         return builder;
     }
 

@@ -11,7 +11,7 @@ The shell is the `MnlAppShell` component in `Menlo.Ui`. Pages don't use it direc
 | `/sign-in`, `/design` | No shell. The page renders inside the document alone (`Bare="true"`). |
 | Everything else | The page renders inside the shell. |
 
-The signed-in pages are `/` ([Home](#home)), `/insights` ([Insights](#insights)) and `/settings` ([Settings](#settings)). Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
+The signed-in pages are `/` ([Home](#home)), `/purchases` ([Purchases](purchases.md#the-purchases-page)), `/insights` ([Insights](#insights)) and `/settings` ([Settings](#settings)). Any other address shows a "not found" page inside the shell. Someone who isn't signed in is sent to `/sign-in`; there is no onboarding step.
 
 ## Home
 
@@ -42,6 +42,7 @@ Nothing about a task is stored: Home works them out when it opens. The state is 
 | Statement | Each statement with rows to decide | By the month of its last day, or of the day it was uploaded while its days aren't known | **Finish** opens the statement |
 | Suggestion | The newest suggestion of the agent's on each line | By how its line is doing | **See suggestion** opens the Proposals section at its row. **Dismiss** asks first, then dismisses it |
 | Line | Each line that is worse than plan and has no suggestion | By how it is doing | **See the line** opens the year grid at its row, with the current month's payments open. Net pay opens its payslip's row |
+| Items | All unsorted items of the [purchases](purchases.md#sorting-items-into-products) together | Always When you have time | **Sort** opens the Purchases page |
 
 A receipt counts once it is ready to check or couldn't be read. Receipts and statements of every year are listed; triggers, suggestions and lines are this year's budget's. See [What needs the household](../explanations/budget-domain.md#what-needs-the-household) for the budget's rules.
 
@@ -137,6 +138,7 @@ flowchart LR
 | --- | --- | --- |
 | Home | `/` | `House` |
 | Budgets | `/budgets` | `Wallet` (only while `Features:Budget` is on), with a count badge |
+| Purchases | `/purchases` | `ShoppingBasket` (only while `Features:Budget` is on) |
 | Insights | `/insights` | `TrendingUp` (only while `Features:Budget` is on) |
 
 `PageContext.PinnedNavItems` holds the items kept at the bottom of the menu:
@@ -147,7 +149,7 @@ flowchart LR
 
 An `MnlNavItem` has a label, an address and an `MnlIconName`, and optionally a badge: content for a pill after the label (`Badge`) and attributes for its element (`BadgeAttributes`), so a host can keep it up to date. The badge hides itself while it has nothing inside. The Budgets item's badge holds the count of receipts waiting to be checked and statements with rows to decide, and its attributes make it listen for the `count` event of the receipts stream (see [The pages](receipts-api.md#the-pages)). An endpoint filter on the UI routes counts them once per page request and keeps the count for the page's context; if it can't be read, the badge is empty. An item is current when the request path matches its address: exactly for `/`, and the address or any path under it for the others. The current item is highlighted and has `aria-current="page"`.
 
-`Features:Budget` hides the Budgets and Insights items while it is off, and `/budgets` and `/insights` then show the "not found" page. While it is on, `/budgets` is the budget page (see [Budget Domain](../explanations/budget-domain.md)).
+`Features:Budget` hides the Budgets, Purchases and Insights items while it is off, and `/budgets`, `/purchases` and `/insights` then show the "not found" page. While it is on, `/budgets` is the budget page (see [Budget Domain](../explanations/budget-domain.md)).
 
 Links are boosted by htmx: clicking one fetches the page and swaps the body without reloading the document.
 

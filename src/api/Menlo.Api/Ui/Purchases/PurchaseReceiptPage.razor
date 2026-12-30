@@ -1,6 +1,7 @@
 @*
-    A receipt as it was saved: the shop, the date, each item with its text, size and price, and the total paid. The items of
-    a refund are marked Returned. It only shows. Close goes back to where it was opened from.
+    A receipt as it was saved: the shop, the date, each item with its product, text, size and price, and the total paid.
+    The item it was opened for is marked. The items of a refund are marked Returned. It only shows. Close goes back to
+    where it was opened from.
 *@
 <AppPage Page="Page" Title="Receipt">
     <MnlStack Gap="MnlGap.Lg" data-testid="purchase-receipt-page">
@@ -17,9 +18,17 @@
             @foreach (PurchaseReceiptItemModel listed in Model.Items)
             {
                 PurchaseReceiptItemModel item = listed;
-                <MnlListItem data-testid="purchase-receipt-item">
+                <MnlListItem id="@item.Anchor" Selected="item.IsMarked" data-testid="purchase-receipt-item">
                     <ChildContent>
-                        <MnlText Weight="MnlWeight.Semibold" data-testid="purchase-receipt-item-text">@item.Text</MnlText>
+                        @if (item.IsMarked)
+                        {
+                            <MnlBadge Size="MnlSize.Sm" Tone="MnlTone.Accent" data-testid="purchase-receipt-item-marked">Your item</MnlBadge>
+                        }
+                        @if (item.Product is { } product)
+                        {
+                            <MnlText Weight="MnlWeight.Semibold" data-testid="purchase-receipt-item-product">@product</MnlText>
+                        }
+                        <MnlText data-testid="purchase-receipt-item-text">@item.Text</MnlText>
                         @if (item.Size is { } size)
                         {
                             <MnlText Tone="MnlTextTone.Subtle" data-testid="purchase-receipt-item-size">@size</MnlText>

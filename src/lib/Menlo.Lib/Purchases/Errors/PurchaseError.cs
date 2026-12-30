@@ -36,3 +36,39 @@ public sealed class ItemsNotKnownError(Guid paymentId)
     /// <summary>Gets the payment.</summary>
     public Guid PaymentId { get; } = paymentId;
 }
+
+/// <summary>
+/// Error indicating a product's name is blank or too long.
+/// </summary>
+public sealed class InvalidProductNameError()
+    : PurchaseError("Product.InvalidName", $"Give it a name of up to {Entities.Product.MaxNameLength} characters.");
+
+/// <summary>
+/// Error indicating a group's name is blank or too long.
+/// </summary>
+public sealed class InvalidProductGroupNameError()
+    : PurchaseError("ProductGroup.InvalidName", $"Give the group a name of up to {Entities.ProductGroup.MaxNameLength} characters.");
+
+/// <summary>
+/// Error indicating a product or a group isn't there any more.
+/// </summary>
+/// <param name="what">What was asked for.</param>
+public sealed class ProductGoneError(string what)
+    : PurchaseError("Product.Gone", $"That {what} isn't there any more. Choose another one.");
+
+/// <summary>
+/// Error indicating someone sorted an item already.
+/// </summary>
+/// <param name="answer">What it was sorted as.</param>
+public sealed class AlreadySortedError(ItemAnswer answer)
+    : PurchaseError("Purchase.AlreadySorted", $"Already sorted as {(answer is NotAProduct ? "not a product" : answer.Name)}.")
+{
+    /// <summary>Gets what it was sorted as.</summary>
+    public ItemAnswer Answer { get; } = answer;
+}
+
+/// <summary>
+/// Error indicating an item or its answer isn't what it was when a member opened it.
+/// </summary>
+public sealed class ItemChangedError()
+    : PurchaseError("Purchase.ItemChanged", "This has changed since you opened it.");

@@ -9,8 +9,8 @@ using static Microsoft.Playwright.Assertions;
 namespace Menlo.Api.Tests.E2E;
 
 /// <summary>
-/// The items of a receipt in a real browser, on a phone: saving the receipt, opening its items from the payment, and closing
-/// back to it.
+/// The items of a receipt in a real browser, on a phone: saving the receipt, opening its items from the payment, closing back
+/// to it, and sorting the items into products from Home.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 [NotInParallel("Receipts")]
@@ -72,6 +72,88 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
         {
             await Expect(items).ToHaveTextAsync("3 items");
             await Expect(items).ToBeInViewportAsync(new() { Ratio = 1 });
+        }
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task AMemberSortsAnItemFromHomeWithTheKeyboard(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Reading(year, 80m, ("PNP TOM PRSV 450G", 34.99m, groceries), ("SASKO BRN 700G", 25.01m, groceries), ("ROLLS X6", 20m, groceries)),
+            TestPhotos.Jpeg(400, 600));
+        ILocator title = page.GetByTestId("purchases-title");
+        ILocator text = page.GetByTestId("purchases-text");
+
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await page.GetByTestId("budget-payment-save").ClickAsync();
+        await Expect(page.GetByText("Payment recorded.")).ToBeVisibleAsync();
+        await page.GotoAsync("/");
+        await Expect(page.GetByTestId("mnl-task-panel-open").GetByRole(AriaRole.Heading)).ToHaveTextAsync("3 items to sort");
+        await PressAsync(page.GetByTestId("home-task-action"));
+        await Expect(title).ToHaveTextAsync("3 items to sort");
+        await Expect(text).ToHaveTextAsync("PNP TOM PRSV 450G");
+        await ItShouldNotScrollSideways();
+
+        await PressAsync(page.GetByTestId("purchases-new"));
+        await Expect(page.GetByTestId("purchases-new-name")).ToBeFocusedAsync();
+        await ItShouldNotScrollSideways();
+        await page.Keyboard.TypeAsync("Tomato pur\u00e9e");
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(page.GetByTestId("purchases-new-group-name")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("Pasta night");
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(title).ToHaveTextAsync("2 items to sort");
+        await Expect(title).ToBeFocusedAsync();
+        await Expect(text).ToHaveTextAsync("SASKO BRN 700G");
+
+        await PressAsync(page.GetByTestId("purchases-undo"));
+        await Expect(title).ToHaveTextAsync("3 items to sort");
+        await Expect(title).ToBeFocusedAsync();
+        await Expect(text).ToHaveTextAsync("PNP TOM PRSV 450G");
+        await PressAsync(page.GetByTestId("purchases-new"));
+        await Expect(page.GetByTestId("purchases-new-group").Locator("option", new() { HasTextString = "Pasta night" })).ToHaveCountAsync(0);
+        await PressAsync(page.GetByTestId("purchases-back"));
+        await Expect(title).ToBeFocusedAsync();
+
+        await PressAsync(page.Locator("#purchases-mark-2"));
+        await Expect(text).ToHaveTextAsync("SASKO BRN 700G");
+        await PressAsync(page.GetByTestId("purchases-see-receipt"));
+        await Expect(page.GetByTestId("purchase-receipt-item-marked")).ToBeInViewportAsync();
+        await ItShouldNotScrollSideways();
+        await PressAsync(page.GetByTestId("purchase-receipt-close"));
+        await Expect(text).ToHaveTextAsync("SASKO BRN 700G");
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        // Tabs to it the way a person would, so what Tab can't reach fails here
+        async Task PressAsync(ILocator target)
+        {
+            await Expect(target).ToBeVisibleAsync();
+            await app.HtmxIdleAsync();
+            for (int tabs = 0; tabs < 60 && !await target.EvaluateAsync<bool>("element => element === document.activeElement"); tabs++)
+            {
+                await page.Keyboard.PressAsync("Tab");
+            }
+
+            await Expect(target).ToBeFocusedAsync();
+            await page.Keyboard.PressAsync("Enter");
         }
 
         async Task ItShouldNotScrollSideways() =>

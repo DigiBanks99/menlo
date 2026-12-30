@@ -1,0 +1,15 @@
+@* What was bought and isn't known yet, one item at a time. *@
+<AppPage Page="Page" Title="Purchases">
+    <MnlStack Gap="MnlGap.Lg" data-testid="purchases-page">
+        <MnlHeading Level="1" Size="MnlTextSize.Xxxl">Purchases</MnlHeading>
+        <ItemsToSort Model="Model" />
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public PurchasesPageModel Model { get; set; } = null!;
+}

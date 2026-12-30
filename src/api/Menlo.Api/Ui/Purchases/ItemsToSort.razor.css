@@ -1,0 +1,53 @@
+.items-to-sort__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mnl-space-5);
+}
+
+.items-to-sort__open,
+.items-to-sort__answer {
+  display: grid;
+  align-content: start;
+  gap: var(--mnl-space-3);
+  min-width: 0;
+}
+
+.items-to-sort__open {
+  gap: var(--mnl-space-5);
+}
+
+/* As printed: a till's letters are all as wide */
+.items-to-sort__text {
+  margin-block: var(--mnl-space-1) var(--mnl-space-3);
+  padding: var(--mnl-space-3);
+  border: var(--mnl-border-width) dashed var(--mnl-border);
+  border-radius: var(--mnl-radius-lg);
+  background-color: var(--mnl-bg);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: var(--mnl-text-xl);
+  font-weight: var(--mnl-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.items-to-sort__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mnl-space-2);
+}
+
+/* On a narrow screen there is room for the open item only */
+.items-to-sort__others {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .items-to-sort__split:has(.items-to-sort__others) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .items-to-sort__others {
+    display: block;
+    min-width: 0;
+    border-inline-start: 1px solid var(--mnl-border-subtle);
+  }
+}
