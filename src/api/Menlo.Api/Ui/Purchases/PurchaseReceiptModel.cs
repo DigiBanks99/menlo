@@ -3,6 +3,7 @@ using Menlo.Api.Purchases;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Lib.Purchases;
 using Menlo.Lib.Purchases.ValueObjects;
+using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
 using System.Globalization;
 
@@ -52,11 +53,14 @@ public static class PurchasesUrls
 }
 
 /// <summary>
-/// A receipt as it was saved: the shop, the date, each item and the total.
+/// A receipt as it was saved: the shop, the date, each item, how they come to the total, and the total.
 /// </summary>
 /// <param name="Shop">The shop as printed, or "Shop not known".</param>
 /// <param name="Date">The date, such as "14 March 2026".</param>
 /// <param name="Items">The items, in the order they were printed.</param>
+/// <param name="Sums">How the items come to the total: the full prices and each kind of discount. Empty when the full prices are
+/// the total.</param>
+/// <param name="DoesntAddUp">What the page says when the items don't add up, or null when they do.</param>
 /// <param name="TotalLabel">What the total is: "Total paid", or "Total paid back" for a refund.</param>
 /// <param name="Total">The total, such as "R 250.00".</param>
 /// <param name="CloseUrl">Where Close goes back to.</param>
@@ -64,6 +68,8 @@ public sealed record PurchaseReceiptModel(
     string Shop,
     string Date,
     IReadOnlyList<PurchaseReceiptItemModel> Items,
+    IReadOnlyList<MnlFigure> Sums,
+    string? DoesntAddUp,
     string TotalLabel,
     string Total,
     string CloseUrl)
@@ -82,13 +88,41 @@ public sealed record PurchaseReceiptModel(
                 answers.TryGetValue(item.Position, out ItemAnswer answer) ? answer.Name : item.Text is null ? null : "Not sorted",
                 item.Text ?? "Text not read",
                 item.Size,
-                item.Price is { } price ? MoneyFormat.Rand(price) : "Price not read",
+                PriceOf(item),
+                SumsOf(item),
                 purchase.IsRefund,
                 item.Position == marked))
         ],
+        SumsOf(purchase),
+        PurchasesPresentation.DoesntAddUp(purchase.Difference, purchase.IsRefund),
         purchase.IsRefund ? "Total paid back" : "Total paid",
         MoneyFormat.Rand(purchase.Total),
         closeUrl);
+
+    private static string PriceOf(PurchasedItemDto item) => item.Price is { } price ? MoneyFormat.Rand(price) : "Price not read";
+
+    private static IReadOnlyList<MnlFigure> SumsOf(PurchasedItemDto item) => item.Discount is { } discount
+        ?
+        [
+            new MnlFigure("Full price", PriceOf(item)),
+            new MnlFigure("Discount", MoneyFormat.Rand(-discount), MnlTone.Success),
+            .. item.Paid is { } paid ? new[] { new MnlFigure("Paid", MoneyFormat.Rand(paid)) } : []
+        ]
+        : [];
+
+    private static IReadOnlyList<MnlFigure> SumsOf(PurchaseDto purchase)
+    {
+        MnlFigure[] discounts =
+        [
+            .. new[] { ("Discounts on items", purchase.DiscountOnItems), ("Discount on the whole receipt", purchase.DiscountOnWhole) }
+                .Where(discount => discount.Item2 != 0m)
+                .Select(discount => new MnlFigure(discount.Item1, MoneyFormat.Rand(-discount.Item2), MnlTone.Success))
+        ];
+
+        return discounts.Length == 0 && purchase.Difference == 0m
+            ? []
+            : [new MnlFigure("Items at full price", MoneyFormat.Rand(purchase.FullPrice)), .. discounts];
+    }
 }
 
 /// <summary>
@@ -98,7 +132,8 @@ public sealed record PurchaseReceiptModel(
 /// <param name="Product">Its product, "Not a product" or "Not sorted", or null when it has no text to sort it by.</param>
 /// <param name="Text">The text as printed, or "Text not read".</param>
 /// <param name="Size">The size, or null when the text has none.</param>
-/// <param name="Price">The price, or "Price not read".</param>
+/// <param name="Price">The full price, or "Price not read".</param>
+/// <param name="Sums">Its full price, its discount and what was paid for it, in place of the price. Empty when it has no discount.</param>
 /// <param name="IsReturned">Whether it was returned.</param>
 /// <param name="IsMarked">Whether it is the item the receipt was opened for.</param>
-public sealed record PurchaseReceiptItemModel(string Anchor, string? Product, string Text, string? Size, string Price, bool IsReturned, bool IsMarked);
+public sealed record PurchaseReceiptItemModel(string Anchor, string? Product, string Text, string? Size, string Price, IReadOnlyList<MnlFigure> Sums, bool IsReturned, bool IsMarked);

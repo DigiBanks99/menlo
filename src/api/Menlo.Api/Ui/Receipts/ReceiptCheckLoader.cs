@@ -184,6 +184,7 @@ public sealed class ReceiptCheckLoader(
             Receipt: new BudgetPaymentReceipt(
                 found.Check.CouldntRead,
                 found.Check.Messages,
-                CloseUrl(year, found.Receipt.BudgetView)));
+                CloseUrl(year, found.Receipt.BudgetView),
+                ReceiptsPresentation.SharedDiscount(found.Check)));
     }
 }

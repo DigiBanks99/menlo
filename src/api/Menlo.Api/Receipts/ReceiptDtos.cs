@@ -70,6 +70,17 @@ public sealed record ReceiptDto(
 /// <summary>
 /// What the agent read from a receipt. Every field may be empty.
 /// </summary>
+/// <param name="Total">The total paid, or refunded.</param>
+/// <param name="Date">The date on the receipt.</param>
+/// <param name="Merchant">Who was paid.</param>
+/// <param name="IsRefund">Whether it is a refund.</param>
+/// <param name="Lines">The line items, in the receipt's order.</param>
+/// <param name="UnreadLines">How many lines were seen but couldn't be read.</param>
+/// <param name="SawMoreThanOneTotal">Whether more than one total was seen.</param>
+/// <param name="ProposedSplits">The items grouped onto budget lines, or left unsorted.</param>
+/// <param name="Discounts">The discounts on the whole receipt.</param>
+/// <param name="Difference">How much more the items come to than was paid, in rands, less when it is below zero, or null when
+/// the total wasn't read.</param>
 public sealed record ReceiptReadingDto(
     ReceiptMoneyDto? Total,
     DateOnly? Date,
@@ -78,7 +89,9 @@ public sealed record ReceiptReadingDto(
     IReadOnlyList<ReceiptLineDto> Lines,
     int? UnreadLines,
     bool? SawMoreThanOneTotal,
-    IReadOnlyList<ProposedSplitDto> ProposedSplits)
+    IReadOnlyList<ProposedSplitDto> ProposedSplits,
+    IReadOnlyList<ReceiptDiscountDto> Discounts,
+    decimal? Difference)
 {
     internal static ReceiptReadingDto? From(ReceiptReading? reading) => reading is null
         ? null
@@ -87,10 +100,12 @@ public sealed record ReceiptReadingDto(
             reading.Date,
             reading.Merchant,
             reading.IsRefund,
-            [.. reading.Lines.Select(line => new ReceiptLineDto(line.Description, ReceiptMoneyDto.From(line.Amount)))],
+            [.. reading.Lines.Select(ReceiptLineDto.From)],
             reading.UnreadLines,
             reading.SawMoreThanOneTotal,
-            [.. reading.Splits.Select(ProposedSplitDto.From)]);
+            [.. reading.Splits.Select(ProposedSplitDto.From)],
+            [.. reading.Discounts.Select(ReceiptDiscountDto.From)],
+            reading.Difference);
 }
 
 /// <summary>
@@ -99,7 +114,7 @@ public sealed record ReceiptReadingDto(
 /// </summary>
 /// <param name="LineId">The budget line, or null for an unsorted split.</param>
 /// <param name="CategoryId">The category of an unsorted split, or null when none is named.</param>
-/// <param name="Amount">The sum of its items.</param>
+/// <param name="Amount">What was paid for its items together.</param>
 /// <param name="Items">The read items in it.</param>
 public sealed record ProposedSplitDto(Guid? LineId, Guid? CategoryId, ReceiptMoneyDto Amount, IReadOnlyList<ReceiptLineDto> Items)
 {
@@ -107,13 +122,30 @@ public sealed record ProposedSplitDto(Guid? LineId, Guid? CategoryId, ReceiptMon
         split.LineId?.Value,
         split.CategoryId?.Value,
         ReceiptMoneyDto.From(split.Amount)!,
-        [.. split.Items.Select(line => new ReceiptLineDto(line.Description, ReceiptMoneyDto.From(line.Amount)))]);
+        [.. split.Items.Select(ReceiptLineDto.From)]);
 }
 
 /// <summary>
 /// One line item read from a receipt. Either part may be empty.
 /// </summary>
-public sealed record ReceiptLineDto(string? Description, ReceiptMoneyDto? Amount);
+/// <param name="Description">What the line is for.</param>
+/// <param name="Amount">The line's full price.</param>
+/// <param name="Discount">The discount on this line, as a positive amount, or null when it has none.</param>
+public sealed record ReceiptLineDto(string? Description, ReceiptMoneyDto? Amount, ReceiptMoneyDto? Discount = null)
+{
+    internal static ReceiptLineDto From(ReceiptLine line) =>
+        new(line.Description, ReceiptMoneyDto.From(line.Amount), ReceiptMoneyDto.From(line.Discount));
+}
+
+/// <summary>
+/// A discount on the whole receipt.
+/// </summary>
+/// <param name="Text">What the receipt calls it, or null when that wasn't read.</param>
+/// <param name="Amount">How much was taken off, as a positive amount.</param>
+public sealed record ReceiptDiscountDto(string? Text, ReceiptMoneyDto Amount)
+{
+    internal static ReceiptDiscountDto From(ReceiptDiscount discount) => new(discount.Text, ReceiptMoneyDto.From(discount.Amount)!);
+}
 
 /// <summary>
 /// An amount read from a receipt.
@@ -132,12 +164,19 @@ public sealed record ReceiptMoneyDto(decimal Amount, string Currency)
 /// <param name="CouldntRead">The form fields the reading left empty, <c>amount</c>, <c>date</c> or <c>note</c>. A
 /// receipt that couldn't be read has all three.</param>
 /// <param name="Messages">What doesn't add up or stand right, in plain words.</param>
+/// <param name="Discounts">The discounts on the whole receipt.</param>
+/// <param name="SharedDiscount">How much of them was taken off the splits, each its share, in rands, or null when nothing was.</param>
+/// <param name="Difference">How much more the items come to than was paid, in rands, less when it is below zero, or null when
+/// the total wasn't read.</param>
 public sealed record ReceiptCheckDto(
     FilledInPaymentDto Payment,
     IReadOnlyList<string> CouldntRead,
-    IReadOnlyList<string> Messages)
+    IReadOnlyList<string> Messages,
+    IReadOnlyList<ReceiptDiscountDto> Discounts,
+    decimal? SharedDiscount,
+    decimal? Difference)
 {
-    internal static ReceiptCheckDto From(ReceiptCheck check) => new(
+    internal static ReceiptCheckDto From(ReceiptCheck check, ReceiptReading? reading) => new(
         FilledInPaymentDto.From(check.Payment),
         [.. check.CouldntRead.Select(field => field switch
         {
@@ -145,7 +184,10 @@ public sealed record ReceiptCheckDto(
             ReceiptFormField.Date => "date",
             _ => "note"
         })],
-        check.Messages);
+        check.Messages,
+        [.. (reading?.Discounts ?? []).Select(ReceiptDiscountDto.From)],
+        check.SharedDiscount?.Amount,
+        reading?.Difference);
 }
 
 /// <summary>
@@ -177,7 +219,7 @@ public sealed record FilledInPaymentDto(
             split.LineId?.Value,
             split.CategoryId?.Value,
             split.Amount.Amount,
-            [.. split.Items.Select(item => new ReceiptLineDto(item.Description, ReceiptMoneyDto.From(item.Amount)))]))]);
+            [.. split.Items.Select(ReceiptLineDto.From)]))]);
 }
 
 /// <summary>

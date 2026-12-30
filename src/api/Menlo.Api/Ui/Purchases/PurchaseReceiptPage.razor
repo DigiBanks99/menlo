@@ -1,7 +1,7 @@
 @*
-    A receipt as it was saved: the shop, the date, each item with its product, text, size and price, and the total paid.
-    The item it was opened for is marked. The items of a refund are marked Returned. It only shows. Close goes back to
-    where it was opened from.
+    A receipt as it was saved: the shop, the date, each item with its product, text, size, price and discount, and how they
+    come to the total paid. It says so when they don't add up. The item it was opened for is marked. The items of a refund
+    are marked Returned. It only shows. Close goes back to where it was opened from.
 *@
 <AppPage Page="Page" Title="Receipt">
     <MnlStack Gap="MnlGap.Lg" data-testid="purchase-receipt-page">
@@ -14,11 +14,16 @@
             <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.X" data-testid="purchase-receipt-close">Close</MnlButton>
         </MnlCluster>
 
+        @if (Model.DoesntAddUp is { } problem)
+        {
+            <MnlAlert Tone="MnlTone.Warning" data-testid="purchase-receipt-doesnt-add-up">@problem</MnlAlert>
+        }
+
         <MnlCard>
             @foreach (PurchaseReceiptItemModel listed in Model.Items)
             {
                 PurchaseReceiptItemModel item = listed;
-                <MnlListItem id="@item.Anchor" Selected="item.IsMarked" data-testid="purchase-receipt-item">
+                <MnlListItem id="@item.Anchor" Selected="item.IsMarked" Trailing="TrailingOf(item)" data-testid="purchase-receipt-item">
                     <ChildContent>
                         @if (item.IsMarked)
                         {
@@ -33,14 +38,17 @@
                         {
                             <MnlText Tone="MnlTextTone.Subtle" data-testid="purchase-receipt-item-size">@size</MnlText>
                         }
-                    </ChildContent>
-                    <Trailing>
-                        @if (item.IsReturned)
+                        @if (item.Sums.Count > 0)
                         {
-                            <MnlBadge Size="MnlSize.Sm" data-testid="purchase-receipt-item-returned">Returned</MnlBadge>
+                            <MnlFigureList Figures="item.Sums" data-testid="purchase-receipt-item-sums" />
                         }
-                        <MnlText Numeric="true" data-testid="purchase-receipt-item-price">@item.Price</MnlText>
-                    </Trailing>
+                    </ChildContent>
+                </MnlListItem>
+            }
+            @if (Model.Sums.Count > 0)
+            {
+                <MnlListItem data-testid="purchase-receipt-sums">
+                    <MnlFigureList Figures="Model.Sums" />
                 </MnlListItem>
             }
             <MnlListItem data-testid="purchase-receipt-total">
@@ -61,4 +69,16 @@
 
     [Parameter, EditorRequired]
     public PurchaseReceiptModel Model { get; set; } = null!;
+
+    // Without a badge or a price there is nothing, so the item's figures line up with the other prices
+    private static RenderFragment? TrailingOf(PurchaseReceiptItemModel item) => item is { IsReturned: false, Sums.Count: > 0 } ? null : @<text>
+        @if (item.IsReturned)
+        {
+            <MnlBadge Size="MnlSize.Sm" data-testid="purchase-receipt-item-returned">Returned</MnlBadge>
+        }
+        @if (item.Sums.Count == 0)
+        {
+            <MnlText Numeric="true" data-testid="purchase-receipt-item-price">@item.Price</MnlText>
+        }
+    </text>;
 }

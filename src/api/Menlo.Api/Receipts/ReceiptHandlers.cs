@@ -191,7 +191,7 @@ public sealed class ReceiptHandlers(
         }
 
         return IsChecked(receipt)
-            ? ReceiptCheckDto.From(ReceiptCheck.Of(receipt))
+            ? ReceiptCheckDto.From(ReceiptCheck.Of(receipt), receipt.Reading)
             : new InvalidReceiptStatusError("be checked", receipt.Status);
     }
 
@@ -265,7 +265,13 @@ public sealed class ReceiptHandlers(
                 payment.Date,
                 payment.Kind == PaymentKind.Refund,
                 Money.Create(payment.Amount, Payment.Currency).Value,
-                [.. items.Select(landed => new NewPurchasedItem(landed.Item.Description, landed.Item.Amount, landed.LineId))]);
+                [
+                    .. items.Select(landed => new NewPurchasedItem(
+                        landed.Item.Description, landed.Item.Amount, landed.LineId, landed.Item.Discount))
+                ])
+            {
+                Discounts = [.. reading.Discounts.Select(discount => new PurchaseDiscount(discount.Text, discount.Amount))]
+            };
     }
 
     private static bool IsChecked(Receipt receipt) =>

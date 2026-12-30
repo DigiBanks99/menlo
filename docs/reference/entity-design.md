@@ -60,7 +60,8 @@ The budget is being rebuilt from [Requirement: Budgeting](https://github.com/Dig
 **Root**: `Purchase`, in `Menlo.Lib.Purchases`
 
 - **Belongs to** one payment, and is deleted with it. It refers to the payment, and its items to budget lines, by ID only.
-- **Holds** the source, the shop as printed and its merchant key, the date, whether it is a refund, the total, and at least one `PurchasedItem`: its position, text, size, price and the budget line it landed on.
+- **Holds** the source, the shop as printed and its merchant key, the date, whether it is a refund, the total, the discounts on the whole receipt, and at least one `PurchasedItem`: its position, text, size, full price, discount and the budget line it landed on.
+- **Works out** its difference: the full prices, less all discounts, less the total. It adds up when that is R0.
 - **Never changes** once it is recorded, so a later change to the payment leaves it as the receipt was.
 
 Other features record and read purchases through `IPurchases`. See [Purchases](purchases.md).

@@ -48,7 +48,7 @@ The tables, keys and indexes are in each context's entity configurations (`src/l
 
 ## Column conventions
 
-- **Money** is stored two ways. Budget money (payments, planned amounts, the totals and prices of purchases, and the amounts and balances of statement rows) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
+- **Money** is stored two ways. Budget money (payments, planned amounts, the totals, prices and discounts of purchases, and the amounts and balances of statement rows) is a bare `numeric(18,2)` in rand through `RandMoneyValueConverter`, with no currency column, because the household budget is ZAR only. Older entities map `Money` as an EF Core complex property: a `numeric` amount column and a currency column of at most 3 characters, and keep it. A currency column comes only when a non-rand amount does. Never store money as a floating-point type; a required amount is `numeric(18,2)`, matching `Money`'s two-decimal rounding.
 - **Timestamps** are `DateTimeOffset` values in UTC.
 - **IDs** are `uuid`, through the value converters.
 

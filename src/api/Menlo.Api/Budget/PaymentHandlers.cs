@@ -584,7 +584,7 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
                     payment.IsNothingThisMonth,
                     split.Id.Value,
                     items.TryGetValue(payment.Id, out ItemCount? bought)
-                        ? new PaymentPurchaseDto(bought.PurchaseId.Value, bought.Items)
+                        ? new PaymentPurchaseDto(bought.PurchaseId.Value, bought.Items, bought.Difference)
                         : null)))
         ];
     }

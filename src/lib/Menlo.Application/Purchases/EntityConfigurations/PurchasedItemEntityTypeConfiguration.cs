@@ -28,6 +28,10 @@ public sealed class PurchasedItemEntityTypeConfiguration : IEntityTypeConfigurat
             .HasRandAmount()
             .IsRequired(false);
 
+        builder.Property(item => item.Discount)
+            .HasRandAmount()
+            .IsRequired(false);
+
         builder.Property(item => item.LineId)
             .IsRequired(false);
 

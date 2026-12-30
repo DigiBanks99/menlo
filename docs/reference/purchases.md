@@ -15,11 +15,16 @@ A purchase is what was bought with one payment: the shop, the date, the total an
 | `Date`      | The payment's date when the receipt was saved.                                                              |
 | `IsRefund`  | Whether the payment was a refund, so the items were returned.                                               |
 | `Total`     | The payment's amount when the receipt was saved.                                                            |
+| `Discounts` | The discounts on the whole receipt, each with its `Text` and `Amount`.                                      |
 | `Items`     | At least one `PurchasedItem`, in the order they were printed.                                               |
 
-**`PurchasedItem`** has its `Position` (from 1), `Text`, `Size`, `Price` and `LineId`, the budget line it landed on. An item has a text or a price; the rest may be empty. Prices are positive on a refund too.
+**`PurchasedItem`** has its `Position` (from 1), `Text`, `Size`, `Price` (the full price), `Discount` and `LineId`, the budget line it landed on. What was `Paid` for it is the price less the discount. An item has a text or a price; the rest may be empty. Prices and discounts are positive, on a refund too.
 
 Nothing in a purchase has a way to change, so it still adds up as the receipt did after the payment's date, amount or splits change.
+
+### Adding up
+
+`Purchase.Difference` is the full prices, less the discounts on items, less the discounts on the whole receipt, less the total. The purchase adds up when it is R0. It is above R0 when the items come to more than was paid, and below when they come to less. An item without a price counts as R0.
 
 ### Sizes
 
@@ -87,7 +92,7 @@ Home has one task for all unsorted items together, such as "8 items to sort" (se
 
 - `Record(NewPurchase)` adds a purchase to the current unit of work. It is saved with the caller's `SaveChangesAsync`, so the payment and its purchase are saved together. It refuses a purchase without items (`PurchaseWithoutItemsError`) and an item with neither a text nor a price (`EmptyPurchasedItemError`).
 - `OfPaymentAsync(paymentId)` reads a payment's purchase with its items, or `null`.
-- `CountItemsAsync(paymentIds)` answers the purchase and its number of items for each payment that has one.
+- `CountItemsAsync(paymentIds)` answers the purchase, its number of items and its difference for each payment that has one.
 - `AnswersOfAsync(purchaseId)` answers what each sorted item of a purchase is, by its position: a product with its name, or not a product. An unsorted item isn't in it.
 
 ## Endpoints
@@ -96,7 +101,7 @@ All return `404` while `Features:Budget` is off. Reading needs a member who can 
 
 | Endpoint                                              | Does                                                                                  |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /api/budgets/{year}/payments/{paymentId}/purchase` | Gets the purchase: `id`, `paymentId`, `source`, `shop`, `date`, `isRefund`, `total` and `items` (each `position`, `text`, `size`, `price` and `lineId`). `404` when the year has no such payment, or the payment's items aren't known. |
+| `GET /api/budgets/{year}/payments/{paymentId}/purchase` | Gets the purchase: `id`, `paymentId`, `source`, `shop`, `date`, `isRefund`, `total`, `items` (each `position`, `text`, `size`, `price`, `lineId`, `discount` and `paid`), `discounts` (each `text` and `amount`), `fullPrice`, `discountOnItems`, `discountOnWhole` and `difference`. `404` when the year has no such payment, or the payment's items aren't known. |
 | `GET /purchases?item=&as=`                            | The Purchases page.                                                                   |
 | `GET /purchases/products/search?q=`                   | The products with that in their name, as a fragment.                                  |
 | `POST /purchases/items/{itemId}/answer`               | Saves an answer: `product` (an ID), or `name` with `group` (an ID) or `new-group`, or `answer=not-a-product`. `422` with the form when a name can't be used. |
@@ -104,11 +109,15 @@ All return `404` while `Features:Budget` is off. Reading needs a member who can 
 | `POST /purchases/items/{itemId}/not-now`              | Puts the item behind the others.                                                      |
 | `GET /purchases/receipts/{purchaseId}?view=&item=`    | The receipt page, with an item marked.                                                |
 
-The [payment lists](../explanations/budget-domain.md) answer `purchase` on each payment: its `id` and the number of `items`, or `null`.
+The [payment lists](../explanations/budget-domain.md) answer `purchase` on each payment: its `id`, the number of `items` and the `difference`, or `null`.
 
 ## The receipt page
 
-The page shows the shop, the date, each item with its product, text, size and price, and the total. An item without a product says "Not sorted" or "Not a product". An item without a price says "Price not read", and one without a text says "Text not read". On a refund each item has the badge "Returned" and the total is "Total paid back".
+The page shows the shop, the date, each item with its product, text, size and price, and the total. An item without a product says "Not sorted" or "Not a product". An item without a price says "Price not read", and one without a text says "Text not read". An item with a discount shows its full price, the discount and what was paid under its text. On a refund each item has the badge "Returned" and the total is "Total paid back".
+
+When there are discounts, or the receipt doesn't add up, "Items at full price", "Discounts on items" and "Discount on the whole receipt" come before the total. A kind of discount the receipt doesn't have is left out.
+
+A receipt that doesn't add up says so above its items: "Doesn't add up. The items come to R 20.00 more than was paid." The link on the payment's row then has a warning mark with the same text as its label.
 
 `view` is the path Close goes back to. The link on a payment's row sends the budget page with that payment's row as the fragment, so Close lands on the payment. Anything that isn't a path within Menlo is dropped, and Close then goes to the budget.
 
@@ -116,4 +125,4 @@ The page shows the shop, the date, each item with its product, text, size and pr
 
 ## Storage
 
-Purchases are in `purchases.purchases` and their items in `purchases.purchased_items`, keyed by purchase and position. Products, their groups, the spellings, the matches and the put-off texts are in the same schema. The database deletes a purchase, its items and their matches with the payment (`ON DELETE CASCADE`), however the payment goes. When a budget line is removed, the items that landed on it land on none (`ON DELETE SET NULL`).
+Purchases are in `purchases.purchases` and their items in `purchases.purchased_items`, keyed by purchase and position. The discounts on the whole receipt are JSONB on the purchase. Products, their groups, the spellings, the matches and the put-off texts are in the same schema. The database deletes a purchase, its items and their matches with the payment (`ON DELETE CASCADE`), however the payment goes. When a budget line is removed, the items that landed on it land on none (`ON DELETE SET NULL`).

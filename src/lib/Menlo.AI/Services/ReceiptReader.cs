@@ -23,7 +23,12 @@ internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
         "- merchant: who was paid, as printed, or null.\n" +
         "- isRefund: true if the slip is a refund or credit, false if it is a purchase, null if unsure.\n" +
         "- lines: each line item you can read, in the slip's order, with its description and its amount as a plain " +
-        "positive number. Use null for a description or amount you cannot read. Do not add lines up to a total.\n" +
+        "positive number: the full price of the line, before any discount. Use null for a description or amount you " +
+        "cannot read. Do not add lines up to a total.\n" +
+        "  - discount: a discount or special printed under an item belongs to that item. Give it here as a plain positive " +
+        "number, not as a line of its own, or null if the item has none.\n" +
+        "- discounts: each discount on the whole slip, not on one item, with its text and its amount as a plain positive " +
+        "number. A summary such as \"You saved\" is not a discount. Use an empty list if there are none.\n" +
         "- unreadLines: how many lines you can see but cannot read.\n" +
         "- sawMoreThanOneTotal: true if the slip shows more than one total, for example a subtotal and a total, or " +
         "two different amounts due. In that case give the amount that was paid as total, or null if you cannot tell.\n" +
@@ -47,16 +52,29 @@ internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
                 "type": "object",
                 "properties": {
                   "description": { "type": ["string", "null"] },
+                  "amount": { "type": ["number", "null"] },
+                  "discount": { "type": ["number", "null"] }
+                },
+                "required": ["description", "amount", "discount"],
+                "additionalProperties": false
+              }
+            },
+            "discounts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": { "type": ["string", "null"] },
                   "amount": { "type": ["number", "null"] }
                 },
-                "required": ["description", "amount"],
+                "required": ["text", "amount"],
                 "additionalProperties": false
               }
             },
             "unreadLines": { "type": ["integer", "null"] },
             "sawMoreThanOneTotal": { "type": ["boolean", "null"] }
           },
-          "required": ["total", "date", "merchant", "isRefund", "lines", "unreadLines", "sawMoreThanOneTotal"],
+          "required": ["total", "date", "merchant", "isRefund", "lines", "discounts", "unreadLines", "sawMoreThanOneTotal"],
           "additionalProperties": false
         }
         """;
@@ -100,15 +118,21 @@ internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
             }
 
             List<ReceiptLine> lines = [];
-            if (root.TryGetProperty("lines", out JsonElement lineItems) && lineItems.ValueKind == JsonValueKind.Array)
+            foreach (JsonElement item in Objects(root, "lines"))
             {
-                foreach (JsonElement item in lineItems.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object))
+                ReceiptLine line = new(Text(item, "description"), Amount(item, "amount"), Discount(item, "discount"));
+                if (line.Description is not null || line.Amount is not null)
                 {
-                    ReceiptLine line = new(Text(item, "description"), Amount(item, "amount"));
-                    if (line.Description is not null || line.Amount is not null)
-                    {
-                        lines.Add(line);
-                    }
+                    lines.Add(line);
+                }
+            }
+
+            List<ReceiptDiscount> discounts = [];
+            foreach (JsonElement item in Objects(root, "discounts"))
+            {
+                if (Discount(item, "amount") is { } amount)
+                {
+                    discounts.Add(new ReceiptDiscount(Text(item, "text"), amount));
                 }
             }
 
@@ -119,13 +143,21 @@ internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
                 Flag(root, "isRefund"),
                 lines,
                 Count(root, "unreadLines"),
-                Flag(root, "sawMoreThanOneTotal"));
+                Flag(root, "sawMoreThanOneTotal"))
+            {
+                Discounts = discounts
+            }.WithoutDiscountsAlreadyInThePrices();
         }
         catch (JsonException)
         {
             return ReceiptReading.Empty;
         }
     }
+
+    private static IEnumerable<JsonElement> Objects(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object)
+            : [];
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
@@ -138,6 +170,10 @@ internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
         && value.TryGetDecimal(out decimal amount)
             ? Money.Create(amount, Currency).Value
             : null;
+
+    // A slip prints a discount below zero, and the model may copy that
+    private static Money? Discount(JsonElement element, string name) =>
+        Amount(element, name) is { Amount: not 0m } discount ? discount with { Amount = Math.Abs(discount.Amount) } : null;
 
     private static DateOnly? Date(JsonElement element, string name) =>
         Text(element, name) is { } text

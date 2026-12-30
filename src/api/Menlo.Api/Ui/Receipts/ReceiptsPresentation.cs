@@ -1,5 +1,7 @@
+using Menlo.Api.Receipts;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
+using Menlo.Ui.Utilities;
 using System.Globalization;
 
 namespace Menlo.Api.Ui.Receipts;
@@ -42,4 +44,14 @@ public static class ReceiptsPresentation
 
     /// <summary>How many photos a receipt holds.</summary>
     public static string Photos(int count) => count == 1 ? "1 photo" : $"{count.ToString(CultureInfo.InvariantCulture)} photos";
+
+    /// <summary>
+    /// What the form says when a discount was shared over its splits, or null when none was, or when there is only one split
+    /// to take it off.
+    /// </summary>
+    public static string? SharedDiscount(ReceiptCheckDto check) => check is { SharedDiscount: { } shared, Payment.Splits.Count: > 1 }
+        ? check.Discounts.Count == 1
+            ? $"The discount of {MoneyFormat.Rand(shared)} is shared over the splits"
+            : $"The discounts of {MoneyFormat.Rand(shared)} are shared over the splits"
+        : null;
 }

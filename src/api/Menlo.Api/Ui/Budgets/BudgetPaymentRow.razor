@@ -2,7 +2,8 @@
     One payment in a line's month: its date, note, who made or received it and its share of the payment, with Change and
     Remove. Change swaps the row for its form; Remove asks to confirm and then deletes it. Nothing this month can only
     be removed. Under a category it names the line the split is on, and an unsorted split has Sort it instead. A payment
-    whose items are known links to its receipt, and any other expense payment or refund says that they aren't.
+    whose items are known links to its receipt, and any other expense payment or refund says that they aren't. The link
+    has a warning mark when the items don't add up to what was paid.
 *@
 <li class="budget-payments__item" id="@Model.RowId" data-testid="budget-payment" data-nothing="@Model.IsNothingThisMonth.ToString().ToLowerInvariant()">
     <span class="budget-payments__date" data-testid="budget-payment-date">@Model.Date</span>
@@ -23,7 +24,16 @@
     }
     @if (Model.ItemsUrl is { } itemsUrl)
     {
-        <MnlButton Href="@itemsUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" data-testid="budget-payment-items">@Model.Items</MnlButton>
+        <MnlButton Href="@itemsUrl" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" data-testid="budget-payment-items">
+            @Model.Items
+            @if (Model.DoesntAddUp is { } problem)
+            {
+                @:&nbsp;
+                <MnlText Inline="true" Tone="MnlTextTone.Warning">
+                    <MnlIcon Name="MnlIconName.TriangleAlert" Size="MnlSize.Sm" Label="@problem" data-testid="budget-payment-doesnt-add-up" />
+                </MnlText>
+            }
+        </MnlButton>
     }
     else if (Model.Items is { } items)
     {

@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231032732_AddProducts";
+    public override string LastMigrationId => "20261231034335_AddDiscounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1537,6 +1537,13 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("date")
                     .HasColumnName("date");
 
+                b.Property<string>("Discounts")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("discounts")
+                    .HasDefaultValueSql("'[]'::jsonb");
+
                 b.Property<bool>("IsRefund")
                     .HasColumnType("boolean")
                     .HasColumnName("is_refund");
@@ -1604,6 +1611,11 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Position")
                     .HasColumnType("integer")
                     .HasColumnName("position");
+
+                b.Property<decimal?>("Discount")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)")
+                    .HasColumnName("discount");
 
                 b.Property<Guid?>("LineId")
                     .HasColumnType("uuid")

@@ -27,7 +27,7 @@ public interface IPurchases
     Task<Purchase?> OfPaymentAsync(PaymentId paymentId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Counts the items bought with each of some payments.
+    /// Counts the items bought with each of some payments, and tells whether they add up.
     /// </summary>
     /// <param name="paymentIds">The payments.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
@@ -44,8 +44,9 @@ public interface IPurchases
 }
 
 /// <summary>
-/// How many items a purchase has.
+/// How many items a purchase has, and whether they add up to what was paid.
 /// </summary>
 /// <param name="PurchaseId">The purchase.</param>
 /// <param name="Items">How many items it has, at least one.</param>
-public sealed record ItemCount(PurchaseId PurchaseId, int Items);
+/// <param name="Difference">How much more they come to than was paid, less when it is below zero, or 0 when they add up.</param>
+public sealed record ItemCount(PurchaseId PurchaseId, int Items, decimal Difference);

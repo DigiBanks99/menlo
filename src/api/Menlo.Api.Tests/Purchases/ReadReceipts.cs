@@ -24,6 +24,29 @@ internal static class ReadReceipts
         };
     }
 
+    /// <summary>
+    /// A receipt of R247.95 with R282.95 of items: R20 off the coffee and R15 off the whole receipt. What was paid for the items
+    /// is proposed as R200 on one line and R62.95 on another.
+    /// </summary>
+    public static ReceiptReading Discounted(int year, Guid groceries, Guid household)
+    {
+        ReceiptLine[] lines =
+        [
+            new("PNP BRN ONION 1KG", Zar(24.99m)),
+            new("PNP GRND COFFEE 250G", Zar(89.99m), Zar(20m)),
+            new("PNP TOM PRSV 450G", Zar(105.02m)),
+            new("PNP SOFT 2PLY 18", Zar(62.95m))
+        ];
+        ItemPlacement on = new(new LineId(groceries), null);
+
+        return Reading(year, 247.95m) with
+        {
+            Lines = lines,
+            Discounts = [new("Loyalty discount", Zar(15m))],
+            Splits = ProposedSplit.Group(lines, [on, on, on, new(new LineId(household), null)])
+        };
+    }
+
     /// <summary>Adds a receipt that was read, ready to check.</summary>
     public static async Task<Guid> AddAsync(IServiceProvider services, int year, Guid member, ReceiptReading reading, byte[]? photo = null, string? view = null)
     {

@@ -122,7 +122,9 @@ public sealed record MonthPaymentDto(
 /// </summary>
 /// <param name="Id">The purchase's ID.</param>
 /// <param name="Items">How many items it has.</param>
-public sealed record PaymentPurchaseDto(Guid Id, int Items);
+/// <param name="Difference">How much more the items come to than was paid, in rands, less when it is below zero, or 0 when they
+/// add up.</param>
+public sealed record PaymentPurchaseDto(Guid Id, int Items, decimal Difference);
 
 /// <summary>
 /// What the payment form fills in.

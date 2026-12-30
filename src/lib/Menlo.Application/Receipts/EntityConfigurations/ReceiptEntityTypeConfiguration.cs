@@ -78,28 +78,31 @@ public sealed class ReceiptEntityTypeConfiguration : IEntityTypeConfiguration<Re
         List<LineDto> Lines,
         int? UnreadLines,
         bool? SawMoreThanOneTotal,
-        List<SplitDto>? Splits = null)
+        List<SplitDto>? Splits = null,
+        List<DiscountDto>? Discounts = null)
     {
         public static ReadingDto From(ReceiptReading reading) => new(
             MoneyDto.From(reading.Total),
             reading.Date,
             reading.Merchant,
             reading.IsRefund,
-            [.. reading.Lines.Select(line => new LineDto(line.Description, MoneyDto.From(line.Amount)))],
+            [.. reading.Lines.Select(LineDto.From)],
             reading.UnreadLines,
             reading.SawMoreThanOneTotal,
-            [.. reading.Splits.Select(SplitDto.From)]);
+            [.. reading.Splits.Select(SplitDto.From)],
+            [.. reading.Discounts.Select(DiscountDto.From)]);
 
         public ReceiptReading ToReading() => new(
             Total?.ToMoney(),
             Date,
             Merchant,
             IsRefund,
-            [.. (Lines ?? []).Select(line => new ReceiptLine(line.Description, line.Amount?.ToMoney()))],
+            [.. (Lines ?? []).Select(line => line.ToLine())],
             UnreadLines,
             SawMoreThanOneTotal)
         {
-            Splits = [.. (Splits ?? []).Select(split => split.ToSplit())]
+            Splits = [.. (Splits ?? []).Select(split => split.ToSplit())],
+            Discounts = [.. (Discounts ?? []).Select(discount => discount.ToDiscount())]
         };
     }
 
@@ -109,16 +112,29 @@ public sealed class ReceiptEntityTypeConfiguration : IEntityTypeConfiguration<Re
             split.LineId?.Value,
             split.CategoryId?.Value,
             MoneyDto.From(split.Amount)!,
-            [.. split.Items.Select(line => new LineDto(line.Description, MoneyDto.From(line.Amount)))]);
+            [.. split.Items.Select(LineDto.From)]);
 
         public ProposedSplit ToSplit() => new(
             LineId is { } line ? new LineId(line) : null,
             CategoryId is { } category ? new CategoryId(category) : null,
             Amount.ToMoney(),
-            [.. (Items ?? []).Select(item => new ReceiptLine(item.Description, item.Amount?.ToMoney()))]);
+            [.. (Items ?? []).Select(item => item.ToLine())]);
     }
 
-    private sealed record LineDto(string? Description, MoneyDto? Amount);
+    private sealed record LineDto(string? Description, MoneyDto? Amount, MoneyDto? Discount = null)
+    {
+        public static LineDto From(ReceiptLine line) =>
+            new(line.Description, MoneyDto.From(line.Amount), MoneyDto.From(line.Discount));
+
+        public ReceiptLine ToLine() => new(Description, Amount?.ToMoney(), Discount?.ToMoney());
+    }
+
+    private sealed record DiscountDto(string? Text, MoneyDto Amount)
+    {
+        public static DiscountDto From(ReceiptDiscount discount) => new(discount.Text, MoneyDto.From(discount.Amount)!);
+
+        public ReceiptDiscount ToDiscount() => new(Text, Amount.ToMoney());
+    }
 
     private sealed record MoneyDto(decimal Amount, string Currency)
     {

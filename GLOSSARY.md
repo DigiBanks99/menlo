@@ -272,11 +272,11 @@ One to three photos of a payment, such as a till slip, which the agent reads int
 _Avoid_: Slip, scan, draft payment
 
 **Purchase**:
-What was bought with one payment: the shop, the date, the total and the purchased items, as they were when the receipt was saved. It doesn't change when its payment does, and it goes when its payment goes. A payment without one has items that aren't known.
+What was bought with one payment: the shop, the date, the total, the discounts on the whole receipt and the purchased items, as they were when the receipt was saved. It adds up when the full prices less all discounts are the total. It doesn't change when its payment does, and it goes when its payment goes. A payment without one has items that aren't known.
 _Avoid_: Basket, order, saved receipt
 
 **Purchased item**:
-One line of a purchase, as the shop printed it: its text, the size found in the text, its price, and the budget line it landed on. What wasn't read stays empty. On a refund it was returned, and its price stays positive.
+One line of a purchase, as the shop printed it: its text, the size found in the text, its full price, its own discount, and the budget line it landed on. What wasn't read stays empty. On a refund it was returned, and its price stays positive.
 _Avoid_: Product, article, receipt line
 
 **Product**:
