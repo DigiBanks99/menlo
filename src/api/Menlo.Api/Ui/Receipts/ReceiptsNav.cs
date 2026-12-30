@@ -44,7 +44,7 @@ internal static class ReceiptsNav
             {
                 context.RequestServices.GetRequiredService<ILoggerFactory>()
                     .CreateLogger(typeof(ReceiptsNav).FullName!)
-                    .LogWarning(ex, "Counting the receipts and statements waiting to be checked failed. The navigation shows no count.");
+                    .CountingReceiptsFailed(ex);
             }
         }
 
@@ -66,4 +66,10 @@ internal static class ReceiptsNav
         builder.AddComponentParameter(1, nameof(ReceiptCount.Model), count);
         builder.CloseComponent();
     };
+}
+
+internal static partial class ReceiptsNavLog
+{
+    [LoggerMessage(LogLevel.Warning, "Counting the receipts and statements waiting to be checked failed. The navigation shows no count.")]
+    public static partial void CountingReceiptsFailed(this ILogger logger, Exception exception);
 }

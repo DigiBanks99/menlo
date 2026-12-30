@@ -70,7 +70,7 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "The model passes for {Year} failed; the follow suggestions stay.", year);
+            logger.ModelPassesFailed(ex, year);
             await QueueAsync(services, year, ModelPassFailure.Unavailable);
             return [];
         }
@@ -80,7 +80,7 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
     {
         if (!await services.GetRequiredService<IModelProbe>().IsAvailableAsync(cancellationToken))
         {
-            logger.LogInformation("The model is unavailable, so the analysis for {Year} was left for another run.", year);
+            logger.AnalysisLeftForAnotherRun(year);
             await QueueAsync(services, year, ModelPassFailure.Unavailable);
             return [];
         }
@@ -89,7 +89,7 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
             await services.GetRequiredService<YearProposalHandlers>().ProposeAsync(year, cancellationToken);
         if (proposed.IsFailure)
         {
-            logger.LogWarning("The analysis and proposals for {Year} gave nothing: {Error}", year, proposed.Error.Message);
+            logger.AnalysisGaveNothing(year, proposed.Error.Message);
             if (proposed.Error is ModelPassError failed)
             {
                 await QueueAsync(services, year, failed.Failure);
@@ -105,7 +105,7 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
             await services.GetRequiredService<BudgetProposalHandlers>().PublishAsync(year, proposed.Value, cancellationToken);
         if (published.IsFailure)
         {
-            logger.LogWarning("The suggestions for {Year} weren't published: {Error}", year, published.Error.Message);
+            logger.SuggestionsNotPublished(year, published.Error.Message);
             return [];
         }
 
@@ -124,12 +124,12 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
             if (problems.IsSuccess)
             {
                 queue.Queue(year, problems.Value, reason);
-                logger.LogInformation("{Count} problems for {Year} wait for the next run: {Reason}.", problems.Value.Count, year, reason);
+                logger.ProblemsWaitForNextRun(problems.Value.Count, year, reason);
             }
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "The problems for {Year} could not be queued.", year);
+            logger.ProblemsNotQueued(ex, year);
         }
     }
 }
@@ -212,12 +212,12 @@ public sealed class BudgetAgent(
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
-            logger.LogWarning("The agent's run for {Year} took longer than {Timeout} and was stopped.", state.Year, options.Value.RunTimeout);
+            logger.RunTimedOut(state.Year, options.Value.RunTimeout);
             outcome = AgentRunOutcome.TimedOut;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "The agent's run for {Year} failed.", state.Year);
+            logger.RunFailed(ex, state.Year);
             outcome = AgentRunOutcome.Failed;
         }
 
@@ -250,4 +250,31 @@ public sealed class BudgetAgent(
 
         public AgentRunDto ToDto() => new(Year, StartedAt, FinishedAt, Outcome, Summary.Created, Summary.Replaced);
     }
+}
+
+internal static partial class BudgetAgentLog
+{
+    [LoggerMessage(LogLevel.Warning, "The model passes for {Year} failed; the follow suggestions stay.")]
+    public static partial void ModelPassesFailed(this ILogger logger, Exception exception, int year);
+
+    [LoggerMessage(LogLevel.Information, "The model is unavailable, so the analysis for {Year} was left for another run.")]
+    public static partial void AnalysisLeftForAnotherRun(this ILogger logger, int year);
+
+    [LoggerMessage(LogLevel.Warning, "The analysis and proposals for {Year} gave nothing: {Error}")]
+    public static partial void AnalysisGaveNothing(this ILogger logger, int year, string error);
+
+    [LoggerMessage(LogLevel.Warning, "The suggestions for {Year} weren't published: {Error}")]
+    public static partial void SuggestionsNotPublished(this ILogger logger, int year, string error);
+
+    [LoggerMessage(LogLevel.Information, "{Count} problems for {Year} wait for the next run: {Reason}.")]
+    public static partial void ProblemsWaitForNextRun(this ILogger logger, int count, int year, ModelPassFailure reason);
+
+    [LoggerMessage(LogLevel.Warning, "The problems for {Year} could not be queued.")]
+    public static partial void ProblemsNotQueued(this ILogger logger, Exception exception, int year);
+
+    [LoggerMessage(LogLevel.Warning, "The agent's run for {Year} took longer than {Timeout} and was stopped.")]
+    public static partial void RunTimedOut(this ILogger logger, int year, TimeSpan timeout);
+
+    [LoggerMessage(LogLevel.Error, "The agent's run for {Year} failed.")]
+    public static partial void RunFailed(this ILogger logger, Exception exception, int year);
 }

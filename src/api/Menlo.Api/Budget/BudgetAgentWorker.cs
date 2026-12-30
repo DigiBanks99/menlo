@@ -54,7 +54,7 @@ public sealed class BudgetAgentWorker(
             DateTimeOffset now = time.GetUtcNow();
             if (now - due > settings.MissedAfter)
             {
-                logger.LogWarning("The agent's run due at {Due} was missed; it isn't made up for.", due);
+                logger.NightlyRunMissed(due);
                 continue;
             }
 
@@ -77,12 +77,24 @@ public sealed class BudgetAgentWorker(
             Result<AgentRunDto, BudgetError> started = await handlers.StartRunAsync(year, stoppingToken);
             if (started.IsFailure)
             {
-                logger.LogInformation("The agent has nothing to run: {Error}", started.Error);
+                logger.NothingToRun(started.Error);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "Starting the agent's nightly run failed.");
+            logger.NightlyRunNotStarted(ex);
         }
     }
+}
+
+internal static partial class BudgetAgentWorkerLog
+{
+    [LoggerMessage(LogLevel.Warning, "The agent's run due at {Due} was missed; it isn't made up for.")]
+    public static partial void NightlyRunMissed(this ILogger logger, DateTimeOffset due);
+
+    [LoggerMessage(LogLevel.Information, "The agent has nothing to run: {Error}")]
+    public static partial void NothingToRun(this ILogger logger, BudgetError error);
+
+    [LoggerMessage(LogLevel.Error, "Starting the agent's nightly run failed.")]
+    public static partial void NightlyRunNotStarted(this ILogger logger, Exception exception);
 }

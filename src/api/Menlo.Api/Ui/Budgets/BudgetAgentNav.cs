@@ -36,7 +36,7 @@ internal static class BudgetAgentNav
             {
                 context.RequestServices.GetRequiredService<ILoggerFactory>()
                     .CreateLogger(typeof(BudgetAgentNav).FullName!)
-                    .LogWarning(ex, "Counting the agent's open suggestions failed. The navigation shows no count.");
+                    .CountingSuggestionsFailed(ex);
             }
         }
 
@@ -66,4 +66,10 @@ internal static class BudgetAgentNav
             builder.CloseElement();
         }
     };
+}
+
+internal static partial class BudgetAgentNavLog
+{
+    [LoggerMessage(LogLevel.Warning, "Counting the agent's open suggestions failed. The navigation shows no count.")]
+    public static partial void CountingSuggestionsFailed(this ILogger logger, Exception exception);
 }

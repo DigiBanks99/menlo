@@ -35,20 +35,32 @@ public sealed class ModelProbe(IHttpClientFactory httpClients, IOptions<AiSettin
             using HttpResponseMessage response = await client.SendAsync(request, patience.Token);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("The model is unavailable: the model server answered HTTP {StatusCode}.", (int)response.StatusCode);
+                logger.ModelServerAnsweredError((int)response.StatusCode);
             }
 
             return response.IsSuccessStatusCode;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("The model is unavailable: the model server didn't answer within {Patience}.", Patience);
+            logger.ModelServerTimedOut(Patience);
             return false;
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "The model is unavailable: the model server couldn't be reached.");
+            logger.ModelServerUnreachable(ex);
             return false;
         }
     }
+}
+
+internal static partial class ModelProbeLog
+{
+    [LoggerMessage(LogLevel.Warning, "The model is unavailable: the model server answered HTTP {StatusCode}.")]
+    public static partial void ModelServerAnsweredError(this ILogger logger, int statusCode);
+
+    [LoggerMessage(LogLevel.Warning, "The model is unavailable: the model server didn't answer within {Patience}.")]
+    public static partial void ModelServerTimedOut(this ILogger logger, TimeSpan patience);
+
+    [LoggerMessage(LogLevel.Warning, "The model is unavailable: the model server couldn't be reached.")]
+    public static partial void ModelServerUnreachable(this ILogger logger, Exception exception);
 }
