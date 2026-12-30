@@ -9,7 +9,7 @@ namespace Menlo.Api.Statements;
 /// <summary>
 /// Opens a statement's PDF and takes the words off its pages, with their positions. The PDF stays in memory.
 /// </summary>
-public static class StatementPdf
+public static partial class StatementPdf
 {
     // A PDF starts with this, though a few bytes may come first
     private const int HeaderSearchLength = 1024;
@@ -22,14 +22,14 @@ public static class StatementPdf
     /// </summary>
     /// <param name="pdf">The file.</param>
     /// <param name="passwords">The passwords to try, in order.</param>
-    public static Result<IReadOnlyList<StatementPage>, StatementError> Read(byte[] pdf, IReadOnlyList<string> passwords)
+    /// <param name="logger">Where the errors of PdfPig go, in full.</param>
+    public static Result<IReadOnlyList<StatementPage>, StatementError> Read(byte[] pdf, IReadOnlyList<string> passwords, ILogger logger)
     {
         if (pdf.AsSpan(0, Math.Min(pdf.Length, HeaderSearchLength)).IndexOf("%PDF-"u8) < 0)
         {
             return new NotAPdfError();
         }
 
-        // Only PdfPig's work is inside: a mistake in how Menlo reads the words isn't a damaged file
         List<List<Word>> pages;
         try
         {
@@ -37,14 +37,14 @@ public static class StatementPdf
 
             pages = [.. document.GetPages().Select(page => page.GetWords().ToList())];
         }
-        catch (PdfDocumentEncryptedException)
+        catch (PdfDocumentEncryptedException exception)
         {
+            LogNotUnlocked(logger, exception);
             return passwords.Count == 0 ? new NoStatementPasswordError() : new WrongStatementPasswordError();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // A damaged PDF makes PdfPig throw many kinds of exception, and each means the same here.
-            // Not logged: the message could quote the file.
+            LogNotRead(logger, exception);
             return new NotAPdfError();
         }
 
@@ -89,4 +89,10 @@ public static class StatementPdf
     private static double Baseline(Word word) => word.Letters[0].StartBaseLine.Y;
 
     private static double FontSize(Word word) => Math.Max(word.Letters[0].PointSize, 1);
+
+    [LoggerMessage(LogLevel.Warning, "PdfPig couldn't unlock a statement.")]
+    private static partial void LogNotUnlocked(ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "PdfPig couldn't read a statement.")]
+    private static partial void LogNotRead(ILogger logger, Exception exception);
 }

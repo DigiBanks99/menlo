@@ -42,7 +42,7 @@ internal static class LlamaChatOptions
     private static ChatCompletionOptions WithThinkingDisabled(ChatCompletionOptions? options = null)
     {
         options ??= new ChatCompletionOptions();
-#pragma warning disable SCME0001 // Patch is experimental in OpenAI 2.15.0
+#pragma warning disable SCME0001
         options.Patch.Set("$.chat_template_kwargs.enable_thinking"u8, false);
 #pragma warning restore SCME0001
         return options;
