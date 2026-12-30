@@ -331,6 +331,22 @@ public sealed class BudgetHomeLoanPageTests(PostgresApiFixture fixture) : TestFi
     }
 
     [Test]
+    public async Task TheAdjustPanelOfALineTheLoanWorksOutOffersOnlyWhatCanChangeIt()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SaveAsync(setup.Form());
+        PlanDto plan = await setup.Client.PlanAsync(setup.Year);
+
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(
+            HttpMethod.Get, $"/budgets/{setup.Year}/lines/{Line(plan, "Interest").Id}/adjust")).DocumentAsync();
+
+        panel.Body!.TextContent.ShouldContain("The home loan works out its amount.");
+        panel.QuerySelectorAll("[data-testid^='adjust-action-']")
+            .Select(action => action.GetAttribute("data-testid")!["adjust-action-".Length..])
+            .ShouldBe(["one-month", "payers", "triggered-payers", "rental-share", "triggered-rental-share"]);
+    }
+
+    [Test]
     public async Task AYearWithoutABudgetIsNotFoundAndAYearThatIsOverSaysSo()
     {
         await using Setup setup = await SetupAsync();
