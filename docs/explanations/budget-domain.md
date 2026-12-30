@@ -452,6 +452,18 @@ At R 6 000 a month and 5% inflation, a line plans R 6 300 from January.
 - **Lines that Menlo works out can't follow**, because they follow something else: a percentage line, a payslip's net pay, a tax worked out [from the last known tax](#tax-from-the-last-known-tax), and the interest and capital of the [home loan](#the-home-loan). `Budget.FollowInflation` and year copy refuse one with `Budget.LineCannotFollowInflation`, and a line that is given a percentage, or that the home loan or a known tax starts to work out, stops following.
 - **The domain takes the figure as a number.** `BudgetHandlers` asks `IGlobalVariables` for it and gives it to `Budget.CopyToNextYear`, with the lines chosen on the checklist. The choice is saved on this year's lines and next year's in the same save.
 
+**When the figure changes.** From [Spec: Plan again when inflation is corrected](https://github.com/DigiBanks99/menlo/issues/1229). When the inflation that counts on 1 January of the current year or the next one is entered, corrected or removed, `InflationObserver` (`Menlo.Application/Budget`) gives that year's budget the new figure through `Budget.ApplyInflation(percent, currentMonth, yearBefore)`. It is an [observer of the global variables](../reference/global-variables.md#when-a-value-changes), so the figure and the budgets are saved together or not at all. It works with `Features:Budget` off too.
+
+| Point | Rule |
+| ----- | ---- |
+| The lines | Every amount that still has its rise, so the lines that followed at year copy, with or without a figure then. A line ticked later waits for the next January |
+| The new amount | From the amount before the rise, so two corrections give the same as one. Without a figure it is the amount before the rise |
+| The months | Only open months are planned again, then the lines that follow a raised line. A typed amount counts from its month and an override stays |
+| A figure from a later day in the year | Changes nothing in that year |
+| Next year's budget is made too | Its lines start again from this year's corrected December, or the corrected amount of an event line, with the triggers folded in at the copy applied again. Only a line raised in both years moves. What was typed or changed in this year since the copy isn't passed on |
+
+The message in Settings has a sentence for each budget that changed: "12 lines in the 2028 budget changed, R 340 less for the year." It counts the lines with at least one changed month, and the difference is expenses less income, with a payslip counted by its net pay. The Adjust panel shows a corrected rise from the first month that is planned at it.
+
 The copy page lists every line that can follow, by category and then by name, with what it plans now and what it goes up to (`Budget.PreviewInflation`), and "Now +6% every year" beside a line with its own yearly changes. An event line shows the total of its amounts. The amounts go by the triggers as the budget records them, and the page says that ticking a trigger can still change them. Without a figure it says so, with a link to Settings, and the lines can still be ticked.
 
 A line's Adjust panel has "Follows inflation", which turns following on and off (`GET` and `POST /budgets/{year}/lines/{lineId}/adjust/inflation`, for members who can change the budget). It is refused while a proposal is being worked on, since a proposal can't hold it. The panel also says when the line follows, and where each raised amount comes from, such as "January 2028: R 6 300.00, from R 6 000.00 and 5% inflation".

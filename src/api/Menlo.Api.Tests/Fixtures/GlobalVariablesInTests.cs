@@ -31,7 +31,7 @@ internal static class GlobalVariablesInTests
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         return (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>()
-            .AddAsync(InterestRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Value;
+            .AddAsync(InterestRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Id.Value;
     }
 
     /// <summary>Adds an inflation.</summary>
@@ -40,7 +40,7 @@ internal static class GlobalVariablesInTests
     {
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         return (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>()
-            .AddAsync(InflationRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Value;
+            .AddAsync(InflationRate.Create(percent).Value, countsFrom, CancellationToken.None)).Value.Id.Value;
     }
 
     /// <summary>Adds a salary increase.</summary>
@@ -50,7 +50,7 @@ internal static class GlobalVariablesInTests
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         SalaryIncrease salary = SalaryIncrease.Create(
             [.. increases.Select(increase => MonthlyIncrease.Create(new UserId(increase.Member), increase.Month, increase.Percent).Value)]).Value;
-        return (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>().AddAsync(salary, countsFrom, CancellationToken.None)).Value.Value;
+        return (await scope.ServiceProvider.GetRequiredService<IGlobalVariables>().AddAsync(salary, countsFrom, CancellationToken.None)).Value.Id.Value;
     }
 
     /// <summary>The salary increase on a date, or null when there is none.</summary>

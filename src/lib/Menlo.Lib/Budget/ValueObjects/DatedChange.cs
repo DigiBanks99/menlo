@@ -62,4 +62,21 @@ public sealed class DatedChange
         Rise = Rise is { } rise ? InflationRise.Of(amount, rise.Percent) : null;
         Amount = Rise?.Raised ?? amount;
     }
+
+    /// <summary>
+    /// Raises the amount again by another percentage, from the amount before the rise. An amount without a rise stays.
+    /// </summary>
+    /// <param name="percent">The inflation, or <see langword="null"/> when there is no figure.</param>
+    /// <returns>Whether the percentage is another one.</returns>
+    internal bool RaiseAgain(decimal? percent)
+    {
+        if (Rise is not { } rise || rise.Percent == percent)
+        {
+            return false;
+        }
+
+        Rise = InflationRise.Of(rise.From, percent);
+        Amount = Rise.Raised;
+        return true;
+    }
 }

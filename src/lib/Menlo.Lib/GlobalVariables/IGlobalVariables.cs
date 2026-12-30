@@ -7,7 +7,8 @@ namespace Menlo.Lib.GlobalVariables;
 
 /// <summary>
 /// The global variables, as every feature asks for them and changes them. What a value means for a budget, a payslip or a
-/// loan is decided by the feature that asks.
+/// loan is decided by the feature that asks. Every <see cref="IGlobalVariableObserver"/> is told of a change before it is
+/// saved, and what they change is saved with it.
 /// </summary>
 public interface IGlobalVariables
 {
@@ -27,9 +28,9 @@ public interface IGlobalVariables
     /// <param name="value">The value.</param>
     /// <param name="countsFrom">The date it counts from, which may be in the past or the future.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The new value's ID, or why it can't be added: the variable has a value from that date, or the value names someone who isn't a
-    /// member.</returns>
-    Task<Result<GlobalVariableValueId, GlobalVariableError>> AddAsync(
+    /// <returns>What was saved, or why nothing was: the variable has a value from that date, the value names someone who isn't a
+    /// member, or someone else changed a budget it changes.</returns>
+    Task<Result<GlobalVariableSaved, GlobalVariableError>> AddAsync(
         GlobalVariable value,
         DateOnly countsFrom,
         CancellationToken cancellationToken);
@@ -50,10 +51,10 @@ public interface IGlobalVariables
     /// <param name="countsFrom">The date it counts from.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>
-    /// Success, or why nothing was changed: the value doesn't exist, someone else has changed it since, the variable has
-    /// another value from that date, or the new value names someone who isn't a member.
+    /// What was saved, or why nothing was: the value doesn't exist, someone else has changed it or a budget it changes since,
+    /// the variable has another value from that date, or the new value names someone who isn't a member.
     /// </returns>
-    Task<UnitResult<GlobalVariableError>> CorrectAsync(
+    Task<Result<GlobalVariableSaved, GlobalVariableError>> CorrectAsync(
         GlobalVariableValueId id,
         uint version,
         GlobalVariable value,
@@ -66,6 +67,7 @@ public interface IGlobalVariables
     /// <param name="id">The value's ID.</param>
     /// <param name="version">The version to remove, from <see cref="HistoryAsync"/>.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>Success, or why nothing was removed: the value doesn't exist, or someone else has changed it since.</returns>
-    Task<UnitResult<GlobalVariableError>> RemoveAsync(GlobalVariableValueId id, uint version, CancellationToken cancellationToken);
+    /// <returns>What was removed, or why nothing was: the value doesn't exist, or someone else has changed it or a budget it
+    /// changes since.</returns>
+    Task<Result<GlobalVariableSaved, GlobalVariableError>> RemoveAsync(GlobalVariableValueId id, uint version, CancellationToken cancellationToken);
 }

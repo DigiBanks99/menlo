@@ -71,7 +71,44 @@ public sealed class InflationBrowserTests(PostgresApiFixture fixture, BrowserFix
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
     }
 
-    private static async Task GroceriesAsync(IServiceProvider services, int year)
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task ACorrectedFigureSaysWhatChangedAndTheGridHasTheNewAmounts(ColorScheme scheme)
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(
+                new Dictionary<string, string?> { ["Features:Budget"] = "true" },
+                new DateTimeOffset(year, 1, 15, 10, 0, 0, TimeSpan.Zero)),
+            new ViewportSize { Width = 390, Height = 820 },
+            scheme);
+        await GlobalVariablesInTests.ClearAsync(app.Services);
+        await GlobalVariablesInTests.AddInflationAsync(app.Services, 5m, new DateOnly(year + 1, 1, 1));
+        Guid groceries = await GroceriesAsync(app.Services, year);
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BudgetHandlers>().CopyToNextYearAsync(year, new CopyBudgetRequest(null, InflationLines: [groceries]), Cancellation))
+                .IsSuccess.ShouldBeTrue();
+        }
+
+        IPage page = app.Page;
+        await page.GotoAsync("/settings/global-variables?history=inflation-rate");
+        await page.GetByTestId("history-edit").ClickAsync();
+        await page.GetByTestId("global-variable-percent").FillAsync("4,5");
+        await page.GetByTestId("global-variable-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+        await Expect(page.GetByTestId("mnl-toast").Last).ToHaveTextAsync(new Regex(
+            $@"^Inflation rate corrected: 4\.50% from 1 January {year + 1}\. 1 line in the {year + 1} budget changed, R\s360 less for the year\.\s*$"));
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+
+        await page.GotoAsync($"/budgets?year={year + 1}&open=all");
+        await Expect(page.GetByTestId("budget-frame")).ToContainTextAsync(new Regex(@"R\s6\s270\.00"));
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    private static async Task<Guid> GroceriesAsync(IServiceProvider services, int year)
     {
         User member = await UserApiTestData.ProvisionUserAsync(
             services,
@@ -88,6 +125,7 @@ public sealed class InflationBrowserTests(PostgresApiFixture fixture, BrowserFix
             Cancellation)).Value;
         (await scope.ServiceProvider.GetRequiredService<BudgetPlanHandlers>()
             .CommitAsync(year, new CommitRequest(1, [new LineAmountDto(groceries.Id, 6000m)]), Cancellation)).IsSuccess.ShouldBeTrue();
+        return groceries.Id;
     }
 
     private static async Task<(IReadOnlyList<decimal> Months, Guid Category)> LineAsync(IServiceProvider services, int year)

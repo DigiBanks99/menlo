@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.Application.Auth;
+using Menlo.Application.Budget;
 using Menlo.Application.GlobalVariables.EntityConfigurations;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Common.ValueObjects;
@@ -19,7 +20,12 @@ namespace Menlo.Application.GlobalVariables;
 /// <param name="context">Where the values are.</param>
 /// <param name="users">The members, whom a value can name.</param>
 /// <param name="time">The clock, which says what day it is.</param>
-internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserContext users, TimeProvider time) : IGlobalVariables
+/// <param name="observers">The features that work something out from a variable.</param>
+internal sealed class GlobalVariableStore(
+    IGlobalVariableContext context,
+    IUserContext users,
+    TimeProvider time,
+    IEnumerable<IGlobalVariableObserver> observers) : IGlobalVariables
 {
     /// <inheritdoc />
     public async Task<Dated<T>?> GetAsync<T>(DateOnly? on, CancellationToken cancellationToken)
@@ -38,7 +44,7 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserC
     }
 
     /// <inheritdoc />
-    public async Task<Result<GlobalVariableValueId, GlobalVariableError>> AddAsync(
+    public async Task<Result<GlobalVariableSaved, GlobalVariableError>> AddAsync(
         GlobalVariable value,
         DateOnly countsFrom,
         CancellationToken cancellationToken)
@@ -57,8 +63,7 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserC
         GlobalVariableValue added = GlobalVariableValue.Create(value, countsFrom);
         context.GlobalVariableValues.Add(added);
 
-        UnitResult<GlobalVariableError> saved = await SaveAsync(added, cancellationToken);
-        return saved.IsSuccess ? added.Id : saved.Error;
+        return await SaveAsync(added, new Dated<GlobalVariable>(value, countsFrom), cancellationToken);
     }
 
     /// <inheritdoc />
@@ -88,7 +93,7 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserC
     }
 
     /// <inheritdoc />
-    public async Task<UnitResult<GlobalVariableError>> CorrectAsync(
+    public async Task<Result<GlobalVariableSaved, GlobalVariableError>> CorrectAsync(
         GlobalVariableValueId id,
         uint version,
         GlobalVariable value,
@@ -113,11 +118,11 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserC
         }
 
         found.Value.Correct(value, countsFrom);
-        return await SaveAsync(found.Value, cancellationToken);
+        return await SaveAsync(found.Value, new Dated<GlobalVariable>(value, countsFrom), cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<UnitResult<GlobalVariableError>> RemoveAsync(GlobalVariableValueId id, uint version, CancellationToken cancellationToken)
+    public async Task<Result<GlobalVariableSaved, GlobalVariableError>> RemoveAsync(GlobalVariableValueId id, uint version, CancellationToken cancellationToken)
     {
         Result<GlobalVariableValue, GlobalVariableError> found = await FindAsync(id, version, cancellationToken);
         if (found.IsFailure)
@@ -126,7 +131,7 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserC
         }
 
         context.GlobalVariableValues.Remove(found.Value);
-        return await SaveAsync(found.Value, cancellationToken);
+        return await SaveAsync(found.Value, after: null, cancellationToken);
     }
 
     // The value to change, when it is still as it was when the person read it
@@ -165,27 +170,63 @@ internal sealed class GlobalVariableStore(IGlobalVariableContext context, IUserC
         return unknown.Length == 0 ? null : new UnknownMemberError(unknown[0]);
     }
 
-    // Someone else can still save between the checks and the save. The database then refuses it, and the entity is let go so
-    // that it isn't saved with something else.
-    private async Task<UnitResult<GlobalVariableError>> SaveAsync(GlobalVariableValue value, CancellationToken cancellationToken)
+    // Tells the features what the value is about to be, or null when it goes, and saves what they change with it. Someone else
+    // can still save between the checks and the save. The database then refuses everything, and everything is let go so that
+    // it isn't saved with something else
+    private async Task<Result<GlobalVariableSaved, GlobalVariableError>> SaveAsync(
+        GlobalVariableValue value,
+        Dated<GlobalVariable>? after,
+        CancellationToken cancellationToken)
     {
+        IReadOnlyList<string> messages = await TellAsync(value, after, cancellationToken);
         try
         {
             await context.SaveChangesAsync(cancellationToken);
-            return UnitResult.Success<GlobalVariableError>();
+            return new GlobalVariableSaved(value.Id, messages);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException exception) when (exception.Entries.Any(entry => entry.Entity is GlobalVariableValue))
         {
-            context.GlobalVariableValues.Entry(value).State = EntityState.Detached;
+            LetGo();
             return await context.GlobalVariableValues.AnyAsync(v => v.Id == value.Id, cancellationToken)
                 ? new ValueChangedError()
                 : new ValueNotFoundError(value.Id);
         }
         catch (DbUpdateException exception) when (IsTheDateTaken(exception))
         {
-            context.GlobalVariableValues.Entry(value).State = EntityState.Detached;
+            LetGo();
             return new DateTakenError(value.Kind, value.CountsFrom);
         }
+        catch (DbUpdateException exception) when (BudgetConflicts.IsConflict(exception))
+        {
+            LetGo();
+            return new PlanChangedError();
+        }
+
+        void LetGo() => context.GlobalVariableValues.Entry(value).Context.ChangeTracker.Clear();
+    }
+
+    private async Task<IReadOnlyList<string>> TellAsync(GlobalVariableValue value, Dated<GlobalVariable>? after, CancellationToken cancellationToken)
+    {
+        GlobalVariableKind kind = value.Kind;
+        List<GlobalVariableValue> saved = await context.GlobalVariableValues
+            .AsNoTracking()
+            .Where(v => v.Kind == kind)
+            .ToListAsync(cancellationToken);
+        IEnumerable<Dated<GlobalVariable>> others = saved.Where(v => v.Id != value.Id).Select(AsDated);
+        GlobalVariableChange change = new(
+            kind,
+            [.. saved.Select(AsDated)],
+            after is null ? [.. others] : [.. others, after]);
+
+        List<string> messages = [];
+        foreach (IGlobalVariableObserver observer in observers)
+        {
+            messages.AddRange(await observer.BeforeSavingAsync(change, cancellationToken));
+        }
+
+        return messages;
+
+        static Dated<GlobalVariable> AsDated(GlobalVariableValue v) => new(v.Value, v.CountsFrom);
     }
 
     private static bool IsTheDateTaken(DbUpdateException exception) =>
