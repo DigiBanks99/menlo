@@ -1,0 +1,24 @@
+@inherits MnlComponent
+@*
+    One toast. MnlToastRegion shows most of them. Render one yourself only when it needs an Action, such as Undo: send it
+    along with the fragment, inside an element with hx-swap-oob="@MnlToastRegion.Append".
+    menlo.js removes it after a while, but not while focus is in it. Give the action's control
+    data-mnl-toast-dismiss to remove the toast once it is used.
+*@
+<div @attributes="Attributes" class="@RootClass("mnl-toast")" role="status" data-mnl-toast data-tone="@Css.Token(Toast.Tone)" data-testid="mnl-toast">
+    <span class="mnl-toast__message">@Toast.Message</span>
+    @Action
+    <button type="button" class="mnl-toast__dismiss" data-mnl-toast-dismiss aria-label="Dismiss">
+        <MnlIcon Name="MnlIconName.X" Size="MnlSize.Sm" />
+    </button>
+</div>
+
+@code {
+    /// <summary>What it says.</summary>
+    [Parameter, EditorRequired]
+    public MnlToastMessage Toast { get; set; } = default!;
+
+    /// <summary>A control to act on what it says. It must also be possible elsewhere, because the toast goes away.</summary>
+    [Parameter]
+    public RenderFragment? Action { get; set; }
+}

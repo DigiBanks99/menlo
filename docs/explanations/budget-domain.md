@@ -634,6 +634,17 @@ These are also looked for. The last two complete years are this year and the one
 - **Known causes.** The sentences name a yearly change of the line, or a realized trigger that raised it.
 - **Inflation** comes from `IInflationRates`, for the last day of the year's last covered month: the [inflation rate](../reference/global-variables.md) that counts then. With none, nothing is above inflation.
 
+### Putting a story away
+
+From [Spec: Put an insight away](https://github.com/DigiBanks99/menlo/issues/1200). A member can put a story away for the whole household, except one that goes well. Everyone who can see the page may, because it changes no plan and can be undone.
+
+- `PutAwayInsight` keeps the story's year and key, its effect at that moment, and who did it and when. `PutAwayInsights` (`Menlo.Application`) saves it, one for a year and key. Putting away a story that is away already changes nothing.
+- **It stays away** while its effect is at most 20% larger than it was then. After that it shows again by itself, which is worked out when the page is read. Putting it away again keeps the new effect.
+- **It counts for its own year.** The same story of another year shows.
+- **Bringing it back** deletes the row.
+
+A story links to the newest open suggestion of the agent's for any of its lines, in the current year's budget. `LineSuggestionsQuery` reads them each time the page is read. A story of an earlier year finds its line in the current budget by following both back to the year the line was added in. Putting a story away leaves the suggestion as it is.
+
 ### What needs the household
 
 From [Spec: Budget tasks on Home](https://github.com/DigiBanks99/menlo/issues/1177). `BudgetAttention.Of(budget, actuals, currentMonth)` (`Menlo.Lib.Home`) finds what in this year's budget the household should look at. Only the stored plan is read, and nothing is stored.

@@ -102,12 +102,13 @@
     </GalleryExample>
 
     <GalleryExample Id="story-panel" Title="Story panel" OnBackground="true"
-                    Description="What there is to say about something, in tabs: one story at a time with the rest beside it, all of a tab in a list, or nothing in the tab. The page sorts the stories and writes every text."
+                    Description="What there is to say about something, in tabs: one story at a time with the rest beside it, all of a tab in a list with what was put away at its end, or nothing in the tab. The page sorts the stories and writes every text."
                     Code="@StoryPanelCode">
         <MnlStack Gap="MnlGap.Lg">
-            @foreach ((string id, int tab, IReadOnlyList<MnlStory> stories, bool all) in StoryPanels)
+            @foreach ((string id, int tab, IReadOnlyList<MnlStory> stories, IReadOnlyList<MnlStory> away, bool all) in StoryPanels)
             {
                 <MnlStoryPanel Id="@id" Label="What stands out" Tabs="@StoryTabs" Open="@StoryTabs[tab]" Stories="@stories" ShowAll="@all"
+                               Buttons="@(tab == 0 ? GotIt : null)" PutAway="@away" PutAwayButtons="BringBack"
                                StoryHref="@(_ => "#story-panel")" AllHref="#story-panel" data-testid="@id" />
             }
         </MnlStack>
@@ -368,8 +369,17 @@
         <MnlStoryPanel Id="stories" Label="What stands out" Tabs="@tabs" Open="@open" Stories="@stories"
                        Current="@position" ShowAll="@all"
                        StoryHref="@(n => $"/insights?item={n}")" AllHref="/insights?all=true"
-                       LinkAttributes="@(url => Region.GoTo(url))" />
+                       LinkAttributes="@(url => Region.GoTo(url))" PutAway="@away" FocusTitle="@changed">
+            <Buttons Context="story"><MnlButton Size="MnlSize.Sm" hx-post="@PutAwayUrl(story.Key)">Got it</MnlButton></Buttons>
+            <PutAwayButtons Context="story"><MnlButton Size="MnlSize.Sm" hx-post="@BringBackUrl(story.Key)">Bring back</MnlButton></PutAwayButtons>
+        </MnlStoryPanel>
         """;
+
+    private static readonly RenderFragment<MnlStory> GotIt = story =>
+        @<MnlButton Size="MnlSize.Sm" Icon="MnlIconName.Check" aria-label="@($"Got it: {story.Title}")">Got it</MnlButton>;
+
+    private static readonly RenderFragment<MnlStory> BringBack = story =>
+        @<MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" aria-label="@($"Bring back: {story.Title}")">Bring back</MnlButton>;
 
     private static readonly IReadOnlyList<MnlStoryTab> StoryTabs =
     [
@@ -378,7 +388,7 @@
         new("well", "Going well", 3, MnlIconName.Check, MnlTone.Success, "#story-panel")
     ];
 
-    private static readonly IReadOnlyList<(string, int, IReadOnlyList<MnlStory>, bool)> StoryPanels =
+    private static readonly IReadOnlyList<(string, int, IReadOnlyList<MnlStory>, IReadOnlyList<MnlStory>, bool)> StoryPanels =
     [
         ("stories-open", 0,
         [
@@ -388,17 +398,26 @@
                 Parts = [new("Inflation", "R 300 a month", 75), new("The rest", "R 400 a month", 100)],
                 Meaning = "Most of the rise is in Sam's payments.",
                 Others = ["Take-aways keep going up. They went from R 600 a month in January to R 850 in September."],
-                Options = [new("Going back to last year's level, at today's prices", "saves about R 4 800 a year"), new("Planning for it next year", string.Empty)]
+                Options = [new("Going back to last year's level, at today's prices", "saves about R 4 800 a year"), new("Planning for it next year", string.Empty)],
+                Link = new("There is a suggestion for this line", "#story-panel")
             },
             new(MnlIconName.Zap, "School fees went up and stayed up", "They went from R 4 000 to R 5 000 in March.")
-        ], false),
+        ], [], false),
         ("stories-all", 2,
         [
             new(MnlIconName.CircleCheck, "Fuel is better than plan", "You spent R 2 100 less than planned so far.") { Effect = new("so far this year", MoneyFormat.WholeRand(2_100m)) },
             new(MnlIconName.CircleCheck, "Home loan is on plan", "You paid what you planned in all 9 months."),
             new(MnlIconName.CircleCheck, "Water is on plan", "You spent what you planned so far.")
+        ], [], true),
+        ("stories-away", 0,
+        [
+            new(MnlIconName.TrendingUp, "Groceries keep going up", "They went from R 7 200 a month in January to R 7 900 in September."),
+            new(MnlIconName.Zap, "School fees went up and stayed up", "They went from R 4 000 to R 5 000 in March.")
+        ],
+        [
+            new(MnlIconName.TriangleAlert, "Medical costs keep surprising you", "Put away by Sam on 3 October 2028.")
         ], true),
-        ("stories-none", 1, [], false)
+        ("stories-none", 1, [], [], false)
     ];
 
     private const string PanelCode = """
@@ -422,6 +441,11 @@
 
         // Before a redirect:
         Flash.Set(context, "Budget 2027 created.");
+
+        @* With something to do, next to the fragment the endpoint returns *@
+        <div hx-swap-oob="@MnlToastRegion.Append">
+            <MnlToast Toast="@toast"><Action><MnlButton data-mnl-toast-dismiss="" hx-post="@undo">Undo</MnlButton></Action></MnlToast>
+        </div>
         """;
 
     private const string EmptyCode = """

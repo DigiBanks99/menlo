@@ -70,9 +70,18 @@ Each kind is one small function in `HomeTasks.cs` that turns what a handler read
 | `item` | The position of the open story, from 1 |
 | `all` | `true` lists every story of the tab |
 
+**Got it** on a story of the first two tabs puts it away for the household, and the next one opens. The toast has an Undo button. See all ends with what was put away and by whom, each with **Bring back**. After any of these the panel's title has focus, so that a second Enter doesn't put away a story nobody read. A story about a line with an open suggestion links to it on the budget page.
+
+| Address | Does |
+| --- | --- |
+| `POST /insights/{year}/put-away` with `key` | Puts the story away |
+| `POST /insights/{year}/bring-back` with `key` | Brings it back |
+
+Both take the `tab`, `item` and `all` of the page and answer with `#insights-stories`, or redirect to the page without htmx. Sending either twice changes nothing more. A key that isn't one of the year's stories changes nothing, and a toast says that it has changed.
+
 The links in the panel swap only `#insights-stories` and replace the address. Choosing another year starts at its first tab again.
 
-With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. `InsightFinder` finds the stories and writes their sentences, and `InsightsStories` puts them in the panel. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
+With no covered month it shows a message and a link to the statements. `HouseholdHistoryQuery` reads every year once per request, and `YearVerdict` works out each year. `InsightFinder` finds the stories and writes their sentences, `InsightsReader` reads what was put away and the open suggestions, and `InsightsStories` puts them in the panel. See [The year's verdict](../explanations/budget-domain.md#the-years-verdict) and [What stands out in a year](../explanations/budget-domain.md#what-stands-out-in-a-year) for the rules.
 
 ## Settings
 

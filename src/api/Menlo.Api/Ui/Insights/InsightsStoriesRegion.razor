@@ -1,0 +1,58 @@
+@using Menlo.Api.Ui.Settings
+@* What stands out in the year, and what was put away. Putting a story away or bringing it back answers with this alone. *@
+<div id="@InsightsRegion.StoriesId" class="insights-stories">
+    <MnlStoryPanel Id="insights-panel"
+                   Label="What stands out"
+                   Tabs="Model.Tabs"
+                   Open="Model.Open"
+                   Stories="Model.Shown"
+                   Current="Model.Query.Item"
+                   ShowAll="Model.Query.All"
+                   StoryHref="@(position => (Model.Query with { Item = position, All = false }).Url())"
+                   AllHref="@((Model.Query with { Item = 1, All = true }).Url())"
+                   LinkAttributes="InsightsRegion.GoTo"
+                   Buttons="@(Model.CanPutAway ? GotIt : null)"
+                   PutAway="Model.PutAway"
+                   PutAwayButtons="BringBack"
+                   FocusTitle="Model.FocusTitle"
+                   EmptyTitle="@Model.EmptyTitle"
+                   EmptyMessage="@Model.EmptyMessage"
+                   data-testid="insights-panel" />
+    @if (Model.Inflation is not null)
+    {
+        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="insights-inflation">
+            @Model.Inflation
+            @if (Model.NeedsInflation)
+            {
+                <a href="@SettingsSections.GlobalVariables">Add it in Settings</a>
+            }
+        </MnlText>
+    }
+</div>
+@if (Model.Undo is { } undo)
+{
+    <div hx-swap-oob="@MnlToastRegion.Append">
+        <MnlToast Toast="@(new MnlToastMessage(InsightsUndo.PutAway, MnlTone.Success))">
+            <Action>
+                <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" data-mnl-toast-dismiss="" data-testid="insights-undo" @attributes="undo.Attributes">Undo</MnlButton>
+            </Action>
+        </MnlToast>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public InsightsStories Model { get; set; } = null!;
+
+    private RenderFragment<MnlStory> GotIt => story =>
+        @<form method="post" action="@Model.Query.PutAwayUrl()" @attributes="InsightsRegion.Send(Model.Query.PutAwayUrl())">
+            <input type="hidden" name="key" value="@story.Key" />
+            <MnlButton Type="MnlButtonType.Submit" Size="MnlSize.Sm" Variant="@(Model.Query.All ? MnlButtonVariant.Secondary : MnlButtonVariant.Primary)" Icon="MnlIconName.Check" aria-label="@($"Got it: {story.Title}")" data-testid="insights-got-it">Got it</MnlButton>
+        </form>;
+
+    private RenderFragment<MnlStory> BringBack => story =>
+        @<form method="post" action="@Model.Query.BringBackUrl()" @attributes="InsightsRegion.Send(Model.Query.BringBackUrl())">
+            <input type="hidden" name="key" value="@story.Key" />
+            <MnlButton Type="MnlButtonType.Submit" Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" aria-label="@($"Bring back: {story.Title}")" data-testid="insights-bring-back">Bring back</MnlButton>
+        </form>;
+}

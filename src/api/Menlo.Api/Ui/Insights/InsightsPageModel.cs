@@ -34,31 +34,29 @@ public sealed record InsightsPageModel(InsightsYearModel? Year, InsightsYears? Y
     /// Insights for a year.
     /// </summary>
     /// <param name="history">The household's history.</param>
-    /// <param name="chosen">The year to show, from <see cref="YearOf"/>.</param>
-    /// <param name="inflation">The inflation that counts for it, or <see langword="null"/> when none is known.</param>
+    /// <param name="stories">What stands out in the year to show, or <see langword="null"/> while no month is covered.</param>
     /// <param name="members">The members, who name the accounts a month waits for.</param>
     /// <param name="query">The page's state.</param>
     /// <param name="picked">Whether the year was just chosen in the picker.</param>
     public static InsightsPageModel Of(
         HouseholdHistory history,
-        HistoryYear? chosen,
-        Inflation? inflation,
+        YearStories? stories,
         IReadOnlyList<MemberDto> members,
         InsightsQuery query,
         bool picked)
     {
-        if (chosen is null)
+        if (stories is null)
         {
             return new InsightsPageModel(null, null, null);
         }
 
         List<YearVerdict> verdicts = [.. history.CoveredYears.Select(year => YearVerdict.Of(history, year))];
-        YearVerdict verdict = verdicts.Single(verdict => verdict.Year == chosen.Year);
+        YearVerdict verdict = verdicts.Single(verdict => verdict.Year == stories.Year.Year);
 
         return new InsightsPageModel(
-            InsightsYearModel.Of(verdict, [.. history.Waiting(chosen).SelectMany(waiting => InsightsPresentation.Waiting(waiting, members))]),
-            InsightsYears.Of(verdicts, chosen.Year, picked),
-            InsightsStories.Of(InsightFinder.Find(history, inflation, chosen.Year), inflation, verdict.IsOver, query with { Year = chosen.Year }));
+            InsightsYearModel.Of(verdict, [.. history.Waiting(stories.Year).SelectMany(waiting => InsightsPresentation.Waiting(waiting, members))]),
+            InsightsYears.Of(verdicts, stories.Year.Year, picked),
+            InsightsStories.Of(history, stories, query));
     }
 }
 

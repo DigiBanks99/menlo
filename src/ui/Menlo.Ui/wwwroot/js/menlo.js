@@ -113,9 +113,15 @@
 
   // ---- toasts --------------------------------------------------------------------------------
 
+  // A toast with focus in it stays, so that someone on a keyboard can use what is in it
   function scheduleDismiss(toast) {
+    toast.setAttribute('data-mnl-toast', 'scheduled');
     window.setTimeout(function () {
-      toast.remove();
+      if (toast.matches(':focus-within')) {
+        scheduleDismiss(toast);
+      } else {
+        toast.remove();
+      }
     }, TOAST_DURATION_MS);
   }
 
@@ -152,7 +158,7 @@
   });
 
   function dismissRenderedToasts(root) {
-    root.querySelectorAll('#mnl-toast-region > [data-mnl-toast]').forEach(scheduleDismiss);
+    root.querySelectorAll('#mnl-toast-region > [data-mnl-toast=""]').forEach(scheduleDismiss);
   }
 
   // ---- repeated form rows ----------------------------------------------------------------------
@@ -249,6 +255,11 @@
   } else {
     start();
   }
+
+  // A response can bring a toast of its own, next to what it swaps
+  document.addEventListener('htmx:oobAfterSwap', function () {
+    dismissRenderedToasts(document);
+  });
 
   // A boosted navigation replaces the body, including any toasts the server rendered into it
   document.addEventListener('htmx:afterSwap', function (event) {

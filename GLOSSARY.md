@@ -252,7 +252,7 @@ _Avoid_: Bank import, transaction file
 A month that the finished statements of every account the household has imported include whole. Only then does a planned line with nothing recorded count as planned, but not found.
 
 **Story**:
-One thing Insights tells the household about a year in simple sentences, such as a cost that rose faster than inflation or a line that is on plan. It has an effect in rand, and is worth thinking about, something to keep an eye on, or going well. What is found about one category is one story.
+One thing Insights tells the household about a year in simple sentences, such as a cost that rose faster than inflation or a line that is on plan. It has an effect in rand, and is worth thinking about, something to keep an eye on, or going well. What is found about one category is one story. A member can put a story away for everyone, until its effect is more than a fifth larger.
 _Avoid_: Alert, notification, advice
 
 **Statement row**:

@@ -95,6 +95,58 @@ public sealed class InsightsBrowserTests(InsightsFixture insights, BrowserFixtur
     [Test]
     [Arguments(390)]
     [Arguments(1_280)]
+    public async Task AStoryIsPutAwayUndoneAndBroughtBack(int width)
+    {
+        await using AppSession app = await browser.StartAsync(
+            insights.CreateFactoryOn(await insights.CopyAsync()), new ViewportSize { Width = width, Height = 844 });
+        IPage page = app.Page;
+        await page.GotoAsync("/insights");
+        ILocator story = page.Locator("[data-testid='mnl-story-panel-open'] h3");
+        ILocator count = page.Locator("#insights-panel-tab-thinking .mnl-story-panel__tab-count");
+        await Expect(story).ToHaveTextAsync("Groceries rose faster than inflation");
+
+        await PressAsync(page.GetByTestId("insights-got-it"));
+        await ItShouldBeAway();
+        await page.UrlMatchesAsync("/insights\\?year=2028&tab=thinking$");
+
+        await PressAsync(page.GetByTestId("insights-undo"));
+        await Expect(story).ToHaveTextAsync("Groceries rose faster than inflation");
+        await Expect(count).ToHaveTextAsync("8");
+        await Expect(page.GetByTestId("mnl-story-panel-title")).ToBeFocusedAsync();
+        await Expect(page.GetByTestId("mnl-toast")).ToHaveCountAsync(0);
+
+        await PressAsync(page.GetByTestId("insights-got-it"));
+        await ItShouldBeAway();
+        await PressAsync(page.GetByTestId("mnl-story-panel-switch"));
+        await Expect(page.GetByTestId("mnl-story-panel-row")).ToHaveCountAsync(7);
+        (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).ShouldBe(width);
+
+        await PressAsync(page.GetByTestId("insights-bring-back"));
+        await Expect(page.GetByTestId("mnl-story-panel-row")).ToHaveCountAsync(8);
+        await Expect(page.GetByTestId("mnl-story-panel-away")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("mnl-story-panel-title")).ToBeFocusedAsync();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldBeAway()
+        {
+            await Expect(story).ToHaveTextAsync("Member B's income is below plan");
+            await Expect(count).ToHaveTextAsync("7");
+            await Expect(page.GetByTestId("mnl-story-panel-title")).ToBeFocusedAsync();
+            await Expect(page.GetByTestId("mnl-toast")).ToContainTextAsync("Put away for everyone.");
+        }
+
+        async Task PressAsync(ILocator control)
+        {
+            await control.FocusAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await app.HtmxIdleAsync();
+        }
+    }
+
+    [Test]
+    [Arguments(390)]
+    [Arguments(1_280)]
     public async Task EveryPartOfAJoinedStoryIsShown(int width)
     {
         await using AppSession app = await browser.StartAsync(insights.CreateFactory(), new ViewportSize { Width = width, Height = 844 });

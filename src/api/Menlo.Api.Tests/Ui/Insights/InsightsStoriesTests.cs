@@ -1,5 +1,7 @@
 using Menlo.Api.Ui.Insights;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Insights;
+using Menlo.Lib.Statements;
 using Microsoft.AspNetCore.Http;
 
 namespace Menlo.Api.Tests.Ui.Insights;
@@ -9,8 +11,6 @@ namespace Menlo.Api.Tests.Ui.Insights;
 /// </summary>
 public sealed class InsightsStoriesTests
 {
-    private static readonly InsightsQuery In2028 = new(2028);
-
     [Test]
     [Arguments("", "/insights")]
     [Arguments("?year=2028&tab=thinking&item=2", "/insights?year=2028&tab=thinking&item=2")]
@@ -27,12 +27,12 @@ public sealed class InsightsStoriesTests
 
     [Test]
     public void InflationOfTheYearItselfNeedsNoWords() =>
-        InsightsStories.Of([], new Inflation(4.5m, new DateOnly(2028, 1, 1)), isOver: false, In2028).Inflation.ShouldBeNull();
+        Stories(new Inflation(4.5m, new DateOnly(2028, 1, 1))).Inflation.ShouldBeNull();
 
     [Test]
     public void InflationOfAnEarlierYearIsNamed()
     {
-        InsightsStories stories = InsightsStories.Of([], new Inflation(4.5m, new DateOnly(2027, 1, 1)), isOver: false, In2028);
+        InsightsStories stories = Stories(new Inflation(4.5m, new DateOnly(2027, 1, 1)));
 
         stories.Inflation.ShouldBe("Compared with inflation of 2027.");
         stories.NeedsInflation.ShouldBeFalse();
@@ -41,7 +41,7 @@ public sealed class InsightsStoriesTests
     [Test]
     public void WithoutInflationItSaysThatItNeedsOne()
     {
-        InsightsStories stories = InsightsStories.Of([], inflation: null, isOver: false, In2028);
+        InsightsStories stories = Stories(inflation: null);
 
         stories.Inflation.ShouldBe("Costs aren't compared with inflation, because Menlo doesn't have a figure for it.");
         stories.NeedsInflation.ShouldBeTrue();
@@ -50,10 +50,17 @@ public sealed class InsightsStoriesTests
     [Test]
     public void WithNothingInAnyTabTheFirstOneSaysWhatInsightsNeeds()
     {
-        InsightsStories stories = InsightsStories.Of([], inflation: null, isOver: false, In2028);
+        InsightsStories stories = Stories(inflation: null);
 
         stories.Open.Name.ShouldBe("Worth thinking about");
         stories.EmptyTitle.ShouldBe("Nothing stands out yet");
         stories.EmptyMessage.ShouldBe("Insights says what goes well after 3 covered months. To see which prices rise, it needs the same months of two years.");
+    }
+
+    private static InsightsStories Stories(Inflation? inflation)
+    {
+        HistoryYear year = new(2028, [], [], MemberActuals.From([]));
+        HouseholdHistory history = new(new DateOnly(2028, 10, 1), [year], new StatementCoverage([]));
+        return InsightsStories.Of(history, new YearStories(year, [], [], [], inflation), new InsightsQuery(2028));
     }
 }

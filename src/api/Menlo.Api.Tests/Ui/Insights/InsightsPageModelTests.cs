@@ -88,7 +88,8 @@ public sealed class InsightsPageModelTests
     {
         HouseholdHistory history = new(new DateOnly(2027, 7, 1), years, new StatementCoverage(statements));
         InsightsQuery query = new();
-        return InsightsPageModel.Of(history, InsightsPageModel.YearOf(history, query), inflation: null, [Anna, Ben], query, picked: false);
+        YearStories stories = new(InsightsPageModel.YearOf(history, query).ShouldNotBeNull(), [], [], [], Inflation: null);
+        return InsightsPageModel.Of(history, stories, [Anna, Ben], query, picked: false);
     }
 
     private static HistoryYear Year(int year, decimal received, params int[] months) => new(

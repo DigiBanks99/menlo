@@ -33,7 +33,20 @@ public sealed record MnlStory(MnlIconName Icon, string Title, string Text)
 
     /// <summary>Gets what to consider, each with what that brings, or none.</summary>
     public IReadOnlyList<MnlFigure> Options { get; init; } = [];
+
+    /// <summary>Gets what the page knows it by, for its buttons, or an empty text for a story without any.</summary>
+    public string Key { get; init; } = string.Empty;
+
+    /// <summary>Gets where to read more about it, or <see langword="null"/> for nowhere.</summary>
+    public MnlStoryLink? Link { get; init; }
 }
+
+/// <summary>
+/// A link in a story.
+/// </summary>
+/// <param name="Text">What it says.</param>
+/// <param name="Href">Its address.</param>
+public sealed record MnlStoryLink(string Text, string Href);
 
 /// <summary>
 /// A part that a story is made of, shown as a bar.

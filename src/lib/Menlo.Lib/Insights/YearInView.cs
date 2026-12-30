@@ -50,7 +50,7 @@ internal sealed class YearInView
     /// </summary>
     public LineHistory Follow(HistoryLine line)
     {
-        IReadOnlyList<(HistoryYear Year, HistoryLine Line)> chain = ChainOf(line);
+        IReadOnlyList<(HistoryYear Year, HistoryLine Line)> chain = History.Follow(line.Id);
         return new LineHistory(line, chain[0].Line.Id,
         [
             .. chain.SelectMany(then => CoveredIn(then.Year)
@@ -70,7 +70,7 @@ internal sealed class YearInView
     public CostHistory Follow(HistoryCategory category)
     {
         List<HistoryLine> lines = [.. CostLines.Where(line => line.CategoryId == category.Id)];
-        ILookup<int, HistoryLine> byYear = lines.SelectMany(ChainOf).ToLookup(then => then.Year.Year, then => then.Line);
+        ILookup<int, HistoryLine> byYear = lines.SelectMany(line => History.Follow(line.Id)).ToLookup(then => then.Year.Year, then => then.Line);
 
         return new CostHistory(
             category,
@@ -108,19 +108,6 @@ internal sealed class YearInView
     // From the first month in which something is planned or recorded, so that what came before isn't taken for R0
     public static IReadOnlyList<CostMonth> FromTheStart(IEnumerable<CostMonth> months) =>
         [.. months.SkipWhile(month => month.Planned == 0m && month.Amount == 0m)];
-
-    private IReadOnlyList<(HistoryYear Year, HistoryLine Line)> ChainOf(HistoryLine line)
-    {
-        List<(HistoryYear Year, HistoryLine Line)> chain = [(Budget, line)];
-        while (chain[^1].Line.CopiedFrom is { } before
-            && Years.SelectMany(year => year.Lines.Select(l => (Year: year, Line: l))).FirstOrDefault(found => found.Line.Id == before) is { Line: not null } copied)
-        {
-            chain.Add(copied);
-        }
-
-        chain.Reverse();
-        return chain;
-    }
 
     private IEnumerable<CostMonth> Months(HistoryYear year, IEnumerable<HistoryLine> lines, Func<Actuals, int, decimal> unsorted)
     {

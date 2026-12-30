@@ -67,8 +67,11 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IReceiptContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<IStatementContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<IGlobalVariableContext>(sp => sp.GetRequiredService<MenloDbContext>());
+        builder.Services.AddScoped<IInsightsContext>(sp => sp.GetRequiredService<MenloDbContext>());
         builder.Services.AddScoped<IGlobalVariables, GlobalVariableStore>();
         builder.Services.AddScoped<HouseholdHistoryQuery>();
+        builder.Services.AddScoped<LineSuggestionsQuery>();
+        builder.Services.AddScoped<PutAwayInsights>();
         builder.Services.AddScoped<IInflationRates, InflationRates>();
         builder.Services.AddScoped<UserProvisioningService>();
         builder.Services.AddScoped<IUserProvisioningService>(sp => sp.GetRequiredService<UserProvisioningService>());
