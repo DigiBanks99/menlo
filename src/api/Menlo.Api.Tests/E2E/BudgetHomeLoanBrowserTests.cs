@@ -19,7 +19,7 @@ public sealed class BudgetHomeLoanBrowserTests(PostgresApiFixture fixture, Brows
     [Test]
     public async Task AMemberSetsTheLoanUpSeesItInTheGridAndRemovesIt()
     {
-        int year = TestYears.Next();
+        int year = TestYears.NextWithTheYearAfter();
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, HomeLoanInTests.January(year)));
         IPage page = app.Page;
         HomeLoanBudget budget = await HomeLoanInTests.CreateAsync(app.Services, year);
@@ -82,7 +82,7 @@ public sealed class BudgetHomeLoanBrowserTests(PostgresApiFixture fixture, Brows
     [MatrixDataSource]
     public async Task TheFormAndThePageFitAPhone([Matrix(ColorScheme.Light, ColorScheme.Dark)] ColorScheme scheme)
     {
-        int year = TestYears.Next();
+        int year = TestYears.NextWithTheYearAfter();
         await using AppSession app = await browser.StartAsync(
             fixture.CreateFactory(BudgetOn, HomeLoanInTests.January(year)), new ViewportSize { Width = 390, Height = 844 }, scheme);
         IPage page = app.Page;
