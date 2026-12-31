@@ -12,7 +12,7 @@ namespace Menlo.DemoHousehold;
 /// </summary>
 internal static class FillCommand
 {
-    public static async Task Main(string[] args)
+    public static async Task RunAsync(string[] args)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
         DemoDatabase.EnsureAllowed(builder.Environment.EnvironmentName, builder.Configuration.GetConnectionString("menlo"));

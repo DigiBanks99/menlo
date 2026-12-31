@@ -37,8 +37,9 @@ public sealed class StoryWriterTests
         text.Options.ShouldBe(["Baking it"]);
 
         JsonObject body = _llama.Requests.Single().Body;
-        Messages(body).ShouldBe([$"{StoryWriter.StoryPrompt}\nFacts:\n- Bread rose from R 20 to R 25.\n"]);
+        Messages(body).ShouldBe([$"{StoryWriter.StoryPrompt}\nNow write the story of these facts.\nFacts:\n- Bread rose from R 20 to R 25.\n"]);
         body["response_format"]!["json_schema"]!["name"]!.GetValue<string>().ShouldBe(StoryWriter.StorySchema);
+        body["temperature"]!.GetValue<float>().ShouldBe(0.3f);
         body["tools"].ShouldBeNull();
     }
 

@@ -123,11 +123,12 @@ A photo can take minutes on CPU, so run vision calls as background work, not ins
 
 - `WriteAsync(facts, refused, cancellationToken)` writes one story from its facts: a title, a sentence, what it means, possible causes and what to consider. After a refusal it gets its first text back with the reason.
 - `NoticeAsync(facts, year, cancellationToken)` looks for at most two things that only show when the year's facts are put together. Facts have short keys (`F1`), and the schema allows only the keys offered.
-- Both get finished facts as sentences and no tools, never think, and stop after 1000 tokens. A reply that isn't the JSON asked for comes back as nothing.
+- Both get finished facts as sentences and no tools, never think, use a temperature of 0.3, and stop after 1000 tokens. The prompt of `WriteAsync` has four examples, one for each sort of story: a rise, several things together, an income below plan, and something that goes well. Their names and figures aren't in the made-up households. A reply that isn't the JSON asked for comes back as nothing.
 - It fails as the receipt reader does: `TimeoutException` after `StoryTimeout`, and any other exception when the model couldn't be reached. Nothing is logged.
-- `Author` is the model and `PromptVersion`. Raise `PromptVersion` with any change to the prompts, the schemas or `StoryCheck`, so that every text is written again.
+- `Author` is the model and `PromptVersion`. Raise `PromptVersion` with any change to the prompts, the schemas or `StoryCheck`, so that every text is written again. [How to score the stories](../guides/score-insight-stories-howto.md) says how to try a change.
+- `TryAsync(facts, refused, cancellationToken)` writes one story and checks it with `StoryCheck`. A story is asked for at most `StoryTry.Most` times.
 
-What it writes isn't checked here: see [Stories written by the model](../explanations/budget-domain.md#stories-written-by-the-model).
+`WriteAsync` and `NoticeAsync` don't check what they return: see [Stories written by the model](../explanations/budget-domain.md#stories-written-by-the-model).
 
 ## `/api/ai/health`
 

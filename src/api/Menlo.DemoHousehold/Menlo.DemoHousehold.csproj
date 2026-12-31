@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\lib\Menlo.AI\Menlo.AI.csproj" />
     <ProjectReference Include="..\..\lib\Menlo.Application\Menlo.Application.csproj" />
   </ItemGroup>
 
