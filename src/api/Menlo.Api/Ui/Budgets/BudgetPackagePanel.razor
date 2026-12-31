@@ -1,0 +1,17 @@
+@* The panel that sets up a payslip's package, or changes its funds and cash line. *@
+<MnlPanel data-testid="package-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2">@Model.Title</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">The funds come out of the package, and the cash is what is left.</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <BudgetPackageForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPackageFormModel Model { get; set; } = null!;
+}

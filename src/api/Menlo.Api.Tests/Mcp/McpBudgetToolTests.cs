@@ -1691,6 +1691,41 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
     }
 
     [Test]
+    public async Task GivenACashLineWorkedOutFromAPackage_WhenChangingWhatItPlans()
+    {
+        await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
+        Guid owner = session.Member.Id.Value;
+        Guid pay = (await session.AddCategoryAsync("Pay", parentId: null)).Id;
+        Guid cash = (await session.AddLineAsync(pay, "Cash", Payers(owner, 100), new { household = true })).Id;
+        Guid payslip = (await session.CallListAsync("add_payslips", new[] { new { ownerId = owner, name = "Main job" } }))
+            .Items.Single().GetProperty("id").GetGuid();
+        (await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = cash, payslipId = payslip, payslipKind = "earning" },
+        })).IsError.ShouldBeFalse();
+        await session.SetUpPackageAsync(payslip, new SetUpPackageRequest(
+            new PackageLineRequest(cash),
+            [new FundRequest(new PackageLineRequest(null, "Provident fund", IsTaxed: false), 5m, null)],
+            new TypedPackageDto(0, 50_000m)));
+
+        ToolResult typed = await session.CommitAsync(1, new[] { new { lineId = cash, amount = "1" } });
+        ToolResult percentage = await session.CallListAsync("change_lines", new object[]
+        {
+            new { lineId = cash, percentage = new { rate = 10, basePayslipId = payslip } },
+        });
+        ToolResult plan = await session.CallAsync("get_budget", new { year = session.Year });
+
+        ItShouldRefuseAndSayWhoCanChangeIt(typed);
+        ItShouldRefuseAndSayWhoCanChangeIt(percentage);
+        session.Months(plan, cash).ShouldAllBe(month => month == 47_500m);
+
+        static void ItShouldRefuseAndSayWhoCanChangeIt(ToolResult refused) => refused.Items.Single().ShouldSatisfyAllConditions(
+            i => i.GetProperty("status").GetString().ShouldBe("refused"),
+            i => i.GetProperty("code").GetString().ShouldBe("Budget.LineFollowsPackage"),
+            i => i.GetProperty("reason").GetString().ShouldNotBeNull().ShouldContain("A member can change the package in Menlo"));
+    }
+
+    [Test]
     public async Task GivenALineThatFollowsAnotherLine_WhenChangingItsAmountOrRemovingItsBase()
     {
         await using Session session = await Session.StartAsync(fixture, now: year => new DateTimeOffset(year - 1, 11, 10, 8, 0, 0, TimeSpan.Zero));
@@ -2379,6 +2414,12 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
         {
             using IServiceScope scope = _factory.Services.CreateScope();
             (await scope.ServiceProvider.GetRequiredService<PayslipTaxHandlers>().SetAsync(Year, payslip, known, Cancellation)).IsSuccess.ShouldBeTrue();
+        }
+
+        public async Task SetUpPackageAsync(Guid payslip, SetUpPackageRequest known)
+        {
+            using IServiceScope scope = _factory.Services.CreateScope();
+            (await scope.ServiceProvider.GetRequiredService<PayslipPackageHandlers>().SetUpAsync(Year, payslip, known, Cancellation)).IsSuccess.ShouldBeTrue();
         }
 
         public async Task<ToolResult> CallAsync(string tool, object arguments)

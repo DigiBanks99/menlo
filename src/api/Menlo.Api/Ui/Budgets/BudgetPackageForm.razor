@@ -1,0 +1,65 @@
+@*
+    A payslip's package: its month and amount while there is none, the line for the cash, and a row for each fund. It
+    answers 422 with this form again, and its errors.
+*@
+<form class="budget-package-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="package-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="package-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Months.Count > 0)
+            {
+                <MnlFormField Label="Package" For="package-amount" Error="@Model.Errors.For("package")" Hint="The total package of a month, before the funds come out of it.">
+                    <MnlAmountInput Name="package" Id="package-amount" Text="@Model.Input.Package" Invalid="@Model.Errors.Has("package")" data-testid="package-input-amount" />
+                </MnlFormField>
+                <MnlFormField Label="From" For="package-month" Error="@Model.Errors.For("month")">
+                    <MnlSelect Name="month" Id="package-month" Value="@Model.Input.Month" Options="Model.Months" Invalid="@Model.Errors.Has("month")" data-testid="package-input-month" />
+                </MnlFormField>
+            }
+            <MnlStack Gap="MnlGap.Sm" class="budget-package-form__line">
+                <MnlFormField Label="Line for the cash" For="package-cash" Error="@Model.Errors.For("cash")">
+                    <MnlSelect Name="cash" Id="package-cash" Value="@Model.Input.Cash" Options="Model.CashLines" Placeholder="Choose a line"
+                               Invalid="@Model.Errors.Has("cash")" data-testid="package-input-cash" />
+                </MnlFormField>
+                <div class="budget-package-form__new">
+                    <MnlFormField Label="Name of the new line" For="package-cash-name">
+                        <MnlInput Name="cashName" Id="package-cash-name" Value="@Model.Input.CashName" autocomplete="off" data-testid="package-input-cash-name" />
+                    </MnlFormField>
+                </div>
+            </MnlStack>
+            <div role="group" aria-labelledby="package-funds-title" data-mnl-rows data-testid="package-funds">
+                <MnlStack Gap="MnlGap.Sm">
+                    <MnlHeading Level="3" Size="MnlTextSize.Md" id="package-funds-title">Funds</MnlHeading>
+                    @if (Model.Errors.For("funds") is { } fundsProblem)
+                    {
+                        <MnlAlert Tone="MnlTone.Error" data-testid="error-package-funds">@fundsProblem</MnlAlert>
+                    }
+                    <div class="budget-package-form__funds" data-mnl-rows-list>
+                        @for (int i = 0; i < Model.Input.Funds.Count; i++)
+                        {
+                            <BudgetPackageFundRow Fund="Model.Input.Funds[i]" Lines="Model.FundLines" IdSuffix="@i.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                        }
+                    </div>
+                    <template data-mnl-rows-template>
+                        <BudgetPackageFundRow Fund="BudgetPackageFundInput.Blank" Lines="Model.FundLines" IdSuffix="added" />
+                    </template>
+                    <MnlCluster>
+                        <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" data-mnl-rows-add data-testid="package-fund-add">Add a fund</MnlButton>
+                    </MnlCluster>
+                </MnlStack>
+            </div>
+            <MnlAlert Tone="MnlTone.Info" data-testid="package-notice">@Model.Notice</MnlAlert>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="package-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPackageFormModel Model { get; set; } = null!;
+}

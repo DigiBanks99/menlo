@@ -10,12 +10,12 @@ using BudgetAggregate = Menlo.Lib.Budget.Entities.Budget;
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// How a payslip's tax is worked out: its known taxes, and what they make of its pay. The payslip's page calls these.
+/// A payslip's pay in each month, and how its tax is worked out: its known taxes, and what they make of its pay. The payslip's page calls these.
 /// </summary>
 public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time)
 {
     /// <summary>
-    /// Reads a payslip's pay in each month, its tax lines and its known taxes.
+    /// Reads a payslip's pay in each month, its tax lines, its known taxes and its package.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="payslipId">The payslip's ID.</param>
@@ -43,7 +43,7 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
                 .Where(line => line.PayslipId == id && line.PayslipKind == PayslipKind.Tax)
                 .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
         ];
-        decimal[] netPay = NetPayOf(budget, payslip);
+        decimal[] netPay = PayslipNetPay.Of(budget, payslip);
         int firstOpen = BudgetCalendar.FirstOpenMonth(year, CurrentMonth);
 
         return new PayslipPayDto(
@@ -58,7 +58,18 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
                     taxLines.Sum(line => line.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount.Amount ?? 0m),
                     netPay[month - 1]))
             ],
-            firstOpen <= PlanCalculator.MonthsInYear ? firstOpen : null);
+            firstOpen <= PlanCalculator.MonthsInYear ? firstOpen : null,
+            LinesOf(PayslipKind.Earning),
+            LinesOf(PayslipKind.CompanyContribution),
+            payslip.Package is { } package ? ToDto(budget, package) : null);
+
+        IReadOnlyList<LineDto> LinesOf(PayslipKind kind) =>
+        [
+            .. budget.Lines
+                .Where(line => line.PayslipId == id && line.PayslipKind == kind && line.LineType != LineType.Event)
+                .OrderBy(line => line.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(line => BudgetLineHandlers.ToDto(line, budget))
+        ];
     }
 
     /// <summary>
@@ -97,7 +108,8 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
         Guid payslipId,
         SetKnownTaxRequest request,
         CancellationToken cancellationToken) =>
-        ChangeAsync(
+        PayslipNetPay.ChangeAsync(
+            context,
             year,
             payslipId,
             budget =>
@@ -127,57 +139,21 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
         Guid payslipId,
         int month,
         CancellationToken cancellationToken) =>
-        ChangeAsync(year, payslipId, budget => budget.RemoveKnownTax(new PayslipId(payslipId), month, CurrentMonth), cancellationToken);
+        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.RemoveKnownTax(new PayslipId(payslipId), month, CurrentMonth), cancellationToken);
+
+    private static PayslipPackageDto ToDto(BudgetAggregate budget, PackagePay package)
+    {
+        return new PayslipPackageDto(
+            [.. package.TypedPackages.Select(typed => new TypedPackageDto(typed.Month, typed.Amount.Amount))],
+            PlannedOn(package.CashLineId),
+            [.. package.Funds.Select(fund => new PayslipFundDto(PlannedOn(fund.LineId), fund.Percentage, fund.Amount?.Amount))]);
+
+        PackageLineDto PlannedOn(LineId lineId)
+        {
+            Line line = budget.Lines.Single(l => l.Id == lineId);
+            return new PackageLineDto(lineId.Value, line.Name, line.IsTaxed, PayslipNetPay.PlannedOn(line));
+        }
+    }
 
     private DateOnly CurrentMonth => BudgetCalendar.CurrentMonth(time.GetUtcNow());
-
-    private async Task<Result<Maybe<NetPayChangeDto>, BudgetError>> ChangeAsync(
-        int year,
-        Guid payslipId,
-        Func<BudgetAggregate, UnitResult<BudgetError>> change,
-        CancellationToken cancellationToken)
-    {
-        BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
-        if (budget is null)
-        {
-            return new BudgetNotFoundError(year);
-        }
-
-        PayslipId id = new(payslipId);
-        Payslip? payslip = budget.Payslips.FirstOrDefault(p => p.Id == id);
-        if (payslip is null)
-        {
-            return new PayslipNotFoundError(id);
-        }
-
-        decimal[] before = NetPayOf(budget, payslip);
-        UnitResult<BudgetError> changed = change(budget);
-        if (changed.IsFailure)
-        {
-            return changed.Error;
-        }
-
-        await context.SaveChangesAsync(cancellationToken);
-
-        decimal[] after = NetPayOf(budget, payslip);
-        for (int i = 0; i < after.Length; i++)
-        {
-            if (after[i] != before[i])
-            {
-                return Maybe.From(new NetPayChangeDto(i + 1, after[i], after[i] - before[i]));
-            }
-        }
-
-        return Maybe<NetPayChangeDto>.None;
-    }
-
-    private static decimal[] NetPayOf(BudgetAggregate budget, Payslip payslip)
-    {
-        Line netPay = budget.Lines.Single(line => line.Id == payslip.NetPayLineId);
-        return
-        [
-            .. Enumerable.Range(1, PlanCalculator.MonthsInYear)
-                .Select(month => netPay.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount.Amount ?? 0m)
-        ];
-    }
 }

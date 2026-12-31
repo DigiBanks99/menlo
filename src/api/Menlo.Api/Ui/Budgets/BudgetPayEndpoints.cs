@@ -40,10 +40,11 @@ internal static class BudgetPayEndpoints
         [FromServices] MemberHandlers memberHandlers,
         [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken,
-        string? way = null)
+        string? way = null,
+        string? pay = null)
     {
-        Result<PayslipPayDto, BudgetError> pay = await handlers.GetAsync(year, payslipId, cancellationToken);
-        if (pay.IsFailure)
+        Result<PayslipPayDto, BudgetError> payslip = await handlers.GetAsync(year, payslipId, cancellationToken);
+        if (payslip.IsFailure)
         {
             return Render.Page<NotFoundPage>(context, statusCode: StatusCodes.Status404NotFound);
         }
@@ -52,7 +53,7 @@ internal static class BudgetPayEndpoints
 
         return Render.Page<BudgetPayPage>(
             context,
-            BudgetPayModel.For(year, pay.Value, await memberHandlers.ListAsync(cancellationToken), way, edit.Succeeded));
+            BudgetPayModel.For(year, payslip.Value, await memberHandlers.ListAsync(cancellationToken), way, pay, edit.Succeeded));
     }
 
     // The form starts with the last month that has begun, and what Menlo planned as taxable earnings in it
@@ -71,11 +72,7 @@ internal static class BudgetPayEndpoints
             return Gone(context, pay.Error);
         }
 
-        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
-        int from = int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int chosen) && KnownTax.IsValidMonth(chosen) ? chosen
-            : currentMonth.Year < year ? KnownTax.DecemberBefore
-            : currentMonth.Year > year ? PlanCalculator.MonthsInYear
-            : currentMonth.Month;
+        int from = StartMonth(year, month, time);
         decimal? taxable = from == KnownTax.DecemberBefore
             ? await handlers.DecemberBeforeAsync(year, payslipId, cancellationToken)
             : pay.Value.Months[from - 1].TaxableIncome;
@@ -90,6 +87,19 @@ internal static class BudgetPayEndpoints
                 string.Empty,
                 string.Empty),
             FormErrors.None));
+    }
+
+    /// <summary>The month a form about a real payslip starts with: the one asked for, or else the last one that has begun.</summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="month">The month the address asks for.</param>
+    /// <param name="time">The clock.</param>
+    public static int StartMonth(int year, string? month, TimeProvider time)
+    {
+        DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
+        return int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int chosen) && KnownTax.IsValidMonth(chosen) ? chosen
+            : currentMonth.Year < year ? KnownTax.DecemberBefore
+            : currentMonth.Year > year ? PlanCalculator.MonthsInYear
+            : currentMonth.Month;
     }
 
     private static async Task<IResult> Add(

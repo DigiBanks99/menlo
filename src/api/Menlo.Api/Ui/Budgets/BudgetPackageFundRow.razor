@@ -1,0 +1,46 @@
+@*
+    A fund in the package form: its line, a new line's name and whether it is taxed, and what it takes from the package.
+    Each label holds its control, so a row that is added needs no ID of its own.
+*@
+<div class="budget-package-fund" data-mnl-row data-testid="package-fund-row">
+    <label class="budget-package-fund__field budget-package-fund__field--line">
+        <span>Line</span>
+        <MnlSelect Name="fundLine" Id="@($"package-fund-line-{IdSuffix}")" Value="@Fund.Line" Options="Lines" data-testid="package-fund-line" />
+    </label>
+    <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Trash" class="budget-package-fund__remove"
+               aria-label="Remove this fund" title="Remove this fund" data-mnl-rows-remove data-testid="package-fund-remove" />
+    <div class="budget-package-fund__new">
+        <label class="budget-package-fund__field">
+            <span>Name</span>
+            <MnlInput Name="fundName" Id="@($"package-fund-name-{IdSuffix}")" Value="@Fund.Name" autocomplete="off" data-testid="package-fund-name-input" />
+        </label>
+        <label class="budget-package-fund__field">
+            <span>Taxed</span>
+            <MnlSelect Name="fundTaxed" Id="@($"package-fund-taxed-{IdSuffix}")" Value="@Fund.Taxed" Options="BudgetPackageFormModel.TaxedChoices"
+                       Placeholder="Choose" data-testid="package-fund-taxed" />
+        </label>
+        <p class="budget-package-fund__hint">A provident fund usually isn't, because the tax is taken off again.</p>
+    </div>
+    <label class="budget-package-fund__field">
+        <span>It takes</span>
+        <MnlSelect Name="fundShare" Id="@($"package-fund-share-{IdSuffix}")" Value="@Fund.Share" Options="BudgetPackageFormModel.Shares" data-testid="package-fund-share-input" />
+    </label>
+    <label class="budget-package-fund__field">
+        <span>How much</span>
+        <MnlInput Name="fundValue" Id="@($"package-fund-value-{IdSuffix}")" Value="@Fund.Value" inputmode="decimal" autocomplete="off" data-testid="package-fund-value" />
+    </label>
+</div>
+
+@code {
+    /// <summary>The fund as typed.</summary>
+    [Parameter, EditorRequired]
+    public BudgetPackageFundInput Fund { get; set; } = null!;
+
+    /// <summary>The lines it can use.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MnlOption> Lines { get; set; } = [];
+
+    /// <summary>What sets the IDs of this row's controls apart.</summary>
+    [Parameter, EditorRequired]
+    public string IdSuffix { get; set; } = string.Empty;
+}

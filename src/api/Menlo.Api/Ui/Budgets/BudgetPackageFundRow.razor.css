@@ -1,0 +1,49 @@
+.budget-package-fund {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--mnl-space-2) var(--mnl-space-3);
+    padding: var(--mnl-space-3);
+    border: 1px solid var(--mnl-border);
+    border-radius: var(--mnl-radius-lg);
+}
+
+/* The line and the remove button share the first row. */
+.budget-package-fund__field--line {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin-inline-end: var(--mnl-space-12);
+}
+
+.budget-package-fund ::deep .budget-package-fund__remove {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+}
+
+.budget-package-fund__field {
+    display: grid;
+    gap: var(--mnl-space-1);
+    min-inline-size: 0;
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-semibold);
+    color: var(--mnl-text);
+}
+
+/* Only a new line asks for its name and whether it is taxed. */
+.budget-package-fund__new {
+    display: none;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    gap: var(--mnl-space-2) var(--mnl-space-3);
+}
+
+.budget-package-fund:has(option[value='new']:checked) .budget-package-fund__new {
+    display: grid;
+}
+
+.budget-package-fund__hint {
+    grid-column: 1 / -1;
+    font-size: var(--mnl-text-xs);
+    color: var(--mnl-subtext);
+}

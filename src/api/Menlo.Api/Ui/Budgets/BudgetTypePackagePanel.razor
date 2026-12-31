@@ -1,0 +1,17 @@
+@* The panel that types the package of a real payslip. *@
+<MnlPanel data-testid="type-package-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2">Type a real package</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">Copy it from a real payslip.</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <BudgetTypePackageForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTypePackageFormModel Model { get; set; } = null!;
+}

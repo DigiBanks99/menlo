@@ -53,6 +53,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetRentalUnitPages();
         budgets.MapBudgetPayslipPages();
         budgets.MapBudgetPayPages();
+        budgets.MapBudgetPackagePages();
         budgets.MapBudgetTagPages();
 
         return app;
