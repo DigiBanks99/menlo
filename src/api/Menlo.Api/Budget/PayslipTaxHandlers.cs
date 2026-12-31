@@ -15,7 +15,7 @@ namespace Menlo.Api.Budget;
 public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time)
 {
     /// <summary>
-    /// Reads a payslip's pay in each month, its tax lines, its known taxes and its package.
+    /// Reads a payslip's pay in each month, its tax lines, its known taxes, and its package or hourly rate.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="payslipId">The payslip's ID.</param>
@@ -61,7 +61,8 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
             firstOpen <= PlanCalculator.MonthsInYear ? firstOpen : null,
             LinesOf(PayslipKind.Earning),
             LinesOf(PayslipKind.CompanyContribution),
-            payslip.Package is { } package ? ToDto(budget, package) : null);
+            payslip.Package is { } package ? ToDto(budget, package) : null,
+            payslip.Hourly is { } hourly ? ToDto(budget, hourly) : null);
 
         IReadOnlyList<LineDto> LinesOf(PayslipKind kind) =>
         [
@@ -146,14 +147,19 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
     {
         return new PayslipPackageDto(
             [.. package.TypedPackages.Select(typed => new TypedPackageDto(typed.Month, typed.Amount.Amount))],
-            PlannedOn(package.CashLineId),
-            [.. package.Funds.Select(fund => new PayslipFundDto(PlannedOn(fund.LineId), fund.Percentage, fund.Amount?.Amount))]);
+            ToPayLine(budget, package.CashLineId),
+            [.. package.Funds.Select(fund => new PayslipFundDto(ToPayLine(budget, fund.LineId), fund.Percentage, fund.Amount?.Amount))]);
+    }
 
-        PackageLineDto PlannedOn(LineId lineId)
-        {
-            Line line = budget.Lines.Single(l => l.Id == lineId);
-            return new PackageLineDto(lineId.Value, line.Name, line.IsTaxed, PayslipNetPay.PlannedOn(line));
-        }
+    private static PayslipHourlyDto ToDto(BudgetAggregate budget, HourlyPay hourly) => new(
+        [.. hourly.Rates.Select(rate => new HourlyRateDto(rate.Month, rate.Amount.Amount))],
+        ToPayLine(budget, hourly.LineId),
+        hourly.Hours);
+
+    private static PayLineDto ToPayLine(BudgetAggregate budget, LineId lineId)
+    {
+        Line line = budget.Lines.Single(l => l.Id == lineId);
+        return new PayLineDto(lineId.Value, line.Name, line.IsTaxed, PayslipNetPay.PlannedOn(line));
     }
 
     private DateOnly CurrentMonth => BudgetCalendar.CurrentMonth(time.GetUtcNow());

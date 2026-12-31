@@ -1,0 +1,39 @@
+@*
+    The packages or the hourly rates typed from real payslips, with a bin on each but the first, and the button that types
+    another.
+*@
+<div data-testid="@($"{Model.Prefix}-typed-list")">
+    @foreach (BudgetPayTyped item in Model.Items)
+    {
+        BudgetPayTyped current = item;
+        <MnlListItem data-testid="@($"{Model.Prefix}-typed")">
+            <ChildContent>
+                <MnlCluster Gap="MnlGap.Sm">
+                    <MnlText Weight="MnlWeight.Semibold" Numeric="true" data-testid="@($"{Model.Prefix}-typed-amount")">@current.Amount</MnlText>
+                    <MnlText Tone="MnlTextTone.Subtle" data-testid="@($"{Model.Prefix}-typed-from")">@current.From</MnlText>
+                </MnlCluster>
+            </ChildContent>
+            <Trailing>
+                @if (current.RemoveUrl is { } remove)
+                {
+                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                               aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                               hx-post="@remove" hx-confirm="@current.RemoveConfirm" hx-swap="none"
+                               data-testid="@($"{Model.Prefix}-typed-remove")" />
+                }
+            </Trailing>
+        </MnlListItem>
+    }
+</div>
+@if (Model.TypeUrl is { } type)
+{
+    <MnlCluster>
+        <MnlButton Variant="MnlButtonVariant.Secondary" id="@($"{Model.Prefix}-type")"
+                   hx-get="@type" hx-target="@MnlPanel.HostSelector" data-testid="@($"{Model.Prefix}-type")">@Model.TypeLabel</MnlButton>
+    </MnlCluster>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPayTypedList Model { get; set; } = null!;
+}

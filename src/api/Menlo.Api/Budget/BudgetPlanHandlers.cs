@@ -1326,7 +1326,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             Inflation: new LineInflationDto(budget.CanFollowInflation(line), line.FollowsInflation, RiseDtos(line, triggerMonths)),
             HomeLoan: budget.HomeLoan?.KindOf(line.Id),
             FollowsKnownTax: budget.FollowsKnownTax(line.Id),
-            FollowsPackage: budget.FollowsPackage(line.Id));
+            FollowsPackage: budget.PayUsing(line.Id) is PackagePay,
+            FollowsHourlyRate: budget.PayUsing(line.Id) is HourlyPay);
     }
 
     // A corrected inflation leaves the frozen months as they were planned, so a rise shows from the first month planned at it,
@@ -1459,13 +1460,13 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         month.CalculatedAmount?.Amount,
         month.IsProposed);
 
-    // The open months of a percentage line, the home loan's interest and capital, a tax that follows a known tax, and the cash and funds of a package are worked out; frozen months keep
+    // The open months of a percentage line, the home loan's interest and capital, a tax that follows a known tax, the cash and funds of a package, and the pay of an hourly rate are worked out; frozen months keep
     // what they planned
     private static PlanLayer? WorkedOutLayer(Line line, BudgetAggregate budget, int month, DateOnly currentMonth) =>
         BudgetCalendar.StateOf(budget.Year, month, currentMonth) == BudgetMonthState.Frozen ? null
         : budget.HomeLoan?.WorksOut(line.Id, new DateOnly(budget.Year, month, 1)) == true ? PlanLayer.HomeLoan
         : budget.FollowsKnownTax(line.Id) ? PlanLayer.WorkedOut
-        : budget.PackageUsing(line.Id) is { } package ? package.WorksOut(line.Id, month) ? PlanLayer.WorkedOut : null
+        : budget.PayUsing(line.Id) is { } pay ? pay.WorksOut(line.Id, month) ? PlanLayer.WorkedOut : null
         : line.Percentage is not null ? PlanLayer.Percentage
         : null;
 

@@ -90,19 +90,19 @@ public sealed class PayslipPackageHandlers(IBudgetContext context, TimeProvider 
             context, year, payslipId, budget => budget.RemoveTypedPackage(new PayslipId(payslipId), month, CurrentMonth), CurrentMonth, cancellationToken);
 
     /// <summary>
-    /// Stops working out a payslip's pay. Its lines keep what they plan, as typed amounts.
+    /// Stops working out a payslip's pay, from its package or its hourly rate. Its lines keep what they plan, as typed amounts.
     /// </summary>
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="payslipId">The payslip's ID.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>What it did to the net pay, or no value when that stays as it was, or why it was refused.</returns>
     public Task<Result<Maybe<NetPayChangeDto>, BudgetError>> StopAsync(int year, Guid payslipId, CancellationToken cancellationToken) =>
-        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.StopPackage(new PayslipId(payslipId), CurrentMonth), CurrentMonth, cancellationToken);
+        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.StopPay(new PayslipId(payslipId), CurrentMonth), CurrentMonth, cancellationToken);
 
     private DateOnly CurrentMonth => BudgetCalendar.CurrentMonth(time.GetUtcNow());
 
     private static Money Rand(decimal amount) => Money.Create(amount, PlanCalculator.Currency).Value;
 
-    private static PackageLineChoice ToChoice(PackageLineRequest line) =>
-        line.LineId is { } id ? new ExistingPackageLine(new LineId(id)) : new NewPackageLine(line.Name, line.IsTaxed);
+    internal static PayLineChoice ToChoice(PayLineRequest line) =>
+        line.LineId is { } id ? new ExistingPayLine(new LineId(id)) : new NewPayLine(line.Name, line.IsTaxed);
 }

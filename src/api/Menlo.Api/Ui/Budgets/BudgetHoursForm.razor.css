@@ -1,0 +1,6 @@
+.budget-hours__months {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: var(--mnl-space-3);
+    align-items: start;
+}

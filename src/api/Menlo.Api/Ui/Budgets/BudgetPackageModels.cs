@@ -12,56 +12,9 @@ using System.Globalization;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// Where a payslip's pay comes from: typed amounts, or its package.
-/// </summary>
-/// <param name="Sources">The two, as links.</param>
-/// <param name="Source">The one shown.</param>
-/// <param name="TypedText">What the page says about typed amounts, while they are shown; null otherwise.</param>
-/// <param name="StopUrl">The address that stops working out the pay, or null when there is nothing to stop.</param>
-/// <param name="Empty">What the page says while there is no package, or null.</param>
-/// <param name="SetUpUrl">The address of the form that sets one up, or null.</param>
-/// <param name="PackageView">The package, while it is shown; null otherwise.</param>
-public sealed record BudgetPaySource(
-    IReadOnlyList<MnlSegment> Sources,
-    string Source,
-    string? TypedText,
-    string? StopUrl,
-    string? Empty,
-    string? SetUpUrl,
-    BudgetPayPackage? PackageView)
-{
-    /// <summary>The value for typed amounts.</summary>
-    public const string Typed = "typed";
-
-    /// <summary>The value for a package.</summary>
-    public const string Package = "package";
-
-    /// <summary>What the browser asks before it stops.</summary>
-    public const string StopConfirm = "Stop working out the pay? The cash and the funds keep what they plan, as typed amounts.";
-
-    /// <summary>Where a payslip's pay comes from.</summary>
-    /// <param name="year">The calendar year.</param>
-    /// <param name="pay">The payslip's pay.</param>
-    /// <param name="shown">The one to show.</param>
-    /// <param name="address">The page's address that shows one of the two.</param>
-    /// <param name="canChange">Whether the member may change it, and a month is still open.</param>
-    public static BudgetPaySource For(int year, PayslipPayDto pay, string shown, Func<string, string> address, bool canChange) => new(
-        [new MnlSegment(Typed, "Typed", address(Typed)), new MnlSegment(Package, "Package", address(Package))],
-        shown,
-        shown != Typed ? null
-            : pay.Package is null ? "You type the payslip's amounts on the budget page."
-            : "The cash and the funds are worked out from the package. To type them again, stop working them out.",
-        shown == Typed && pay.Package is not null && canChange ? $"{BudgetPayModel.PageUrl(year, pay.Payslip.Id)}/stop" : null,
-        shown == Package && pay.Package is null ? "Type the total package and its funds, and Menlo works out the cash, the tax and the net pay." : null,
-        shown == Package && pay.Package is null && canChange ? BudgetPackageFormModel.FormUrl(year, pay.Payslip.Id) : null,
-        shown == Package && pay.Package is { } package ? BudgetPayPackage.For(year, pay, package, canChange) : null);
-}
-
-/// <summary>
 /// A payslip's package on its page.
 /// </summary>
-/// <param name="Packages">The typed packages, earliest first.</param>
-/// <param name="TypeUrl">The address of the form that types a real package, or null when it can't be changed.</param>
+/// <param name="Typed">The typed packages.</param>
 /// <param name="Month">The month whose amounts are shown, such as "March 2027".</param>
 /// <param name="Funds">The funds.</param>
 /// <param name="CashName">The name of the cash line.</param>
@@ -69,8 +22,7 @@ public sealed record BudgetPaySource(
 /// <param name="ChangeUrl">The address of the form that changes the funds and the cash line, or null.</param>
 /// <param name="AddFundUrl">The address of that form with an empty fund, or null.</param>
 public sealed record BudgetPayPackage(
-    IReadOnlyList<BudgetPayTypedPackage> Packages,
-    string? TypeUrl,
+    BudgetPayTypedList Typed,
     string Month,
     IReadOnlyList<BudgetPayFund> Funds,
     string CashName,
@@ -82,23 +34,12 @@ public sealed record BudgetPayPackage(
     public static BudgetPayPackage For(int year, PayslipPayDto pay, PayslipPackageDto package, bool canChange)
     {
         int month = Math.Max(pay.FirstOpenMonth ?? PlanCalculator.MonthsInYear, package.TypedPackages[0].Month);
-        string amounts = BudgetTypePackageFormModel.ActionUrl(year, pay.Payslip.Id);
+        string amounts = $"{BudgetPackageFormModel.ActionUrl(year, pay.Payslip.Id)}/amounts";
         string form = BudgetPackageFormModel.FormUrl(year, pay.Payslip.Id);
 
         return new BudgetPayPackage(
-            [
-                .. package.TypedPackages.Select((typed, index) =>
-                {
-                    string from = BudgetPayModel.KnownMonth(year, typed.Month);
-                    return new BudgetPayTypedPackage(
-                        MoneyFormat.Rand(typed.Amount),
-                        $"from {from}",
-                        canChange && index > 0 ? $"{amounts}/{typed.Month.ToString(CultureInfo.InvariantCulture)}/remove" : null,
-                        $"Remove the package of {from}",
-                        $"Remove the package of {from}? The one before it counts again.");
-                })
-            ],
-            canChange ? $"{amounts}/new" : null,
+            BudgetPayTypedList.For(
+                year, BudgetTypePayKind.Package, package.TypedPackages.Select(typed => (typed.Month, MoneyFormat.Rand(typed.Amount))), amounts, canChange),
             BudgetPlanFormModel.MonthName(year, month),
             [
                 .. package.Funds.Select(fund => new BudgetPayFund(
@@ -112,14 +53,6 @@ public sealed record BudgetPayPackage(
             canChange ? $"{form}?add=true" : null);
     }
 }
-
-/// <summary>A typed package in the list.</summary>
-/// <param name="Amount">The package.</param>
-/// <param name="From">The month it counts from, such as "from December 2026".</param>
-/// <param name="RemoveUrl">The address that removes it, or null for the first one and for a member who may not.</param>
-/// <param name="RemoveLabel">The remove button's accessible name.</param>
-/// <param name="RemoveConfirm">What the browser asks before removing it.</param>
-public sealed record BudgetPayTypedPackage(string Amount, string From, string? RemoveUrl, string RemoveLabel, string RemoveConfirm);
 
 /// <summary>A fund in the list.</summary>
 /// <param name="Name">Its line's name.</param>
@@ -213,7 +146,7 @@ public sealed record BudgetPackageInput(string Month, string Package, string Cas
     public (SetUpPackageRequest? Request, FormErrors Errors) Validate(bool asksPackage)
     {
         FormErrors errors = FormErrors.None;
-        TypedPackageDto? first = asksPackage ? ReadPackage(Month, Package, errors) : null;
+        TypedPackageDto? first = asksPackage && BudgetTypePayKind.Package.Read(Month, Package, errors) is var (month, amount) ? new TypedPackageDto(month, amount) : null;
         Guid cash = Guid.Empty;
         if (Cash != BudgetPackageFundInput.NewLine && !Guid.TryParse(Cash, out cash))
         {
@@ -244,26 +177,10 @@ public sealed record BudgetPackageInput(string Month, string Package, string Cas
 
         return errors.IsValid
             ? (new SetUpPackageRequest(
-                Cash == BudgetPackageFundInput.NewLine ? new PackageLineRequest(null, CashName) : new PackageLineRequest(cash),
+                Cash == BudgetPackageFundInput.NewLine ? new PayLineRequest(null, CashName) : new PayLineRequest(cash),
                 funds,
                 first), errors)
             : (null, errors);
-    }
-
-    /// <summary>Reads the month and the amount of a package, and adds what is wrong with them.</summary>
-    public static TypedPackageDto? ReadPackage(string monthText, string packageText, FormErrors errors)
-    {
-        if (!int.TryParse(monthText, NumberStyles.None, CultureInfo.InvariantCulture, out int month) || !TypedPackage.IsValidMonth(month))
-        {
-            errors.Add("month", "Choose the month the package counts from.");
-        }
-
-        if (!MoneyFormat.TryParse(packageText, out decimal package) || package <= 0m || !Money.IsStorable(package))
-        {
-            errors.Add("package", "Enter the package in rand, above R0, such as 50 000.00.");
-        }
-
-        return errors.IsValid ? new TypedPackageDto(month, package) : null;
     }
 
     private static (FundRequest? Fund, string? Problem) ReadFund(BudgetPackageFundInput fund)
@@ -285,7 +202,7 @@ public sealed record BudgetPackageInput(string Month, string Package, string Cas
             return (null, "Choose whether it is taxed.");
         }
 
-        PackageLineRequest request = isNew ? new PackageLineRequest(null, fund.Name, fund.Taxed == "yes") : new PackageLineRequest(line);
+        PayLineRequest request = isNew ? new PayLineRequest(null, fund.Name, fund.Taxed == "yes") : new PayLineRequest(line);
         if (fund.Share == BudgetPackageFundInput.Fixed)
         {
             return MoneyFormat.TryParse(fund.Value, out decimal amount) && amount >= 0m && Money.IsStorable(amount)
@@ -376,69 +293,4 @@ public sealed record BudgetPackageFormModel(
         PackagePart.Funds => "funds",
         _ => throw new ArgumentOutOfRangeException(nameof(part), part, "The form has no such part.")
     };
-}
-
-/// <summary>
-/// The form that types the package of a real payslip.
-/// </summary>
-/// <param name="Action">Where the form posts.</param>
-/// <param name="CompareUrl">The address that gives the form again, for what Menlo has for the month.</param>
-/// <param name="Months">The months it can be from.</param>
-/// <param name="Month">The month chosen.</param>
-/// <param name="Package">The package typed.</param>
-/// <param name="Compare">What Menlo has for the month, and the difference.</param>
-/// <param name="TaxUrl">The address of the form that adds the real tax, or null when the payslip has no tax line.</param>
-/// <param name="Errors">What is wrong with it.</param>
-public sealed record BudgetTypePackageFormModel(
-    string Action,
-    string CompareUrl,
-    IReadOnlyList<MnlOption> Months,
-    string Month,
-    string Package,
-    string Compare,
-    string? TaxUrl,
-    FormErrors Errors)
-{
-    /// <summary>The address a real package is posted to.</summary>
-    public static string ActionUrl(int year, Guid payslipId) => $"{BudgetPackageFormModel.ActionUrl(year, payslipId)}/amounts";
-
-    /// <summary>The form for a payslip.</summary>
-    public static BudgetTypePackageFormModel For(int year, PayslipPayDto pay, PayslipPackageDto package, string month, string amount, FormErrors errors)
-    {
-        string action = ActionUrl(year, pay.Payslip.Id);
-        return new BudgetTypePackageFormModel(
-            action,
-            $"{action}/new",
-            BudgetPackageFormModel.MonthsOf(year),
-            month,
-            amount,
-            CompareText(year, package, month, amount),
-            pay.TaxLines.Count > 0 ? $"{BudgetKnownTaxFormModel.ActionUrl(year, pay.Payslip.Id)}/new" : null,
-            errors);
-    }
-
-    private static string CompareText(int year, PayslipPackageDto package, string monthText, string amountText)
-    {
-        if (!int.TryParse(monthText, NumberStyles.None, CultureInfo.InvariantCulture, out int month) || !TypedPackage.IsValidMonth(month))
-        {
-            return string.Empty;
-        }
-
-        string name = BudgetPayModel.KnownMonth(year, month);
-        if (package.For(month) is not { } planned)
-        {
-            return $"Menlo has no package for {name} yet.";
-        }
-
-        string has = $"Menlo has {MoneyFormat.Rand(planned.Amount)} for {name}.";
-        if (!MoneyFormat.TryParse(amountText, out decimal amount))
-        {
-            return has;
-        }
-
-        decimal difference = amount - planned.Amount;
-        return difference == 0m
-            ? $"{has} Yours is the same."
-            : $"{has} Yours is {MoneyFormat.Rand(Math.Abs(difference))} {(difference < 0m ? "less" : "more")}.";
-    }
 }

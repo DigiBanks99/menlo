@@ -94,6 +94,36 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     /// </summary>
     public PackagePay? Package => CashLineId is { } cash ? new PackagePay(cash, _funds, _typedPackages) : null;
 
+    private readonly List<HourlyRate> _hourlyRates = [];
+    private readonly List<PaidHours> _paidHours = [];
+
+    /// <summary>
+    /// Gets the hourly rates typed from real payslips, in no order. Read them from <see cref="Hourly"/>.
+    /// </summary>
+    public IReadOnlyList<HourlyRate> HourlyRates => _hourlyRates.AsReadOnly();
+
+    /// <summary>
+    /// Gets the hours that are paid in each month, in no order. Read them from <see cref="Hourly"/>.
+    /// </summary>
+    public IReadOnlyList<PaidHours> PaidHours => _paidHours.AsReadOnly();
+
+    /// <summary>
+    /// Gets the earning that plans the hours times the rate, or <see langword="null"/> when the pay isn't worked out from
+    /// an hourly rate.
+    /// </summary>
+    public LineId? HourlyLineId { get; private set; }
+
+    /// <summary>
+    /// Gets how the pay comes from an hourly rate, or <see langword="null"/> when it has none.
+    /// </summary>
+    public HourlyPay? Hourly => HourlyLineId is { } line ? new HourlyPay(line, _hourlyRates, _paidHours) : null;
+
+    /// <summary>
+    /// Gets how the pay is worked out, from the package or the hourly rate, or <see langword="null"/> when its lines are
+    /// typed.
+    /// </summary>
+    public WorkedOutPay? Pay => (WorkedOutPay?)Package ?? Hourly;
+
     private AuditInfo _audit;
 
     /// <summary>
@@ -223,13 +253,61 @@ public sealed class Payslip : IEntity<PayslipId>, IAuditable
     internal void RemoveTypedPackage(int month) => _typedPackages.RemoveAll(p => p.Month == month);
 
     /// <summary>
-    /// Stops working out the pay from a package. Only the budget calls this.
+    /// Sets the earning that plans the hours times the rate. Only the budget calls this, once it has checked its rules.
     /// </summary>
-    internal void ForgetPackage()
+    internal void SetHourlyLine(LineId lineId) => HourlyLineId = lineId;
+
+    /// <summary>
+    /// Adds an hourly rate, or replaces the one from the same month. Only the budget calls this, once it has checked its
+    /// rules.
+    /// </summary>
+    internal HourlyRate SetHourlyRate(int month, Money amount)
+    {
+        HourlyRate? rate = _hourlyRates.Find(r => r.Month == month);
+        if (rate is null)
+        {
+            rate = new HourlyRate(month, amount);
+            _hourlyRates.Add(rate);
+        }
+        else
+        {
+            rate.Amount = amount;
+        }
+
+        return rate;
+    }
+
+    /// <summary>
+    /// Removes the hourly rate from a month. Only the budget calls this, and never for the first one.
+    /// </summary>
+    internal void RemoveHourlyRate(int month) => _hourlyRates.RemoveAll(r => r.Month == month);
+
+    /// <summary>
+    /// Sets the hours that are paid in a month. Only the budget calls this, once it has checked its rules.
+    /// </summary>
+    internal void SetHours(int month, decimal hours)
+    {
+        if (_paidHours.Find(paid => paid.Month == month) is { } paid)
+        {
+            paid.Hours = hours;
+        }
+        else
+        {
+            _paidHours.Add(new PaidHours(month, hours));
+        }
+    }
+
+    /// <summary>
+    /// Stops working out the pay, from a package or an hourly rate. Only the budget calls this.
+    /// </summary>
+    internal void ForgetPay()
     {
         CashLineId = null;
         _funds.Clear();
         _typedPackages.Clear();
+        HourlyLineId = null;
+        _hourlyRates.Clear();
+        _paidHours.Clear();
     }
 
     /// <inheritdoc />

@@ -34,7 +34,7 @@ public sealed partial class Budget
     /// <param name="eventLineChoices">Which event lines to keep, from the checklist; <see langword="null"/> for none.
     /// An event line the choices leave out is kept. A kept event line carries its amounts, in the same months.</param>
     /// <param name="dismissZeroLines">Whether to dismiss the lines planned at R0 in every month of this year. An event line
-    /// isn't one of them: its own choice decides it. A payslip's net pay line and the lines of its package aren't either, since
+    /// isn't one of them: its own choice decides it. A payslip's net pay line and the lines its package or hourly rate works out aren't either, since
     /// the payslip stands on them.</param>
     /// <param name="inflation">The inflation that counts on 1 January of next year, or <see langword="null"/> when there is
     /// no figure. The lines that follow inflation are raised by it, and copied as they are without one.</param>
@@ -167,7 +167,7 @@ public sealed partial class Budget
         foreach (Line line in _lines.Where(l => !netPays.Contains(l.Id) && !dismissed.Contains(l.Id)))
         {
             PayslipId? payslipId = line.PayslipId is { } id ? payslips[id] : null;
-            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, inflation, IsWorkedOutByHomeLoan(line.Id) || FollowsKnownTax(line.Id) || FollowsPackage(line.Id));
+            lines[line.Id] = line.CopyToNextYear(next.Id, categories[line.CategoryId], payslipId, triggers, inflation, IsWorkedOutByHomeLoan(line.Id) || FollowsKnownTax(line.Id) || FollowsPay(line.Id));
         }
 
         // In the order this budget holds them
@@ -225,6 +225,25 @@ public sealed partial class Budget
             workedOut.AddRange([lines[package.CashLineId], .. package.Funds.Select(fund => lines[fund.LineId])]);
         }
 
+        // So does an hourly rate, with the hours of each month
+        foreach (Payslip payslip in _payslips)
+        {
+            if (payslip.Hourly is not { } hourly || !payslips.TryGetValue(payslip.Id, out PayslipId copiedId))
+            {
+                continue;
+            }
+
+            Payslip payslipCopy = next._payslips.Single(p => p.Id == copiedId);
+            payslipCopy.SetHourlyLine(lines[hourly.LineId].Id);
+            payslipCopy.SetHourlyRate(HourlyRate.DecemberBefore, hourly.Rates[^1].Amount);
+            for (int month = 1; month <= PlanCalculator.MonthsInYear; month++)
+            {
+                payslipCopy.SetHours(month, hourly.Hours[month - 1]);
+            }
+
+            workedOut.Add(lines[hourly.LineId]);
+        }
+
         if (workedOut.Count > 0)
         {
             DateOnly january = new(next.Year, 1, 1);
@@ -263,13 +282,13 @@ public sealed partial class Budget
     }
 
     // Lines planned at R0 in every month of this year. Event lines and net pay lines are decided elsewhere, and
-    // the lines of a package always carry with it
+    // the lines a package or an hourly rate works out always carry with it
     private IEnumerable<Line> ZeroLines()
     {
         HashSet<LineId> netPays = [.. _payslips.Select(p => p.NetPayLineId)];
         return _lines.Where(l => l.LineType != LineType.Event
             && !netPays.Contains(l.Id)
-            && !FollowsPackage(l.Id)
+            && !FollowsPay(l.Id)
             && l.PlannedAmounts.All(p => p.Amount.Amount == 0m));
     }
 

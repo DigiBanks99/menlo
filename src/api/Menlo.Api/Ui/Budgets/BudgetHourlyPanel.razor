@@ -1,0 +1,17 @@
+@* The panel that sets up a payslip's hourly rate, or chooses another line for its pay. *@
+<MnlPanel data-testid="hourly-panel">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2">@Model.Title</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">The pay of a month is its hours × the rate.</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <BudgetHourlyForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHourlyFormModel Model { get; set; } = null!;
+}

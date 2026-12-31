@@ -1,0 +1,17 @@
+@* The panel that types the package or the hourly rate of a real payslip. *@
+<MnlPanel data-testid="@($"{Model.Kind.Prefix}-panel")">
+    <Header>
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="2">@Model.Kind.Title</MnlHeading>
+            <MnlText Tone="MnlTextTone.Subtle">Copy it from a real payslip.</MnlText>
+        </MnlStack>
+    </Header>
+    <ChildContent>
+        <BudgetTypePayForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTypePayFormModel Model { get; set; } = null!;
+}

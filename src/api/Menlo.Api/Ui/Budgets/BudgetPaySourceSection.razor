@@ -1,6 +1,6 @@
 @*
-    Where a payslip's pay comes from: typed amounts, or its package with the funds that come out of it and the cash that is
-    left.
+    Where a payslip's pay comes from: typed amounts, its package with the funds that come out of it and the cash that
+    is left, or an hourly rate with the hours of each month.
 *@
 <MnlStack Gap="MnlGap.Md">
     <MnlHeading Level="2" Size="MnlTextSize.Lg">Pay</MnlHeading>
@@ -16,49 +16,20 @@
                        data-testid="package-stop">Stop working out the pay</MnlButton>
         </MnlCluster>
     }
-    @if (Model.Empty is { } empty)
+    @if (Model.Missing is { } missing)
     {
-        <MnlEmptyState Title="No package yet" Bordered="true" data-testid="package-empty">@empty</MnlEmptyState>
-    }
-    @if (Model.SetUpUrl is { } setUp)
-    {
-        <MnlCluster>
-            <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" id="package-set-up"
-                       hx-get="@setUp" hx-target="@MnlPanel.HostSelector" data-testid="package-set-up">Set up the package</MnlButton>
-        </MnlCluster>
+        <MnlEmptyState Title="@missing.Title" Bordered="true" data-testid="@($"{missing.Prefix}-empty")">@missing.Text</MnlEmptyState>
+        @if (missing.SetUpUrl is { } setUp)
+        {
+            <MnlCluster>
+                <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" id="@($"{missing.Prefix}-set-up")"
+                           hx-get="@setUp" hx-target="@MnlPanel.HostSelector" data-testid="@($"{missing.Prefix}-set-up")">@missing.SetUpLabel</MnlButton>
+            </MnlCluster>
+        }
     }
     @if (Model.PackageView is { } package)
     {
-        <div data-testid="package-typed-list">
-            @foreach (BudgetPayTypedPackage item in package.Packages)
-            {
-                BudgetPayTypedPackage current = item;
-                <MnlListItem data-testid="package-typed">
-                    <ChildContent>
-                        <MnlCluster Gap="MnlGap.Sm">
-                            <MnlText Weight="MnlWeight.Semibold" Numeric="true" data-testid="package-typed-amount">@current.Amount</MnlText>
-                            <MnlText Tone="MnlTextTone.Subtle" data-testid="package-typed-from">@current.From</MnlText>
-                        </MnlCluster>
-                    </ChildContent>
-                    <Trailing>
-                        @if (current.RemoveUrl is { } remove)
-                        {
-                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
-                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
-                                       hx-post="@remove" hx-confirm="@current.RemoveConfirm" hx-swap="none"
-                                       data-testid="package-typed-remove" />
-                        }
-                    </Trailing>
-                </MnlListItem>
-            }
-        </div>
-        @if (package.TypeUrl is { } type)
-        {
-            <MnlCluster>
-                <MnlButton Variant="MnlButtonVariant.Secondary" id="package-type"
-                           hx-get="@type" hx-target="@MnlPanel.HostSelector" data-testid="package-type">Type a real package</MnlButton>
-            </MnlCluster>
-        }
+        <BudgetPayTypedItems Model="package.Typed" />
         <MnlHeading Level="3" Size="MnlTextSize.Md" data-testid="package-month">What comes out of it in @package.Month</MnlHeading>
         <div>
             @foreach (BudgetPayFund fund in package.Funds)
@@ -89,6 +60,24 @@
                            hx-get="@change" hx-target="@MnlPanel.HostSelector" data-testid="package-change">Change them</MnlButton>
             </MnlCluster>
         }
+    }
+    @if (Model.HourlyView is { } hourly)
+    {
+        <BudgetPayTypedItems Model="hourly.Rates" />
+        <MnlListItem data-testid="hourly-line">
+            <ChildContent>
+                <MnlText Weight="MnlWeight.Semibold" data-testid="hourly-line-name">@hourly.LineName</MnlText>
+                <MnlText Tone="MnlTextTone.Subtle">the hours of the month × the rate</MnlText>
+            </ChildContent>
+            <Trailing>
+                @if (hourly.ChangeUrl is { } changeLine)
+                {
+                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Pencil" id="hourly-change"
+                               hx-get="@changeLine" hx-target="@MnlPanel.HostSelector" data-testid="hourly-change">Use another line</MnlButton>
+                }
+            </Trailing>
+        </MnlListItem>
+        <BudgetHoursForm Model="hourly.Hours" />
     }
 </MnlStack>
 

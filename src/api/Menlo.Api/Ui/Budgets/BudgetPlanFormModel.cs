@@ -109,6 +109,7 @@ public sealed record BudgetPlanFormModel(
                         { IsWorkedOutByHomeLoan: true } => "Worked out by the home loan",
                         { FollowsKnownTax: true } => "Worked out from the last known tax",
                         { FollowsPackage: true } => "Worked out from the payslip's package",
+                        { FollowsHourlyRate: true } => "Worked out from the payslip's hourly rate",
                         { Percentage: { } percentage } => BudgetPercentageText.Of(percentage),
                         _ => null
                     }

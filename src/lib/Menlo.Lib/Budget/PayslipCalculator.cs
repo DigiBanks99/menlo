@@ -97,6 +97,14 @@ public static class PayslipCalculator
         Money.Create(Math.Max(package.Amount - funds.Sum(fund => fund.Amount), 0m), PlanCalculator.Currency).Value;
 
     /// <summary>
+    /// The pay of a month for hours: the hours times the rate, rounded to the cent.
+    /// </summary>
+    /// <param name="rate">What an hour pays.</param>
+    /// <param name="hours">The hours that are paid in the month.</param>
+    public static Money HourlyPay(Money rate, decimal hours) =>
+        Money.Create(decimal.Round(rate.Amount * hours, 2, MidpointRounding.AwayFromZero), PlanCalculator.Currency).Value;
+
+    /// <summary>
     /// A percentage line's amount for a month: its rate, a percentage, of what its base plans, rounded to the cent.
     /// </summary>
     /// <param name="rate">The percentage, from 0 to 100.</param>

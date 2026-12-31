@@ -1,0 +1,73 @@
+@*
+    The hours that are paid in each month. "Fill in" is a form of its own, so Enter in its field fills in the months and
+    saves nothing. Both forms are answered with this part again: 200 filled in, or 422 with its errors. Months that are over
+    show their hours.
+*@
+<div id="@BudgetHoursFormModel.RegionId" data-testid="hourly-hours">
+    <MnlStack Gap="MnlGap.Md">
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="3" Size="MnlTextSize.Md">Hours that are paid in each month</MnlHeading>
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Count them in the month they are paid in, not the month they are worked in.</MnlText>
+        </MnlStack>
+        @if (Model.Note is { } note)
+        {
+            <MnlText Size="MnlTextSize.Sm" data-testid="hours-note">@note</MnlText>
+        }
+        @if (Model.Errors.Form is { } problem)
+        {
+            <MnlAlert Tone="MnlTone.Error" data-testid="hours-form-error">@problem</MnlAlert>
+        }
+        @if (Model.Action is { } action)
+        {
+            <form hx-get="@Model.FillUrl" hx-include="#hours-form" hx-target="@($"#{BudgetHoursFormModel.RegionId}")" hx-swap="outerHTML"
+                  hx-sync="@($"#{BudgetHoursFormModel.RegionId}:queue last")" novalidate data-testid="hours-fill-form">
+                <MnlCluster Gap="MnlGap.Sm" Align="MnlAlign.End">
+                    <MnlFormField Label="Every month" For="hours-every" Error="@Model.Errors.For("every")">
+                        <MnlInput Name="every" Id="hours-every" Value="@Model.Every" Invalid="@Model.Errors.Has("every")"
+                                  inputmode="decimal" autocomplete="off" data-testid="hours-every" />
+                    </MnlFormField>
+                    <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Secondary" id="hours-fill" data-testid="hours-fill">Fill in</MnlButton>
+                </MnlCluster>
+            </form>
+            <form id="hours-form" hx-post="@action" hx-target="@($"#{BudgetHoursFormModel.RegionId}")" hx-swap="outerHTML"
+                  hx-sync="@($"#{BudgetHoursFormModel.RegionId}:queue last")" novalidate data-testid="hours-form">
+                <MnlStack Gap="MnlGap.Md">
+                    <div class="budget-hours__months">
+                        @foreach (BudgetHoursMonth month in Model.Months)
+                        {
+                            BudgetHoursMonth current = month;
+                            @if (current.IsOpen)
+                            {
+                                <MnlFormField Label="@current.Name" For="@current.Field" Error="@Model.Errors.For(current.Field)">
+                                    <MnlInput Name="@current.Field" Id="@current.Field" Value="@current.Hours" Invalid="@Model.Errors.Has(current.Field)"
+                                              inputmode="decimal" autocomplete="off" data-testid="@current.Field" />
+                                </MnlFormField>
+                            }
+                            else
+                            {
+                                <BudgetHoursOver Month="current" />
+                            }
+                        }
+                    </div>
+                    <MnlCluster>
+                        <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" id="hours-save" data-testid="hours-save">Save</MnlButton>
+                    </MnlCluster>
+                </MnlStack>
+            </form>
+        }
+        else
+        {
+            <div class="budget-hours__months">
+                @foreach (BudgetHoursMonth month in Model.Months)
+                {
+                    <BudgetHoursOver Month="month" />
+                }
+            </div>
+        }
+    </MnlStack>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHoursFormModel Model { get; set; } = null!;
+}

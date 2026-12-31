@@ -1,0 +1,8 @@
+/* A new line has a name; a line the payslip has keeps its own. */
+.budget-hourly-form__new {
+    display: none;
+}
+
+.budget-hourly-form:has(#hourly-line option[value='new']:checked) .budget-hourly-form__new {
+    display: block;
+}

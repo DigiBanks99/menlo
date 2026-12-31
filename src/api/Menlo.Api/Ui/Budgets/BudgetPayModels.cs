@@ -61,8 +61,10 @@ public sealed record BudgetPayModel(
     {
         string url = PageUrl(year, pay.Payslip.Id);
         string shown = way is PercentageWay or KnownWay ? way : pay.KnownTaxes.Count > 0 ? KnownWay : PercentageWay;
-        string shownPay = source is BudgetPaySource.Typed or BudgetPaySource.Package ? source
-            : pay.Package is null ? BudgetPaySource.Typed : BudgetPaySource.Package;
+        string shownPay = source is BudgetPaySource.Typed or BudgetPaySource.Package or BudgetPaySource.Hourly ? source
+            : pay.Package is not null ? BudgetPaySource.Package
+            : pay.Hourly is not null ? BudgetPaySource.Hourly
+            : BudgetPaySource.Typed;
         string Address(string tax, string from) => $"{url}?way={tax}&pay={from}";
         bool canChange = canEdit && pay.FirstOpenMonth is not null;
 
@@ -95,6 +97,21 @@ public sealed record BudgetPayModel(
         ? "The net pay stays the same."
         : $"Net pay becomes {MoneyFormat.Rand(change.NetPay)} from {BudgetPlanFormModel.MonthName(year, change.FromMonth)}, "
             + $"{MoneyFormat.Rand(Math.Abs(change.Difference))} {(change.Difference < 0 ? "less" : "more")} than before.";
+
+    /// <summary>What a change did to the net pay of the whole year, such as "Net pay for 2027 becomes R 302 400.00, R 4 800.00 less than before."</summary>
+    public static string YearNetPayText(int year, NetPayChangeDto? change)
+    {
+        if (change is null)
+        {
+            return "The net pay stays the same.";
+        }
+
+        string becomes = $"Net pay for {year.ToString(CultureInfo.InvariantCulture)}";
+        return change.YearDifference == 0m
+            ? $"{becomes} stays {MoneyFormat.Rand(change.YearNetPay)}."
+            : $"{becomes} becomes {MoneyFormat.Rand(change.YearNetPay)}, "
+                + $"{MoneyFormat.Rand(Math.Abs(change.YearDifference))} {(change.YearDifference < 0 ? "less" : "more")} than before.";
+    }
 
     /// <summary>The month a known tax is from, such as "December 2026".</summary>
     public static string KnownMonth(int year, int month) => month == KnownTax.DecemberBefore

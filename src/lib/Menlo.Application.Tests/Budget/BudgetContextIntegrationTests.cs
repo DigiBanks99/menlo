@@ -645,7 +645,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         BudgetAggregate budget = BudgetAggregate.Create(year).Value;
         Payslip payslip = budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id }).Value;
         DateOnly january = new(year, 1, 1);
-        budget.SetUpPackage(payslip.Id, SetupWith(new NewPackageLine("Cash"), new(new NewPackageLine("Provident fund", IsTaxed: false), new PercentOfPackage(4.1234m)), new(new NewPackageLine("Funeral"), new FixedFundAmount(Rand(10m)))), january)
+        budget.SetUpPackage(payslip.Id, SetupWith(new NewPayLine("Cash"), new(new NewPayLine("Provident fund", IsTaxed: false), new PercentOfPackage(4.1234m)), new(new NewPayLine("Funeral"), new FixedFundAmount(Rand(10m)))), january)
             .IsSuccess.ShouldBeTrue();
         budget.TypePackage(payslip.Id, 3, Rand(60_000m), january);
         budget.TypePackage(payslip.Id, 5, Rand(61_000m), january);
@@ -657,7 +657,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
         // The funds change places and what they take, and one of them is new
         (await ChangeAsync(year, b => b.SetUpPackage(
             payslip.Id,
-            SetupWith(new ExistingPackageLine(cash), new(new ExistingPackageLine(funeral), new PercentOfPackage(1m)), new(new ExistingPackageLine(provident), new FixedFundAmount(Rand(3_000m))), new(new NewPackageLine("Disability"), new PercentOfPackage(0.3m))),
+            SetupWith(new ExistingPayLine(cash), new(new ExistingPayLine(funeral), new PercentOfPackage(1m)), new(new ExistingPayLine(provident), new FixedFundAmount(Rand(3_000m))), new(new NewPayLine("Disability"), new PercentOfPackage(0.3m))),
             january))).IsSuccess.ShouldBeTrue();
         (await ChangeAsync(year, b => b.TypePackage(payslip.Id, 3, Rand(52_500m), january))).IsSuccess.ShouldBeTrue();
         (await ChangeAsync(year, b => b.RemoveTypedPackage(payslip.Id, 5, january))).IsSuccess.ShouldBeTrue();
@@ -691,7 +691,7 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
 
         async Task ItShouldKeepTheAmountsWhenStoppedAsync()
         {
-            (await ChangeAsync(year, b => b.StopPackage(payslip.Id, january))).IsSuccess.ShouldBeTrue();
+            (await ChangeAsync(year, b => b.StopPay(payslip.Id, january))).IsSuccess.ShouldBeTrue();
             BudgetAggregate stopped = (await LoadAsync(year)).ShouldNotBeNull();
             stopped.Payslips.Single().ShouldSatisfyAllConditions(
                 p => p.Package.ShouldBeNull(),
@@ -700,10 +700,43 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
             Planned(stopped, cash).ShouldBe([46_350m, 46_350m, .. Enumerable.Repeat(48_817.50m, 10)]);
         }
 
-        static PackageSetup SetupWith(PackageLineChoice cash, params IReadOnlyList<FundSetup> funds) => new(cash, funds, new TypedPackage(0, Rand(50_000m)));
+        static PackageSetup SetupWith(PayLineChoice cash, params IReadOnlyList<FundSetup> funds) => new(cash, funds, new TypedPackage(0, Rand(50_000m)));
 
         static List<decimal> Planned(BudgetAggregate of, LineId lineId) =>
             [.. of.Lines.Single(l => l.Id == lineId).PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)];
+
+        static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
+    }
+
+    [Test]
+    public async Task AnHourlyRateIsSavedWithItsPayslipChangedCarriedToNextYearAndStopped()
+    {
+        int year = fixture.TakeYears(2);
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Payslip payslip = budget.AddPayslip("Consulting", wilma.Id, new HashSet<UserId> { wilma.Id }).Value;
+        DateOnly january = new(year, 1, 1);
+        budget.SetUpHourlyPay(payslip.Id, new HourlySetup(new NewPayLine("Wages"), new HourlyRate(0, Rand(400m)), 80m), january).IsSuccess.ShouldBeTrue();
+        budget.TypeHourlyRate(payslip.Id, 5, Rand(500m), january);
+        await SaveAsync(budget);
+        LineId wages = payslip.HourlyLineId!.Value;
+
+        (await ChangeAsync(year, b => b.SetPaidHours(payslip.Id, new Dictionary<int, decimal> { [2] = 7.25m, [3] = 0m }, january))).IsSuccess.ShouldBeTrue();
+        (await ChangeAsync(year, b => b.TypeHourlyRate(payslip.Id, 4, Rand(420m), january))).IsSuccess.ShouldBeTrue();
+        (await ChangeAsync(year, b => b.RemoveHourlyRate(payslip.Id, 5, january))).IsSuccess.ShouldBeTrue();
+        BudgetAggregate stored = (await LoadAsync(year)).ShouldNotBeNull();
+        await SaveAsync(stored.CopyToNextYear().Value);
+        HourlyPay next = (await LoadAsync(year + 1)).ShouldNotBeNull().Payslips.Single().Hourly.ShouldNotBeNull();
+        (await ChangeAsync(year, b => b.StopPay(payslip.Id, january))).IsSuccess.ShouldBeTrue();
+        Payslip stopped = (await LoadAsync(year)).ShouldNotBeNull().Payslips.Single();
+
+        HourlyPay hourly = stored.Payslips.Single().Hourly.ShouldNotBeNull();
+        hourly.LineId.ShouldBe(wages);
+        hourly.Rates.Select(rate => (rate.Month, rate.Amount.Amount)).ShouldBe([(0, 400m), (4, 420m)]);
+        hourly.Hours.ShouldBe([80m, 7.25m, 0m, .. Enumerable.Repeat(80m, 9)]);
+        next.Rates.ShouldHaveSingleItem().Amount.Amount.ShouldBe(420m);
+        next.Hours.ShouldBe(hourly.Hours);
+        stopped.ShouldSatisfyAllConditions(p => p.Pay.ShouldBeNull(), p => p.HourlyRates.ShouldBeEmpty(), p => p.PaidHours.ShouldBeEmpty());
 
         static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
     }
