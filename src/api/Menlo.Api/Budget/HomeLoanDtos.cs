@@ -17,6 +17,8 @@ public sealed record HomeLoanPageDto(int Year, HomeLoanDto? Loan, HomeLoanSetupD
 /// <param name="OwedAtEndOf">That month, as its first day.</param>
 /// <param name="Rate">The interest rate that counts now, or on the loan's first day when that is still to come.</param>
 /// <param name="RateFrom">The date the rate counts from.</param>
+/// <param name="RateInSettings">Whether the global variables have an interest rate for that day. Without one the loan keeps
+/// the last rate it had.</param>
 /// <param name="Repayment">The next month's repayment in this year, or <see langword="null"/> when the year has no month
 /// left that the loan plans.</param>
 /// <param name="RepaymentMonth">The month of that repayment, as its first day.</param>
@@ -29,6 +31,7 @@ public sealed record HomeLoanDto(
     DateOnly OwedAtEndOf,
     decimal Rate,
     DateOnly RateFrom,
+    bool RateInSettings,
     decimal? Repayment,
     DateOnly? RepaymentMonth,
     int MonthsLeft,

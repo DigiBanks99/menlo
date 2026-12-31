@@ -195,8 +195,9 @@ public sealed partial class Budget
     public static bool CanBeUsedForHomeLoan(Line line) => HomeLoanLineProblem(line) is null;
 
     /// <summary>
-    /// Works out the home loan for the months of this year it covers, as the plan has it: a frozen month counts as it was
-    /// planned, and a month typed over counts as typed.
+    /// Works out the home loan for the months of this year it covers. A frozen month was paid as it was planned, and its
+    /// interest is worked out at the rates that count now, so it differs from the plan when a rate was entered for a month
+    /// that was over. A month typed over counts as typed.
     /// </summary>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>The months, the first one first. None without a home loan.</returns>
@@ -205,8 +206,9 @@ public sealed partial class Budget
             ? HomeLoanMonths(loan, BudgetCalendar.FirstOpenMonth(Year, currentMonth), id => _lines.Find(l => l.Id == id)!.Overrides)
             : [];
 
-    // The loan's months in this year, with the overrides given for the open ones. A frozen month counts as it was planned.
-    // One that was over before the loan was set up may never have been planned, and is then worked out
+    // The loan's months in this year, with the overrides given for the open ones. The repayment of a frozen month is taken as
+    // paid as it was planned. A month that was over before the loan was set up may never have been planned, and is then
+    // worked out
     private IReadOnlyList<HomeLoanMonth> HomeLoanMonths(HomeLoan loan, int firstOpenMonth, Func<LineId, IReadOnlyCollection<Override>> overridesOf)
     {
         if (loan.FirstMonth.Year != Year)
@@ -216,9 +218,27 @@ public sealed partial class Budget
 
         Dictionary<LineId, IReadOnlyCollection<Override>> overrides = new[] { loan.InterestLineId, loan.CapitalLineId }.ToDictionary(id => id, overridesOf);
 
-        Money? Known(LineId lineId, int month) => month < firstOpenMonth
-            ? _lines.Find(l => l.Id == lineId)!.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount
-            : overrides[lineId].FirstOrDefault(o => o.Month == month)?.Amount;
+        static Money? Typed(IEnumerable<Override> typed, int month) => typed.FirstOrDefault(o => o.Month == month)?.Amount;
+
+        KnownHomeLoanAmounts Known(int month)
+        {
+            if (month >= firstOpenMonth)
+            {
+                return new KnownHomeLoanAmounts(Typed(overrides[loan.InterestLineId], month), Typed(overrides[loan.CapitalLineId], month));
+            }
+
+            Line interestLine = _lines.Find(l => l.Id == loan.InterestLineId)!;
+            Line capitalLine = _lines.Find(l => l.Id == loan.CapitalLineId)!;
+            Money? interest = interestLine.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount;
+            Money? capital = capitalLine.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount;
+
+            return interest is { } plannedInterest && capital is { } plannedCapital
+                ? new KnownHomeLoanAmounts(
+                    Typed(interestLine.Overrides, month),
+                    Typed(capitalLine.Overrides, month),
+                    Money.Create(plannedInterest.Amount + plannedCapital.Amount, PlanCalculator.Currency).Value)
+                : new KnownHomeLoanAmounts(interest, capital);
+        }
 
         return HomeLoanSchedule.Calculate(
             loan.Owed,
@@ -226,7 +246,7 @@ public sealed partial class Budget
             loan.Rates,
             loan.FirstMonth,
             PlanCalculator.MonthsInYear - loan.FirstMonth.Month + 1,
-            month => new KnownHomeLoanAmounts(Known(loan.InterestLineId, month.Month), Known(loan.CapitalLineId, month.Month)));
+            month => Known(month.Month));
     }
 
     // What the loan works out for its interest or its capital line in a month, from the loan's months. A month before its

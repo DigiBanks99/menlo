@@ -81,13 +81,13 @@ A feature that keeps what it works out from a variable implements `IGlobalVariab
 Task<IReadOnlyList<string>> BeforeSavingAsync(GlobalVariableChange change, CancellationToken cancellationToken);
 ```
 
-`AddAsync`, `CorrectAsync` and `RemoveAsync` call every observer after their own checks and before they save. `GlobalVariableChange` has the variable, and answers for any date with the value that counted `Before` the change and the one that counts `After` it.
+`AddAsync`, `CorrectAsync` and `RemoveAsync` call every observer after their own checks and before they save. `GlobalVariableChange` has the variable, and answers for any date with the value that counted `Before` the change and the one that counts `After` it. `AllAfter` gives every value after it, for a feature that uses more than one.
 
 - **One save.** What an observer changes is saved with the value, or neither is. An observer that throws stops the value from being saved.
 - **A message.** An observer answers with a sentence for each result that changed. They are in `GlobalVariableSaved.Messages`, and Settings shows them in the toast after its own.
 - **A budget that someone else changed at the same time** gives `PlanChangedError`. Nothing is saved, and the form keeps what was typed.
 
-`InflationObserver` plans the budget lines that [follow inflation](../explanations/budget-domain.md#lines-that-follow-inflation) again.
+`InflationObserver` plans the budget lines that [follow inflation](../explanations/budget-domain.md#lines-that-follow-inflation) again. `InterestRateObserver` plans the [home loan](../explanations/budget-domain.md#the-home-loan) again.
 
 ## How values are kept
 

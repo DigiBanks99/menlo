@@ -62,7 +62,7 @@ public static class HomeLoanSchedule
             bool clears = left == 1 || balance + interest <= repayment;
             decimal due = balance == 0m ? 0m : clears ? balance + interest : repayment;
             decimal calculatedCapital = balance == 0m ? 0m : due - interest;
-            decimal capital = given.Capital?.Amount ?? calculatedCapital;
+            decimal capital = given.Capital?.Amount ?? given.Paid?.Amount - interest ?? calculatedCapital;
             decimal atEnd = Math.Max(0m, balance - capital);
 
             schedule.Add(new HomeLoanMonth(
@@ -122,7 +122,9 @@ public static class HomeLoanSchedule
 /// </summary>
 /// <param name="Interest">The interest, or <see langword="null"/> when what is worked out counts.</param>
 /// <param name="Capital">The capital, or <see langword="null"/> when what is worked out counts.</param>
-public readonly record struct KnownHomeLoanAmounts(Money? Interest, Money? Capital);
+/// <param name="Paid">What was paid, or <see langword="null"/> when it isn't known. Without a known capital, what is left
+/// of it after the interest is the capital.</param>
+public readonly record struct KnownHomeLoanAmounts(Money? Interest, Money? Capital, Money? Paid = null);
 
 /// <summary>
 /// One month of a home loan.
@@ -132,7 +134,8 @@ public readonly record struct KnownHomeLoanAmounts(Money? Interest, Money? Capit
 /// <param name="Repayment">The repayment that is worked out for the month: R0 once nothing is owed.</param>
 /// <param name="Interest">The interest that counts: what is worked out, or the amount known for the month.</param>
 /// <param name="CalculatedInterest">The interest that is worked out.</param>
-/// <param name="Capital">The capital that counts: what is worked out, or the amount known for the month.</param>
+/// <param name="Capital">The capital that counts: what is worked out, the amount known for the month, or what was paid less
+/// the interest.</param>
 /// <param name="CalculatedCapital">The capital that is worked out: the repayment less the interest that counts.</param>
 /// <param name="OwedAtEnd">What is owed at the end of the month: what was owed at the start, less the capital.</param>
 public sealed record HomeLoanMonth(

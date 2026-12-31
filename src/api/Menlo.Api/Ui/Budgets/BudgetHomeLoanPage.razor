@@ -21,6 +21,15 @@
                     <MnlCard><MnlStat Label="@figure.Name" Value="@figure.Amount" /></MnlCard>
                 }
             </MnlGrid>
+            @if (loan.RateMissing is { } rateMissing)
+            {
+                <MnlAlert Tone="MnlTone.Warning" data-testid="home-loan-no-rate">
+                    <MnlStack Gap="MnlGap.Sm">
+                        <span>@rateMissing</span>
+                        <MnlCluster><MnlButton Href="@BudgetHomeLoanFormModel.SettingsUrl" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" data-testid="home-loan-settings">Go to Settings</MnlButton></MnlCluster>
+                    </MnlStack>
+                </MnlAlert>
+            }
             @if (loan.Note is { } note)
             {
                 <MnlAlert Tone="MnlTone.Info" data-testid="home-loan-note">@note</MnlAlert>

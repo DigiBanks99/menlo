@@ -37,7 +37,7 @@ public sealed class BudgetHomeLoanHandlers(
         }
 
         return budget.HomeLoan is { } loan
-            ? new HomeLoanPageDto(year, ToDto(budget, loan), null)
+            ? new HomeLoanPageDto(year, ToDto(budget, loan, await variables.InterestRatesAsync(cancellationToken)), null)
             : new HomeLoanPageDto(year, null, await SetupAsync(budget, cancellationToken));
     }
 
@@ -119,7 +119,7 @@ public sealed class BudgetHomeLoanHandlers(
         return removed;
     }
 
-    private HomeLoanDto ToDto(BudgetAggregate budget, HomeLoan loan)
+    private HomeLoanDto ToDto(BudgetAggregate budget, HomeLoan loan, IReadOnlyList<Dated<InterestRate>> interestRates)
     {
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
         IReadOnlyList<HomeLoanMonth> months = budget.HomeLoanMonths(currentMonth);
@@ -129,13 +129,15 @@ public sealed class BudgetHomeLoanHandlers(
 
         // Amounts typed over can clear the loan before its term ends
         DateOnly lastMonth = months.FirstOrDefault(month => month.OwedAtEnd.Amount == 0m)?.Month ?? loan.OwedAtEndOf.AddMonths(loan.MonthsLeft);
-        HomeLoanRate rate = RateNow(budget, loan);
+        DateOnly rateOn = RateDate(budget, loan);
+        HomeLoanRate rate = loan.Rates.Last(r => r.CountsFrom <= rateOn);
 
         return new HomeLoanDto(
             (over?.OwedAtEnd ?? loan.Owed).Amount,
             owedAtEndOf,
             rate.Percent,
             rate.CountsFrom,
+            interestRates.Any(r => r.CountsFrom <= rateOn),
             next?.Repayment.Amount,
             next?.Month,
             Math.Max(0, MonthsBetween(owedAtEndOf, lastMonth)),
@@ -150,18 +152,14 @@ public sealed class BudgetHomeLoanHandlers(
             [.. months.Select(month => new HomeLoanMonthDto(month.Month, month.Interest.Amount, month.Capital.Amount, month.OwedAtEnd.Amount))]);
     }
 
-    // The rate that counts today, within the time the loan covers in this year
-    private HomeLoanRate RateNow(BudgetAggregate budget, HomeLoan loan)
+    // The date the page reads the rate on: today, within the time the loan covers in this year
+    private DateOnly RateDate(BudgetAggregate budget, HomeLoan loan)
     {
         DateOnly today = BudgetCalendar.Today(time.GetUtcNow());
         DateOnly end = new(budget.Year, 12, 31);
         DateOnly on = today > end ? end : today;
-        if (on < loan.FirstMonth)
-        {
-            on = loan.FirstMonth;
-        }
 
-        return loan.Rates.Last(rate => rate.CountsFrom <= on);
+        return on < loan.FirstMonth ? loan.FirstMonth : on;
     }
 
     private static int MonthsBetween(DateOnly from, DateOnly to) =>
