@@ -68,6 +68,44 @@ public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Pa
             known.Property(tax => tax.TopRate).HasPrecision(PercentPrecision, PercentScale).IsRequired();
         });
 
+        // The earning that plans what is left of the package, while the pay is worked out from one
+        builder.Property(payslip => payslip.CashLineId)
+            .IsRequired(false);
+
+        builder.Ignore(payslip => payslip.Package);
+
+        // What comes out of the package: a percentage of it or a fixed amount, one row for a line
+        builder.OwnsMany(payslip => payslip.Funds, fund =>
+        {
+            fund.ToTable("payslip_funds", "budget", table =>
+            {
+                table.HasCheckConstraint("ck_payslip_funds_share", "(percentage IS NULL) <> (amount IS NULL)");
+                table.HasCheckConstraint("ck_payslip_funds_percentage", "percentage >= 0 AND percentage <= 100");
+                table.HasCheckConstraint("ck_payslip_funds_amount", "amount >= 0");
+            });
+            fund.WithOwner().HasForeignKey("PayslipId");
+            fund.HasKey("PayslipId", nameof(Fund.LineId));
+            fund.Property(item => item.LineId).ValueGeneratedNever();
+            fund.Property(item => item.Percentage).HasPrecision(PercentPrecision, PercentScale);
+            fund.Property(item => item.Amount).HasRandAmount();
+            fund.Property(item => item.Position).IsRequired();
+            fund.Ignore(item => item.Share);
+        });
+
+        // The package of a real payslip, one for a month. Month 0 is December of the year before
+        builder.OwnsMany(payslip => payslip.TypedPackages, typed =>
+        {
+            typed.ToTable("payslip_packages", "budget", table =>
+            {
+                table.HasCheckConstraint("ck_payslip_packages_month", "month BETWEEN 0 AND 12");
+                table.HasCheckConstraint("ck_payslip_packages_amount", "amount > 0");
+            });
+            typed.WithOwner().HasForeignKey("PayslipId");
+            typed.HasKey("PayslipId", nameof(TypedPackage.Month));
+            typed.Property(item => item.Month).ValueGeneratedNever();
+            typed.Property(item => item.Amount).HasRandAmount();
+        });
+
         builder.HasAuditInfo(payslip => payslip.AuditInfo);
     }
 }

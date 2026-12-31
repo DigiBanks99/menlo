@@ -638,6 +638,77 @@ public sealed class BudgetContextIntegrationTests(PersistenceFixture fixture)
     }
 
     [Test]
+    public async Task APackageIsSavedWithItsPayslipChangedStoppedAndCarriedToNextYear()
+    {
+        int year = fixture.TakeYears(2);
+        User wilma = await SaveUserAsync();
+        BudgetAggregate budget = BudgetAggregate.Create(year).Value;
+        Payslip payslip = budget.AddPayslip("Main job", wilma.Id, new HashSet<UserId> { wilma.Id }).Value;
+        DateOnly january = new(year, 1, 1);
+        budget.SetUpPackage(payslip.Id, SetupWith(new NewPackageLine("Cash"), new(new NewPackageLine("Provident fund", IsTaxed: false), new PercentOfPackage(4.1234m)), new(new NewPackageLine("Funeral"), new FixedFundAmount(Rand(10m)))), january)
+            .IsSuccess.ShouldBeTrue();
+        budget.TypePackage(payslip.Id, 3, Rand(60_000m), january);
+        budget.TypePackage(payslip.Id, 5, Rand(61_000m), january);
+        await SaveAsync(budget);
+        LineId cash = payslip.CashLineId!.Value;
+        LineId provident = payslip.Package!.Funds[0].LineId;
+        LineId funeral = payslip.Package.Funds[1].LineId;
+
+        // The funds change places and what they take, and one of them is new
+        (await ChangeAsync(year, b => b.SetUpPackage(
+            payslip.Id,
+            SetupWith(new ExistingPackageLine(cash), new(new ExistingPackageLine(funeral), new PercentOfPackage(1m)), new(new ExistingPackageLine(provident), new FixedFundAmount(Rand(3_000m))), new(new NewPackageLine("Disability"), new PercentOfPackage(0.3m))),
+            january))).IsSuccess.ShouldBeTrue();
+        (await ChangeAsync(year, b => b.TypePackage(payslip.Id, 3, Rand(52_500m), january))).IsSuccess.ShouldBeTrue();
+        (await ChangeAsync(year, b => b.RemoveTypedPackage(payslip.Id, 5, january))).IsSuccess.ShouldBeTrue();
+        BudgetAggregate stored = (await LoadAsync(year)).ShouldNotBeNull();
+        await SaveAsync(stored.CopyToNextYear().Value);
+        BudgetAggregate next = (await LoadAsync(year + 1)).ShouldNotBeNull();
+
+        ItShouldKeepThePackageAndWhatItPlans();
+        ItShouldCarryIt();
+        await ItShouldKeepTheAmountsWhenStoppedAsync();
+
+        void ItShouldKeepThePackageAndWhatItPlans()
+        {
+            PackagePay package = stored.Payslips.Single().Package.ShouldNotBeNull();
+            package.CashLineId.ShouldBe(cash);
+            package.Funds.Select(fund => (fund.Percentage, fund.Amount?.Amount)).ShouldBe([(1m, null), (null, 3_000m), (0.3m, null)]);
+            package.Funds.Take(2).Select(fund => fund.LineId).ShouldBe([funeral, provident]);
+            package.TypedPackages.Select(typed => (typed.Month, typed.Amount.Amount)).ShouldBe([(0, 50_000m), (3, 52_500m)]);
+            Planned(stored, cash).ShouldBe([46_350m, 46_350m, .. Enumerable.Repeat(48_817.50m, 10)]);
+        }
+
+        void ItShouldCarryIt()
+        {
+            PackagePay package = next.Payslips.Single().Package.ShouldNotBeNull();
+            TypedPackage typed = package.TypedPackages.ShouldHaveSingleItem();
+            typed.Month.ShouldBe(TypedPackage.DecemberBefore);
+            typed.Amount.Amount.ShouldBe(52_500m);
+            package.Funds.Count.ShouldBe(3);
+            Planned(next, package.CashLineId).ShouldAllBe(amount => amount == 48_817.50m);
+        }
+
+        async Task ItShouldKeepTheAmountsWhenStoppedAsync()
+        {
+            (await ChangeAsync(year, b => b.StopPackage(payslip.Id, january))).IsSuccess.ShouldBeTrue();
+            BudgetAggregate stopped = (await LoadAsync(year)).ShouldNotBeNull();
+            stopped.Payslips.Single().ShouldSatisfyAllConditions(
+                p => p.Package.ShouldBeNull(),
+                p => p.Funds.ShouldBeEmpty(),
+                p => p.TypedPackages.ShouldBeEmpty());
+            Planned(stopped, cash).ShouldBe([46_350m, 46_350m, .. Enumerable.Repeat(48_817.50m, 10)]);
+        }
+
+        static PackageSetup SetupWith(PackageLineChoice cash, params IReadOnlyList<FundSetup> funds) => new(cash, funds, new TypedPackage(0, Rand(50_000m)));
+
+        static List<decimal> Planned(BudgetAggregate of, LineId lineId) =>
+            [.. of.Lines.Single(l => l.Id == lineId).PlannedAmounts.OrderBy(p => p.Month).Select(p => p.Amount.Amount)];
+
+        static Money Rand(decimal amount) => Money.Create(amount, "ZAR").Value;
+    }
+
+    [Test]
     public async Task APercentageOfAnotherLineIsSavedWithItsLineAndFollowsItsBaseInNextYear()
     {
         int year = fixture.TakeYears(2);
