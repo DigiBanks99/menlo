@@ -10,13 +10,14 @@ using System.Globalization;
 namespace Menlo.Api.Ui.Budgets;
 
 /// <summary>
-/// A payslip's page: how its tax is worked out, and its taxable earnings, tax and net pay in each month.
+/// A payslip's page: how its pay and its tax are worked out, and its taxable earnings, tax and net pay in each month.
 /// </summary>
 /// <param name="Title">The payslip's name.</param>
 /// <param name="Owner">The name of the member it belongs to.</param>
 /// <param name="Eyebrow">Which budget it is in, such as "2027 budget".</param>
 /// <param name="Url">The address of this state, which the page reloads when the budget changes.</param>
 /// <param name="CloseUrl">The address of the year's budget.</param>
+/// <param name="Pay">How the pay is worked out.</param>
 /// <param name="Ways">The two ways to work out the tax, as links.</param>
 /// <param name="Way">The way shown.</param>
 /// <param name="NoTaxLine">What the page says when the payslip has no tax line, or null.</param>
@@ -29,6 +30,7 @@ public sealed record BudgetPayModel(
     string Eyebrow,
     string Url,
     string CloseUrl,
+    BudgetPaySource Pay,
     IReadOnlyList<MnlSegment> Ways,
     string Way,
     string? NoTaxLine,
@@ -53,22 +55,27 @@ public sealed record BudgetPayModel(
     /// <param name="pay">The payslip's pay.</param>
     /// <param name="members">The members who have signed in.</param>
     /// <param name="way">The way the address asks for; anything else shows the way the tax is worked out now.</param>
+    /// <param name="source">Where the address asks the pay to come from; anything else shows where it comes from now.</param>
     /// <param name="canEdit">Whether the member may change the budget.</param>
-    public static BudgetPayModel For(int year, PayslipPayDto pay, IReadOnlyList<MemberDto> members, string? way, bool canEdit)
+    public static BudgetPayModel For(int year, PayslipPayDto pay, IReadOnlyList<MemberDto> members, string? way, string? source, bool canEdit)
     {
         string url = PageUrl(year, pay.Payslip.Id);
         string shown = way is PercentageWay or KnownWay ? way : pay.KnownTaxes.Count > 0 ? KnownWay : PercentageWay;
+        string shownPay = source is BudgetPaySource.Typed or BudgetPaySource.Package ? source
+            : pay.Package is null ? BudgetPaySource.Typed : BudgetPaySource.Package;
+        string Address(string tax, string from) => $"{url}?way={tax}&pay={from}";
         bool canChange = canEdit && pay.FirstOpenMonth is not null;
 
         return new BudgetPayModel(
             pay.Payslip.Name,
             members.FirstOrDefault(member => member.Id == pay.Payslip.OwnerId)?.DisplayName ?? string.Empty,
             $"{year.ToString(CultureInfo.InvariantCulture)} budget",
-            $"{url}?way={shown}",
+            Address(shown, shownPay),
             new BudgetQuery(year).Url(),
+            BudgetPaySource.For(year, pay, shownPay, from => Address(shown, from), canChange),
             [
-                new MnlSegment(PercentageWay, "Percentage of gross", $"{url}?way={PercentageWay}"),
-                new MnlSegment(KnownWay, "Last known tax", $"{url}?way={KnownWay}")
+                new MnlSegment(PercentageWay, "Percentage of gross", Address(PercentageWay, shownPay)),
+                new MnlSegment(KnownWay, "Last known tax", Address(KnownWay, shownPay))
             ],
             shown,
             pay.TaxLines.Count == 0 ? "This payslip has no tax line. Add one to a category on the budget page, and choose Tax as what it is on the payslip." : null,

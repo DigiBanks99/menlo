@@ -92,6 +92,76 @@ public sealed class BudgetPayBrowserTests(PostgresApiFixture fixture, BrowserFix
     }
 
     [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task AMemberSetsUpAPackageAndTypesARealOneWithTheKeyboardOnAPhone(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)), Phone, scheme);
+        IPage page = app.Page;
+        await PayslipAsync(app.Services, year);
+        Guid payslip;
+        using (IServiceScope scope = app.Services.CreateScope())
+        {
+            payslip = (await scope.ServiceProvider.GetRequiredService<PayslipHandlers>().ListAsync(year, Cancellation))!.Single().Payslip.Id;
+        }
+
+        ILocator form = page.GetByTestId("package-form");
+        ILocator typeForm = page.GetByTestId("type-package-form");
+        ILocator toast = page.GetByTestId("mnl-toast").Last;
+
+        await page.GotoAsync($"/budgets/{year}/payslips/{payslip}/pay?pay=package");
+        await page.GetByTestId("package-set-up").PressAsync("Enter");
+        await form.GetByTestId("package-input-amount").FocusAsync();
+        await page.Keyboard.TypeAsync("50000");
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(form.GetByTestId("package-input-cash")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("Cash");
+        await Expect(form.GetByTestId("package-input-cash-name")).ToBeHiddenAsync();
+        await TypeFundAsync("Provident fund", "Not", "5");
+        await form.GetByTestId("package-fund-add").PressAsync("Enter");
+        await Expect(form.GetByTestId("package-fund-line").Last).ToBeFocusedAsync();
+        await TypeFundAsync("Disability", "Taxed", "0.3");
+        await ItShouldFitThePhone();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(toast).ToContainTextAsync($"Net pay becomes {MoneyFormat.Rand(50_850m)} from March {year}");
+        await Expect(page.GetByTestId("package-cash-amount")).ToHaveTextAsync(MoneyFormat.Rand(47_350m));
+        await Expect(page.GetByTestId("package-fund-share").First).ToHaveTextAsync("5%, not taxed");
+
+        await page.GetByTestId("package-type").PressAsync("Enter");
+        await typeForm.GetByTestId("type-package-input-month").FocusAsync();
+        await page.Keyboard.TypeAsync("May");
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.TypeAsync("52490");
+        await Expect(typeForm.GetByTestId("type-package-compare")).ToHaveTextAsync(
+            $"Menlo has {MoneyFormat.Rand(50_000m)} for May {year}. Yours is {MoneyFormat.Rand(2_490m)} more.");
+        await ItShouldFitThePhone();
+        await app.HtmxIdleAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(toast).ToContainTextAsync($"Saved the package of May {year}. Net pay becomes {MoneyFormat.Rand(53_208.03m)}");
+        await Expect(page.GetByTestId("package-typed")).ToHaveCountAsync(2);
+        await ItShouldFitThePhone();
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task TypeFundAsync(string name, string taxed, string percentage)
+        {
+            await form.GetByTestId("package-fund-name-input").Last.FocusAsync();
+            await page.Keyboard.TypeAsync(name);
+            await page.Keyboard.PressAsync("Tab");
+            await page.Keyboard.TypeAsync(taxed);
+            await page.Keyboard.PressAsync("Tab");
+            await page.Keyboard.PressAsync("Tab");
+            await Expect(form.GetByTestId("package-fund-value").Last).ToBeFocusedAsync();
+            await page.Keyboard.TypeAsync(percentage);
+        }
+
+        async Task ItShouldFitThePhone() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
     public async Task ACompanyContributionsFormAsksWhetherItIsTaxed()
     {
         int year = TestYears.Next();

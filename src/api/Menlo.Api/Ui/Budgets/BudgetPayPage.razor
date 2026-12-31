@@ -1,5 +1,5 @@
 @*
-    A payslip's page: how its tax is worked out, a percentage of its gross or the last known tax, and what that makes its
+    A payslip's page: whether its pay is typed or comes from its package, how its tax is worked out, a percentage of its gross or the last known tax, and what that makes its
     taxable earnings, tax and net pay in each month. The region reloads itself when the budget changes.
 *@
 <AppPage Page="Page" Title="@Model.Title">
@@ -15,6 +15,7 @@
                 </MnlStack>
                 <MnlButton Href="@Model.CloseUrl" Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.ChevronLeft" data-testid="budget-pay-close">Back to the budget</MnlButton>
             </MnlCluster>
+            <BudgetPaySourceSection Model="Model.Pay" />
             <MnlStack Gap="MnlGap.Md">
                 <MnlHeading Level="2" Size="MnlTextSize.Lg">Tax</MnlHeading>
                 <MnlSegmented Id="budget-pay-way" Label="How the tax is worked out" Segments="Model.Ways" Value="@Model.Way" data-testid="budget-pay-way" />

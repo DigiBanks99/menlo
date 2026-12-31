@@ -1,0 +1,98 @@
+@*
+    Where a payslip's pay comes from: typed amounts, or its package with the funds that come out of it and the cash that is
+    left.
+*@
+<MnlStack Gap="MnlGap.Md">
+    <MnlHeading Level="2" Size="MnlTextSize.Lg">Pay</MnlHeading>
+    <MnlSegmented Id="budget-pay-source" Label="Where the pay comes from" Segments="Model.Sources" Value="@Model.Source" data-testid="budget-pay-source" />
+    @if (Model.TypedText is { } typedText)
+    {
+        <MnlText Tone="MnlTextTone.Subtle" data-testid="budget-pay-typed">@typedText</MnlText>
+    }
+    @if (Model.StopUrl is { } stop)
+    {
+        <MnlCluster>
+            <MnlButton Variant="MnlButtonVariant.Secondary" hx-post="@stop" hx-confirm="@BudgetPaySource.StopConfirm" hx-swap="none"
+                       data-testid="package-stop">Stop working out the pay</MnlButton>
+        </MnlCluster>
+    }
+    @if (Model.Empty is { } empty)
+    {
+        <MnlEmptyState Title="No package yet" Bordered="true" data-testid="package-empty">@empty</MnlEmptyState>
+    }
+    @if (Model.SetUpUrl is { } setUp)
+    {
+        <MnlCluster>
+            <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" id="package-set-up"
+                       hx-get="@setUp" hx-target="@MnlPanel.HostSelector" data-testid="package-set-up">Set up the package</MnlButton>
+        </MnlCluster>
+    }
+    @if (Model.PackageView is { } package)
+    {
+        <div data-testid="package-typed-list">
+            @foreach (BudgetPayTypedPackage item in package.Packages)
+            {
+                BudgetPayTypedPackage current = item;
+                <MnlListItem data-testid="package-typed">
+                    <ChildContent>
+                        <MnlCluster Gap="MnlGap.Sm">
+                            <MnlText Weight="MnlWeight.Semibold" Numeric="true" data-testid="package-typed-amount">@current.Amount</MnlText>
+                            <MnlText Tone="MnlTextTone.Subtle" data-testid="package-typed-from">@current.From</MnlText>
+                        </MnlCluster>
+                    </ChildContent>
+                    <Trailing>
+                        @if (current.RemoveUrl is { } remove)
+                        {
+                            <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                       aria-label="@current.RemoveLabel" title="@current.RemoveLabel"
+                                       hx-post="@remove" hx-confirm="@current.RemoveConfirm" hx-swap="none"
+                                       data-testid="package-typed-remove" />
+                        }
+                    </Trailing>
+                </MnlListItem>
+            }
+        </div>
+        @if (package.TypeUrl is { } type)
+        {
+            <MnlCluster>
+                <MnlButton Variant="MnlButtonVariant.Secondary" id="package-type"
+                           hx-get="@type" hx-target="@MnlPanel.HostSelector" data-testid="package-type">Type a real package</MnlButton>
+            </MnlCluster>
+        }
+        <MnlHeading Level="3" Size="MnlTextSize.Md" data-testid="package-month">What comes out of it in @package.Month</MnlHeading>
+        <div>
+            @foreach (BudgetPayFund fund in package.Funds)
+            {
+                BudgetPayFund current = fund;
+                <MnlListItem data-testid="package-fund">
+                    <ChildContent>
+                        <MnlText Weight="MnlWeight.Semibold" data-testid="package-fund-name">@current.Name</MnlText>
+                        <MnlText Tone="MnlTextTone.Subtle" data-testid="package-fund-share">@current.Share</MnlText>
+                    </ChildContent>
+                    <Trailing><MnlText Numeric="true" data-testid="package-fund-amount">@current.Amount</MnlText></Trailing>
+                </MnlListItem>
+            }
+            <MnlListItem data-testid="package-cash">
+                <ChildContent>
+                    <MnlText Weight="MnlWeight.Semibold">@package.CashName</MnlText>
+                    <MnlText Tone="MnlTextTone.Subtle">what is left</MnlText>
+                </ChildContent>
+                <Trailing><MnlText Numeric="true" Weight="MnlWeight.Semibold" data-testid="package-cash-amount">@package.Cash</MnlText></Trailing>
+            </MnlListItem>
+        </div>
+        @if (package is { ChangeUrl: { } change, AddFundUrl: { } addFund })
+        {
+            <MnlCluster>
+                <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Plus" id="package-add-fund"
+                           hx-get="@addFund" hx-target="@MnlPanel.HostSelector" data-testid="package-add-fund">Add a fund</MnlButton>
+                <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.Pencil" id="package-change"
+                           hx-get="@change" hx-target="@MnlPanel.HostSelector" data-testid="package-change">Change them</MnlButton>
+            </MnlCluster>
+        }
+    }
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetPaySource Model { get; set; } = null!;
+}

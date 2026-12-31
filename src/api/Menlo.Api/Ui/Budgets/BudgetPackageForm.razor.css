@@ -1,0 +1,13 @@
+/* A new line has a name; a line the payslip has keeps its own. */
+.budget-package-form__new {
+    display: none;
+}
+
+.budget-package-form:has(#package-cash option[value='new']:checked) .budget-package-form__new {
+    display: block;
+}
+
+.budget-package-form__funds {
+    display: grid;
+    gap: var(--mnl-space-3);
+}

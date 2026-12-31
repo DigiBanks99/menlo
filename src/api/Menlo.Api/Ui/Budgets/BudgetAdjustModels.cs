@@ -67,12 +67,14 @@ public sealed record BudgetAdjustPanelModel(string Title, string Subtitle, IRead
             ]
             : [];
 
-        // A tax worked out from a known tax is changed on its payslip's page
-        if (line.FollowsKnownTax)
+        // A tax worked out from a known tax, and the cash and funds of a package, are changed on their payslip's page
+        if (line.FollowsKnownTax || line.FollowsPackage)
         {
             return new(
                 line.Name,
-                "Its tax is worked out from the last known tax, on its payslip's page. Choose what else to change.",
+                line.FollowsKnownTax
+                    ? "Its tax is worked out from the last known tax, on its payslip's page. Choose what else to change."
+                    : "It is worked out from the package, on its payslip's page. Choose what else to change.",
                 [
                     new BudgetAdjustAction("Only in one month", "one-month", BudgetAdjustOneMonthFormModel.FormUrl(year, line.Id)),
                     .. whoPays,

@@ -1,7 +1,7 @@
 namespace Menlo.Api.Budget;
 
 /// <summary>
-/// A payslip's page: how its tax is worked out, and its pay in each month.
+/// A payslip's page: how its pay and its tax are worked out, and its pay in each month.
 /// </summary>
 /// <param name="Payslip">The payslip.</param>
 /// <param name="TaxLines">Its tax lines, by name.</param>
@@ -9,13 +9,19 @@ namespace Menlo.Api.Budget;
 /// <param name="KnownTaxes">Its known taxes, earliest month first.</param>
 /// <param name="Months">Its pay in each of the twelve months, January first.</param>
 /// <param name="FirstOpenMonth">The first month that can still change, or <see langword="null"/> when the whole year has passed.</param>
+/// <param name="Earnings">Its earnings that can be the cash of a package, by name.</param>
+/// <param name="Contributions">Its company contributions that can be a fund of a package, by name.</param>
+/// <param name="Package">Its package, or <see langword="null"/> when its amounts are typed.</param>
 public sealed record PayslipPayDto(
     PayslipDto Payslip,
     IReadOnlyList<LineDto> TaxLines,
     Guid? KnownTaxLineId,
     IReadOnlyList<KnownTaxDto> KnownTaxes,
     IReadOnlyList<PayslipMonthDto> Months,
-    int? FirstOpenMonth);
+    int? FirstOpenMonth,
+    IReadOnlyList<LineDto> Earnings,
+    IReadOnlyList<LineDto> Contributions,
+    PayslipPackageDto? Package);
 
 /// <summary>
 /// The tax of a real payslip.
@@ -36,7 +42,7 @@ public sealed record KnownTaxDto(int Month, decimal Tax, decimal TaxableIncome, 
 public sealed record PayslipMonthDto(int Month, decimal TaxableIncome, decimal Tax, decimal NetPay);
 
 /// <summary>
-/// What a known tax did to the net pay: the first month it changed.
+/// What a change on the payslip's page did to the net pay: the first month it changed.
 /// </summary>
 /// <param name="FromMonth">The month, from 1 to 12.</param>
 /// <param name="NetPay">What the net pay plans in it now, in rand.</param>
