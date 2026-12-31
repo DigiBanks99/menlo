@@ -2,6 +2,8 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Purchases;
+using Menlo.Lib.Purchases.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
 using Menlo.Lib.Receipts.Errors;
 using Menlo.Lib.Receipts.ValueObjects;
@@ -269,14 +271,18 @@ public sealed record SaveReceiptRequest(
 /// <param name="Discounts">The discounts on the whole receipt, or null for the ones that were read.</param>
 public sealed record ReceiptItemsRequest(IReadOnlyList<ReceiptItemRequest>? Items = null, IReadOnlyList<ReceiptDiscountRequest>? Discounts = null)
 {
-    internal Result<CheckedItems, ReceiptError> On(ReceiptReading reading) => CheckedItems.Of(
-        reading,
-        Items is null
-            ? CheckedItems.Of(reading).Items
-            : [.. Items.Select(item => new CheckedItem(new ReceiptLine(item.Text, Rands(item.Price), Rands(item.Discount)), item.ReadAs))],
-        Discounts is null
-            ? reading.Discounts
-            : [.. Discounts.Select(discount => new ReceiptDiscount(discount.Text, Rands(discount.Amount)!.Value))]);
+    internal bool HasAnswers => Items?.Any(item => item.Answer is not null) == true;
+
+    internal Result<CheckedItems, ReceiptError> On(ReceiptReading reading) => Items?.Any(item => item.Answer is { IsOneAnswer: false }) == true
+        ? new InvalidReceiptItemsError("An answer is a product, the name of a new product with at most one group, or not a product.")
+        : CheckedItems.Of(
+            reading,
+            Items is null
+                ? CheckedItems.Of(reading).Items
+                : [.. Items.Select(item => new CheckedItem(new ReceiptLine(item.Text, Rands(item.Price), Rands(item.Discount)), item.ReadAs, item.Answer?.Given))],
+            Discounts is null
+                ? reading.Discounts
+                : [.. Discounts.Select(discount => new ReceiptDiscount(discount.Text, Rands(discount.Amount)!.Value))]);
 
     private static Money? Rands(decimal? amount) => amount is { } value ? Money.Create(value, Payment.Currency).Value : null;
 }
@@ -288,7 +294,42 @@ public sealed record ReceiptItemsRequest(IReadOnlyList<ReceiptItemRequest>? Item
 /// <param name="Price">The full price in rands, from R0.00.</param>
 /// <param name="Discount">The discount on this item in rands, as a positive amount, or null when it has none.</param>
 /// <param name="ReadAs">Its place in the reading's <c>lines</c>, from 1, or null for an item that was added.</param>
-public sealed record ReceiptItemRequest(string? Text, decimal? Price, decimal? Discount = null, int? ReadAs = null);
+/// <param name="Answer">What it is, or null to sort it later.</param>
+public sealed record ReceiptItemRequest(
+    string? Text,
+    decimal? Price,
+    decimal? Discount = null,
+    int? ReadAs = null,
+    ReceiptItemAnswerRequest? Answer = null);
+
+/// <summary>
+/// What a member says an item is: a product Menlo has, a new one by its name, or not a product. It is one of the three.
+/// </summary>
+/// <param name="ProductId">The product.</param>
+/// <param name="Name">The name of a new product. One that exists already uses that product.</param>
+/// <param name="GroupId">The group of the new product, or null.</param>
+/// <param name="NewGroup">The name of a new group for the new product, instead of a group that is there, or null.</param>
+/// <param name="NotAProduct">Whether it isn't a product.</param>
+public sealed record ReceiptItemAnswerRequest(
+    Guid? ProductId = null,
+    string? Name = null,
+    Guid? GroupId = null,
+    string? NewGroup = null,
+    bool NotAProduct = false)
+{
+    internal bool IsOneAnswer => (ProductId, Name, NotAProduct) switch
+    {
+        (null, not null, false) => GroupId is null || NewGroup is null,
+        (not null, null, false) or (null, null, true) => GroupId is null && NewGroup is null,
+        _ => false
+    };
+
+    internal GivenAnswer Given => NotAProduct
+        ? new NotAProduct()
+        : ProductId is { } product
+            ? new ProductId(product)
+            : new NewProduct(Name, GroupId is { } group ? new ProductGroupId(group) : null, NewGroup);
+}
 
 /// <summary>
 /// A discount on the whole receipt as a member checked it.

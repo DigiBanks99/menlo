@@ -1,9 +1,12 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Receipts.Photos;
 using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Purchases.Errors;
 using Menlo.Lib.Receipts.Errors;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -69,9 +72,10 @@ public static class ReceiptEndpoints
         receipts
             .MapPost("/{id:guid}/payment", SaveAsPayment)
             .WithName("SaveReceiptAsPayment")
-            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, keeps its items, as they were read or as they are sent, as a purchase, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
+            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, keeps its items, as they were read or as they are sent, as a purchase, sorts the items that have an answer into products, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set. An answer needs a member who can edit the budget.")
             .Produces<PaymentDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
@@ -126,9 +130,16 @@ public static class ReceiptEndpoints
         int year,
         Guid id,
         SaveReceiptRequest request,
+        HttpContext context,
         [FromServices] ReceiptHandlers handlers,
+        [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
+        if (request.Checked.HasAnswers && !(await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget)).Succeeded)
+        {
+            return Results.Forbid();
+        }
+
         Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request.Payment, request.Checked, cancellationToken);
 
         return saved.IsSuccess
@@ -150,7 +161,7 @@ public static class ReceiptEndpoints
                 detail: error.Message,
                 statusCode: StatusCodes.Status409Conflict,
                 extensions: new Dictionary<string, object?> { ["code"] = error.Code }),
-            InvalidReceiptItemsError => Results.Problem(
+            InvalidReceiptItemsError or PurchaseError => Results.Problem(
                 title: "The items can't be kept",
                 detail: error.Message,
                 statusCode: StatusCodes.Status400BadRequest,

@@ -247,7 +247,7 @@ public sealed class ReceiptHandlers(
     /// <param name="items">The items and discounts as the member checked them.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>The recorded payment, or why it is refused: the year has no such receipt, it is still waiting to be read
-    /// or being read, the items are refused, or the payment is refused as a typed one would be.</returns>
+    /// or being read, the items or what a member said they are is refused, or the payment is refused as a typed one would be.</returns>
     public async Task<Result<PaymentDto, Error>> SaveAsPaymentAsync(
         int year,
         Guid id,
@@ -281,17 +281,20 @@ public sealed class ReceiptHandlers(
             return recorded;
         }
 
+        receipts.Receipts.Remove(receipt);
         if (PurchaseOf(reading.Merchant, kept.Value, recorded.Value) is { } bought)
         {
-            Result<PurchaseId, PurchaseError> purchase = purchases.Record(bought);
+            Result<PurchaseId, PurchaseError> purchase = await purchases.SaveAsync(bought, cancellationToken);
             if (purchase.IsFailure)
             {
                 return purchase.Error;
             }
         }
+        else
+        {
+            await receipts.SaveChangesAsync(cancellationToken);
+        }
 
-        receipts.Receipts.Remove(receipt);
-        await receipts.SaveChangesAsync(cancellationToken);
         events.Changed();
         matching.Ask();
         return recorded;
@@ -315,7 +318,7 @@ public sealed class ReceiptHandlers(
                 Money.Create(payment.Amount, Payment.Currency).Value,
                 [
                     .. items.Select(landed => new NewPurchasedItem(
-                        landed.Item.Description, landed.Item.Amount, landed.LineId, landed.Item.Discount))
+                        landed.Item.Description, landed.Item.Amount, landed.LineId, landed.Item.Discount, landed.Answer))
                 ])
             {
                 Discounts = [.. bought.Discounts.Select(discount => new PurchaseDiscount(discount.Text, discount.Amount))]

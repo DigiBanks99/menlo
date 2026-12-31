@@ -46,7 +46,7 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, Short(home));
-        Fields page = Fields.Of(await OpenAsync(home, receipt));
+        ReceiptFields page = ReceiptFields.Of(await OpenAsync(home, receipt));
 
         IHtmlDocument answer = await RefreshAsync(home, receipt, page.With("item-price", 0, "50"), "item");
 
@@ -62,12 +62,12 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, Short(home));
-        Fields page = Fields.Of(await OpenAsync(home, receipt));
+        ReceiptFields page = ReceiptFields.Of(await OpenAsync(home, receipt));
 
         IHtmlDocument removed = await RefreshAsync(home, receipt, page, "items-remove-0");
-        IHtmlDocument undone = await RefreshAsync(home, receipt, Fields.Of(removed), "items-undo");
-        IHtmlDocument added = await RefreshAsync(home, receipt, Fields.Of(undone), "items-add");
-        IHtmlDocument filled = await RefreshAsync(home, receipt, Fields.Of(added).With("item-price", 2, "20,00"), "item");
+        IHtmlDocument undone = await RefreshAsync(home, receipt, ReceiptFields.Of(removed), "items-undo");
+        IHtmlDocument added = await RefreshAsync(home, receipt, ReceiptFields.Of(undone), "items-add");
+        IHtmlDocument filled = await RefreshAsync(home, receipt, ReceiptFields.Of(added).With("item-price", 2, "20,00"), "item");
 
         ItShouldTakeTheItemOutOfTheListAndItsSplit();
         ItShouldPutItBackWhereItWas();
@@ -108,10 +108,10 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, ReadReceipts.Reading(home.Year, 45m, ("Bread", 60m, home.Groceries)));
 
-        IHtmlDocument added = await RefreshAsync(home, receipt, Fields.Of(await OpenAsync(home, receipt)), "items-add-discount");
-        IHtmlDocument filled = await RefreshAsync(home, receipt, Fields.Of(added).With("discount-amount", 0, "15"), "item");
-        IHtmlDocument removed = await RefreshAsync(home, receipt, Fields.Of(added).With("discount-amount", 0, "15"), "items-remove-discount-0");
-        IHtmlDocument undone = await RefreshAsync(home, receipt, Fields.Of(removed), "items-undo");
+        IHtmlDocument added = await RefreshAsync(home, receipt, ReceiptFields.Of(await OpenAsync(home, receipt)), "items-add-discount");
+        IHtmlDocument filled = await RefreshAsync(home, receipt, ReceiptFields.Of(added).With("discount-amount", 0, "15"), "item");
+        IHtmlDocument removed = await RefreshAsync(home, receipt, ReceiptFields.Of(added).With("discount-amount", 0, "15"), "items-remove-discount-0");
+        IHtmlDocument undone = await RefreshAsync(home, receipt, ReceiptFields.Of(removed), "items-undo");
 
         filled.GetElementById("receipt-items-summary")!.TextContent.ShouldBe("1 item");
         Summary(removed).ShouldBe("1 item, R\u00A015.00 more than was paid");
@@ -124,7 +124,7 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, Short(home));
-        Fields page = Fields.Of(await OpenAsync(home, receipt));
+        ReceiptFields page = ReceiptFields.Of(await OpenAsync(home, receipt));
 
         IHtmlDocument typedAmount = await RefreshAsync(home, receipt, page.With("split-amount", 0, "35.00").With("item-price", 0, "50"), "item");
         IHtmlDocument pickedLine = await RefreshAsync(home, receipt, page.With("split-target", 2, $"line:{home.Groceries}"), "split");
@@ -143,7 +143,7 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, Short(home));
-        Fields page = Fields.Of(await OpenAsync(home, receipt));
+        ReceiptFields page = ReceiptFields.Of(await OpenAsync(home, receipt));
 
         IHtmlDocument right = await RefreshAsync(home, receipt, page.With("amount", 0, "60"), "amount");
         IHtmlDocument wrong = await RefreshAsync(home, receipt, page.With("amount", 0, "50"), "amount");
@@ -159,12 +159,12 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, Short(home));
-        Fields page = Fields.Of(await OpenAsync(home, receipt))
+        ReceiptFields page = ReceiptFields.Of(await OpenAsync(home, receipt))
             .With("split-target", 2, $"line:{home.Groceries}").With("note", 0, "Corner Shop").With("item-text", 0, "Rye bread").With("item-price", 0, "abc");
 
         HttpResponseMessage response = await home.Client.HtmxAsync(HttpMethod.Post, $"{Page(home, receipt)}/payment", page.Posted());
         IHtmlDocument refused = await response.DocumentAsync();
-        IHtmlDocument corrected = await RefreshAsync(home, receipt, Fields.Of(refused).With("item-price", 0, "50"), "item");
+        IHtmlDocument corrected = await RefreshAsync(home, receipt, ReceiptFields.Of(refused).With("item-price", 0, "50"), "item");
 
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         refused.ByTestId("error-item-price-0").TextContent.ShouldBe("Enter the price, such as 24.99.");
@@ -183,7 +183,7 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid receipt = await AddAsync(home, Short(home));
         // The price was typed and saved at once, so the splits on the page are the old ones
-        Fields page = Fields.Of(await OpenAsync(home, receipt)).With("item-text", 0, "Rye bread 700G").With("item-price", 0, "50");
+        ReceiptFields page = ReceiptFields.Of(await OpenAsync(home, receipt)).With("item-text", 0, "Rye bread 700G").With("item-price", 0, "50");
 
         HttpResponseMessage saved = await home.Client.HtmxAsync(HttpMethod.Post, $"{Page(home, receipt)}/payment", page.Posted());
         Guid payment = (await home.PaymentsAsync(home.Groceries)).ShouldHaveSingleItem().PaymentId;
@@ -203,7 +203,7 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
     private static async Task<IHtmlDocument> OpenAsync(StatementHousehold home, Guid receipt) =>
         await (await home.Client.GetAsync(Page(home, receipt), Cancellation)).DocumentAsync();
 
-    private static async Task<IHtmlDocument> RefreshAsync(StatementHousehold home, Guid receipt, Fields fields, string changed)
+    private static async Task<IHtmlDocument> RefreshAsync(StatementHousehold home, Guid receipt, ReceiptFields fields, string changed)
     {
         HttpResponseMessage response = await home.Client.HtmxAsync(HttpMethod.Post, $"{Page(home, receipt)}/refresh", fields.Posted(KeyValuePair.Create("changed", changed)));
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -223,30 +223,4 @@ public sealed class ReceiptItemsTests(PostgresApiFixture fixture) : TestFixture
             ((IHtmlSelectElement)split.ByTestId("budget-payment-split-target")).Value,
             ((IHtmlInputElement?)split.FindByTestId("budget-payment-split-amount"))?.Value ?? string.Empty))
     ];
-
-    // The fields of the payment form, those of the items beside it included, in the page's order
-    private sealed record Fields(IReadOnlyList<KeyValuePair<string, string>> All)
-    {
-        public static Fields Of(IHtmlDocument page) => new(
-        [
-            .. page.QuerySelectorAll("#receipt-payment-form [name], [name][form='receipt-payment-form']").Select(field => new KeyValuePair<string, string>(
-                field.GetAttribute("name")!,
-                field is IHtmlSelectElement select ? select.Value : ((IHtmlInputElement)field).Value))
-        ]);
-
-        // What a browser has after an answer: the form is swapped, and the list only when it was sent
-        public Fields After(IHtmlDocument answer) => answer.FindByTestId("receipt-items") is not null
-            ? Of(answer)
-            : new([.. Of(answer).All, .. All.Where(field => field.Key == "items" || field.Key.StartsWith("item-", StringComparison.Ordinal) || field.Key.StartsWith("discount-", StringComparison.Ordinal))]);
-
-        public Fields With(string name, int index, string value)
-        {
-            List<KeyValuePair<string, string>> all = [.. All];
-            int at = all.Select((field, position) => (field, position)).Where(field => field.field.Key == name).ElementAt(index).position;
-            all[at] = new(name, value);
-            return new(all);
-        }
-
-        public KeyValuePair<string, string>[] Posted(params KeyValuePair<string, string>[] more) => [.. All, .. more];
-    }
 }

@@ -1,4 +1,5 @@
 using Menlo.Lib.Budget.ValueObjects;
+using Menlo.Lib.Purchases;
 
 namespace Menlo.Lib.Receipts.ValueObjects;
 
@@ -7,7 +8,8 @@ namespace Menlo.Lib.Receipts.ValueObjects;
 /// </summary>
 /// <param name="Item">The item, with a text or an amount.</param>
 /// <param name="LineId">The budget line, or <see langword="null"/> for none.</param>
-public sealed record LandedItem(ReceiptLine Item, LineId? LineId)
+/// <param name="Answer">What the member said it is, or <see langword="null"/> when they said nothing.</param>
+public sealed record LandedItem(ReceiptLine Item, LineId? LineId, GivenAnswer? Answer = null)
 {
     /// <summary>
     /// Works out where each item landed: on the line of its proposed split when the payment still has a split on that line,
@@ -24,7 +26,8 @@ public sealed record LandedItem(ReceiptLine Item, LineId? LineId)
         [
             .. items.Items.Select(item => new LandedItem(
                 item.Line,
-                items.ProposedLineOf(item) is { } line && targets.Contains(line) ? line : onlyLine))
+                items.ProposedLineOf(item) is { } line && targets.Contains(line) ? line : onlyLine,
+                item.Answer))
         ];
     }
 }

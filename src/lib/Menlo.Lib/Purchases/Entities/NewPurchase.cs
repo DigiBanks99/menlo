@@ -35,4 +35,5 @@ public sealed record NewPurchase(
 /// <param name="Price">The full price, or <see langword="null"/> when it wasn't read.</param>
 /// <param name="LineId">The budget line it landed on, or <see langword="null"/> for none.</param>
 /// <param name="Discount">The discount on this item, as a positive amount, or <see langword="null"/> when it has none.</param>
-public sealed record NewPurchasedItem(string? Text, Money? Price, LineId? LineId, Money? Discount = null);
+/// <param name="Answer">What a member said it is already, or <see langword="null"/> when they said nothing.</param>
+public sealed record NewPurchasedItem(string? Text, Money? Price, LineId? LineId, Money? Discount = null, GivenAnswer? Answer = null);

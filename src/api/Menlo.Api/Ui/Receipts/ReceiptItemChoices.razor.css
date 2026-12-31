@@ -1,0 +1,6 @@
+.receipt-item-choices {
+    padding: var(--mnl-space-3);
+    border: var(--mnl-border-width) solid var(--mnl-border);
+    border-radius: var(--mnl-radius-lg);
+    background-color: var(--mnl-bg);
+}

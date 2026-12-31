@@ -38,7 +38,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
             return [];
         }
 
-        Dictionary<SpellingKey, Spelling> known = await KnownAsync(items, cancellationToken);
+        Dictionary<SpellingKey, Spelling> known = await KnownAsync(items.Select(item => item.Key), cancellationToken);
         Dictionary<SpellingKey, DateTimeOffset> putOff = await context.PutOffTexts
             .AsNoTracking()
             .ToDictionaryAsync(text => new SpellingKey(text.ShopKey, text.Text), text => text.PutOffAt, cancellationToken);
@@ -65,18 +65,18 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                 return await AnswerOfAsync(id, cancellationToken) is { } answer ? new AlreadySortedError(answer) : new ItemChangedError();
             }
 
-            if ((await KnownAsync([asked], cancellationToken)).TryGetValue(asked.Key, out Spelling? known))
+            if ((await KnownAsync([asked.Key], cancellationToken)).TryGetValue(asked.Key, out Spelling? known))
             {
                 return new AlreadySortedError(AnswerOf(await ProductAsync(known.ProductId, cancellationToken)));
             }
 
-            Result<Choice, PurchaseError> chosen = await ChooseAsync(given, cancellationToken);
+            Result<ProductChoice, PurchaseError> chosen = await new ProductChoices(context).OfAsync(given, cancellationToken);
             if (chosen.IsFailure)
             {
                 return chosen.Error;
             }
 
-            Choice choice = chosen.Value;
+            ProductChoice choice = chosen.Value;
             Spelling spelling = Spelling.Of(asked.Key, choice.Product?.Id, choice.AddsProduct, choice.NewGroup is not null);
             ItemMatch[] matches =
             [
@@ -85,17 +85,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                     .Select(item => ItemMatch.Of(item.Id, spelling, MatchOrigin.Answer))
             ];
 
-            List<object> added = [spelling, .. matches];
-            if (choice is { AddsProduct: true, Product: { } product })
-            {
-                added.Add(product);
-            }
-
-            if (choice.NewGroup is { } group)
-            {
-                added.Add(group);
-            }
-
+            object[] added = [spelling, .. matches, .. choice.Added];
             foreach (object entity in added)
             {
                 context.Entry(entity).State = EntityState.Added;
@@ -194,7 +184,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
         for (int attempt = 1; ; attempt++)
         {
             List<UnmatchedItem> items = await UnmatchedAsync(cancellationToken);
-            Dictionary<SpellingKey, Spelling> known = await KnownAsync(items, cancellationToken);
+            Dictionary<SpellingKey, Spelling> known = await KnownAsync(items.Select(item => item.Key), cancellationToken);
             ItemMatch[] matches =
             [
                 .. items
@@ -213,6 +203,100 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                 return matches.Length;
             }
         }
+    }
+
+    /// <summary>
+    /// Works out what has to be added for the answers that come with a purchase. The first answer for a text that isn't known
+    /// adds its spelling, and sorts every unsorted item with it. An answer that differs from its text's spelling is set by hand.
+    /// Nothing is saved.
+    /// </summary>
+    /// <param name="purchase">The purchase, which isn't saved yet.</param>
+    /// <param name="given">The answer for each of its items, or <see langword="null"/> for none.</param>
+    /// <param name="cancellationToken">A token to cancel it.</param>
+    /// <returns>The spellings, matches, products and groups to add, or why an answer is refused: a product or group isn't
+    /// there any more, or a name can't be used.</returns>
+    internal async Task<Result<IReadOnlyList<object>, PurchaseError>> AnswersWithAsync(
+        Purchase purchase,
+        IReadOnlyList<GivenAnswer?> given,
+        CancellationToken cancellationToken)
+    {
+        if (given.All(answer => answer is null))
+        {
+            return Result.Success<IReadOnlyList<object>, PurchaseError>([]);
+        }
+
+        (PurchasedItemId Id, SpellingKey? Key)[] items =
+        [
+            .. purchase.Items.Select(item => (
+                new PurchasedItemId(purchase.Id, item.Position),
+                item.Text is { } text ? SpellingKey.Of(purchase.ShopKey, text) : null))
+        ];
+        Dictionary<SpellingKey, Spelling> known = await KnownAsync(items.Select(item => item.Key).OfType<SpellingKey>(), cancellationToken);
+        Dictionary<SpellingKey, Spelling> added = [];
+        ProductChoices choices = new(context);
+        ProductChoice?[] chosen = new ProductChoice?[items.Length];
+        for (int index = 0; index < items.Length; index++)
+        {
+            if (given[index] is not { } answer)
+            {
+                continue;
+            }
+
+            Result<ProductChoice, PurchaseError> choice = await choices.OfAsync(answer, cancellationToken);
+            if (choice.IsFailure)
+            {
+                return choice.Error;
+            }
+
+            chosen[index] = choice.Value;
+            if (items[index].Key is { } key && !known.ContainsKey(key) && !added.ContainsKey(key))
+            {
+                added.Add(key, Spelling.Of(key, choice.Value.Product?.Id, choice.Value.AddsProduct, choice.Value.NewGroup is not null));
+            }
+        }
+
+        List<UnmatchedItem> older = await UnmatchedAsync(cancellationToken);
+
+        return Result.Success<IReadOnlyList<object>, PurchaseError>(
+        [
+            .. chosen.OfType<ProductChoice>().SelectMany(choice => choice.Added),
+            .. added.Values,
+            .. items.Select((item, index) => MatchOf(item.Id, item.Key, chosen[index])).OfType<ItemMatch>(),
+            .. older.Where(item => added.ContainsKey(item.Key)).Select(item => ItemMatch.Of(item.Id, added[item.Key], MatchOrigin.Answer))
+        ]);
+
+        // An item without an answer whose text was known before is left to the matching in the background
+        ItemMatch? MatchOf(PurchasedItemId id, SpellingKey? key, ProductChoice? choice)
+        {
+            Spelling? fresh = key is null ? null : added.GetValueOrDefault(key);
+            if (choice is null)
+            {
+                return fresh is null ? null : ItemMatch.Of(id, fresh, MatchOrigin.Answer);
+            }
+
+            Spelling? spelling = fresh ?? (key is null ? null : known.GetValueOrDefault(key));
+
+            return spelling is not null && spelling.ProductId == choice.Product?.Id
+                ? ItemMatch.Of(id, spelling, fresh is null ? MatchOrigin.KnownSpelling : MatchOrigin.Answer)
+                : ItemMatch.ByHand(id, choice.Product?.Id);
+        }
+    }
+
+    /// <summary>
+    /// Reads what texts are known as.
+    /// </summary>
+    /// <param name="keys">The texts, each at its shop.</param>
+    /// <param name="cancellationToken">A token to cancel the read.</param>
+    internal async Task<IReadOnlyDictionary<SpellingKey, ItemAnswer>> AnswersOfAsync(IEnumerable<SpellingKey> keys, CancellationToken cancellationToken)
+    {
+        Dictionary<SpellingKey, Spelling> known = await KnownAsync(keys, cancellationToken);
+        ProductId?[] ids = [.. known.Values.Select(spelling => spelling.ProductId).Where(id => id is not null).Distinct()];
+        Dictionary<ProductId, Product> products = await context.Products
+            .AsNoTracking()
+            .Where(product => ids.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id, cancellationToken);
+
+        return known.ToDictionary(pair => pair.Key, pair => AnswerOf(pair.Value.ProductId is { } id ? products.GetValueOrDefault(id) : null));
     }
 
     /// <summary>What an item with a product, or with none, is.</summary>
@@ -236,11 +320,12 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
             item.Price)
     ).ToListAsync(cancellationToken);
 
-    // The spellings of some items. Shops and texts are asked for apart, so a text of another shop can come along
-    private async Task<Dictionary<SpellingKey, Spelling>> KnownAsync(IReadOnlyCollection<UnmatchedItem> items, CancellationToken cancellationToken)
+    // Shops and texts are asked for apart, so a text of another shop can come along
+    private async Task<Dictionary<SpellingKey, Spelling>> KnownAsync(IEnumerable<SpellingKey> keys, CancellationToken cancellationToken)
     {
-        MerchantKey[] shops = [.. items.Select(item => item.Key.Shop).Distinct()];
-        SpellingText[] texts = [.. items.Select(item => item.Key.Text).Distinct()];
+        SpellingKey[] asked = [.. keys.Distinct()];
+        MerchantKey[] shops = [.. asked.Select(key => key.Shop).Distinct()];
+        SpellingText[] texts = [.. asked.Select(key => key.Text).Distinct()];
 
         return await context.Spellings
             .AsNoTracking()
@@ -259,50 +344,6 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 
     private async Task<Product?> ProductAsync(ProductId? id, CancellationToken cancellationToken) =>
         id is { } productId ? await context.Products.AsNoTracking().SingleOrDefaultAsync(product => product.Id == productId, cancellationToken) : null;
-
-    private async Task<Result<Choice, PurchaseError>> ChooseAsync(GivenAnswer given, CancellationToken cancellationToken) => given switch
-    {
-        ProductId id => await ProductAsync(id, cancellationToken) is { } product ? new Choice(product) : new ProductGoneError("product"),
-        NewProduct named => await NameAsync(named, cancellationToken),
-        NotAProduct => new Choice(null)
-    };
-
-    private async Task<Result<Choice, PurchaseError>> NameAsync(NewProduct named, CancellationToken cancellationToken)
-    {
-        Result<Product, PurchaseError> product = Product.Create(named.Name, named.GroupId);
-        if (product.IsFailure)
-        {
-            return product.Error;
-        }
-
-        string name = product.Value.Name.ToLower();
-        if (await context.Products.AsNoTracking().SingleOrDefaultAsync(existing => existing.Name.ToLower() == name, cancellationToken) is { } existing)
-        {
-            return new Choice(existing);
-        }
-
-        if (string.IsNullOrWhiteSpace(named.NewGroup))
-        {
-            return named.GroupId is not { } picked || await context.ProductGroups.AnyAsync(group => group.Id == picked, cancellationToken)
-                ? new Choice(product.Value, AddsProduct: true)
-                : new ProductGoneError("group");
-        }
-
-        Result<ProductGroup, PurchaseError> added = ProductGroup.Create(named.NewGroup);
-        if (added.IsFailure)
-        {
-            return added.Error;
-        }
-
-        string groupName = added.Value.Name.ToLower();
-        ProductGroup? known = await context.ProductGroups.AsNoTracking().SingleOrDefaultAsync(group => group.Name.ToLower() == groupName, cancellationToken);
-
-        return new Choice(
-            Product.Create(named.Name, known?.Id ?? added.Value.Id).Value,
-            AddsProduct: true,
-            NewGroup: known is null ? added.Value : null,
-            KnownGroup: known?.Name);
-    }
 
     // The product and group that came with an answer and that nothing else uses
     private async Task<IReadOnlyList<object>> AddedWithAsync(Spelling spelling, CancellationToken cancellationToken)
@@ -328,7 +369,4 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 
         return [product, group];
     }
-
-    /// <summary>The product an answer comes down to, and what has to be added for it.</summary>
-    private sealed record Choice(Product? Product, bool AddsProduct = false, ProductGroup? NewGroup = null, string? KnownGroup = null);
 }

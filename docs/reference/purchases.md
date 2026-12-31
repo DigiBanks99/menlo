@@ -57,6 +57,7 @@ What a shop prints is short and differs by shop, so an item is linked to a produ
 - **The same text.** `SpellingText.Of` decides which texts are the same: it takes out every size, joins repeated spaces and ignores case. When no letter or digit would be left, the whole text counts. `TOM PRSV 450G` and `Tom  Prsv 1KG` are the same.
 - **The same shop** is the same `ShopKey`. Purchases without a shop count as one shop.
 - **An answer** (`ItemSorting.AnswerAsync`) adds the spelling and matches every unsorted item with that text at that shop. An item without a text is never asked about.
+- **An answer on the receipt screen** is given when the receipt is [saved](receipts-api.md#what-an-item-is), the same way. The first answer for a text that isn't known adds its spelling. A different answer for the same text, or for a text that is known, counts for that item only (`ByHand`), and so does an answer for an item without a text.
 - **Not a product** is for lines such as a carrier bag or a discount. The item stays on the receipt, and that text isn't asked about again at that shop.
 - **Undo** removes the spelling and unsorts everything that follows it. The product and the group that were added with the answer go too, unless something else uses them.
 - **Not now** puts every item with that text at that shop behind the others, for the whole household.
@@ -137,10 +138,11 @@ A member who can edit the budget has **Rename**, **Change group** and **Join wit
 
 `IPurchases` is the contract other features use:
 
-- `Record(NewPurchase)` adds a purchase to the current unit of work. It is saved with the caller's `SaveChangesAsync`, so the payment and its purchase are saved together. It refuses a purchase without items (`PurchaseWithoutItemsError`) and an item with neither a text nor a price (`EmptyPurchasedItemError`).
+- `SaveAsync(NewPurchase)` saves a purchase with everything else the caller changed, so the payment and its purchase are saved together. Each item can have an `Answer`: a product, a new product or not a product. A product or group that several answers name is made once. When another member changes the same products at that moment, the answers are worked out again. It refuses, and saves nothing, for a purchase without items (`PurchaseWithoutItemsError`), an item with neither a text nor a price (`EmptyPurchasedItemError`), a product or group that is gone, and a name that can't be used.
 - `OfPaymentAsync(paymentId)` reads a payment's purchase with its items, or `null`.
 - `CountItemsAsync(paymentIds)` answers the purchase, its number of items and its difference for each payment that has one.
 - `AnswersOfAsync(purchaseId)` answers what each sorted item of a purchase is, by its position: a product with its name, or not a product. An unsorted item isn't in it.
+- `KnownAsync(shop, texts)` answers what texts are known as at a shop. A text that isn't known isn't in it.
 
 ## Endpoints
 

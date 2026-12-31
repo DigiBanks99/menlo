@@ -144,6 +144,82 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
     [Test]
     [Arguments(ColorScheme.Light)]
     [Arguments(ColorScheme.Dark)]
+    public async Task AMemberChoosesNewProductsWhileCheckingAReceiptWithTheKeyboard(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Reading(year, 80m, ("BRAAI WOOD 5KG", 34.99m, groceries), ("PNP LOGS X6", 45.01m, groceries)),
+            TestPhotos.Jpeg(400, 600),
+            BudgetLinks.Line(year, 3, [month.CategoryOf("Shopping")], groceries).Split('#')[0]);
+        ILocator products = page.GetByTestId("receipt-item-product");
+        ILocator choices = page.GetByTestId("receipt-item-choices");
+
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await PressAsync(page.GetByTestId("receipt-items-list").Locator("summary"));
+        await PressAsync(products.First);
+        await Expect(page.GetByTestId("receipt-item-search")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await ItShouldNotScrollSideways();
+
+        await PressAsync(page.GetByTestId("receipt-item-new"));
+        await Expect(page.GetByTestId("purchases-new-name")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("Firewood");
+        await TabToAsync(page.GetByTestId("purchases-new-group-name"));
+        await page.Keyboard.TypeAsync($"Braai {year}");
+        await ItShouldNotScrollSideways();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(choices).ToHaveCountAsync(0);
+        await Expect(products.First).ToContainTextAsync("Firewood");
+        await Expect(products.First).ToBeFocusedAsync();
+
+        await PressAsync(products.Last);
+        await Expect(page.GetByTestId("receipt-item-search")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("fire");
+        await Expect(page.GetByTestId("purchases-products-message")).ToHaveTextAsync("1 product");
+        await ItShouldNotScrollSideways();
+        await PressAsync(page.GetByTestId("purchases-product"));
+        await Expect(products.Last).ToContainTextAsync("Firewood");
+        await Expect(products.Last).ToBeFocusedAsync();
+
+        await PressAsync(page.GetByTestId("budget-payment-save"));
+        await page.GetByTestId("budget-payment-items").ClickAsync();
+        await Expect(page.GetByTestId("purchase-receipt-item-product")).ToHaveTextAsync(["Firewood", "Firewood"]);
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task PressAsync(ILocator target)
+        {
+            await TabToAsync(target);
+            await page.Keyboard.PressAsync("Enter");
+        }
+
+        async Task TabToAsync(ILocator target)
+        {
+            await app.HtmxIdleAsync();
+            for (int tabs = 0; tabs < 60 && !await target.EvaluateAsync<bool>("element => element === document.activeElement"); tabs++)
+            {
+                await page.Keyboard.PressAsync("Tab");
+            }
+
+            await Expect(target).ToBeFocusedAsync();
+        }
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
     public async Task AMemberSavesAReceiptAndOpensItsItemsFromThePayment(ColorScheme scheme)
     {
         int year = TestYears.Next();

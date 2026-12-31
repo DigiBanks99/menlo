@@ -6,13 +6,18 @@
     list-style: none;
 }
 
-/* The text, the price and Remove on one row, with the item's discount under its price */
+.receipt-items__item {
+    display: grid;
+    gap: var(--mnl-space-2);
+}
+
+/* The text, the price and Remove on one row, with the product under the text and the item's discount under its price */
 .receipt-items__row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 8rem auto;
+    grid-template-columns: minmax(0, 1fr) auto 8rem auto;
     grid-template-areas:
-        "text price remove"
-        "label discount .";
+        "text text price remove"
+        "product label discount .";
     align-items: start;
     gap: var(--mnl-space-2);
 }
@@ -31,6 +36,15 @@
     grid-area: remove;
 }
 
+.receipt-items__product {
+    grid-area: product;
+    min-inline-size: 0;
+}
+
+.receipt-items__label-of-product {
+    overflow-wrap: anywhere;
+}
+
 .receipt-items__label {
     grid-area: label;
     align-self: center;
@@ -47,8 +61,8 @@
 @media (max-width: 40rem) {
     .receipt-items__row {
         grid-template-areas:
-            "text text text"
-            ". price remove"
-            "label discount .";
+            "text text text text"
+            "product product price remove"
+            "label label discount .";
     }
 }

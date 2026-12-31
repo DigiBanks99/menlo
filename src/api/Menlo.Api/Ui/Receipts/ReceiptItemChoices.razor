@@ -1,0 +1,64 @@
+@using Menlo.Api.Ui.Budgets
+@using Menlo.Api.Ui.Purchases
+@*
+    What an item of a receipt can be, under the item: a product Menlo has or that is new on this receipt, a new one, or not a
+    product. The choice is only in the payment form until that is saved. The search field is outside the form, so Enter in it
+    doesn't save the receipt, and Enter in the fields of a new product uses that.
+*@
+<div id="@Model.Id" class="receipt-item-choices" role="group" aria-label="@($"What {Model.Name} is")" data-testid="receipt-item-choices">
+    <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@ReceiptItemsInput.ChoosingField" value="@Model.Index" />
+    @if (Model.New is { } added)
+    {
+        <MnlStack Gap="MnlGap.Sm">
+            <NewProductFields Model="added" Form="@BudgetPaymentReceipt.FormId" />
+            <MnlCluster Gap="MnlGap.Sm" Justify="MnlJustify.End">
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.ChevronLeft" @attributes="Asks(ReceiptItemsInput.BackToSearch)" data-testid="receipt-item-back">Back</MnlButton>
+                <MnlButton Type="MnlButtonType.Submit" Size="MnlSize.Sm" @attributes="Asks(ReceiptItemsInput.UseNewProduct)" data-testid="receipt-item-use-new">Use it</MnlButton>
+            </MnlCluster>
+        </MnlStack>
+    }
+    else
+    {
+        <MnlStack Gap="MnlGap.Sm">
+            <MnlFormField Label="Search your products" For="receipt-product-search">
+                <MnlInput Name="@PurchasesQuery.SearchKey" Id="receipt-product-search" Type="search" autocomplete="off" autofocus="true"
+                          hx-post="@Model.SearchUrl" hx-trigger="input changed delay:300ms" hx-include="@($"#{BudgetPaymentReceipt.FormId}")"
+                          hx-target="#receipt-products" hx-swap="innerHTML" hx-sync="this:replace" data-testid="receipt-item-search" />
+            </MnlFormField>
+            <form id="receipt-products" @attributes="Picks" data-testid="receipt-item-products">
+                <ProductResults Model="Model.Results" />
+            </form>
+            <MnlCluster Gap="MnlGap.Sm">
+                <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Plus" @attributes="Asks(ReceiptItemsInput.NewProduct)" data-testid="receipt-item-new">It's new</MnlButton>
+                <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" @attributes="Asks(ReceiptItemsInput.NotAProduct)" data-testid="receipt-item-not-a-product">Not a product</MnlButton>
+                @if (Model.HasAnswer)
+                {
+                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" @attributes="Asks(ReceiptItemsInput.NoAnswer)" data-testid="receipt-item-no-answer">Clear choice</MnlButton>
+                }
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" @attributes="Asks(ReceiptItemsInput.CloseProduct)" data-testid="receipt-item-close">Close</MnlButton>
+            </MnlCluster>
+        </MnlStack>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptItemChoicesModel Model { get; set; } = null!;
+
+    /// <summary>Where a change is sent.</summary>
+    [Parameter, EditorRequired]
+    public string RefreshUrl { get; set; } = null!;
+
+    // The results have a form of their own, which sends the product that is pressed
+    private Dictionary<string, object> Picks
+    {
+        get
+        {
+            Dictionary<string, object> attributes = Asks(ReceiptItemsInput.PickProduct);
+            attributes.Remove("form");
+            return attributes;
+        }
+    }
+
+    private Dictionary<string, object> Asks(string changed) => ReceiptItemsModel.Asks(RefreshUrl, changed);
+}

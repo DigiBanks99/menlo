@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Lib.Budget.ValueObjects;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Purchases;
 using Menlo.Lib.Receipts.Errors;
 
 namespace Menlo.Lib.Receipts.ValueObjects;
@@ -10,7 +11,8 @@ namespace Menlo.Lib.Receipts.ValueObjects;
 /// </summary>
 /// <param name="Line">The item's text, price and discount as they are now.</param>
 /// <param name="Place">Its place among the lines that were read, from 1, or <see langword="null"/> for an item the member added.</param>
-public sealed record CheckedItem(ReceiptLine Line, int? Place);
+/// <param name="Answer">What the member said it is, or <see langword="null"/> when they said nothing.</param>
+public sealed record CheckedItem(ReceiptLine Line, int? Place, GivenAnswer? Answer = null);
 
 /// <summary>
 /// The items and discounts of a receipt as a member checked them, before the receipt is saved as a payment. An item that was

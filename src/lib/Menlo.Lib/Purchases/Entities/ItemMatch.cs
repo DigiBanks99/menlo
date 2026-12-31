@@ -45,6 +45,14 @@ public sealed class ItemMatch
         new(item.PurchaseId, item.Position, spelling.ProductId, origin, spelling.Id);
 
     /// <summary>
+    /// Sets what only this item is. It follows no spelling.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="productId">The product, or <see langword="null"/> when the item isn't one.</param>
+    public static ItemMatch ByHand(PurchasedItemId item, ProductId? productId) =>
+        new(item.PurchaseId, item.Position, productId, MatchOrigin.ByHand, spellingId: null);
+
+    /// <summary>
     /// Moves only this item. It doesn't follow its spelling any more, so moving that leaves it where it is.
     /// </summary>
     /// <param name="productId">The product, or <see langword="null"/> when the item isn't one.</param>

@@ -43,6 +43,9 @@ public sealed record ReceiptCheckPageModel(
     /// <summary>Where the form asks for itself again when a choice changes.</summary>
     public static string RefreshUrl(int year, Guid id) => $"{Url(year, id)}/refresh";
 
+    /// <summary>Where the search for an item's product is sent.</summary>
+    public static string ProductsUrl(int year, Guid id) => $"{Url(year, id)}/products";
+
     /// <summary>Where Discard sends its request from the check page.</summary>
     public static string DiscardUrlFor(int year, Guid id) => $"{Url(year, id)}/discard";
 
