@@ -112,7 +112,7 @@ decimal? percent = salary?.Value.For(member, month);
 
 When the feature keeps what it works out, such as a planned amount, that has to follow a corrected value. Implement `IGlobalVariableObserver` and register it beside `InflationObserver` in `AddMenloApplication()`:
 
-- **Go by the figure and not by the date.** Compare `change.Before<T>(date)` with `change.After<T>(date)` for the date your feature uses, and do nothing when they are the same.
+- **Go by the figure and not by the date.** Compare `change.Before<T>(date)` with `change.After<T>(date)` for the date your feature uses, and do nothing when they are the same. A feature that keeps several dated values, as the home loan does, compares its own with `change.AllAfter<T>()`.
 - **Don't save.** Change tracked entities: the store saves them with the value.
 - **Answer with whole sentences** that a person understands without the page beside them, one for each result that changed.
 

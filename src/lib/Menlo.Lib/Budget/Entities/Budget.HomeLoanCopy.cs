@@ -88,14 +88,6 @@ public sealed partial class Budget
         Replan(interest, january);
     }
 
-    // The household's rates for next year. Where none of them counts on 1 January, the loan's own last rate comes first
-    private List<HomeLoanRate> NextYearsRates(HomeLoan loan, IReadOnlyCollection<Dated<InterestRate>> interestRates)
-    {
-        DateOnly january = new(Year + 1, 1, 1);
-        List<HomeLoanRate> rates = RatesFrom(interestRates, january.Year, january);
-
-        return rates.Count > 0 && rates[0].CountsFrom <= january
-            ? rates
-            : [loan.Rates.Last(rate => rate.CountsFrom <= january), .. rates];
-    }
+    private List<HomeLoanRate> NextYearsRates(HomeLoan loan, IReadOnlyCollection<Dated<InterestRate>> interestRates) =>
+        RatesOrItsLast(loan, interestRates, Year + 1, new DateOnly(Year + 1, 1, 1));
 }

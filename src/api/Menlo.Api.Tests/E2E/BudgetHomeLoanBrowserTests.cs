@@ -1,13 +1,14 @@
 using Menlo.Api.Tests.Fixtures;
 using Menlo.Ui.Utilities;
 using Microsoft.Playwright;
+using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace Menlo.Api.Tests.E2E;
 
 /// <summary>
-/// The home loan set up from the budget's side rail, seen in the grid and on its page, and removed, in a real browser on
-/// 15 January of the budget's year.
+/// The home loan set up from the budget's side rail, seen in the grid and on its page, planned again at another interest
+/// rate, and removed, in a real browser on 15 January of the budget's year.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 [NotInParallel(GlobalVariablesInTests.Key)]
@@ -100,6 +101,36 @@ public sealed class BudgetHomeLoanBrowserTests(PostgresApiFixture fixture, Brows
 
         async Task ItShouldNotScrollSideways() =>
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [MatrixDataSource]
+    public async Task ANewInterestRateSaysTheNewRepaymentAndTheGridHasTheNewAmounts([Matrix(ColorScheme.Light, ColorScheme.Dark)] ColorScheme scheme)
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, HomeLoanInTests.January(year)), new ViewportSize { Width = 390, Height = 844 }, scheme);
+        IPage page = app.Page;
+        HomeLoanBudget budget = await HomeLoanInTests.CreateAsync(app.Services, year);
+        await page.GotoAsync(budget.Url);
+        await FillAsync(page, budget, monthsLeft: "240");
+        await page.GetByTestId("home-loan-save").ClickAsync();
+        await Expect(page.GetByTestId("home-loan-month")).ToHaveCountAsync(12);
+
+        await page.GotoAsync("/settings/global-variables");
+        await page.GetByTestId("global-variable-interest-rate").GetByTestId("global-variable-change").ClickAsync();
+        await page.GetByTestId("global-variable-percent").FillAsync("10,25");
+        await page.GetByTestId("global-variable-counts-from").FillAsync($"{year}-01-01");
+        await page.GetByTestId("global-variable-form").GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
+
+        await Expect(page.GetByTestId("mnl-toast").Last).ToContainTextAsync(new Regex(
+            @"Your home loan repayment is planned at R\s9\s816 from January\. That is R\s168 a month less\."));
+        (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        await Expect(page.GetByTestId("budget-frame")).ToContainTextAsync(MoneyFormat.Rand(8_705.48m));
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
     // The capital on the line the budget has, and the rest on new lines

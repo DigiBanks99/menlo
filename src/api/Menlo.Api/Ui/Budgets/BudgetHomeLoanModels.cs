@@ -55,11 +55,13 @@ public sealed record BudgetHomeLoanPageModel(
 /// <param name="Figures">What is owed, the rate, the repayment and the months left.</param>
 /// <param name="Months">The months of the year.</param>
 /// <param name="Note">What to know when the year has no months to show, or the loan is paid off; otherwise null.</param>
+/// <param name="RateMissing">What to know when Settings has no interest rate any more, otherwise null.</param>
 /// <param name="RemoveUrl">The address that removes it, or null for a member who can't change the budget.</param>
 public sealed record BudgetHomeLoanView(
     IReadOnlyList<MnlFigure> Figures,
     IReadOnlyList<BudgetHomeLoanMonth> Months,
     string? Note,
+    string? RateMissing,
     string? RemoveUrl)
 {
     /// <summary>What the browser asks before the loan is removed.</summary>
@@ -72,7 +74,7 @@ public sealed record BudgetHomeLoanView(
         List<MnlFigure> figures =
         [
             new($"You owe, at the end of {Month(loan.OwedAtEndOf)}", MoneyFormat.WholeRand(loan.Owed)),
-            new($"Interest rate, since {GlobalVariablePresentation.Date(loan.RateFrom)}", BudgetHomeLoanFormModel.Percentage(loan.Rate))
+            new($"{(loan.RateInSettings ? "Interest rate" : "Last interest rate")}, since {GlobalVariablePresentation.Date(loan.RateFrom)}", BudgetHomeLoanFormModel.Percentage(loan.Rate))
         ];
         if (!paidOff && loan is { Repayment: { } repayment, RepaymentMonth: { } repaymentMonth })
         {
@@ -98,6 +100,8 @@ public sealed record BudgetHomeLoanView(
             paidOff ? "The home loan is paid off."
                 : loan.Months.Count == 0 ? $"The home loan is planned from {Month(loan.OwedAtEndOf.AddMonths(1))}, after this budget's last month."
                 : null,
+            loan.RateInSettings ? null
+                : $"There is no interest rate in Settings. The home loan keeps the plan it had at {BudgetHomeLoanFormModel.Percentage(loan.Rate)}.",
             canEdit ? $"{BudgetLinks.HomeLoan(year)}/remove" : null);
     }
 

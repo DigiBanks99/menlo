@@ -27,6 +27,13 @@ public sealed record GlobalVariableChange(
     /// <param name="on">The date.</param>
     public Dated<T>? After<T>(DateOnly on) where T : IGlobalVariable => On<T>(ValuesAfter, on);
 
+    /// <summary>
+    /// Every value after the change, the first date first.
+    /// </summary>
+    /// <typeparam name="T">The variable, which is the one of <see cref="Kind"/>.</typeparam>
+    public IReadOnlyList<Dated<T>> AllAfter<T>() where T : IGlobalVariable =>
+        [.. ValuesAfter.OrderBy(value => value.CountsFrom).Select(value => new Dated<T>((T)value.Value.Value!, value.CountsFrom))];
+
     private static Dated<T>? On<T>(IEnumerable<Dated<GlobalVariable>> values, DateOnly on) where T : IGlobalVariable =>
         values.Where(value => value.CountsFrom <= on).MaxBy(value => value.CountsFrom) is { } found
             ? new Dated<T>((T)found.Value.Value!, found.CountsFrom)

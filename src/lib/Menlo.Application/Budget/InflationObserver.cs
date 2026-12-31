@@ -16,9 +16,6 @@ namespace Menlo.Application.Budget;
 /// <param name="time">The clock, which says what month it is.</param>
 internal sealed class InflationObserver(IBudgetContext context, TimeProvider time) : IGlobalVariableObserver
 {
-    // As the pages write an amount: the spaces don't break a line
-    private static readonly NumberFormatInfo Rand = new() { NumberGroupSeparator = "\u00a0", NumberDecimalSeparator = "." };
-
     /// <inheritdoc />
     public async Task<IReadOnlyList<string>> BeforeSavingAsync(GlobalVariableChange change, CancellationToken cancellationToken)
     {
@@ -57,9 +54,7 @@ internal sealed class InflationObserver(IBudgetContext context, TimeProvider tim
     private static string Sentence(AppliedInflation applied)
     {
         decimal difference = applied.Difference.Amount;
-        decimal size = Math.Abs(difference);
-        string amount = size.ToString(size == decimal.Truncate(size) ? "N0" : "N2", Rand);
-        string effect = difference == 0m ? "with the same total for the year" : $"R\u00a0{amount} {(difference < 0m ? "less" : "more")} for the year";
+        string effect = difference == 0m ? "with the same total for the year" : $"{PlanSentences.Rand(Math.Abs(difference))} {(difference < 0m ? "less" : "more")} for the year";
         string lines = applied.LinesChanged == 1 ? "1 line" : $"{applied.LinesChanged.ToString(CultureInfo.InvariantCulture)} lines";
 
         return string.Create(CultureInfo.InvariantCulture, $"{lines} in the {applied.Year} budget changed, {effect}.");
