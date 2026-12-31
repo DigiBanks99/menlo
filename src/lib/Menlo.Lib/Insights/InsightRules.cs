@@ -9,7 +9,7 @@ public static class InsightRules
     /// The version of the rules and their sentences. Raise it with any change to what is found or how it is told, so that
     /// every year is worked out again.
     /// </summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>The share of the income recorded in the year from which an effect is worth thinking about.</summary>
     public const decimal ThinkingShareOfIncome = 0.005m;

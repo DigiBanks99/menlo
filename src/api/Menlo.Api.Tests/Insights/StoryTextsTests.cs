@@ -54,8 +54,8 @@ public sealed class StoryTextsTests(InsightsFixture insights) : TestFixture
         before.FindByTestId("mnl-story-panel-reasons").ShouldBeNull();
 
         YearResult result = await ResultAsync(factory, 2028);
-        result.Stories.ShouldAllBe(story => story.TextHash != null);
-        model.Stories.Count.ShouldBe(result.Stories.Count);
+        result.Stories.ShouldAllBe(story => story.IsOnPlan == (story.TextHash == null));
+        model.Stories.Count.ShouldBe(result.Stories.Count(story => !story.IsOnPlan));
         model.Noticing.Count.ShouldBe(1);
     }
 
@@ -71,8 +71,8 @@ public sealed class StoryTextsTests(InsightsFixture insights) : TestFixture
         TitleOf(await PageAsync(client, Thinking)).ShouldBe(Simple);
         YearResult result = await ResultAsync(factory, 2028);
         result.Stories.ShouldAllBe(story => story.TextHash == null);
-        model.Stories.Count.ShouldBe(result.Stories.Count * 2);
-        model.Stories.Count(asked => asked.IsSecondTry).ShouldBe(result.Stories.Count);
+        model.Stories.Count.ShouldBe(result.Stories.Count(story => !story.IsOnPlan) * 2);
+        model.Stories.Count(asked => asked.IsSecondTry).ShouldBe(result.Stories.Count(story => !story.IsOnPlan));
         model.Stories.First(asked => asked.IsSecondTry).Messages[^1].ShouldContain("\"R 123 456 789\" isn't a figure of the facts.");
     }
 
@@ -84,7 +84,7 @@ public sealed class StoryTextsTests(InsightsFixture insights) : TestFixture
 
         await WorkOutAsync(factory, 2028);
 
-        (await ResultAsync(factory, 2028)).Stories.ShouldAllBe(story => story.Text.Title == StoryModel.GoodTitle);
+        (await ResultAsync(factory, 2028)).Stories.Where(story => !story.IsOnPlan).ShouldAllBe(story => story.Text.Title == StoryModel.GoodTitle);
     }
 
     [Test]
@@ -108,7 +108,7 @@ public sealed class StoryTextsTests(InsightsFixture insights) : TestFixture
 
         List<InsightsRun> runs = await RunsAsync(factory);
         runs.Select(run => run.Years.Count).ShouldBe([5, 5, 0]);
-        (await ResultAsync(factory, 2028)).Stories.ShouldAllBe(story => story.TextHash != null);
+        (await ResultAsync(factory, 2028)).Stories.ShouldAllBe(story => story.IsOnPlan == (story.TextHash == null));
     }
 
     [Test]
@@ -146,7 +146,7 @@ public sealed class StoryTextsTests(InsightsFixture insights) : TestFixture
 
         string[] firstThree = [.. model.Stories.Take(3).Select(asked => asked.Messages[0])];
         model.Stories.Skip(4).ShouldNotContain(asked => firstThree.Contains(asked.Messages[0]));
-        (await ResultAsync(factory, 2028)).Stories.ShouldAllBe(story => story.TextHash != null);
+        (await ResultAsync(factory, 2028)).Stories.ShouldAllBe(story => story.IsOnPlan == (story.TextHash == null));
     }
 
     [Test]
@@ -171,7 +171,7 @@ public sealed class StoryTextsTests(InsightsFixture insights) : TestFixture
         clock.Advance(TimeSpan.FromHours(2));
         await runs.WhenIdleAsync().WaitAsync(Cancellation);
 
-        (await ResultAsync(factory, 2028)).Stories.ShouldAllBe(story => story.Text.Title == StoryModel.GoodTitle);
+        (await ResultAsync(factory, 2028)).Stories.Where(story => !story.IsOnPlan).ShouldAllBe(story => story.Text.Title == StoryModel.GoodTitle);
     }
 
     [Test]

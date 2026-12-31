@@ -397,31 +397,71 @@ public sealed class JoinedInsightsTests
     }
 
     [Test]
-    public void TheModelGetsTheFactsOfAStoryWithTheRestOfItsCategory()
+    public void TheModelGetsTheFactsOfAStoryAndNothingAboutOtherLines()
     {
         Row bread = new("Bread", Every(1_000), Every(1_000), Every(1_300)) { Category = "Food", CanBeCut = true };
         Row milk = new("Milk", Every(1_000), Every(1_000), Every(900)) { Category = "Food", CanBeCut = true };
-        Row rent = new("Rent", Every(1_000), Every(1_000), Every(1_000));
-        HouseholdHistory history = History([bread, milk, rent]);
-        YearResult result = YearResult.Of(history, history.Years[^1], Prices);
 
-        StoryFacts facts = new YearFacts(history, result).Of(result.Stories.Single(story => story.Findings[0].About.Name == "Bread"));
+        StoryFacts facts = FactsOf(story => story.Findings[0].About.Name == "Bread", bread, milk);
 
         facts.Facts.Select(Plain).ShouldBe(
         [
             "This is about 2028 so far.",
-            "The 9 months that count are January to September.",
-            "The year before is 2027.",
-            "Inflation is 4.5%.",
             "Bread rose faster than inflation. It costs R 1 300 a month, R 300 more than a year ago. That is 30%, and inflation was 4.5%. Most of the rise is in Anna's payments.",
-            "Bread is in the category Food.",
-            "A year before it was R 1 000 a month.",
-            "Inflation explains R 45 a month of that rise, and doesn't explain the other R 255.",
-            "That adds up to R 2 700 more so far in 2028.",
-            "In the same category, Milk cost R 900 a month on average, R 100 less than a year before."
+            "Inflation explains R 45 a month of the rise in Bread, and doesn't explain the other R 255.",
+            "In all, Bread cost R 2 700 more so far in 2028."
         ]);
-        facts.Names.ShouldBe(["Bread", "Food", "Anna", "Milk"]);
-        facts.Moves.Select(move => (Plain(move.Figure), move.IsUp)).ShouldBe([("R 1 300", true), ("R 300", true), ("30%", true), ("R 2 700", true), ("R 100", false)]);
+        facts.Names.ShouldBe(["Bread", "Food", "Anna"]);
+        facts.Moves.Select(move => (Plain(move.Figure), move.IsUp)).ShouldBe([("R 1 300", true), ("R 300", true), ("30%", true), ("R 2 700", true)]);
+    }
+
+    [Test]
+    public void TheFactsOfAJoinedStorySayWhatEachFigureIsAboutAndWhatTheyShare()
+    {
+        Row bread = new("Bread", Every(1_000), Every(1_000), Every(1_300)) { Category = "Food", CanBeCut = true };
+        Row milk = new("Milk", Every(1_000), Every(1_000), Every(1_200)) { Category = "Food", CanBeCut = true };
+
+        StoryFacts facts = FactsOf(story => story.Findings.Count > 1, bread, milk);
+
+        string[] told = [.. facts.Facts.Select(Plain)];
+        told.ShouldContain("Inflation explains R 45 a month of the rise in Bread, and doesn't explain the other R 255.");
+        told[^2..].ShouldBe(["Bread and Milk are 2 things in the category Food.", "Together they cost R 4 500 more so far in 2028."]);
+        told.ShouldNotContain(fact => fact.Contains("In all"));
+    }
+
+    [Test]
+    public void CostsThatOutgrowIncomeSayWhatThatLeaves()
+    {
+        Row rent = new("Rent", Every(10_000), Every(10_000), Every(10_900)) { Type = LineType.Provision, Planned = Every(10_900) };
+
+        StoryFacts facts = FactsOf(story => story.Key == "all-costs", rent);
+
+        facts.Facts.Select(Plain).ShouldContain("So what is left after the costs is R 8 100 less than in the same months a year before.");
+        facts.Moves.ShouldContain(move => Plain(move.Figure) == "R 8 100" && !move.IsUp);
+        facts.Facts.Select(Plain).ShouldContain("Compared with the same months a year before, these costs rose most: Rent by R 8 100.");
+        facts.Facts.Select(Plain).ShouldContain(fact => fact.StartsWith("The income still paid for all the costs, and R "));
+        facts.Names.ShouldContain("Rent");
+    }
+
+    [Test]
+    public void WhatIsSimplyOnPlanIsNotForTheModel()
+    {
+        Row bread = new("Bread", Every(1_000), Every(1_000), Every(1_300)) { Planned = Every(1_300) };
+        Row milk = new("Milk", Every(1_000), Every(1_000), Every(1_000));
+        Row fuel = new("Fuel", Every(1_000), Every(1_000), Every(500)) { Planned = Every(1_000) };
+        HouseholdHistory history = History([bread, milk, fuel]);
+        YearResult result = YearResult.Of(history, history.Years[^1], Prices);
+
+        result.Stories.Where(story => story.IsOnPlan).Select(story => story.Findings[0].About.Name).ShouldContain("Milk");
+        result.Stories.Where(story => !story.IsOnPlan).SelectMany(story => story.Findings).Select(finding => finding.About.Name).ShouldContain("Fuel");
+        new YearFacts(history, result).ToConnect().ShouldNotContain(fact => fact.Finding.About.Name == "Milk");
+    }
+
+    private static StoryFacts FactsOf(Func<Story, bool> which, params Row[] rows)
+    {
+        HouseholdHistory history = History(rows);
+        YearResult result = YearResult.Of(history, history.Years[^1], Prices);
+        return new YearFacts(history, result).Of(result.Stories.Single(which));
     }
 
     [Test]
@@ -470,7 +510,7 @@ public sealed class JoinedInsightsTests
     {
         Row bread = new("Bread", Every(1_000), Every(1_000), Every(1_300)) { Category = "Food", CanBeCut = true };
         Row milk = new("Milk", Every(1_000), Every(1_000), Every(1_200)) { Category = "Food", CanBeCut = true };
-        Row rent = new("Rent", Every(5_000), Every(5_000), Every(5_000)) { Planned = Every(5_000) };
+        Row rent = new("Rent", Every(5_000), Every(5_000), Every(5_000)) { Planned = Every(5_290) };
         HouseholdHistory history = History([bread, milk, rent]);
         YearFacts year = new(history, YearResult.Of(history, history.Years[^1], Prices));
         IReadOnlyList<NoticedFact> offered = year.ToConnect();

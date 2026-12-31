@@ -26,6 +26,7 @@ flowchart LR
     AppHost[Menlo.AppHost] --> Api[Menlo.Api]
     AppHost --> Demo[Menlo.DemoHousehold]
     Demo --> Application
+    Demo --> AI
     Api --> Application[Menlo.Application]
     Api --> AI[Menlo.AI]
     Api --> Lib[Menlo.Lib]
@@ -39,7 +40,7 @@ flowchart LR
 | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `Menlo.Api`             | `src/api/Menlo.Api`           | The ASP.NET host: endpoints and handlers by feature (`Auth`, `Budget`), the pages under `Ui`, plus anti-forgery, forwarded headers and OpenAPI. |
 | `Menlo.AppHost`         | `src/api/Menlo.AppHost`       | The Aspire AppHost for local development: the API, PostgreSQL and the llama.cpp server. |
-| `Menlo.DemoHousehold`   | `src/api/Menlo.DemoHousehold` | Two made-up households with years of history for the tests, and the command that saves one of them for local development (see [How to test](../guides/testing-howto.md#use-the-made-up-household)). It isn't in the production image. |
+| `Menlo.DemoHousehold`   | `src/api/Menlo.DemoHousehold` | Two made-up households with years of history for the tests, and the commands that save one of them for local development and [write its stories](../guides/score-insight-stories-howto.md) with the model (see [How to test](../guides/testing-howto.md#use-the-made-up-household)). It isn't in the production image. |
 | `Menlo.Lib`             | `src/lib/Menlo.Lib`           | The domain, by feature (`Auth`, `Budget`, `GlobalVariables`, `Insights`, `Purchases`, `Users`), and the shared building blocks in `Common`. No infrastructure. |
 | `Menlo.Application`     | `src/lib/Menlo.Application`   | EF Core persistence: `MenloDbContext`, the slice context interfaces, entity configurations, interceptors and migrations (see [Persistence](persistence.md)). |
 | `Menlo.AI`              | `src/lib/Menlo.AI`            | Chat and vision services over the llama.cpp server.                                                                 |

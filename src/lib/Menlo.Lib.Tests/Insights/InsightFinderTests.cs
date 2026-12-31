@@ -295,7 +295,7 @@ public sealed class InsightFinderTests
             + "| Going back to last year's level, at today's prices (2580); Planning for it next year");
 
         TextOn(new Cost(LineType.Fixed, Every(99), Every(99).From(3, 102), Only(9, 102).From(3, 105).Take(9).ToArray())).ShouldBe(
-            "Internet keeps going up | It went from R 99 a month in February 2027 to R 105 in March. | Inflation 3 | Most of the rise is in Anna's payments. "
+            "Internet keeps going up | It went from R 99 a month in February 2027 to R 105 in March 2028. | Inflation 3 | Most of the rise is in Anna's payments. "
             + "| Finding out why, or looking for a better price; Planning for it next year");
 
         TextOn(new Cost(LineType.Fixed, Every(4_000), Every(4_000), Only(9, 4_000).From(3, 5_000).Take(9).ToArray())

@@ -246,6 +246,10 @@ MadeUpHousehold household = MadeUpHousehold.Tuning(MadeUpHousehold.TestDate);
 
 A scenario is one line of the script in `TuningHousehold.cs` or `KeptApartHousehold.cs`: what is planned and what is recorded in each month of each year.
 
+### Write the model's stories to a file
+
+The `stories` command has the real model write the stories of a household to a file, with the facts and the result of the check. See [How to score the stories of Insights](score-insight-stories-howto.md).
+
 ### See it in the app
 
 Turn on `Menlo:DemoHousehold` and start Menlo. The tuning household is saved again on every start, as of today, in a database beside your own, which isn't touched:

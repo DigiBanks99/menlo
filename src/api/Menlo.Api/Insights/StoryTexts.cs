@@ -53,6 +53,12 @@ public sealed class StoryTexts(IStoryWriter writer, KeptTexts kept, IOptions<Ins
         List<Story> stories = [];
         foreach (Story story in result.Stories)
         {
+            if (story.IsOnPlan)
+            {
+                stories.Add(story);
+                continue;
+            }
+
             StoryFacts about = facts.Of(story);
             string hash = about.HashFor(author);
             WrittenText? text = await StoryAsync(about, hash, cancellationToken);
@@ -60,7 +66,7 @@ public sealed class StoryTexts(IStoryWriter writer, KeptTexts kept, IOptions<Ins
             stories.Add(text is null ? story : story with { Text = story.Text.With(text), TextHash = hash });
         }
 
-        if (result.Verdict.Year == history.CurrentMonth.Year && result.Stories.Count > 1)
+        if (result.Verdict.Year == history.CurrentMonth.Year && result.Stories.Count(story => !story.IsOnPlan) > 1)
         {
             stories.AddRange(await NoticedAsync(facts, author, cancellationToken));
         }
@@ -88,29 +94,24 @@ public sealed class StoryTexts(IStoryWriter writer, KeptTexts kept, IOptions<Ins
             return found;
         }
 
-        // Two tries: the second one knows what was wrong with the first
-        RefusedText? refused = null;
-        for (int tries = 0; tries < 2; tries++)
+        StoryTry? last = null;
+        for (int tries = 0; tries < StoryTry.Most; tries++)
         {
-            RefusedText? before = refused;
-            (bool isAnswered, WrittenText? text) = await AskAsync(() => writer.WriteAsync(facts, before, cancellationToken), cancellationToken);
-            if (!isAnswered)
+            StoryTry? before = last;
+            (bool isAnswered, last) = await AskAsync<StoryTry>(async () => await writer.TryAsync(facts, before, cancellationToken), cancellationToken);
+            if (!isAnswered || last is null)
             {
                 return null;
             }
 
-            StoryRefusal? refusal = text is null
-                ? new StoryRefusal(StoryRefusalReason.Unreadable, "It isn't the JSON that was asked for.")
-                : StoryCheck.Check(text, facts);
-            if (refusal is null)
+            if (last is { Refusal: null, Text: { } text })
             {
                 _written++;
-                await kept.KeepAsync(hash, [text!], time.GetUtcNow(), cancellationToken);
+                await kept.KeepAsync(hash, [text], time.GetUtcNow(), cancellationToken);
                 return text;
             }
 
-            Count(refusal);
-            refused = new RefusedText(text, refusal);
+            Count(last.Refusal!);
         }
 
         return null;
