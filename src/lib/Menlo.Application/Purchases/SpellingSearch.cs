@@ -20,6 +20,7 @@ public sealed class SpellingSearch(IPurchaseContext context) : IProductSearch
         string compared = ComparedText.Of(SpellingText.Of(text));
         List<Scored> names = await context.Products
             .OrderBy(product => EF.Functions.TrigramsSimilarityDistance(product.Name, compared))
+            .ThenBy(product => product.Name)
             .Take(Most)
             .Select(product => new Scored(product.Id, EF.Functions.TrigramsSimilarity(product.Name, compared)))
             .ToListAsync(cancellationToken);
@@ -28,10 +29,7 @@ public sealed class SpellingSearch(IPurchaseContext context) : IProductSearch
             .Concat(await BestSpellingsAsync(compared, cancellationToken))
             .Where(found => found.Score > 0)
             .GroupBy(found => found.Id)
-            .Select(found => new Scored(found.Key, found.Max(same => same.Score)))
-            .OrderByDescending(found => found.Score)
-            .Take(Most)
-            .ToDictionary(found => found.Id, found => found.Score);
+            .ToDictionary(found => found.Key, found => found.Max(same => same.Score));
         if (best.Count == 0)
         {
             return [];
@@ -48,6 +46,7 @@ public sealed class SpellingSearch(IPurchaseContext context) : IProductSearch
                 .Select(product => new LikelyProduct(product.Id, product.Name, product.Group, best[product.Id]))
                 .OrderByDescending(product => product.Score)
                 .ThenBy(product => product.Name, StringComparer.OrdinalIgnoreCase)
+                .Take(Most)
         ];
     }
 
