@@ -95,6 +95,9 @@ internal static class UiEvents
 
     /// <summary>A run of Insights ended: the Insights page reloads what it shows.</summary>
     public const string InsightsWorkedOut = "insights-worked-out";
+
+    /// <summary>An item was sorted, or an answer was taken back: the Purchases page reloads its products.</summary>
+    public const string PurchasesChanged = "purchases-changed";
 }
 
 /// <summary>

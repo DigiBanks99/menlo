@@ -19,6 +19,7 @@ public static class PurchaseEndpoints
     {
         builder.Services.AddScoped<PurchaseHandlers>();
         builder.Services.AddScoped<ProductCatalogue>();
+        builder.Services.AddScoped<ProductBrowser>();
         builder.Services.AddSingleton<ItemMatchingSignal>();
         builder.Services.AddHostedService<ItemMatchingWorker>();
         return builder;

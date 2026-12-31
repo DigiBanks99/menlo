@@ -180,11 +180,12 @@ public sealed record ProductResultsModel(IReadOnlyList<ProductResult> Products, 
     /// <summary>What a search found.</summary>
     /// <param name="asked">What was typed.</param>
     /// <param name="found">The products, at most one more than are listed.</param>
-    public static ProductResultsModel Of(string asked, IReadOnlyList<ProductResult> found) => new(
+    /// <param name="none">What to say when there are none to begin with.</param>
+    public static ProductResultsModel Of(string asked, IReadOnlyList<ProductResult> found, string none) => new(
         [.. found.Take(Most)],
         found.Count switch
         {
-            0 when asked.Length == 0 => "There are no products yet. Go back and choose It's new.",
+            0 when asked.Length == 0 => none,
             0 => $"No product has \u201c{asked}\u201d in its name.",
             1 => "1 product",
             > Most => string.Create(CultureInfo.InvariantCulture, $"The first {Most} products. Type more of the name to find another."),
@@ -227,7 +228,8 @@ public sealed record NewProductFormModel(IReadOnlyList<MnlOption> Groups, string
     public static NewProductFormModel Of(IEnumerable<ProductGroup> groups, IFormCollection sent, FormErrors errors) =>
         new(OptionsOf(groups), sent[NameField].ToString(), sent[GroupField].ToString(), sent[NewGroupField].ToString(), errors);
 
-    private static MnlOption[] OptionsOf(IEnumerable<ProductGroup> groups) =>
+    /// <summary>The groups to pick from, by name.</summary>
+    public static MnlOption[] OptionsOf(IEnumerable<ProductGroup> groups) =>
         [.. groups.OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).Select(group => new MnlOption(group.Id.ToString(), group.Name))];
 }
 

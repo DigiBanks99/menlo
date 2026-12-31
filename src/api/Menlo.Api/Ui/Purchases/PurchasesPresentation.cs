@@ -12,8 +12,48 @@ public static class PurchasesPresentation
     /// <summary>What a shop is called when it isn't known.</summary>
     public const string NoShop = "Shop not known";
 
+    /// <summary>What the group of a product without one is called.</summary>
+    public const string NoGroup = "No group yet";
+
     /// <summary>A number of items: "3 items".</summary>
     public static string Items(int count) => count == 1 ? "1 item" : $"{count.ToString(CultureInfo.InvariantCulture)} items";
+
+    /// <summary>A number of products: "3 products".</summary>
+    public static string Products(int count) => count == 1 ? "1 product" : $"{count.ToString(CultureInfo.InvariantCulture)} products";
+
+    /// <summary>How many products are in a group: "3 products", or "No products".</summary>
+    public static string ProductsIn(int count) => count == 0 ? "No products" : Products(count);
+
+    /// <summary>A number of texts: "3 texts".</summary>
+    public static string Texts(int count) => count == 1 ? "1 text" : $"{count.ToString(CultureInfo.InvariantCulture)} texts";
+
+    /// <summary>
+    /// How many of a month's items a member sorted: "This month you sorted 40 of 200 items", or null without items.
+    /// </summary>
+    public static string? Month(MonthCount month) => month.Items == 0
+        ? null
+        : string.Create(CultureInfo.InvariantCulture, $"This month you sorted {month.Sorted} of {Items(month.Items)}");
+
+    /// <summary>
+    /// How often a product was bought: "Bought 16 times", "Bought once, returned once", or "Not bought yet".
+    /// </summary>
+    public static string Bought(int bought, int returned) => (bought, returned) switch
+    {
+        (0, 0) => "Not bought yet",
+        (_, 0) => $"Bought {Times(bought)}",
+        (0, _) => $"Returned {Times(returned)}",
+        _ => $"Bought {Times(bought)}, returned {Times(returned)}"
+    };
+
+    /// <summary>
+    /// What a join of two products does: "12 items and 3 texts go to Paper napkins. Serviettes disappears."
+    /// </summary>
+    public static string JoinedAfterwards(JoinCounts counts, string gone, string stays) =>
+        $"{Items(counts.Items)} and {Texts(counts.Texts)} go to {stays}. {gone} disappears.";
+
+    /// <summary>What a join of two groups does: "12 products go to Pantry. Frozen food disappears."</summary>
+    public static string JoinedAfterwards(int products, string gone, string stays) =>
+        $"{Products(products)} {(products == 1 ? "goes" : "go")} to {stays}. {gone} disappears.";
 
     /// <summary>What there is to sort: "8 items to sort", or "Everything is sorted".</summary>
     public static string ToSort(int count) => count == 0 ? "Everything is sorted" : $"{Items(count)} to sort";
@@ -41,4 +81,11 @@ public static class PurchasesPresentation
     public static string? DoesntAddUp(decimal difference, bool isRefund) => difference == 0m
         ? null
         : $"Doesn't add up. The items come to {MoneyFormat.Rand(Math.Abs(difference))} {(difference > 0m ? "more" : "less")} than was paid{(isRefund ? " back" : string.Empty)}.";
+
+    private static string Times(int count) => count switch
+    {
+        1 => "once",
+        2 => "twice",
+        _ => string.Create(CultureInfo.InvariantCulture, $"{count} times")
+    };
 }

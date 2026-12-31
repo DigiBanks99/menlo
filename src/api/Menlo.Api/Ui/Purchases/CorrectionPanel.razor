@@ -1,0 +1,16 @@
+@* The panel that corrects a product, a text, an item or a group. Its steps take each other's place. *@
+<MnlPanel id="correction-panel" data-testid="correction-panel">
+    <Header>
+        <div class="correction-panel__title">
+            <MnlHeading Level="2" data-testid="correction-title">@Model.Title</MnlHeading>
+        </div>
+    </Header>
+    <ChildContent>
+        <CorrectionStepView Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public CorrectionModel Model { get; set; } = null!;
+}

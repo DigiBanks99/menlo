@@ -2374,14 +2374,14 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
         private readonly string _token;
         private int _id;
 
-        private Session(McpBudgetFactory factory, User member, int year, FakeTimeProvider? clock)
+        private Session(McpBudgetFactory factory, User member, int year, FakeTimeProvider? clock, string[]? roles)
         {
             _factory = factory;
             Clock = clock;
             Member = member;
             Year = year;
             _client = factory.CreateClient();
-            _token = factory.Issuer.Issue(oid: member.ExternalId.Value);
+            _token = factory.Issuer.Issue(oid: member.ExternalId.Value, roles: roles);
         }
 
         public User Member { get; }
@@ -2393,7 +2393,7 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
         /// <summary>The clock the app reads, when the session was started with a time.</summary>
         public FakeTimeProvider? Clock { get; }
 
-        public static async Task<Session> StartAsync(PostgresApiFixture fixture, Func<int, DateTimeOffset>? now = null)
+        public static async Task<Session> StartAsync(PostgresApiFixture fixture, Func<int, DateTimeOffset>? now = null, params string[]? roles)
         {
             McpTestIssuer issuer = new();
             int year = TestYears.Next();
@@ -2406,7 +2406,7 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
                 await scope.ServiceProvider.GetRequiredService<BudgetHandlers>().CreateAsync(year, Cancellation);
             }
 
-            return new Session(factory, member, year, clock);
+            return new Session(factory, member, year, clock, roles);
         }
 
         /// <summary>Gives a payslip a known tax, which only the UI can do.</summary>

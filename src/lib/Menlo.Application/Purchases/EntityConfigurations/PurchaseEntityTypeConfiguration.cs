@@ -45,6 +45,8 @@ public sealed class PurchaseEntityTypeConfiguration : IEntityTypeConfiguration<P
         builder.Property(purchase => purchase.Date)
             .IsRequired();
 
+        builder.HasIndex(purchase => purchase.Date);
+
         builder.Property(purchase => purchase.IsRefund)
             .IsRequired();
 

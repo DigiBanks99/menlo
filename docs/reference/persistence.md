@@ -60,7 +60,7 @@ A request loads a whole budget, changes it in memory and saves it, so two reques
 
 The database can refuse a row before it reaches the version check, so `BudgetConflicts.IsConflict` counts a `DbUpdateConcurrencyException` and a unique or foreign key violation in the `budget` schema as a lost race. `BudgetConflictHandling.UseMenloBudgetConflicts`, a middleware that answers only on endpoints marked `RequireBudgetFeature`, answers one: the JSON API answers 409 `Budget.Changed`, and a form on the budget page gets a toast ("Someone else changed the budget. Reload to see their change.") and a `budget-changed` event, with no content, so the open panel keeps what the person typed. Nothing is saved and nothing is tried again. Settings saves a global variable together with the budgets it changes, and answers a lost race itself: the form comes back with 422 and says to try again.
 
-A naming rule that ignores case is backed by a unique index on `lower(name)`, made in SQL by its migration, since EF Core can't model an expression index.
+A naming rule that ignores case is backed by a unique index on `lower(name)`, made in SQL by its migration, since EF Core can't model an expression index. The trigram indexes that [purchases](purchases.md#storage) are searched with are made in SQL too.
 
 ## Concurrent changes to a statement
 

@@ -1,4 +1,5 @@
 using Menlo.Lib.Common.Abstractions;
+using Menlo.Lib.Purchases.ValueObjects;
 
 namespace Menlo.Lib.Purchases.Errors;
 
@@ -72,3 +73,39 @@ public sealed class AlreadySortedError(ItemAnswer answer)
 /// </summary>
 public sealed class ItemChangedError()
     : PurchaseError("Purchase.ItemChanged", "This has changed since you opened it.");
+
+/// <summary>
+/// Error indicating another product has the name already.
+/// </summary>
+/// <param name="other">The product that has it.</param>
+/// <param name="name">Its name.</param>
+public sealed class ProductNameTakenError(ProductId other, string name)
+    : PurchaseError("Product.NameTaken", $"You already have {name}.")
+{
+    /// <summary>Gets the product that has the name.</summary>
+    public ProductId Other { get; } = other;
+}
+
+/// <summary>
+/// Error indicating another group has the name already.
+/// </summary>
+/// <param name="other">The group that has it.</param>
+/// <param name="name">Its name.</param>
+public sealed class ProductGroupNameTakenError(ProductGroupId other, string name)
+    : PurchaseError("ProductGroup.NameTaken", $"You already have the group {name}.")
+{
+    /// <summary>Gets the group that has the name.</summary>
+    public ProductGroupId Other { get; } = other;
+}
+
+/// <summary>
+/// Error indicating a product or a group was joined with itself.
+/// </summary>
+public sealed class JoinedWithItselfError()
+    : PurchaseError("Purchase.JoinedWithItself", "It can't be joined with itself. Choose another one.");
+
+/// <summary>
+/// Error indicating an item or a spelling is moved to where it is.
+/// </summary>
+public sealed class AlreadyThereError()
+    : PurchaseError("Purchase.AlreadyThere", "It is there already. Choose another one.");

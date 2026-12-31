@@ -1,0 +1,88 @@
+@* One step of the panel: a name, a product, a group, or the question before a join. *@
+<div id="@CorrectionModel.StepId" class="correction-step" data-testid="correction-step">
+    @switch (Model.Step)
+    {
+        case RenameStep rename:
+            <form novalidate @attributes="CorrectionModel.Send(rename.Action)">
+                <MnlFormLayout>
+                    <ChildContent>
+                        <MnlFormField Label="Name" For="correction-name" Error="@rename.Error">
+                            <MnlInput Name="@RenameStep.Field" Id="correction-name" Value="@rename.Name" autocomplete="off" autofocus="true" Invalid="@(rename.Error is not null)" data-testid="correction-name" />
+                        </MnlFormField>
+                        @if (rename.Join is { } join)
+                        {
+                            <div>
+                                <MnlButton Variant="MnlButtonVariant.Secondary" data-testid="correction-join-instead" @attributes="CorrectionModel.GoTo(join.Url)">@join.Text</MnlButton>
+                            </div>
+                        }
+                    </ChildContent>
+                    <Actions>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+                        <MnlButton Type="MnlButtonType.Submit" data-testid="correction-save">Save</MnlButton>
+                    </Actions>
+                </MnlFormLayout>
+            </form>
+            break;
+        case PickProductStep pick:
+            <MnlStack>
+                <MnlStack Gap="MnlGap.Xs">
+                    <MnlHeading Level="3" Size="MnlTextSize.Md" data-testid="correction-question">@pick.Question</MnlHeading>
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="correction-afterwards">@pick.Afterwards</MnlText>
+                </MnlStack>
+                <MnlFormField Label="Search your products" For="correction-search">
+                    <MnlInput Name="@PurchasesQuery.SearchKey" Id="correction-search" Type="search" autocomplete="off" autofocus="true"
+                              hx-get="@pick.SearchUrl" hx-trigger="input changed delay:300ms" hx-target="#correction-products"
+                              hx-swap="innerHTML" hx-sync="this:replace" data-testid="correction-search" />
+                </MnlFormField>
+                <form id="correction-products" data-testid="correction-products" @attributes="pick.Choose">
+                    <ProductResults Model="pick.Results" />
+                </form>
+                <MnlCluster Justify="MnlJustify.End">
+                    @if (pick.OffersNotAProduct)
+                    {
+                        <MnlButton Variant="MnlButtonVariant.Secondary" hx-vals="@PurchasesEndpoints.NotAProductValues" data-testid="correction-not-a-product" @attributes="pick.Choose">Not a product</MnlButton>
+                    }
+                    <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+                </MnlCluster>
+            </MnlStack>
+            break;
+        case PickGroupStep pick:
+            <form novalidate @attributes="pick.Choose">
+                <MnlFormLayout>
+                    <ChildContent>
+                        <MnlFormField Label="@pick.Question" For="correction-group" Error="@pick.Error">
+                            <MnlSelect Name="@NewProductFormModel.GroupField" Id="correction-group" Options="pick.Groups" Value="@pick.Group" Placeholder="Choose a group" autofocus="true" Invalid="@(pick.Error is not null)" data-testid="correction-group" />
+                        </MnlFormField>
+                    </ChildContent>
+                    <Actions>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+                        <MnlButton Type="MnlButtonType.Submit" data-testid="correction-save">@pick.Submit</MnlButton>
+                    </Actions>
+                </MnlFormLayout>
+            </form>
+            break;
+        case ConfirmJoinStep confirm:
+            <form novalidate @attributes="CorrectionModel.Send(confirm.Action)">
+                <MnlFormLayout>
+                    <ChildContent>
+                        <input type="hidden" name="@confirm.Field" value="@confirm.Value" />
+                        <MnlStack Gap="MnlGap.Sm">
+                            <MnlHeading Level="3" Size="MnlTextSize.Lg" tabindex="-1" autofocus="true" data-testid="correction-question">@confirm.Question</MnlHeading>
+                            <MnlText data-testid="correction-afterwards">@confirm.Afterwards</MnlText>
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">This can't be undone.</MnlText>
+                        </MnlStack>
+                    </ChildContent>
+                    <Actions>
+                        <MnlButton Variant="MnlButtonVariant.Ghost" data-testid="correction-back" @attributes="CorrectionModel.GoTo(confirm.BackUrl)">Back</MnlButton>
+                        <MnlButton Type="MnlButtonType.Submit" Variant="MnlButtonVariant.Destructive" data-testid="correction-join">Join</MnlButton>
+                    </Actions>
+                </MnlFormLayout>
+            </form>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public CorrectionModel Model { get; set; } = null!;
+}

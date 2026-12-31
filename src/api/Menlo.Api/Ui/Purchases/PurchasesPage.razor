@@ -1,8 +1,16 @@
-@* What was bought and isn't known yet, one item at a time. *@
+@* What was bought: first the items that Menlo doesn't know yet, one at a time, and under them the products. *@
 <AppPage Page="Page" Title="Purchases">
     <MnlStack Gap="MnlGap.Lg" data-testid="purchases-page">
-        <MnlHeading Level="1" Size="MnlTextSize.Xxxl">Purchases</MnlHeading>
-        <ItemsToSort Model="Model" />
+        <MnlStack Gap="MnlGap.Xs">
+            <MnlHeading Level="1" Size="MnlTextSize.Xxxl">Purchases</MnlHeading>
+            <PurchasesMonth Text="@Model.Browse.Month" />
+        </MnlStack>
+        <ItemsToSort Model="Model.Sorting" />
+        <MnlFormField Label="Search products and the text on receipts" For="@PurchasesRegion.SearchId">
+            <MnlInput Name="@PurchasesQuery.SearchKey" Id="@PurchasesRegion.SearchId" Type="search" Value="@Model.Browse.Search" autocomplete="off"
+                      hx-trigger="input changed delay:300ms" data-testid="purchases-q" @attributes="PurchasesRegion.Browse(PurchasesQuery.Path)" />
+        </MnlFormField>
+        <PurchasesFound Model="Model.Browse.Found" />
     </MnlStack>
 </AppPage>
 
@@ -11,5 +19,5 @@
     public PageContext Page { get; set; } = null!;
 
     [Parameter, EditorRequired]
-    public PurchasesPageModel Model { get; set; } = null!;
+    public PurchasesScreenModel Model { get; set; } = null!;
 }

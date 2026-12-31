@@ -72,7 +72,8 @@ Other features record and read purchases through `IPurchases`. See [Purchases](p
 
 - **Holds** a name, unique whatever the case of its letters, and at most one `ProductGroup` by ID.
 - **Is found through** a `Spelling`: one text at one shop, with the product it is, or none when it isn't a product.
-- **Is linked to** a purchased item by an `ItemMatch`, which follows a spelling. The purchase doesn't change.
+- **Is linked to** a purchased item by an `ItemMatch`, which follows a spelling unless the item was moved by hand. The purchase doesn't change.
+- **Can be** renamed, put in another group and joined with another product, which deletes it. See [Correcting products](purchases.md#correcting-products).
 
 See [Sorting items into products](purchases.md#sorting-items-into-products).
 

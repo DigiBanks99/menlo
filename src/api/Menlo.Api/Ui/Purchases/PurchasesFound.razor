@@ -1,0 +1,64 @@
+@* The groups as tiles, or the products of one group or of a search. It loads again after an item was sorted. *@
+<section id="@PurchasesRegion.FoundId" class="purchases-found" aria-labelledby="purchases-found-title" data-testid="purchases-found" @attributes="PurchasesFoundModel.Reload">
+    <MnlStack>
+        <MnlCluster Justify="MnlJustify.Between">
+            <MnlHeading Level="2" Size="MnlTextSize.Lg" id="purchases-found-title" tabindex="-1" autofocus="@Model.FocusTitle" data-testid="purchases-found-title">@Model.Title</MnlHeading>
+            @if (Model.ManageUrl is { } manage)
+            {
+                <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Pencil" Href="@manage" data-testid="purchases-manage-groups">Manage groups</MnlButton>
+            }
+            @if (Model.GroupsUrl is { } groups)
+            {
+                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.ChevronLeft" Href="@groups" data-testid="purchases-all-groups" @attributes="PurchasesRegion.Browse(groups)">All groups</MnlButton>
+            }
+        </MnlCluster>
+        @if (Model.Message is { } message)
+        {
+            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" role="status" data-testid="purchases-found-message">@message</MnlText>
+        }
+        @if (Model.Groups.Count > 0)
+        {
+            <ul class="purchases-found__groups" role="list">
+                @foreach (GroupTile listed in Model.Groups)
+                {
+                    GroupTile group = listed;
+                    <li>
+                        <a class="purchases-found__group" href="@group.Url" data-testid="purchases-group" @attributes="PurchasesRegion.Browse(group.Url)">
+                            <span class="purchases-found__name">@group.Name</span>
+                            <span class="purchases-found__count">@group.Products</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+        @if (Model.Products.Count > 0)
+        {
+            <MnlCard>
+                <ul role="list">
+                    @foreach (ProductRow listed in Model.Products)
+                    {
+                        ProductRow product = listed;
+                        <li>
+                            <MnlListItem Href="@product.Url" data-testid="purchases-found-product">
+                                <MnlText Weight="MnlWeight.Semibold" data-testid="purchases-found-name">@product.Name</MnlText>
+                                @if (product.Text is { } text)
+                                {
+                                    <MnlText Size="MnlTextSize.Sm" data-testid="purchases-found-text">@text</MnlText>
+                                }
+                                @if (product.Group is { } group)
+                                {
+                                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="purchases-found-group">@group</MnlText>
+                                }
+                            </MnlListItem>
+                        </li>
+                    }
+                </ul>
+            </MnlCard>
+        }
+    </MnlStack>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public PurchasesFoundModel Model { get; set; } = null!;
+}

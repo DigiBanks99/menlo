@@ -1,0 +1,45 @@
+@* The groups with the form that adds one. Every change answers with this. *@
+<div id="@ProductGroupsModel.RegionId" class="product-groups" data-testid="product-groups">
+    <MnlStack Gap="MnlGap.Lg">
+        @if (Model.CanEdit)
+        {
+            <AddGroupForm Model="new AddGroupModel()" />
+        }
+        <MnlCard>
+            <Header>
+                <MnlHeading Level="2" Size="MnlTextSize.Lg" tabindex="-1" autofocus="@Model.FocusTitle" data-testid="product-groups-title">Your groups</MnlHeading>
+            </Header>
+            <ChildContent>
+                <ul role="list">
+                    @foreach (ProductGroupRow listed in Model.Groups)
+                    {
+                        ProductGroupRow group = listed;
+                        <li>
+                            <MnlListItem data-testid="product-groups-group">
+                                <ChildContent>
+                                    <a href="@group.Url" data-testid="product-groups-name">@group.Name</a>
+                                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="product-groups-count">@group.Products</MnlText>
+                                </ChildContent>
+                                <Trailing>
+                                    @if (Model.CanEdit)
+                                    {
+                                        <MnlButton id="@($"rename-group-{group.Id}")" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" hx-get="@group.NameUrl" hx-target="@MnlPanel.HostSelector" aria-label="@($"Rename {group.Name}")" data-testid="product-groups-rename">Rename</MnlButton>
+                                        @if (group.JoinUrl is { } join)
+                                        {
+                                            <MnlButton id="@($"join-group-{group.Id}")" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" hx-get="@join" hx-target="@MnlPanel.HostSelector" aria-label="@($"Join {group.Name} with another")" data-testid="product-groups-join">Join with another</MnlButton>
+                                        }
+                                    }
+                                </Trailing>
+                            </MnlListItem>
+                        </li>
+                    }
+                </ul>
+            </ChildContent>
+        </MnlCard>
+    </MnlStack>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProductGroupsModel Model { get; set; } = null!;
+}

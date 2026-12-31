@@ -1,0 +1,17 @@
+@* One product: every time it was bought, and what can be corrected about it. *@
+<AppPage Page="Page" Title="@Model.Name">
+    <MnlStack Gap="MnlGap.Lg" data-testid="product-page">
+        <div>
+            <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.ChevronLeft" Href="@Model.BackUrl" data-testid="product-back">Back</MnlButton>
+        </div>
+        <ProductRegion Model="Model" />
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ProductPageModel Model { get; set; } = null!;
+}

@@ -1,0 +1,8 @@
+@* What is listed under the items to sort, sent on its own, with the line under the page's title. *@
+<PurchasesMonth Text="@Model.Month" Swap="true" />
+<PurchasesFound Model="Model.Found" />
+
+@code {
+    [Parameter, EditorRequired]
+    public PurchasesBrowseModel Model { get; set; } = null!;
+}
