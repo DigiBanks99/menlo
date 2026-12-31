@@ -276,7 +276,7 @@ What was bought with one payment: the shop, the date, the total, the discounts o
 _Avoid_: Basket, order, saved receipt
 
 **Purchased item**:
-One line of a purchase, as the shop printed it: its text, the size found in the text, its full price, its own discount, and the budget line it landed on. What wasn't read stays empty. On a refund it was returned, and its price stays positive.
+One line of a purchase, as the shop printed it or as a member corrected it before saving: its text, the size found in the text, its full price, its own discount, and the budget line it landed on. What wasn't read stays empty. On a refund it was returned, and its price stays positive.
 _Avoid_: Product, article, receipt line
 
 **Product**:

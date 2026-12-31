@@ -78,3 +78,10 @@ public sealed class ReceiptNotFoundError(int year, Guid id)
     /// <summary>Gets the receipt asked for.</summary>
     public Guid Id { get; } = id;
 }
+
+/// <summary>
+/// Error indicating the items or discounts a member checked can't be kept.
+/// </summary>
+/// <param name="reason">What is wrong with them, as a sentence.</param>
+public sealed class InvalidReceiptItemsError(string reason)
+    : ReceiptError("Receipt.InvalidItems", reason);

@@ -1,7 +1,7 @@
 @using Menlo.Api.Ui.Budgets
 @*
-    Check a receipt: the slip's photos beside the payment form, filled in from what was read. On a computer they sit side
-    by side; on a phone the photos come first and a tap shows one full screen. A receipt that couldn't be read opens the
+    Check a receipt: the slip's photos and its items beside the payment form, filled in from what was read. On a computer they
+    sit side by side; on a phone the photos come first, then the items, and a tap shows a photo full screen. A receipt that couldn't be read opens the
     same page with an empty form, to type in from the photos or to discard. Close and the form's Cancel go back to the
     budget view the receipt came from; saving goes to the receipts list while others wait, otherwise to the budget.
 *@
@@ -27,7 +27,10 @@
         }
 
         <MnlSplit Ratio="MnlSplitRatio.WideEnd">
-            <MnlPhotos Id="receipt-photos" Photos="Model.Photos" data-testid="receipt-photos" />
+            <MnlStack>
+                <MnlPhotos Id="receipt-photos" Photos="Model.Photos" data-testid="receipt-photos" />
+                <ReceiptItems Model="Model.Items" />
+            </MnlStack>
             <BudgetPaymentForm Model="Model.Form" />
         </MnlSplit>
     </MnlStack>

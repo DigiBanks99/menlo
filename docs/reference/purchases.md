@@ -1,6 +1,6 @@
 # Purchases Reference
 
-A purchase is what was bought with one payment: the shop, the date, the total and the items as the receipt printed them (see the glossary). Saving a receipt as a payment records it. The code is in `src/lib/Menlo.Lib/Purchases/`, `src/lib/Menlo.Application/Purchases/`, `src/api/Menlo.Api/Purchases/` and `src/api/Menlo.Api/Ui/Purchases/`.
+A purchase is what was bought with one payment: the shop, the date, the total and the items as the receipt printed them, or as a member [corrected them](receipts-api.md#correcting-the-items) before saving (see the glossary). Saving a receipt as a payment records it. The code is in `src/lib/Menlo.Lib/Purchases/`, `src/lib/Menlo.Application/Purchases/`, `src/api/Menlo.Api/Purchases/` and `src/api/Menlo.Api/Ui/Purchases/`.
 
 ## What is kept
 
@@ -32,7 +32,7 @@ Nothing in a purchase has a way to change, so it still adds up as the receipt di
 
 ### The line an item landed on
 
-`LandedItem.Of` in `Menlo.Lib.Receipts` works it out when the receipt is saved. It takes the first of these that fits:
+`LandedItem.Of` in `Menlo.Lib.Receipts` works it out when the receipt is saved, from the checked items. It takes the first of these that fits:
 
 1. the line of the split the agent proposed for the item, when the saved payment still has a split on that line;
 2. the payment's only line, when all of it is on one line;
@@ -40,7 +40,7 @@ Nothing in a purchase has a way to change, so it still adds up as the receipt di
 
 ### What isn't known
 
-A receipt with no items read gives no purchase, so the payment's items aren't known. An item with neither a text nor a price is left out.
+A receipt saved without items gives no purchase, so the payment's items aren't known. An item with neither a text nor a price is left out.
 
 ## Sorting items into products
 

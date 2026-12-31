@@ -252,4 +252,41 @@ public sealed class ReceiptCheckTests
         check.Payment.Splits.ShouldHaveSingleItem().LineId.ShouldBe(Groceries);
         check.Messages.ShouldBeEmpty();
     }
+
+    [Test]
+    public void ACorrectedPriceChangesItsSplitAndTheMessages()
+    {
+        ReceiptReading reading = Reading(100m, OnGroceries(34.99m), Unsorted(45.01m));
+        CheckedItems corrected = CheckedItems.Of(reading, [new(Item("Food", 54.99m), 1), new(Item("Mystery", 45.01m), 2)], []).Value;
+
+        ReceiptCheck before = ReceiptCheck.Of(ReceiptWith(reading));
+        ReceiptCheck after = ReceiptCheck.Of(ReceiptWith(reading), corrected, Zar(100m));
+
+        before.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(34.99m), Zar(45.01m), Zar(20m)]);
+        after.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(54.99m), Zar(45.01m)]);
+        after.Messages.ShouldBe(["R45.01 not sorted"]);
+    }
+
+    [Test]
+    public void ACorrectedTotalMovesTheDifferenceAndTheFieldStaysMarkedAsNotRead()
+    {
+        ReceiptReading reading = Reading(null, OnGroceries(50m));
+
+        ReceiptCheck check = ReceiptCheck.Of(ReceiptWith(reading), CheckedItems.Of(reading), Zar(60m));
+
+        check.Payment.Amount.ShouldBe(Zar(60m));
+        check.Payment.Splits.Select(split => split.Amount).ShouldBe([Zar(50m), Zar(10m)]);
+        check.CouldntRead.ShouldBe([ReceiptFormField.Amount]);
+    }
+
+    [Test]
+    public void NothingIsSaidOfTheProposedSplitsOnceTheMemberChangedOne()
+    {
+        ReceiptReading reading = Reading(80m, OnGroceries(50m), Unsorted(35m)) with { Discounts = [new(null, Zar(10m))] };
+
+        ReceiptCheck check = ReceiptCheck.Of(ReceiptWith(reading), CheckedItems.Of(reading), Zar(80m), ownSplits: true);
+
+        check.Messages.ShouldBe(["The items add up to R75, the slip says R80"]);
+        check.SharedDiscount.ShouldBeNull();
+    }
 }

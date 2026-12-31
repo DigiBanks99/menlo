@@ -1,0 +1,6 @@
+.receipt-item-error {
+    margin-block-start: var(--mnl-space-1);
+    color: var(--mnl-error-text);
+    font-size: var(--mnl-text-sm);
+    font-weight: var(--mnl-weight-medium);
+}

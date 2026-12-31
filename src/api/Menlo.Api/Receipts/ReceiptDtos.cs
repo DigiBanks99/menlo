@@ -1,6 +1,9 @@
+using CSharpFunctionalExtensions;
+using Menlo.Api.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.Entities;
+using Menlo.Lib.Receipts.Errors;
 using Menlo.Lib.Receipts.ValueObjects;
 
 namespace Menlo.Api.Receipts;
@@ -167,7 +170,7 @@ public sealed record ReceiptMoneyDto(decimal Amount, string Currency)
 /// <param name="Discounts">The discounts on the whole receipt.</param>
 /// <param name="SharedDiscount">How much of them was taken off the splits, each its share, in rands, or null when nothing was.</param>
 /// <param name="Difference">How much more the items come to than was paid, in rands, less when it is below zero, or null when
-/// the total wasn't read.</param>
+/// there is no total.</param>
 public sealed record ReceiptCheckDto(
     FilledInPaymentDto Payment,
     IReadOnlyList<string> CouldntRead,
@@ -176,7 +179,7 @@ public sealed record ReceiptCheckDto(
     decimal? SharedDiscount,
     decimal? Difference)
 {
-    internal static ReceiptCheckDto From(ReceiptCheck check, ReceiptReading? reading) => new(
+    internal static ReceiptCheckDto From(ReceiptCheck check, CheckedItems items, Money? total) => new(
         FilledInPaymentDto.From(check.Payment),
         [.. check.CouldntRead.Select(field => field switch
         {
@@ -185,9 +188,9 @@ public sealed record ReceiptCheckDto(
             _ => "note"
         })],
         check.Messages,
-        [.. (reading?.Discounts ?? []).Select(ReceiptDiscountDto.From)],
+        [.. items.Discounts.Select(ReceiptDiscountDto.From)],
         check.SharedDiscount?.Amount,
-        reading?.Difference);
+        total is { } paid ? items.DifferenceFrom(paid) : null);
 }
 
 /// <summary>
@@ -230,3 +233,66 @@ public sealed record FilledInPaymentDto(
 /// <param name="Amount">The split's amount in rands.</param>
 /// <param name="Items">The read items in it. The difference from the total has none.</param>
 public sealed record FilledInSplitDto(Guid? LineId, Guid? CategoryId, decimal Amount, IReadOnlyList<ReceiptLineDto> Items);
+
+/// <summary>
+/// The body that saves a checked receipt: the payment, in the shape of <see cref="RecordPaymentRequest"/>, and what was bought.
+/// </summary>
+/// <param name="Kind">Whether it is an expense payment, an income payment or a refund.</param>
+/// <param name="Date">The date of the payment. Its year must be the budget's year.</param>
+/// <param name="Amount">The payment's amount in rands, above R0. It is the sum of the splits.</param>
+/// <param name="MemberId">The household member who made or received it. Left out, it is the signed-in member.</param>
+/// <param name="Note">An optional note, such as the merchant, at most 500 characters.</param>
+/// <param name="Splits">One or more splits that add up to the amount.</param>
+/// <param name="SaveAnyway">Saves although another payment of the same kind and amount is already recorded on the date.</param>
+/// <param name="Items">The items as they were checked. Left out, they are the ones that were read.</param>
+/// <param name="Discounts">The discounts on the whole receipt as they were checked. Left out, they are the ones that were read.</param>
+public sealed record SaveReceiptRequest(
+    PaymentKind? Kind,
+    DateOnly Date,
+    decimal Amount,
+    Guid? MemberId,
+    string? Note,
+    IReadOnlyList<PaymentSplitRequest>? Splits,
+    bool SaveAnyway = false,
+    IReadOnlyList<ReceiptItemRequest>? Items = null,
+    IReadOnlyList<ReceiptDiscountRequest>? Discounts = null)
+{
+    internal RecordPaymentRequest Payment => new(Kind, Date, Amount, MemberId, Note, Splits, SaveAnyway);
+
+    internal ReceiptItemsRequest Checked => new(Items, Discounts);
+}
+
+/// <summary>
+/// The items and discounts of a receipt as a member checked them.
+/// </summary>
+/// <param name="Items">The items, or null for the ones that were read.</param>
+/// <param name="Discounts">The discounts on the whole receipt, or null for the ones that were read.</param>
+public sealed record ReceiptItemsRequest(IReadOnlyList<ReceiptItemRequest>? Items = null, IReadOnlyList<ReceiptDiscountRequest>? Discounts = null)
+{
+    internal Result<CheckedItems, ReceiptError> On(ReceiptReading reading) => CheckedItems.Of(
+        reading,
+        Items is null
+            ? CheckedItems.Of(reading).Items
+            : [.. Items.Select(item => new CheckedItem(new ReceiptLine(item.Text, Rands(item.Price), Rands(item.Discount)), item.ReadAs))],
+        Discounts is null
+            ? reading.Discounts
+            : [.. Discounts.Select(discount => new ReceiptDiscount(discount.Text, Rands(discount.Amount)!.Value))]);
+
+    private static Money? Rands(decimal? amount) => amount is { } value ? Money.Create(value, Payment.Currency).Value : null;
+}
+
+/// <summary>
+/// An item as a member checked it. One with neither a text nor a price is left out.
+/// </summary>
+/// <param name="Text">The text, at most 200 characters.</param>
+/// <param name="Price">The full price in rands, from R0.00.</param>
+/// <param name="Discount">The discount on this item in rands, as a positive amount, or null when it has none.</param>
+/// <param name="ReadAs">Its place in the reading's <c>lines</c>, from 1, or null for an item that was added.</param>
+public sealed record ReceiptItemRequest(string? Text, decimal? Price, decimal? Discount = null, int? ReadAs = null);
+
+/// <summary>
+/// A discount on the whole receipt as a member checked it.
+/// </summary>
+/// <param name="Text">What the receipt calls it, or null when that isn't known.</param>
+/// <param name="Amount">How much was taken off in rands, as a positive amount.</param>
+public sealed record ReceiptDiscountRequest(string? Text, decimal Amount);

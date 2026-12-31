@@ -5,9 +5,10 @@
     stay. It answers 422 with this form again and its errors. The same form changes a payment that is recorded: it then
     hints when the date moves into another year, and warns about a possible duplicate with Save anyway. Checking a receipt
     fills it in from the read slip: it marks the fields the agent couldn't read, shows the rule messages above the splits and
-    says when a discount was shared over them, and its Cancel goes back to the budget view the receipt came from.
+    says when a discount was shared over them, and its Cancel goes back to the budget view the receipt came from. Changing the
+    amount then also asks for the form again, because the splits and messages follow it until the member changes a split.
 *@
-<form class="budget-payment-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
+<form id="@(Model.Receipt is null ? null : BudgetPaymentReceipt.FormId)" class="budget-payment-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" hx-sync="this:replace" novalidate
       data-testid="budget-payment-form">
     <MnlFormLayout>
         <ChildContent>
@@ -34,6 +35,10 @@
                 </MnlAlert>
             }
             <input type="hidden" name="date-year" value="@Model.DateYear" />
+            @if (Model.Receipt is not null)
+            {
+                <input type="hidden" name="@BudgetPaymentReceipt.ProposedSplits" value="@Model.ProposedSplits" data-testid="receipt-proposed-splits" />
+            }
             @if (Model.PaymentId is { } paymentId)
             {
                 <input type="hidden" name="payment-id" value="@paymentId" />
@@ -65,8 +70,18 @@
             }
             <MnlFormField Label="Amount" For="@Id("amount")" Error="@Model.Errors.For("amount")" Hint="@Model.CouldntReadFor("amount")"
                           data-testid="budget-payment-amount-field">
-                <MnlAmountInput Name="amount" Id="@Id("amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
-                                data-testid="budget-payment-amount" />
+                @if (Model.Receipt is null)
+                {
+                    <MnlAmountInput Name="amount" Id="@Id("amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
+                                    data-testid="budget-payment-amount" />
+                }
+                else
+                {
+                    <MnlAmountInput Name="amount" Id="@Id("amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has("amount")"
+                                    hx-post="@Model.RefreshUrl" hx-trigger="change" hx-include="closest form" hx-target="closest form"
+                                    hx-swap="outerHTML" hx-sync="closest form:replace" hx-vals='{"changed":"amount"}'
+                                    data-testid="budget-payment-amount" />
+                }
             </MnlFormField>
             <MnlFormField Label="Who" For="@Id("member")" Error="@Model.Errors.For("member")">
                 <MnlSelect Name="member" Id="@Id("member")" Value="@Model.Member" Options="Model.Members"

@@ -1,0 +1,21 @@
+@using Menlo.Api.Ui.Budgets
+@*
+    The answer to a change on the check page, and to a save that is refused: the payment form, which takes the place of the one
+    on the page, and out of band what changed of the items beside it. That is the whole list only when a row was added or
+    removed or a field is refused. Otherwise it is only the summary and Undo, so what is being typed in the list stays.
+*@
+<BudgetPaymentForm Model="Model.Form" />
+@if (Model.WholeList)
+{
+    <ReceiptItems Model="Model.Items" OutOfBand="true" />
+}
+else
+{
+    <span id="@ReceiptItemsModel.SummaryId" hx-swap-oob="innerHTML">@Model.Items.Summary</span>
+    <div id="@ReceiptItemsModel.UndoId" hx-swap-oob="innerHTML"></div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptCheckFormModel Model { get; set; } = null!;
+}

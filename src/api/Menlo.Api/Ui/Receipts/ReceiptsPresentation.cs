@@ -1,4 +1,5 @@
 using Menlo.Api.Receipts;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Lib.Budget;
 using Menlo.Ui.Components;
 using Menlo.Ui.Utilities;
@@ -54,4 +55,19 @@ public static class ReceiptsPresentation
             ? $"The discount of {MoneyFormat.Rand(shared)} is shared over the splits"
             : $"The discounts of {MoneyFormat.Rand(shared)} are shared over the splits"
         : null;
+
+    /// <summary>
+    /// What the items come to: "6 items", or "6 items, R 15.00 less than was paid" when they don't add up.
+    /// </summary>
+    /// <param name="count">How many items there are.</param>
+    /// <param name="difference">How much more they come to than was paid, less when it is below zero.</param>
+    /// <param name="isRefund">Whether the money was paid back.</param>
+    public static string ItemsSummary(int count, decimal difference, bool isRefund)
+    {
+        string items = count == 0 ? "No items" : PurchasesPresentation.Items(count);
+
+        return difference == 0m
+            ? items
+            : $"{items}, {MoneyFormat.Rand(Math.Abs(difference))} {(difference > 0m ? "more" : "less")} than was paid{(isRefund ? " back" : string.Empty)}";
+    }
 }

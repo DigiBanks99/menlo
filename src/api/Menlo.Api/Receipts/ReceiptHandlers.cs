@@ -179,7 +179,41 @@ public sealed class ReceiptHandlers(
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>The check, or why it can't be made: the year has no such receipt, or it is still waiting to be read or
     /// being read.</returns>
-    public async Task<Result<ReceiptCheckDto, ReceiptError>> CheckAsync(int year, Guid id, CancellationToken cancellationToken)
+    public Task<Result<ReceiptCheckDto, ReceiptError>> CheckAsync(int year, Guid id, CancellationToken cancellationToken) =>
+        CheckAsync(year, id, new ReceiptItemsRequest(), reading => reading.Total, ownSplits: false, cancellationToken);
+
+    /// <summary>
+    /// Checks a receipt again with the items and the total as a member corrected them. Nothing is changed.
+    /// </summary>
+    /// <param name="year">The budget year the receipt belongs to.</param>
+    /// <param name="id">The receipt.</param>
+    /// <param name="items">The items and discounts as they are now.</param>
+    /// <param name="total">The payment's amount as it is now, or null when there is none.</param>
+    /// <param name="ownSplits">Whether the member changed a split, so the proposed ones don't count any more.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>The check, or why it can't be made: as for a first check, or the items are refused.</returns>
+    public Task<Result<ReceiptCheckDto, ReceiptError>> CheckAsync(
+        int year,
+        Guid id,
+        ReceiptItemsRequest items,
+        decimal? total,
+        bool ownSplits,
+        CancellationToken cancellationToken) =>
+        CheckAsync(
+            year,
+            id,
+            items,
+            _ => total is { } amount ? Money.Create(amount, Payment.Currency).Value : null,
+            ownSplits,
+            cancellationToken);
+
+    private async Task<Result<ReceiptCheckDto, ReceiptError>> CheckAsync(
+        int year,
+        Guid id,
+        ReceiptItemsRequest items,
+        Func<ReceiptReading, Money?> totalOf,
+        bool ownSplits,
+        CancellationToken cancellationToken)
     {
         ReceiptId receiptId = new(id);
         Receipt? receipt = await receipts.Receipts
@@ -190,9 +224,15 @@ public sealed class ReceiptHandlers(
             return new ReceiptNotFoundError(year, id);
         }
 
-        return IsChecked(receipt)
-            ? ReceiptCheckDto.From(ReceiptCheck.Of(receipt), receipt.Reading)
-            : new InvalidReceiptStatusError("be checked", receipt.Status);
+        if (!IsChecked(receipt))
+        {
+            return new InvalidReceiptStatusError("be checked", receipt.Status);
+        }
+
+        ReceiptReading reading = receipt.Reading ?? ReceiptReading.Empty;
+        Money? total = totalOf(reading);
+
+        return items.On(reading).Map(kept => ReceiptCheckDto.From(ReceiptCheck.Of(receipt, kept, total, ownSplits), kept, total));
     }
 
     /// <summary>
@@ -204,13 +244,15 @@ public sealed class ReceiptHandlers(
     /// <param name="year">The budget year the receipt belongs to.</param>
     /// <param name="id">The receipt.</param>
     /// <param name="request">The payment as the member checked it.</param>
+    /// <param name="items">The items and discounts as the member checked them.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>The recorded payment, or why it is refused: the year has no such receipt, it is still waiting to be read
-    /// or being read, or the payment is refused as a typed one would be.</returns>
+    /// or being read, the items are refused, or the payment is refused as a typed one would be.</returns>
     public async Task<Result<PaymentDto, Error>> SaveAsPaymentAsync(
         int year,
         Guid id,
         RecordPaymentRequest request,
+        ReceiptItemsRequest items,
         CancellationToken cancellationToken)
     {
         ReceiptId receiptId = new(id);
@@ -226,18 +268,25 @@ public sealed class ReceiptHandlers(
             return new InvalidReceiptStatusError("be saved as a payment", receipt.Status);
         }
 
+        ReceiptReading reading = receipt.Reading ?? ReceiptReading.Empty;
+        Result<CheckedItems, ReceiptError> kept = items.On(reading);
+        if (kept.IsFailure)
+        {
+            return kept.Error;
+        }
+
         Result<PaymentDto, Error> recorded = await payments.RecordAsync(year, request, cancellationToken, save: false);
         if (recorded.IsFailure)
         {
             return recorded;
         }
 
-        if (PurchaseOf(receipt, recorded.Value) is { } bought)
+        if (PurchaseOf(reading.Merchant, kept.Value, recorded.Value) is { } bought)
         {
-            Result<PurchaseId, PurchaseError> kept = purchases.Record(bought);
-            if (kept.IsFailure)
+            Result<PurchaseId, PurchaseError> purchase = purchases.Record(bought);
+            if (purchase.IsFailure)
             {
-                return kept.Error;
+                return purchase.Error;
             }
         }
 
@@ -248,12 +297,11 @@ public sealed class ReceiptHandlers(
         return recorded;
     }
 
-    // The items that were read, with the shop, date and total as they were saved. Null when no item was read.
-    private static NewPurchase? PurchaseOf(Receipt receipt, PaymentDto payment)
+    // The items as they were checked, with the shop, date and total as they were saved. Null when there is no item.
+    private static NewPurchase? PurchaseOf(string? merchant, CheckedItems bought, PaymentDto payment)
     {
-        ReceiptReading reading = receipt.Reading ?? ReceiptReading.Empty;
         IReadOnlyList<LandedItem> items = LandedItem.Of(
-            reading,
+            bought,
             [.. payment.Splits.Select(split => split.LineId is { } line ? new LineId(line) : (LineId?)null)]);
 
         return items.Count == 0
@@ -261,7 +309,7 @@ public sealed class ReceiptHandlers(
             : new NewPurchase(
                 new PaymentId(payment.Id),
                 PurchaseSource.Receipt,
-                string.IsNullOrWhiteSpace(reading.Merchant) ? payment.Note : reading.Merchant,
+                string.IsNullOrWhiteSpace(merchant) ? payment.Note : merchant,
                 payment.Date,
                 payment.Kind == PaymentKind.Refund,
                 Money.Create(payment.Amount, Payment.Currency).Value,
@@ -270,7 +318,7 @@ public sealed class ReceiptHandlers(
                         landed.Item.Description, landed.Item.Amount, landed.LineId, landed.Item.Discount))
                 ])
             {
-                Discounts = [.. reading.Discounts.Select(discount => new PurchaseDiscount(discount.Text, discount.Amount))]
+                Discounts = [.. bought.Discounts.Select(discount => new PurchaseDiscount(discount.Text, discount.Amount))]
             };
     }
 

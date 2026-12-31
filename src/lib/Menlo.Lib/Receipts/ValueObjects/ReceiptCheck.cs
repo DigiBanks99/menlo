@@ -63,11 +63,25 @@ public sealed record ReceiptCheck(
     public static ReceiptCheck Of(Receipt receipt)
     {
         ReceiptReading reading = receipt.Reading ?? ReceiptReading.Empty;
-        Money? total = reading.Total;
+
+        return Of(receipt, CheckedItems.Of(reading), reading.Total);
+    }
+
+    /// <summary>
+    /// Checks a receipt again with the items and the total as a member corrected them. No model is asked.
+    /// </summary>
+    /// <param name="receipt">The receipt.</param>
+    /// <param name="items">The items and discounts as they are now.</param>
+    /// <param name="total">The total as it is now, or <see langword="null"/> when there is none.</param>
+    /// <param name="ownSplits">Whether the member changed a split. The proposed splits don't count any more then, so nothing is
+    /// said about them.</param>
+    public static ReceiptCheck Of(Receipt receipt, CheckedItems items, Money? total, bool ownSplits = false)
+    {
+        ReceiptReading reading = receipt.Reading ?? ReceiptReading.Empty;
         DateOnly? date = reading.Date;
         string? note = string.IsNullOrWhiteSpace(reading.Merchant) ? null : reading.Merchant.Trim();
 
-        (List<ProposedSplit> splits, Money? sharedDiscount) = SplitsLessDiscount(reading);
+        (List<ProposedSplit> splits, Money? sharedDiscount) = SplitsLessDiscount(items);
         List<string> messages = [];
 
         if (reading.SawMoreThanOneTotal == true)
@@ -100,13 +114,13 @@ public sealed record ReceiptCheck(
         }
 
         decimal unsorted = splits.Where(split => split.IsUnsorted).Sum(split => split.Amount.Amount);
-        if (unsorted > 0)
+        if (unsorted > 0 && !ownSplits)
         {
             messages.Add($"{FixedAndEventJudge.FormatRand(unsorted)} not sorted");
         }
 
         List<ReceiptFormField> couldntRead = [];
-        if (total is null)
+        if (reading.Total is null)
         {
             couldntRead.Add(ReceiptFormField.Amount);
         }
@@ -128,24 +142,25 @@ public sealed record ReceiptCheck(
             receipt.TakenBy,
             note,
             splits);
-        return new ReceiptCheck(payment, couldntRead, messages, sharedDiscount);
+        return new ReceiptCheck(payment, couldntRead, messages, ownSplits ? null : sharedDiscount);
     }
 
     // A payment can't have a split of R0, so one that was discounted away is left out
-    private static (List<ProposedSplit> Splits, Money? Shared) SplitsLessDiscount(ReceiptReading reading)
+    private static (List<ProposedSplit> Splits, Money? Shared) SplitsLessDiscount(CheckedItems items)
     {
+        IReadOnlyList<ProposedSplit> splits = items.Splits;
         IReadOnlyList<decimal> shares = ReceiptDiscount.Share(
-            reading.Discounts.Sum(discount => discount.Amount.Amount),
-            [.. reading.Splits.Select(split => split.Amount.Amount)]);
+            items.Discounts.Sum(discount => discount.Amount.Amount),
+            [.. splits.Select(split => split.Amount.Amount)]);
         decimal shared = shares.Sum();
 
         return (
             [
-                .. reading.Splits
+                .. splits
                     .Select((split, index) => split with { Amount = split.Amount with { Amount = split.Amount.Amount - shares[index] } })
                     .Where(split => split.Amount.Amount != 0m)
             ],
-            shared == 0m ? null : reading.Discounts[0].Amount with { Amount = shared });
+            shared == 0m ? null : items.Discounts[0].Amount with { Amount = shared });
     }
 
     private static bool IsMoreThanAMonthFromTheDayTaken(DateOnly date, DateTimeOffset takenAt)

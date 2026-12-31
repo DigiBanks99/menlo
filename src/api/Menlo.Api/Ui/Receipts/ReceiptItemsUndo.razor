@@ -1,0 +1,16 @@
+@using Menlo.Api.Ui.Budgets
+@* What was removed from the items list, with Undo until the next change. The hidden fields carry what Undo puts back. *@
+<MnlCluster Gap="MnlGap.Sm" data-testid="receipt-items-undo">
+    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@Model.Message</MnlText>
+    @foreach ((string name, string value) in Model.Fields)
+    {
+        <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@name" value="@value" />
+    }
+    <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" autofocus
+               @attributes="ReceiptItemsModel.Asks(Model.RefreshUrl, ReceiptItemsInput.Undo)" data-testid="receipt-items-undo-button">Undo</MnlButton>
+</MnlCluster>
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptItemsUndoModel Model { get; set; } = null!;
+}

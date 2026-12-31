@@ -1,0 +1,54 @@
+.receipt-items {
+    display: grid;
+    gap: var(--mnl-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* The text, the price and Remove on one row, with the item's discount under its price */
+.receipt-items__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem auto;
+    grid-template-areas:
+        "text price remove"
+        "label discount .";
+    align-items: start;
+    gap: var(--mnl-space-2);
+}
+
+.receipt-items__text {
+    grid-area: text;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.receipt-items__price {
+    grid-area: price;
+}
+
+.receipt-items__remove {
+    grid-area: remove;
+}
+
+.receipt-items__label {
+    grid-area: label;
+    align-self: center;
+    justify-self: end;
+    color: var(--mnl-subtext);
+    font-size: var(--mnl-text-sm);
+}
+
+.receipt-items__discount {
+    grid-area: discount;
+}
+
+/* On a phone the text has a line of its own */
+@media (max-width: 40rem) {
+    .receipt-items__row {
+        grid-template-areas:
+            "text text text"
+            ". price remove"
+            "label discount .";
+    }
+}
