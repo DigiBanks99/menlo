@@ -77,6 +77,7 @@ There are no implementation plans; whoever picks up a Spec plans it then. Once w
 - **[ADR-006: llama.cpp and Agent Framework](decisions/adr-006-llamacpp-and-agent-framework.md)** - One local model runtime and the framework Menlo.AI uses
 - **[ADR-008: Planned Amounts Stored on Commit](decisions/adr-008-planned-amounts-stored-on-commit.md)** - Why each month's planned amount is stored when committed, and why frozen months are never rewritten
 - **[ADR-010: Oracle Cloud Free-Tier VM](decisions/adr-010-oracle-cloud-free-tier-vm.md)** - Why production runs on an Oracle Cloud free-tier Arm VM, not a home server
+- **[ADR-011: Embeddings for Purchased Items](decisions/adr-011-embeddings-for-purchased-items.md)** - Why Menlo compares items by meaning with a second small model, and keeps the vectors in an ordinary table
 
 ### 🏗️ Architecture & Design
 

@@ -31,16 +31,20 @@
                 </MnlStack>
                 <MnlFormField Label="Search your products" For="correction-search">
                     <MnlInput Name="@PurchasesQuery.SearchKey" Id="correction-search" Type="search" autocomplete="off" autofocus="true"
-                              hx-get="@pick.SearchUrl" hx-trigger="input changed delay:300ms" hx-target="#correction-products"
+                              hx-get="@pick.SearchUrl" hx-trigger="input changed delay:300ms" hx-target="@($"#{PickProductStep.FormId}")"
                               hx-swap="innerHTML" hx-sync="this:replace" data-testid="correction-search" />
                 </MnlFormField>
-                <form id="correction-products" data-testid="correction-products" @attributes="pick.Choose">
+                @if (pick.ForEvery is { } every)
+                {
+                    <MnlCheckbox Name="@PickProductStep.ForEveryField" Label="@every" form="@PickProductStep.FormId" data-testid="correction-for-every" />
+                }
+                <form id="@PickProductStep.FormId" data-testid="correction-products" @attributes="pick.Choose">
                     <ProductResults Model="pick.Results" />
                 </form>
                 <MnlCluster Justify="MnlJustify.End">
                     @if (pick.OffersNotAProduct)
                     {
-                        <MnlButton Variant="MnlButtonVariant.Secondary" hx-vals="@PurchasesEndpoints.NotAProductValues" data-testid="correction-not-a-product" @attributes="pick.Choose">Not a product</MnlButton>
+                        <MnlButton Variant="MnlButtonVariant.Secondary" hx-vals="@PurchasesEndpoints.NotAProductValues" hx-include="@(pick.ForEvery is null ? null : $"#{PickProductStep.ForEveryField}")" data-testid="correction-not-a-product" @attributes="pick.Choose">Not a product</MnlButton>
                     }
                     <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
                 </MnlCluster>

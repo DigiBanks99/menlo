@@ -1,3 +1,4 @@
+using Menlo.Lib.Purchases.Enums;
 using Menlo.Lib.Purchases.ValueObjects;
 
 namespace Menlo.Lib.Purchases;
@@ -26,6 +27,13 @@ public union ItemAnswer(SortedProduct, NotAProduct)
         NotAProduct => "Not a product"
     };
 }
+
+/// <summary>
+/// What a sorted item is, and who said so.
+/// </summary>
+/// <param name="Answer">What it is.</param>
+/// <param name="Origin">Where that comes from.</param>
+public sealed record SortedItem(ItemAnswer Answer, MatchOrigin Origin);
 
 /// <summary>
 /// A product that a member names while sorting an item.

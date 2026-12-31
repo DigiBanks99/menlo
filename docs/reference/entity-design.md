@@ -40,8 +40,8 @@
 ### AI Learning State Management
 
 - **Domain State**: User corrections stored as domain events in aggregates
-- **AI Learning State**: Vector embeddings and model fine-tuning data in separate vector store (Qdrant/Chroma)
-- **Storage Strategy**: PostgreSQL for domain events, Vector store for AI embeddings, Local files for llama.cpp model data
+- **AI Learning State**: Vectors of the texts that are compared by meaning, apart from the aggregates (see [ADR-011](../decisions/adr-011-embeddings-for-purchased-items.md))
+- **Storage Strategy**: PostgreSQL for domain events and vectors, Local files for llama.cpp model data
 
 ### Attribution Complexity Resolution
 

@@ -1,8 +1,11 @@
+using Menlo.AI.Interfaces;
 using Menlo.Api.Tests.Fixtures;
+using Menlo.Api.Tests.Purchases;
 using Menlo.Api.Tests.Receipts;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using System.ClientModel.Primitives;
+using System.Globalization;
 
 namespace Menlo.Api.Tests.Statements;
 
@@ -19,14 +22,14 @@ internal static class StatementHosts
     /// either run one at a time. A test that puts statements there first keeps them. With a
     /// model, the worker that suggests lines runs against it, and polls quickly.
     /// </summary>
-    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null, DateTimeOffset? now = null, bool matchItems = false)
+    public static PostgresTestWebApplicationFactory Create(PostgresApiFixture fixture, bool budgetEnabled = true, string[]? passwords = null, bool keepStatements = false, ScriptedModel? model = null, TimeSpan? mappingTimeout = null, DateTimeOffset? now = null, bool matchItems = false, StandInEmbedder? embedder = null, double? minSpellingScore = null)
     {
         if (!keepStatements)
         {
             using NpgsqlConnection connection = new(fixture.ConnectionString);
             connection.Open();
             using NpgsqlCommand truncate = connection.CreateCommand();
-            truncate.CommandText = "TRUNCATE financial.statements, financial.receipts, purchases.purchases, purchases.spellings, purchases.products, purchases.put_off_texts CASCADE";
+            truncate.CommandText = "TRUNCATE financial.statements, financial.receipts, purchases.purchases, purchases.spellings, purchases.products, purchases.put_off_texts, purchases.text_vectors, purchases.matching_runs CASCADE";
             truncate.ExecuteNonQuery();
         }
 
@@ -40,6 +43,11 @@ internal static class StatementHosts
         foreach ((int index, string password) in (passwords ?? Passwords).Index())
         {
             settings[$"Menlo:Statements:Passwords:{index}"] = password;
+        }
+
+        if (minSpellingScore is { } score)
+        {
+            settings["Menlo:Purchases:MinSpellingScore"] = score.ToString(CultureInfo.InvariantCulture);
         }
 
         return new PostgresTestWebApplicationFactory
@@ -57,6 +65,11 @@ internal static class StatementHosts
                 if (model is not null)
                 {
                     services.AddSingleton<PipelineTransport>(new HttpClientPipelineTransport(new HttpClient(model)));
+                }
+
+                if (embedder is not null)
+                {
+                    services.AddSingleton<IEmbedder>(embedder);
                 }
             },
             ConfigurationOverrides = settings

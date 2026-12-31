@@ -214,6 +214,7 @@ internal static class PurchasesEndpoints
         HttpContext context,
         [FromServices] PurchaseHandlers handlers,
         [FromServices] IPurchases purchases,
+        [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken,
         [FromQuery(Name = PurchasesUrls.ItemKey)] string? marked = null)
     {
@@ -223,12 +224,14 @@ internal static class PurchasesEndpoints
         }
 
         int? position = PurchasesUrls.PositionIn(purchase, marked);
+        AuthorizationResult edit = await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget);
 
         return Render.Page<PurchaseReceiptPage>(context, PurchaseReceiptModel.Of(
             purchase,
             await purchases.AnswersOfAsync(new PurchaseId(purchaseId), cancellationToken),
             position,
-            PurchasesUrls.CloseUrl(context.Request, purchase, position)));
+            PurchasesUrls.CloseUrl(context.Request, purchase, position),
+            edit.Succeeded));
     }
 
     private static GivenAnswer? GivenIn(IFormCollection sent)

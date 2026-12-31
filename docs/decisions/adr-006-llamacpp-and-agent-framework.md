@@ -6,6 +6,8 @@
 
 Supersedes the Ollama part of [ADR-001](adr-001-hosting-strategy.md) and [ADR-004](adr-004-linux-deployment-host.md) (local AI served by Ollama with Phi models). The rest of both ADRs stays.
 
+**Embeddings superseded** - 2026-12-31 by [ADR-011](adr-011-embeddings-for-purchased-items.md): matching purchased items needs them, from a second model on the same server. The rest of this decision stays.
+
 ## Context
 
 Menlo.AI ran on two AI stacks:

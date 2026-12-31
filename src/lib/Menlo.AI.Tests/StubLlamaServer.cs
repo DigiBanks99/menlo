@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -19,6 +20,9 @@ internal sealed class StubLlamaServer : HttpMessageHandler
     /// <summary>What the model says in answer to every request.</summary>
     public string Reply { get; set; } = DefaultReply;
 
+    /// <summary>The vectors in answer to a request for embeddings.</summary>
+    public float[][] Vectors { get; set; } = [];
+
     /// <summary>Answer every request with this status instead of a completion, for example to act as an overloaded server.</summary>
     public HttpStatusCode? FailWith { get; set; }
 
@@ -31,6 +35,22 @@ internal sealed class StubLlamaServer : HttpMessageHandler
         if (FailWith is { } status)
         {
             return new HttpResponseMessage(status);
+        }
+
+        if (request.RequestUri!.AbsolutePath.EndsWith("/embeddings", StringComparison.Ordinal))
+        {
+            return Json(new JsonObject
+            {
+                ["object"] = "list",
+                ["model"] = "embedder",
+                ["data"] = new JsonArray([.. Vectors.Select((vector, index) => new JsonObject
+                {
+                    ["object"] = "embedding",
+                    ["index"] = index,
+                    ["embedding"] = Convert.ToBase64String(MemoryMarshal.AsBytes<float>(vector))
+                })]),
+                ["usage"] = new JsonObject { ["prompt_tokens"] = 1, ["total_tokens"] = 1 }
+            });
         }
 
         JsonObject completion = new()
@@ -47,9 +67,11 @@ internal sealed class StubLlamaServer : HttpMessageHandler
             })
         };
 
-        return new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(completion.ToJsonString(), Encoding.UTF8, "application/json")
-        };
+        return Json(completion);
     }
+
+    private static HttpResponseMessage Json(JsonObject body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
+    };
 }

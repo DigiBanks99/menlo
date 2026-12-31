@@ -76,7 +76,10 @@ public static class ServiceCollectionExtensions
         builder.Services.AddScoped<IGlobalVariableObserver, InterestRateObserver>();
         builder.Services.AddScoped<IPurchases, PurchaseStore>();
         builder.Services.AddScoped<ItemSorting>();
-        builder.Services.AddScoped<IProductSearch, SpellingSearch>();
+        builder.Services.AddScoped<SpellingSearch>();
+        builder.Services.AddSingleton<MeaningSearch>();
+        builder.Services.AddScoped<IProductSearch, ProductSearch>();
+        builder.Services.AddScoped<SearchMatching>();
         builder.Services.AddScoped<ProductCorrections>();
         builder.Services.AddScoped<ProductGroups>();
         builder.Services.AddScoped<HouseholdHistoryQuery>();

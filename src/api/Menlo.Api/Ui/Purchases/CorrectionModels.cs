@@ -65,13 +65,22 @@ public sealed record JoinInstead(string Text, string Url);
 /// <param name="SearchUrl">Where they are searched.</param>
 /// <param name="Choose">The attributes of the form that a product is chosen in.</param>
 /// <param name="OffersNotAProduct">Whether it can also be not a product.</param>
+/// <param name="ForEvery">What a member can choose for all items with the same text, or <see langword="null"/>.</param>
 public sealed record PickProductStep(
     string Question,
     string Afterwards,
     ProductResultsModel Results,
     string SearchUrl,
     IReadOnlyDictionary<string, object> Choose,
-    bool OffersNotAProduct = false);
+    bool OffersNotAProduct = false,
+    string? ForEvery = null)
+{
+    /// <summary>The field that says whether the product is for all items with the same text.</summary>
+    public const string ForEveryField = "for-every";
+
+    /// <summary>The id of the form that a product is chosen in.</summary>
+    public const string FormId = "correction-products";
+}
 
 /// <summary>
 /// Asks for a group.

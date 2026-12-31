@@ -45,6 +45,10 @@
                                     {
                                         <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="product-item-size">@size</MnlText>
                                     }
+                                    @if (item.IsByMenlo)
+                                    {
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="product-item-by-menlo">@PurchasesPresentation.MatchedByMenlo</MnlText>
+                                    }
                                     <MnlCluster>
                                         <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Receipt" Href="@item.ReceiptUrl" aria-label="@($"See receipt: {item.Label}")" data-testid="product-item-receipt">See receipt</MnlButton>
                                         @if (item.MoveUrl is { } move)

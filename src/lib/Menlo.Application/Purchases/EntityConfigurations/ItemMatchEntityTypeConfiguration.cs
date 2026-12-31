@@ -33,6 +33,11 @@ public sealed class ItemMatchEntityTypeConfiguration : IEntityTypeConfiguration<
             .HasMaxLength(20)
             .IsRequired();
 
+        // The matching worker must not overwrite what a member said while it was busy. xmin is PostgreSQL's own version of a row
+        builder.Property<uint>("xmin")
+            .HasColumnType("xid")
+            .IsRowVersion();
+
         // The items that follow a spelling are unsorted again when it goes
         builder.HasOne<Spelling>()
             .WithMany()

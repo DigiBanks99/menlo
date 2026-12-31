@@ -39,6 +39,12 @@ public static class PurchasesUrls
     public static string MarkedReceipt(PurchasedItemId item, string view) =>
         string.Create(CultureInfo.InvariantCulture, $"{Receipt(item.PurchaseId.Value, view)}&{ItemKey}={item.Position}#{ItemAnchor(item.Position)}");
 
+    /// <summary>The address of the receipt page that a request was sent from, or <see langword="null"/> when it was another page.</summary>
+    public static string? CurrentReceipt(HttpRequest request) =>
+        Uri.TryCreate(request.Headers["HX-Current-URL"], UriKind.Absolute, out Uri? page) && page.AbsolutePath.StartsWith($"{Receipts}/", StringComparison.Ordinal)
+            ? PathIn(page.PathAndQuery)
+            : null;
+
     /// <summary>A path in Menlo that an address holds, or <see langword="null"/> when it is anything else.</summary>
     public static string? PathIn(string view) => LocalUrl.IsLocal(view) && !view.Any(char.IsControl) ? view : null;
 
@@ -88,19 +94,22 @@ public sealed record PurchaseReceiptModel(
     /// <param name="answers">What its sorted items are, by position.</param>
     /// <param name="marked">The position of the item to mark, or <see langword="null"/>.</param>
     /// <param name="closeUrl">Where Close goes back to.</param>
-    public static PurchaseReceiptModel Of(PurchaseDto purchase, IReadOnlyDictionary<int, ItemAnswer> answers, int? marked, string closeUrl) => new(
+    /// <param name="canEdit">Whether the member may move an item.</param>
+    public static PurchaseReceiptModel Of(PurchaseDto purchase, IReadOnlyDictionary<int, SortedItem> answers, int? marked, string closeUrl, bool canEdit) => new(
         purchase.Shop ?? PurchasesPresentation.NoShop,
         purchase.Date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture),
         [
             .. purchase.Items.Select(item => new PurchaseReceiptItemModel(
                 PurchasesUrls.ItemAnchor(item.Position),
-                answers.TryGetValue(item.Position, out ItemAnswer answer) ? answer.Name : item.Text is null ? null : "Not sorted",
+                answers.TryGetValue(item.Position, out SortedItem? sorted) ? sorted.Answer.Name : item.Text is null ? null : "Not sorted",
                 item.Text ?? "Text not read",
                 item.Size,
                 PriceOf(item),
                 SumsOf(item),
                 purchase.IsRefund,
-                item.Position == marked))
+                item.Position == marked,
+                PurchasesPresentation.IsByMenlo(item.MatchOrigin),
+                canEdit && PurchasesPresentation.IsByMenlo(item.MatchOrigin) ? ProductUrls.Move(new PurchasedItemId(new PurchaseId(purchase.Id), item.Position)) : null))
         ],
         SumsOf(purchase),
         PurchasesPresentation.DoesntAddUp(purchase.Difference, purchase.IsRefund),
@@ -145,4 +154,6 @@ public sealed record PurchaseReceiptModel(
 /// <param name="Sums">Its full price, its discount and what was paid for it, in place of the price. Empty when it has no discount.</param>
 /// <param name="IsReturned">Whether it was returned.</param>
 /// <param name="IsMarked">Whether it is the item the receipt was opened for.</param>
-public sealed record PurchaseReceiptItemModel(string Anchor, string? Product, string Text, string? Size, string Price, IReadOnlyList<MnlFigure> Sums, bool IsReturned, bool IsMarked);
+/// <param name="IsByMenlo">Whether Menlo matched it with its searches.</param>
+/// <param name="MoveUrl">Where it can be moved, or null when the member may not or Menlo didn't match it with its searches.</param>
+public sealed record PurchaseReceiptItemModel(string Anchor, string? Product, string Text, string? Size, string Price, IReadOnlyList<MnlFigure> Sums, bool IsReturned, bool IsMarked, bool IsByMenlo, string? MoveUrl);

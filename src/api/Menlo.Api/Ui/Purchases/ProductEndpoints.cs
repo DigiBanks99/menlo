@@ -1,9 +1,11 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Auth.Policies;
 using Menlo.Api.Features;
+using Menlo.Api.Purchases;
 using Menlo.Api.Ui.Errors;
 using Menlo.Api.Ui.Shared;
 using Menlo.Application.Purchases;
+using Menlo.Lib.Purchases;
 using Menlo.Lib.Purchases.Entities;
 using Menlo.Lib.Purchases.Errors;
 using Menlo.Lib.Purchases.ValueObjects;
@@ -64,6 +66,7 @@ internal static class ProductEndpoints
         HttpContext context,
         [FromServices] ProductBrowser browser,
         [FromServices] ProductCorrections corrections,
+        [FromServices] ItemMatchingSignal matching,
         CancellationToken cancellationToken)
     {
         ProductId productId = new(id);
@@ -72,6 +75,7 @@ internal static class ProductEndpoints
         Result<string, PurchaseError> renamed = await corrections.RenameAsync(productId, name, cancellationToken);
         if (renamed.IsSuccess)
         {
+            matching.Ask();
             return await SavedAsync(context, browser, $"Renamed to {renamed.Value}.", cancellationToken, tabTitle: $"{renamed.Value} · Menlo");
         }
 
@@ -161,6 +165,7 @@ internal static class ProductEndpoints
         Guid id,
         HttpContext context,
         [FromServices] ProductCorrections corrections,
+        [FromServices] ItemMatchingSignal matching,
         CancellationToken cancellationToken)
     {
         IFormCollection sent = await context.Request.ReadFormAsync(cancellationToken);
@@ -176,6 +181,7 @@ internal static class ProductEndpoints
             return Corrections.Toast(context, joined.Error);
         }
 
+        matching.Ask();
         Flash.Set(context, $"{joined.Value.Gone} is now part of {joined.Value.Stays}.");
 
         return Navigate.To(context, new ProductQuery(otherId, View: ProductQuery.Current(context.Request)?.View).Url());
@@ -207,6 +213,7 @@ internal static class ProductEndpoints
         HttpContext context,
         [FromServices] ProductBrowser browser,
         [FromServices] ProductCorrections corrections,
+        [FromServices] ItemMatchingSignal matching,
         CancellationToken cancellationToken)
     {
         IFormCollection sent = await context.Request.ReadFormAsync(cancellationToken);
@@ -217,9 +224,14 @@ internal static class ProductEndpoints
 
         Result<MovedSpelling, PurchaseError> moved = await corrections.MoveSpellingAsync(new SpellingId(id), new ProductId(product), cancellationToken);
 
-        return moved.IsSuccess
-            ? await SavedAsync(context, browser, $"{moved.Value.Text} is now {moved.Value.To}, {PurchasesPresentation.Items(moved.Value.Items)}.", cancellationToken, focusItems: true)
-            : Corrections.Toast(context, moved.Error);
+        if (moved.IsFailure)
+        {
+            return Corrections.Toast(context, moved.Error);
+        }
+
+        matching.Ask();
+
+        return await SavedAsync(context, browser, $"{moved.Value.Text} is now {moved.Value.To}, {PurchasesPresentation.Items(moved.Value.Items)}.", cancellationToken, focusItems: true);
     }
 
     private static async Task<IResult> MoveItemForm(
@@ -234,13 +246,17 @@ internal static class ProductEndpoints
             return Corrections.Changed(context);
         }
 
+        // Another match follows a spelling, which can be moved itself, or was made by hand
+        bool offersEvery = item.Text is not null && PurchasesPresentation.IsByMenlo(item.Origin);
+
         return Corrections.Ask(context, item.Text ?? "Text not read", new PickProductStep(
             "What is this item?",
-            "Only this item moves. Other items with the same text stay where they are.",
+            offersEvery ? "Only this item moves, unless you use it for every one." : "Only this item moves. Other items with the same text stay where they are.",
             await catalogue.SearchAsync(string.Empty, cancellationToken, item.Product),
             ProductUrls.Others(item.Product),
             CorrectionModel.Send(ProductUrls.Move(itemId)),
-            OffersNotAProduct: true));
+            OffersNotAProduct: true,
+            ForEvery: offersEvery ? PurchasesPresentation.ForEvery(item.Text!, item.Shop) : null));
     }
 
     private static async Task<IResult> MoveItem(
@@ -248,6 +264,8 @@ internal static class ProductEndpoints
         HttpContext context,
         [FromServices] ProductBrowser browser,
         [FromServices] ProductCorrections corrections,
+        [FromServices] ItemSorting sorting,
+        [FromServices] ItemMatchingSignal matching,
         CancellationToken cancellationToken)
     {
         IFormCollection sent = await context.Request.ReadFormAsync(cancellationToken);
@@ -260,6 +278,20 @@ internal static class ProductEndpoints
             }
 
             productId = new ProductId(product);
+        }
+
+        if (sent.ContainsKey(PickProductStep.ForEveryField))
+        {
+            GivenAnswer given = productId is { } chosen ? chosen : new NotAProduct();
+            Result<SavedAnswer, PurchaseError> saved = await sorting.AnswerAsync(itemId, given, cancellationToken);
+            if (saved.IsFailure)
+            {
+                return Corrections.Toast(context, saved.Error);
+            }
+
+            matching.Ask();
+
+            return await SavedAsync(context, browser, $"{PurchasesPresentation.Saved(saved.Value)}.", cancellationToken, focusItems: true);
         }
 
         Result<MovedItem, PurchaseError> moved = await corrections.MoveItemAsync(itemId, productId, cancellationToken);
@@ -279,7 +311,7 @@ internal static class ProductEndpoints
         CorrectionModel.Send(ProductUrls.Group(product.Id)),
         error);
 
-    // The product's page as it was, with what changed
+    // The product's page as it was, or the receipt, with what changed
     private static async Task<IResult> SavedAsync(
         HttpContext context,
         ProductBrowser browser,
@@ -288,6 +320,12 @@ internal static class ProductEndpoints
         bool focusItems = false,
         string? tabTitle = null)
     {
+        if (PurchasesUrls.CurrentReceipt(context.Request) is { } receipt)
+        {
+            Flash.Set(context, message);
+            return Navigate.To(context, receipt);
+        }
+
         HxResponse response = new HxResponse().Toast(message).ClosePanel();
         if (ProductQuery.Current(context.Request) is not { } query
             || await browser.DetailsAsync(query.Id, query.Page, cancellationToken) is not { } product)

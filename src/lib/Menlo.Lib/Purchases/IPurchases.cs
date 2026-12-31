@@ -39,8 +39,8 @@ public interface IPurchases
     /// </summary>
     /// <param name="purchaseId">The purchase.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
-    /// <returns>The product of each sorted item, or that it isn't one, by the item's position. An item that is left out is unsorted.</returns>
-    Task<IReadOnlyDictionary<int, ItemAnswer>> AnswersOfAsync(PurchaseId purchaseId, CancellationToken cancellationToken);
+    /// <returns>The product of each sorted item, or that it isn't one, and where that comes from, by the item's position. An item that is left out is unsorted.</returns>
+    Task<IReadOnlyDictionary<int, SortedItem>> AnswersOfAsync(PurchaseId purchaseId, CancellationToken cancellationToken);
 }
 
 /// <summary>

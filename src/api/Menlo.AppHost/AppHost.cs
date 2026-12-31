@@ -26,7 +26,8 @@ IResourceBuilder<DotnetProjectResource>? fillDemoHousehold = demoHousehold
     : null;
 
 // llama.cpp's OpenAI-compatible server in router mode: it serves the models named in llama/models.ini and loads
-// one on its first request, downloading it from Hugging Face into the cache volume the first time.
+// one on its first request, downloading it from Hugging Face into the cache volume the first time. It keeps both loaded,
+// so comparing texts doesn't push out the model that reads receipts.
 // The tag is pinned; it must be new enough for the qwen35 architecture and MTP speculative decoding.
 IResourceBuilder<ContainerResource> llama = builder
     .AddContainer("llama", "ggml-org/llama.cpp", "server-b12242")
@@ -34,13 +35,14 @@ IResourceBuilder<ContainerResource> llama = builder
     .WithLifetime(ContainerLifetime.Persistent)
     .WithBindMount(Path.Join(builder.AppHostDirectory, "llama"), "/presets", isReadOnly: true)
     .WithVolume("llama-hf-cache", "/root/.cache")
-    .WithArgs("--models-preset", "/presets/models.ini", "--models-max", "1")
+    .WithArgs("--models-preset", "/presets/models.ini", "--models-max", "2")
     .WithHttpEndpoint(name: "http", targetPort: 8080)
     .WithHttpHealthCheck("/health");
 
 // Menlo:AI:Endpoint is the server's base URL including /v1
 EndpointReference llamaEndpoint = llama.GetEndpoint("http");
 ReferenceExpression aiEndpoint = ReferenceExpression.Create($"{llamaEndpoint}/v1");
+const string EmbeddingModel = "embeddinggemma-300m";
 
 // Opt-in: run the API from the production Dockerfile. Slower to iterate on than the project,
 // but exercises the real deployment (Production environment, the published image).
@@ -61,6 +63,7 @@ if (bundledUi)
         .WaitFor(db)
         .WaitForCompletionOf(fillDemoHousehold)
         .WithEnvironment("Menlo__AI__Endpoint", aiEndpoint)
+        .WithEnvironment("Menlo__AI__EmbeddingModel", EmbeddingModel)
         .WaitFor(llama)
         .WithEntraIdCredentials(builder)
         .WithExternalHttpEndpoints();
@@ -77,6 +80,7 @@ builder
     .WaitFor(db)
     .WaitForCompletionOf(fillDemoHousehold)
     .WithEnvironment("Menlo__AI__Endpoint", aiEndpoint)
+    .WithEnvironment("Menlo__AI__EmbeddingModel", EmbeddingModel)
     .WaitFor(llama)
     .WithEntraIdCredentials(builder)
     .WithExternalHttpEndpoints()

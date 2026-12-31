@@ -29,7 +29,7 @@ Feature code never takes `MenloDbContext` directly. Each bounded context has a s
 | `IUserContext`      | `Users`                                                             |
 | `IBudgetContext`    | `Budgets` (each loads with its categories and lines, which change only through it), `RentalUnits`, `BeneficiaryTags` |
 | `IReceiptContext`   | `Receipts`, `ReceiptPhotos`                                         |
-| `IPurchaseContext`  | `Purchases`, each loaded with its items, `Products`, `ProductGroups`, `Spellings`, `ItemMatches` and `PutOffTexts`. Features use [`IPurchases`](purchases.md) instead |
+| `IPurchaseContext`  | `Purchases`, each loaded with its items, `Products`, `ProductGroups`, `Spellings`, `ItemMatches`, `PutOffTexts`, `TextVectors` and `MatchingRuns`. Features use [`IPurchases`](purchases.md) instead |
 | `IStatementContext` | `Statements` (a statement's rows are included when needed, and change only through it) |
 | `IGlobalVariableContext` | `GlobalVariableValues`, each with its own `xmin` token. Features use [`IGlobalVariables`](global-variables.md) instead |
 | `IInsightsContext` | `PutAwayInsights`, one row for a year and a story's key. `YearInsights`, one row a year with its result as `jsonb`. `InsightsRuns`, one row for each run that ended. `KeptTexts`, one row for each set of facts the model wrote from, with its texts as `jsonb` |

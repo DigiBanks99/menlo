@@ -24,7 +24,10 @@ public sealed record FoundProduct(ProductId Id, string Name, string? Group, stri
 public sealed record JoinCounts(int Items, int Texts);
 
 /// <summary>An item that is a product, with where it was bought.</summary>
-public sealed record BoughtItem(PurchasedItemId Id, DateOnly Date, string? Shop, bool IsRefund, PurchasedItem Item);
+public sealed record BoughtItem(PurchasedItemId Id, DateOnly Date, string? Shop, bool IsRefund, PurchasedItem Item, MatchOrigin Origin);
+
+/// <summary>An item that can be moved. The shop is null when it isn't known.</summary>
+public sealed record MovableItem(string? Text, string? Shop, ProductId Product, MatchOrigin Origin);
 
 /// <summary>A text that is a product. The shop is null when it isn't known.</summary>
 public sealed record ProductSpelling(SpellingId Id, string Text, string? Shop, int Items);
@@ -66,7 +69,7 @@ public sealed class ProductBrowser(IPurchaseContext context, TimeProvider time)
 
         return new MonthCount(
             await context.ItemMatches.CountAsync(
-                match => match.Origin != MatchOrigin.KnownSpelling
+                match => (match.Origin == MatchOrigin.Answer || match.Origin == MatchOrigin.ByHand)
                          && items.Any(item => item.PurchaseId == match.PurchaseId && item.Position == match.Position),
                 cancellationToken),
             await items.CountAsync(cancellationToken));
@@ -179,10 +182,10 @@ public sealed class ProductBrowser(IPurchaseContext context, TimeProvider time)
             : null;
     }
 
-    /// <summary>Finds the text of a sorted item and its product, or null when the item isn't a product.</summary>
+    /// <summary>Finds a sorted item and its product, or null when the item isn't a product.</summary>
     /// <param name="id">The item.</param>
     /// <param name="cancellationToken">A token to cancel the read.</param>
-    public async Task<(string? Text, ProductId Product)?> ItemAsync(PurchasedItemId id, CancellationToken cancellationToken)
+    public async Task<MovableItem?> ItemAsync(PurchasedItemId id, CancellationToken cancellationToken)
     {
         var found = await (
             from purchase in context.Purchases.AsNoTracking()
@@ -190,9 +193,9 @@ public sealed class ProductBrowser(IPurchaseContext context, TimeProvider time)
             from item in purchase.Items
             where item.Position == id.Position
             join match in context.ItemMatches on new { item.PurchaseId, item.Position } equals new { match.PurchaseId, match.Position }
-            select new { item.Text, match.ProductId }).SingleOrDefaultAsync(cancellationToken);
+            select new { item.Text, purchase.Shop, match.ProductId, match.Origin }).SingleOrDefaultAsync(cancellationToken);
 
-        return found?.ProductId is { } product ? (found.Text, product) : null;
+        return found?.ProductId is { } product ? new MovableItem(found.Text, found.Shop, product, found.Origin) : null;
     }
 
     /// <summary>Reads a product with a page of its items, or null when it isn't there.</summary>
@@ -212,7 +215,7 @@ public sealed class ProductBrowser(IPurchaseContext context, TimeProvider time)
             join purchase in context.Purchases.IgnoreAutoIncludes() on match.PurchaseId equals purchase.Id
             from item in purchase.Items
             where item.Position == match.Position
-            select new { Purchase = purchase, Item = item };
+            select new { Purchase = purchase, Item = item, match.Origin };
         int returned = await items.CountAsync(item => item.Purchase.IsRefund, cancellationToken);
         int all = await items.CountAsync(cancellationToken);
         int shown = Math.Clamp(page, 1, Math.Max(1, (all + ItemsPerPage - 1) / ItemsPerPage));
@@ -223,7 +226,7 @@ public sealed class ProductBrowser(IPurchaseContext context, TimeProvider time)
             .ThenBy(item => item.Item.Position)
             .Skip((shown - 1) * ItemsPerPage)
             .Take(ItemsPerPage)
-            .Select(item => new { item.Purchase.Date, item.Purchase.Shop, item.Purchase.IsRefund, item.Item })
+            .Select(item => new { item.Purchase.Date, item.Purchase.Shop, item.Purchase.IsRefund, item.Item, item.Origin })
             .ToListAsync(cancellationToken);
 
         return new ProductDetails(
@@ -232,7 +235,7 @@ public sealed class ProductBrowser(IPurchaseContext context, TimeProvider time)
             all - returned,
             returned,
             shown,
-            [.. listed.Select(item => new BoughtItem(new PurchasedItemId(item.Item.PurchaseId, item.Item.Position), item.Date, item.Shop, item.IsRefund, item.Item))],
+            [.. listed.Select(item => new BoughtItem(new PurchasedItemId(item.Item.PurchaseId, item.Item.Position), item.Date, item.Shop, item.IsRefund, item.Item, item.Origin))],
             await SpellingsAsync(id, cancellationToken));
     }
 

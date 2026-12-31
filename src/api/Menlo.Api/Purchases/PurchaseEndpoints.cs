@@ -20,6 +20,11 @@ public static class PurchaseEndpoints
         builder.Services.AddScoped<PurchaseHandlers>();
         builder.Services.AddScoped<ProductCatalogue>();
         builder.Services.AddScoped<ProductBrowser>();
+        builder.Services
+            .AddOptions<ItemMatchingOptions>()
+            .Bind(builder.Configuration.GetSection(ItemMatchingOptions.SectionName))
+            .Validate(options => options.MinSpellingScore is >= 0 and <= 1, $"{ItemMatchingOptions.SectionName}:MinSpellingScore must be from 0 to 1.")
+            .ValidateOnStart();
         builder.Services.AddSingleton<ItemMatchingSignal>();
         builder.Services.AddHostedService<ItemMatchingWorker>();
         return builder;

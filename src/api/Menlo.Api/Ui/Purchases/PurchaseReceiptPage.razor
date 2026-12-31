@@ -1,7 +1,8 @@
 @*
     A receipt as it was saved: the shop, the date, each item with its product, text, size, price and discount, and how they
     come to the total paid. It says so when they don't add up. The item it was opened for is marked. The items of a refund
-    are marked Returned. It only shows. Close goes back to where it was opened from.
+    are marked Returned. An item that Menlo matched with its searches says so and can be moved; the page only shows the rest.
+    Close goes back to where it was opened from.
 *@
 <AppPage Page="Page" Title="Receipt">
     <MnlStack Gap="MnlGap.Lg" data-testid="purchase-receipt-page">
@@ -37,6 +38,16 @@
                         @if (item.Size is { } size)
                         {
                             <MnlText Tone="MnlTextTone.Subtle" data-testid="purchase-receipt-item-size">@size</MnlText>
+                        }
+                        @if (item.IsByMenlo)
+                        {
+                            <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="purchase-receipt-item-by-menlo">@PurchasesPresentation.MatchedByMenlo</MnlText>
+                        }
+                        @if (item.MoveUrl is { } move)
+                        {
+                            <div>
+                                <MnlButton id="@($"{item.Anchor}-move")" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" hx-get="@move" hx-target="@MnlPanel.HostSelector" aria-label="@($"Move this item: {item.Text}")" data-testid="purchase-receipt-item-move">Move this item</MnlButton>
+                            </div>
                         }
                         @if (item.Sums.Count > 0)
                         {

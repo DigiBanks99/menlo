@@ -45,6 +45,12 @@ public sealed class AiSettings
     public string VisionModel { get; init; } = "qwen3.5-4b";
 
     /// <summary>
+    /// Model name the server serves for comparing the meaning of texts. Optional: when blank, Menlo compares only the
+    /// spelling of purchased items, and matches none of them by its searches.
+    /// </summary>
+    public string? EmbeddingModel { get; init; }
+
+    /// <summary>
     /// How long one vision call may take before it is cancelled. A photo can take minutes on CPU, so the default matches
     /// llama-server's 600 s <c>--timeout</c> on the production VM.
     /// </summary>

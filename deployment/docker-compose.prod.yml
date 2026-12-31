@@ -28,6 +28,8 @@ services:
       - Menlo__AI__ApiKey=${MENLO_AI_API_KEY:?set MENLO_AI_API_KEY to the llama-server --api-key}
       - Menlo__AI__ChatModel=${MENLO_AI_CHAT_MODEL:-qwen3.5-4b}
       - Menlo__AI__VisionModel=${MENLO_AI_VISION_MODEL:-qwen3.5-4b}
+      # Compares what purchased items mean. Empty leaves it off
+      - Menlo__AI__EmbeddingModel=${MENLO_AI_EMBEDDING_MODEL:-}
       # What opens the household's statement PDFs, one per member. Blank ones are ignored
       - Menlo__Statements__Passwords__0=${STATEMENT_PASSWORD_1:-}
       - Menlo__Statements__Passwords__1=${STATEMENT_PASSWORD_2:-}
@@ -165,6 +167,7 @@ networks:
 # - MENLO_AI_ENDPOINT: llama.cpp base URL including /v1 (default: http://127.0.0.1:9931/v1)
 # - MENLO_AI_API_KEY: the llama-server --api-key (REQUIRED)
 # - MENLO_AI_CHAT_MODEL / MENLO_AI_VISION_MODEL: llama.cpp preset names (default: qwen3.5-4b)
+# - MENLO_AI_EMBEDDING_MODEL: llama.cpp preset name of the embedding model (default: none, which leaves it off)
 # - STATEMENT_PASSWORD_1 / STATEMENT_PASSWORD_2: what opens the household's statement PDFs (default: none)
 #
 # Volume Locations:

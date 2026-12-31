@@ -26,7 +26,7 @@ public sealed class PurchaseHandlers(IPurchaseContext context, IPurchases purcha
             .AsNoTracking()
             .SingleOrDefaultAsync(purchase => purchase.Id == purchaseId, cancellationToken);
 
-        return found is null ? null : PurchaseDto.From(found);
+        return found is null ? null : await DtoOfAsync(found, cancellationToken);
     }
 
     /// <summary>
@@ -45,7 +45,10 @@ public sealed class PurchaseHandlers(IPurchaseContext context, IPurchases purcha
         }
 
         return await purchases.OfPaymentAsync(new PaymentId(paymentId), cancellationToken) is { } found
-            ? PurchaseDto.From(found)
+            ? await DtoOfAsync(found, cancellationToken)
             : new ItemsNotKnownError(paymentId);
     }
+
+    private async Task<PurchaseDto> DtoOfAsync(Purchase purchase, CancellationToken cancellationToken) =>
+        PurchaseDto.From(purchase, await purchases.AnswersOfAsync(purchase.Id, cancellationToken));
 }
