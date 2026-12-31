@@ -60,6 +60,17 @@ A payslip line the employer pays on a member's behalf, such as an employer pensi
 **Taxable income**:
 A payslip's earnings plus the company contributions that are taxed, minus deductions before tax. The payslip's page calls it taxable earnings.
 
+**Package**:
+The total cost of a member's job to the employer, for one payslip: the cash and the funds together. The latest typed package at or before a month counts for that month.
+_Avoid_: CTC, salary, gross
+
+**Fund**:
+A company contribution that comes out of the package, as a percentage of it or a fixed amount.
+
+**Cash**:
+The earning that is left of the package once the funds are out.
+_Avoid_: Basic salary
+
 **Known tax**:
 The tax of a real payslip, with the month it is from, its taxable income and the member's top rate. The payslip's planned tax starts from it: the latest known tax at or before a month counts for that month.
 _Avoid_: Tax table, tax estimate
