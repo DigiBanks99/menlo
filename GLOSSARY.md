@@ -104,6 +104,12 @@ _Avoid_: Instalment, premium
 **Capital**:
 The part of the home loan's repayment that is left after the interest. It lowers what is owed.
 
+**Extra payment**:
+What the household pays on the home loan above its repayment, on a budget line of its own. It lowers what is owed, and with it the next repayments.
+
+**Withdrawal**:
+Money the household draws from the home loan on a day. It raises what is owed, and with it the next repayments. It isn't income and isn't a payment.
+
 **Net pay**:
 A payslip's earnings minus its deductions and tax: what the employer pays into the bank. It is a budget line whose plan is worked out from the payslip, and the salary payment is recorded on it.
 _Avoid_: Take-home pay, salary (for the amount paid in)

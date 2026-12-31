@@ -15,6 +15,7 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
     public const int MaxMonthsLeft = 480;
 
     private readonly List<HomeLoanRate> _rates = [];
+    private readonly List<HomeLoanWithdrawal> _withdrawals = [];
 
     /// <summary>
     /// Private constructor for EF Core hydration.
@@ -81,6 +82,17 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
     /// Gets the interest rates the loan uses, in the order of their dates.
     /// </summary>
     public IReadOnlyList<HomeLoanRate> Rates => [.. _rates.OrderBy(rate => rate.CountsFrom)];
+
+    /// <summary>
+    /// Gets what was withdrawn, in the order of the dates.
+    /// </summary>
+    public IReadOnlyList<HomeLoanWithdrawal> Withdrawals => [.. _withdrawals.OrderBy(withdrawal => withdrawal.Date)];
+
+    /// <summary>
+    /// Gets what is recorded on the loan's lines. Payments are stored outside the budget, so whoever loads the budget reads
+    /// them into it with <see cref="Budget.ReadHomeLoanPayments"/>.
+    /// </summary>
+    public HomeLoanPayments Payments { get; internal set; } = HomeLoanPayments.None;
 
     /// <summary>Gets the line for the interest, which the loan works out.</summary>
     public LineId InterestLineId { get; }
@@ -198,6 +210,16 @@ public sealed class HomeLoan : IEntity<HomeLoanId>, IAuditable
 
         return true;
     }
+
+    internal void Withdraw(HomeLoanWithdrawal withdrawal) => _withdrawals.Add(withdrawal);
+
+    internal bool TakeBack(HomeLoanWithdrawalId withdrawalId) => _withdrawals.RemoveAll(withdrawal => withdrawal.Id == withdrawalId) > 0;
+
+    /// <summary>
+    /// Whether a payment on a line changes what is owed: one on its interest, its capital or its extra payments.
+    /// </summary>
+    /// <param name="lineId">The line.</param>
+    public bool CountsPaymentsOn(LineId lineId) => WorksOut(lineId) || lineId == ExtraPaymentsLineId;
 
     /// <summary>
     /// Whether the loan works out what a line plans: its interest and its capital.

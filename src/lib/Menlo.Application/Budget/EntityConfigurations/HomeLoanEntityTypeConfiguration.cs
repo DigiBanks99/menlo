@@ -70,7 +70,19 @@ public sealed class HomeLoanEntityTypeConfiguration : IEntityTypeConfiguration<H
             rates.Property(rate => rate.Percent).HasPrecision(PercentPrecision, PercentScale).IsRequired();
         });
 
+        builder.OwnsMany(loan => loan.Withdrawals, withdrawals =>
+        {
+            withdrawals.ToTable("home_loan_withdrawals", "budget", table =>
+                table.HasCheckConstraint("ck_home_loan_withdrawals_amount", "amount > 0"));
+            withdrawals.WithOwner().HasForeignKey("HomeLoanId");
+            withdrawals.HasKey(withdrawal => withdrawal.Id);
+            withdrawals.Property(withdrawal => withdrawal.Id).ValueGeneratedNever();
+            withdrawals.Property(withdrawal => withdrawal.Date).IsRequired();
+            withdrawals.Property(withdrawal => withdrawal.Amount).HasRandAmount();
+        });
+
         builder.Ignore(loan => loan.FirstMonth);
+        builder.Ignore(loan => loan.Payments);
 
         builder.HasAuditInfo(loan => loan.AuditInfo);
     }

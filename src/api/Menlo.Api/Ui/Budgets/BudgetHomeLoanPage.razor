@@ -61,11 +61,12 @@
                     </table>
                 </MnlCard>
             }
+            <BudgetHomeLoanMovements Model="loan" />
             @if (loan.RemoveUrl is { } removeUrl)
             {
                 <MnlCluster>
                     <MnlButton Variant="MnlButtonVariant.Destructive" Icon="MnlIconName.Trash"
-                               hx-post="@removeUrl" hx-confirm="@BudgetHomeLoanView.RemoveConfirm" hx-swap="none"
+                               hx-post="@removeUrl" hx-confirm="@loan.RemoveConfirm" hx-swap="none"
                                data-testid="home-loan-remove">Remove the home loan</MnlButton>
                 </MnlCluster>
             }

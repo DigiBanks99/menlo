@@ -133,6 +133,72 @@ public sealed class BudgetHomeLoanBrowserTests(PostgresApiFixture fixture, Brows
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
     }
 
+    [Test]
+    [MatrixDataSource]
+    public async Task AnExtraPaymentIsRecordedAndAWithdrawalIsAddedAndRemovedOnAPhone([Matrix(ColorScheme.Light, ColorScheme.Dark)] ColorScheme scheme)
+    {
+        int year = TestYears.NextWithTheYearAfter();
+        await using AppSession app = await browser.StartAsync(
+            fixture.CreateFactory(BudgetOn, HomeLoanInTests.January(year)), new ViewportSize { Width = 390, Height = 844 }, scheme);
+        IPage page = app.Page;
+        HomeLoanBudget budget = await HomeLoanInTests.CreateAsync(app.Services, year);
+        await page.GotoAsync(budget.Url);
+        await FillAsync(page, budget, monthsLeft: "240");
+        await page.GetByTestId("home-loan-save").ClickAsync();
+        await Expect(page.GetByTestId("home-loan-month")).ToHaveCountAsync(12);
+
+        await RecordAnExtraPaymentAsync();
+        await ItShouldSayTheRepaymentIsLess();
+        await AddAWithdrawalAsync();
+        await ItShouldListThemBothAndSayTheRepaymentIsMore();
+        await RemoveTheWithdrawalAsync();
+        await ItShouldListOnlyTheExtraPayment();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task RecordAnExtraPaymentAsync()
+        {
+            await page.GetByTestId("home-loan-extra-line").ClickAsync();
+            ILocator row = page.GetByTestId("budget-line-row").Filter(new() { HasText = "Extra payments" });
+            await row.GetByTestId("budget-actual").First.ClickAsync();
+            ILocator add = page.GetByTestId("budget-payments-add");
+            await add.GetByTestId("budget-payment-amount").FillAsync("20000");
+            await add.GetByTestId("budget-payment-save").ClickAsync();
+        }
+
+        async Task ItShouldSayTheRepaymentIsLess() => await Expect(page.GetByTestId("mnl-toast").Last).ToContainTextAsync(new Regex(
+            @"Payment recorded\. Your home loan repayment is planned at R\s9\s785 from February\. That is R\s199 a month less\."));
+
+        async Task AddAWithdrawalAsync()
+        {
+            await page.GotoAsync(budget.Url);
+            await page.GetByTestId("home-loan-withdrawal-add").ClickAsync();
+            await Expect(page.GetByTestId("home-loan-withdrawal-form")).ToContainTextAsync("On your statement, mark this row as Not a payment.");
+            await page.GetByTestId("home-loan-withdrawal-amount").FillAsync("30000");
+            await page.GetByTestId("home-loan-withdrawal-save").ClickAsync();
+        }
+
+        async Task ItShouldListThemBothAndSayTheRepaymentIsMore()
+        {
+            await Expect(page.GetByTestId("mnl-toast").Last).ToContainTextAsync("a month more.");
+            await Expect(page.GetByTestId("home-loan-movement")).ToHaveCountAsync(2);
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+        }
+
+        async Task RemoveTheWithdrawalAsync()
+        {
+            page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+            await page.GetByTestId("home-loan-withdrawal-remove").ClickAsync();
+        }
+
+        async Task ItShouldListOnlyTheExtraPayment()
+        {
+            await Expect(page.GetByTestId("home-loan-movement")).ToHaveCountAsync(1);
+            await Expect(page.GetByTestId("home-loan-movement")).ToContainTextAsync("Extra payment");
+        }
+    }
+
     // The capital on the line the budget has, and the rest on new lines
     private static async Task FillAsync(IPage page, HomeLoanBudget budget, string monthsLeft)
     {

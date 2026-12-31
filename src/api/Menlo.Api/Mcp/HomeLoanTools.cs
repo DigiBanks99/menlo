@@ -74,7 +74,7 @@ public sealed class HomeLoanTools
     }
 
     [McpServerTool(Name = "remove_home_loan", ReadOnly = false, Idempotent = false, Destructive = true)]
-    [Description("Removes the year's home loan. Its lines stay, and the interest and the capital keep what they have from the current month as typed amounts, which no longer follow the interest rate. The loan's own figures (what is owed, the months left) are gone, so read them with get_home_loan first when you mean to set it up again. A budget without a home loan is refused with Budget.HomeLoanNotFound.")]
+    [Description("Removes the year's home loan. Its lines stay, and the interest and the capital keep what they have from the current month as typed amounts, which no longer follow the interest rate. The withdrawals the member added in the Menlo app are deleted with it. The loan's own figures (what is owed, the months left) are gone, so read them with get_home_loan first when you mean to set it up again. A budget without a home loan is refused with Budget.HomeLoanNotFound.")]
     public static async Task<RemovedHomeLoanItem> RemoveHomeLoan(
         BudgetHomeLoanHandlers homeLoans,
         IBudgetContext context,

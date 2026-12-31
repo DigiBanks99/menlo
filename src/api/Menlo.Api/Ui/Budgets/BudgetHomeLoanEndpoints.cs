@@ -3,7 +3,9 @@ using Menlo.Api.Auth;
 using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget.Errors;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Ui.Components;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +24,9 @@ internal static class BudgetHomeLoanEndpoints
         budgets.MapGet("{year:int}/home-loan", Page).RequireAuthorization(MenloPolicies.CanViewBudget);
         budgets.MapPost("{year:int}/home-loan", SetUp).RequireAuthorization(MenloPolicies.CanEditBudget);
         budgets.MapPost("{year:int}/home-loan/remove", Remove).RequireAuthorization(MenloPolicies.CanEditBudget);
+        budgets.MapGet("{year:int}/home-loan/withdrawals/new", NewWithdrawal).RequireAuthorization(MenloPolicies.CanEditBudget);
+        budgets.MapPost("{year:int}/home-loan/withdrawals", AddWithdrawal).RequireAuthorization(MenloPolicies.CanEditBudget);
+        budgets.MapPost("{year:int}/home-loan/withdrawals/{withdrawalId:guid}/remove", RemoveWithdrawal).RequireAuthorization(MenloPolicies.CanEditBudget);
 
         return budgets;
     }
@@ -99,5 +104,60 @@ internal static class BudgetHomeLoanEndpoints
         Flash.Set(context, "The home loan is removed. Its lines keep what they plan.");
 
         return Navigate.To(context, new BudgetQuery(year).Url());
+    }
+
+    private static async Task<IResult> NewWithdrawal(
+        int year,
+        HttpContext context,
+        [FromServices] BudgetHomeLoanHandlers handlers,
+        CancellationToken cancellationToken) =>
+        (await handlers.GetAsync(year, cancellationToken))?.Loan?.WithdrawalDays is { } days
+            ? Render.Fragment<BudgetHomeLoanWithdrawalPanel>(BudgetHomeLoanWithdrawalFormModel.Blank(year, days))
+            : new HxResponse().Toast("The home loan can't have a withdrawal now. Reload the page to see why.", MnlTone.Error).NoContent(context);
+
+    private static async Task<IResult> AddWithdrawal(
+        int year,
+        HttpContext context,
+        [FromServices] BudgetHomeLoanHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
+        CancellationToken cancellationToken)
+    {
+        BudgetHomeLoanWithdrawalFormModel form = BudgetHomeLoanWithdrawalFormModel.From(year, await context.Request.ReadFormAsync(cancellationToken));
+        ((DateOnly Date, Money Amount)? withdrawal, FormErrors errors) = form.Read();
+        if (withdrawal is not { } drawn)
+        {
+            return Render.Invalid<BudgetHomeLoanWithdrawalForm>(form with { Errors = errors });
+        }
+
+        UnitResult<BudgetError> added = await handlers.AddWithdrawalAsync(year, drawn.Date, drawn.Amount, cancellationToken);
+        if (added.IsFailure)
+        {
+            return Render.Invalid<BudgetHomeLoanWithdrawalForm>(form with { Errors = BudgetHomeLoanWithdrawalFormModel.ErrorsFor(added.Error) });
+        }
+
+        Flash.Set(context, planner.AndRepayment("Withdrawal added."));
+
+        return Navigate.To(context, BudgetLinks.HomeLoan(year));
+    }
+
+    private static async Task<IResult> RemoveWithdrawal(
+        int year,
+        Guid withdrawalId,
+        HttpContext context,
+        [FromServices] BudgetHomeLoanHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
+        CancellationToken cancellationToken)
+    {
+        UnitResult<BudgetError> removed = await handlers.RemoveWithdrawalAsync(year, withdrawalId, cancellationToken);
+        if (removed.IsSuccess)
+        {
+            Flash.Set(context, planner.AndRepayment("Withdrawal removed."));
+        }
+        else
+        {
+            Flash.Set(context, removed.Error.Message, MnlTone.Error);
+        }
+
+        return Navigate.To(context, BudgetLinks.HomeLoan(year));
     }
 }

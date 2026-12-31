@@ -1,6 +1,7 @@
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Settings;
 using Menlo.Api.Ui.Shared;
+using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Common.ValueObjects;
@@ -56,17 +57,22 @@ public sealed record BudgetHomeLoanPageModel(
 /// <param name="Months">The months of the year.</param>
 /// <param name="Note">What to know when the year has no months to show, or the loan is paid off; otherwise null.</param>
 /// <param name="RateMissing">What to know when Settings has no interest rate any more, otherwise null.</param>
+/// <param name="Movements">The year's extra payments and withdrawals.</param>
+/// <param name="ExtraPaymentsLine">The link to the line for extra payments, or null when the loan has none.</param>
+/// <param name="AddWithdrawalUrl">The address of the form for a withdrawal, or null when none can be added.</param>
 /// <param name="RemoveUrl">The address that removes it, or null for a member who can't change the budget.</param>
+/// <param name="RemoveConfirm">What the browser asks before the loan is removed.</param>
 public sealed record BudgetHomeLoanView(
     IReadOnlyList<MnlFigure> Figures,
     IReadOnlyList<BudgetHomeLoanMonth> Months,
     string? Note,
     string? RateMissing,
-    string? RemoveUrl)
+    IReadOnlyList<BudgetHomeLoanMovement> Movements,
+    BudgetHomeLoanLink? ExtraPaymentsLine,
+    string? AddWithdrawalUrl,
+    string? RemoveUrl,
+    string RemoveConfirm)
 {
-    /// <summary>What the browser asks before the loan is removed.</summary>
-    public const string RemoveConfirm = "Remove the home loan? Its lines stay, and the interest and capital keep what they plan as typed amounts.";
-
     /// <summary>The view of a loan.</summary>
     public static BudgetHomeLoanView For(int year, HomeLoanDto loan, bool canEdit)
     {
@@ -102,7 +108,20 @@ public sealed record BudgetHomeLoanView(
                 : null,
             loan.RateInSettings ? null
                 : $"There is no interest rate in Settings. The home loan keeps the plan it had at {BudgetHomeLoanFormModel.Percentage(loan.Rate)}.",
-            canEdit ? $"{BudgetLinks.HomeLoan(year)}/remove" : null);
+            [
+                .. loan.ExtraPayments
+                    .Select(payment => (payment.Date, Movement: BudgetHomeLoanMovement.Of(payment)))
+                    .Concat(loan.Withdrawals.Select(withdrawal => (withdrawal.Date, Movement: BudgetHomeLoanMovement.Of(year, withdrawal, canEdit))))
+                    .OrderBy(dated => dated.Date)
+                    .Select(dated => dated.Movement)
+            ],
+            loan.Lines.FirstOrDefault(line => line.Kind == HomeLoanLineKind.ExtraPayments) is { } extra
+                ? new BudgetHomeLoanLink($"Go to {extra.Name}", BudgetLinks.Line(year, loan.ExtraPaymentsCategories, extra.LineId))
+                : null,
+            canEdit && loan.WithdrawalDays is not null ? BudgetHomeLoanWithdrawalFormModel.NewUrl(year) : null,
+            canEdit ? $"{BudgetLinks.HomeLoan(year)}/remove" : null,
+            "Remove the home loan? Its lines stay, and the interest and capital keep what they plan as typed amounts."
+                + (loan.Withdrawals.Count > 0 ? " Its withdrawals are deleted." : string.Empty));
     }
 
     private static string Month(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
@@ -114,6 +133,100 @@ public sealed record BudgetHomeLoanView(
 /// <param name="Capital">Its capital.</param>
 /// <param name="OwedAtEnd">What is owed at its end.</param>
 public sealed record BudgetHomeLoanMonth(string Name, string Interest, string Capital, string OwedAtEnd);
+
+/// <summary>A link on the home loan's page.</summary>
+/// <param name="Text">What it says.</param>
+/// <param name="Url">Where it goes.</param>
+public sealed record BudgetHomeLoanLink(string Text, string Url);
+
+/// <summary>An extra payment or a withdrawal, as the home loan's page lists it.</summary>
+/// <param name="Name">What it is.</param>
+/// <param name="Date">The day it counts from.</param>
+/// <param name="Amount">The amount.</param>
+/// <param name="RemoveUrl">The address that removes it, or null when it isn't removed here.</param>
+/// <param name="RemoveLabel">What the button that removes it is called for a screen reader.</param>
+public sealed record BudgetHomeLoanMovement(string Name, string Date, string Amount, string? RemoveUrl = null, string? RemoveLabel = null)
+{
+    /// <summary>An extra payment, or one that was paid back.</summary>
+    public static BudgetHomeLoanMovement Of(HomeLoanExtraPaymentDto payment) => new(
+        payment.Amount < 0m ? "Extra payment paid back" : "Extra payment",
+        GlobalVariablePresentation.Date(payment.Date),
+        MoneyFormat.Rand(Math.Abs(payment.Amount)));
+
+    /// <summary>A withdrawal, which is removed here.</summary>
+    public static BudgetHomeLoanMovement Of(int year, HomeLoanWithdrawalDto withdrawal, bool canEdit)
+    {
+        string date = GlobalVariablePresentation.Date(withdrawal.Date);
+        string amount = MoneyFormat.Rand(withdrawal.Amount);
+
+        return new BudgetHomeLoanMovement(
+            "Withdrawal",
+            date,
+            amount,
+            canEdit ? $"{BudgetHomeLoanWithdrawalFormModel.ActionUrl(year)}/{withdrawal.Id}/remove" : null,
+            $"Remove the withdrawal of {amount} on {date}");
+    }
+}
+
+/// <summary>
+/// The form that adds a withdrawal to the home loan.
+/// </summary>
+/// <param name="Action">The address it is posted to.</param>
+/// <param name="Date">The date as typed.</param>
+/// <param name="Amount">The amount as typed.</param>
+/// <param name="Errors">What is wrong with it.</param>
+public sealed record BudgetHomeLoanWithdrawalFormModel(string Action, string Date, string Amount, FormErrors Errors)
+{
+    /// <summary>The field for the date.</summary>
+    public const string DateField = "date";
+
+    /// <summary>The field for the amount.</summary>
+    public const string AmountField = "amount";
+
+    private const string DateFormat = "yyyy-MM-dd";
+
+    /// <summary>The address withdrawals are posted to.</summary>
+    public static string ActionUrl(int year) => $"{BudgetLinks.HomeLoan(year)}/withdrawals";
+
+    /// <summary>The address of the form.</summary>
+    public static string NewUrl(int year) => $"{ActionUrl(year)}/new";
+
+    /// <summary>The form before anything is typed.</summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="days">The days a withdrawal can have.</param>
+    public static BudgetHomeLoanWithdrawalFormModel Blank(int year, HomeLoanDaysDto days) =>
+        new(ActionUrl(year), days.Last.ToString(DateFormat, CultureInfo.InvariantCulture), string.Empty, FormErrors.None);
+
+    /// <summary>What a form sent.</summary>
+    public static BudgetHomeLoanWithdrawalFormModel From(int year, IFormCollection form) =>
+        new(ActionUrl(year), form[DateField].ToString(), form[AmountField].ToString(), FormErrors.None);
+
+    /// <summary>Reads what was typed.</summary>
+    /// <returns>The withdrawal, or null with what is wrong.</returns>
+    public ((DateOnly Date, Money Amount)? Withdrawal, FormErrors Errors) Read()
+    {
+        FormErrors errors = FormErrors.None;
+        if (!DateOnly.TryParseExact(Date, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            errors.Add(DateField, "Give the date it was drawn.");
+        }
+
+        if (!MoneyFormat.TryParse(Amount, out decimal amount) || amount <= 0m || !Money.IsStorable(amount))
+        {
+            errors.Add(AmountField, "Enter an amount above R 0, such as 20 000.00.");
+        }
+
+        return errors.IsValid ? ((date, Money.Create(amount, PlanCalculator.Currency).Value), errors) : (null, errors);
+    }
+
+    /// <summary>Where a refusal is shown.</summary>
+    public static FormErrors ErrorsFor(BudgetError error) => error switch
+    {
+        InvalidHomeLoanWithdrawalDateError => new FormErrors().Add(DateField, error.Message),
+        InvalidHomeLoanWithdrawalAmountError => new FormErrors().Add(AmountField, error.Message),
+        _ => new FormErrors().AddForm(error.Message)
+    };
+}
 
 /// <summary>
 /// What each line of the home loan is called in the setup form.

@@ -182,6 +182,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
             .HaveConversion<HomeLoanIdValueConverter>();
 
         configurationBuilder
+            .Properties<HomeLoanWithdrawalId>()
+            .HaveConversion<HomeLoanWithdrawalIdValueConverter>();
+
+        configurationBuilder
             .Properties<GlobalVariableValueId>()
             .HaveConversion<GlobalVariableValueIdValueConverter>();
 

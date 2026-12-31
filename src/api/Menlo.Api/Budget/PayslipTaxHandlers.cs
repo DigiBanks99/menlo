@@ -124,6 +124,7 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
                     CurrentMonth);
                 return set.IsSuccess ? UnitResult.Success<BudgetError>() : set.Error;
             },
+            CurrentMonth,
             cancellationToken);
 
     /// <summary>
@@ -139,7 +140,7 @@ public sealed class PayslipTaxHandlers(IBudgetContext context, TimeProvider time
         Guid payslipId,
         int month,
         CancellationToken cancellationToken) =>
-        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.RemoveKnownTax(new PayslipId(payslipId), month, CurrentMonth), cancellationToken);
+        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.RemoveKnownTax(new PayslipId(payslipId), month, CurrentMonth), CurrentMonth, cancellationToken);
 
     private static PayslipPackageDto ToDto(BudgetAggregate budget, PackagePay package)
     {

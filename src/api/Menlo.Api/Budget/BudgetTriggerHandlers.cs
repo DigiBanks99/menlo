@@ -86,6 +86,8 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
             return updated.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -119,6 +121,8 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
         {
             return realized.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
 
         if (save)
         {
@@ -171,6 +175,8 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
         }
 
         // One save writes both budgets in one transaction, each against the version it was loaded at
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
+
         await context.SaveChangesAsync(cancellationToken);
 
         return new TriggerPutBackDto(ToDto(unrealized.Value), reversed);
@@ -203,6 +209,8 @@ public sealed class BudgetTriggerHandlers(IBudgetContext context, TimeProvider t
         {
             return unfolded.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 

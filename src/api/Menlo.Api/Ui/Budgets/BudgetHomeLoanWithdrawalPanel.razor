@@ -1,0 +1,14 @@
+@* The panel that adds a withdrawal to the home loan. *@
+<MnlPanel data-testid="home-loan-withdrawal-panel">
+    <Header>
+        <MnlHeading Level="2">Add a withdrawal</MnlHeading>
+    </Header>
+    <ChildContent>
+        <BudgetHomeLoanWithdrawalForm Model="Model" />
+    </ChildContent>
+</MnlPanel>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHomeLoanWithdrawalFormModel Model { get; set; } = null!;
+}

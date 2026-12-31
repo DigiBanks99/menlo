@@ -21,6 +21,7 @@ public sealed class BudgetHomeLoanHandlers(
     MemberHandlers memberHandlers,
     RentalUnitHandlers rentalUnitHandlers,
     IGlobalVariables variables,
+    HomeLoanPlanner planner,
     TimeProvider time)
 {
     /// <summary>
@@ -91,6 +92,7 @@ public sealed class BudgetHomeLoanHandlers(
             return set.Error;
         }
 
+        await planner.AfterSetUpAsync(budget, cancellationToken);
         await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken, rates);
         await context.SaveChangesAsync(cancellationToken);
 
@@ -119,6 +121,51 @@ public sealed class BudgetHomeLoanHandlers(
         return removed;
     }
 
+    /// <summary>
+    /// Adds a withdrawal to a year's home loan, and plans it again.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="date">The day it was drawn.</param>
+    /// <param name="amount">The amount.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it is refused: the year has no budget, or what
+    /// <see cref="BudgetAggregate.AddHomeLoanWithdrawal"/> refuses.</returns>
+    public Task<UnitResult<BudgetError>> AddWithdrawalAsync(int year, DateOnly date, Money amount, CancellationToken cancellationToken) =>
+        ChangeAsync(year, budget => planner.WithdrawAsync(budget, date, amount, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Removes a withdrawal from a year's home loan, and plans it again.
+    /// </summary>
+    /// <param name="year">The calendar year of the budget.</param>
+    /// <param name="withdrawalId">The withdrawal.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>Success, or why it is refused: the year has no budget, the budget no home loan, or the loan no such
+    /// withdrawal.</returns>
+    public Task<UnitResult<BudgetError>> RemoveWithdrawalAsync(int year, Guid withdrawalId, CancellationToken cancellationToken) =>
+        ChangeAsync(
+            year,
+            budget => planner.RemoveWithdrawalAsync(budget, new HomeLoanWithdrawalId(withdrawalId), cancellationToken),
+            cancellationToken);
+
+    private async Task<UnitResult<BudgetError>> ChangeAsync(
+        int year,
+        Func<BudgetAggregate, Task<UnitResult<BudgetError>>> change,
+        CancellationToken cancellationToken)
+    {
+        if (await context.LoadBudgetAsync(year, cancellationToken) is not { } budget)
+        {
+            return new BudgetNotFoundError(year);
+        }
+
+        UnitResult<BudgetError> changed = await change(budget);
+        if (changed.IsSuccess)
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return changed;
+    }
+
     private HomeLoanDto ToDto(BudgetAggregate budget, HomeLoan loan, IReadOnlyList<Dated<InterestRate>> interestRates)
     {
         DateOnly currentMonth = BudgetCalendar.CurrentMonth(time.GetUtcNow());
@@ -131,6 +178,7 @@ public sealed class BudgetHomeLoanHandlers(
         DateOnly lastMonth = months.FirstOrDefault(month => month.OwedAtEnd.Amount == 0m)?.Month ?? loan.OwedAtEndOf.AddMonths(loan.MonthsLeft);
         DateOnly rateOn = RateDate(budget, loan);
         HomeLoanRate rate = loan.Rates.Last(r => r.CountsFrom <= rateOn);
+        Result<(DateOnly First, DateOnly Last), BudgetError> days = budget.HomeLoanWithdrawalDays(BudgetCalendar.Today(time.GetUtcNow()));
 
         return new HomeLoanDto(
             (over?.OwedAtEnd ?? loan.Owed).Amount,
@@ -149,7 +197,23 @@ public sealed class BudgetHomeLoanHandlers(
                     .OrderBy(used => used.Kind)
                     .Select(used => new HomeLoanLineDto(used.Kind!.Value, used.Line.Id.Value, used.Line.Name))
             ],
-            [.. months.Select(month => new HomeLoanMonthDto(month.Month, month.Interest.Amount, month.Capital.Amount, month.OwedAtEnd.Amount))]);
+            [.. months.Select(month => new HomeLoanMonthDto(month.Month, month.Interest.Amount, month.Capital.Amount, month.OwedAtEnd.Amount))],
+            [.. loan.Payments.Extra.Where(payment => payment.On >= loan.FirstMonth).Select(payment => new HomeLoanExtraPaymentDto(payment.On, payment.Amount.Amount))],
+            CategoriesOf(budget, loan.ExtraPaymentsLineId),
+            [.. loan.Withdrawals.Select(withdrawal => new HomeLoanWithdrawalDto(withdrawal.Id.Value, withdrawal.Date, withdrawal.Amount.Amount))],
+            days.IsSuccess ? new HomeLoanDaysDto(days.Value.First, days.Value.Last) : null);
+    }
+
+    private static IReadOnlyList<Guid> CategoriesOf(BudgetAggregate budget, LineId? lineId)
+    {
+        if (budget.Lines.FirstOrDefault(line => line.Id == lineId) is not { } line)
+        {
+            return [];
+        }
+
+        CategoryId? parent = budget.Categories.First(category => category.Id == line.CategoryId).ParentId;
+
+        return parent is { } top ? [top.Value, line.CategoryId.Value] : [line.CategoryId.Value];
     }
 
     // The date the page reads the rate on: today, within the time the loan covers in this year

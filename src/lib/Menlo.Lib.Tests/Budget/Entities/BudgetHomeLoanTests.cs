@@ -49,7 +49,8 @@ public sealed class BudgetHomeLoanTests
         budget.Lines.Where(l => l.CanBeCut).ShouldHaveSingleItem().Id.ShouldBe(loan.ExtraPaymentsLineId!.Value);
         budget.Lines.Where(l => l.LineType == LineType.Variable).ShouldHaveSingleItem().Id.ShouldBe(loan.ExtraPaymentsLineId!.Value);
         Planned(budget, loan.InterestLineId, 5).ShouldBe(MayInterest);
-        Enumerable.Range(5, 8).ShouldAllBe(m => Planned(budget, loan.InterestLineId, m) + Planned(budget, loan.CapitalLineId, m) == Repayment);
+        RepaymentIn(budget, loan, 5).ShouldBe(Repayment);
+        Enumerable.Range(6, 7).ShouldAllBe(m => RepaymentIn(budget, loan, m) < RepaymentIn(budget, loan, m - 1));
         Enumerable.Range(1, 4).ShouldAllBe(m => Planned(budget, loan.InterestLineId, m) == 0m);
         Planned(budget, loan.MonthlyFeeLineId!.Value, 12).ShouldBe(69m);
         budget.DomainEvents.OfType<HomeLoanSetUpEvent>().ShouldHaveSingleItem().HomeLoanId.ShouldBe(loan.Id);
@@ -532,6 +533,9 @@ public sealed class BudgetHomeLoanTests
 
     private static IEnumerable<string> LinesUnder(BudgetAggregate budget, string category) =>
         budget.Lines.Where(l => l.CategoryId == budget.Categories.Single(c => c.Name == category).Id).Select(l => l.Name);
+
+    private static decimal RepaymentIn(BudgetAggregate budget, HomeLoan loan, int month) =>
+        Planned(budget, loan.InterestLineId, month) + Planned(budget, loan.CapitalLineId, month);
 
     private static decimal Planned(BudgetAggregate budget, LineId lineId, int month) =>
         budget.Lines.Single(l => l.Id == lineId).PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount.Amount ?? 0m;

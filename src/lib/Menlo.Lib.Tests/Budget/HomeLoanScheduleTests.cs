@@ -152,6 +152,86 @@ public sealed class HomeLoanScheduleTests
     public void AMonthWithoutARateCannotBeWorkedOut() =>
         Should.Throw<ArgumentException>(() => Calculate(1_000m, 12, [new HomeLoanRate(new DateOnly(2027, 1, 2), 10m)], January, 1));
 
+    [Test]
+    public void AnExtraPaymentLowersTheRepaymentsAfterItsMonthAndTheMonthsLeftStay()
+    {
+        IReadOnlyList<HomeLoanMonth> plain = Calculate(1_000_000m, 241, [TenAndAHalf], January, 241);
+        IReadOnlyList<HomeLoanMonth> months = Calculate(1_000_000m, 241, [TenAndAHalf], January, 241, On(new HomeLoanExtraPayment(January.AddDays(9), Rand(20_000m))));
+
+        months[0].ShouldSatisfyAllConditions(
+            m => m.Repayment.ShouldBe(plain[0].Repayment),
+            m => m.CalculatedInterest.Amount.ShouldBe(8_917.81m - 126.58m),
+            m => m.ExtraPayments.Amount.ShouldBe(20_000m),
+            m => m.OwedAtEnd.Amount.ShouldBe(980_000m - m.Capital.Amount));
+        months[1].Repayment.Amount.ShouldBeLessThan(plain[1].Repayment.Amount - 190m);
+        months[239].OwedAtEnd.Amount.ShouldBeGreaterThan(0m);
+        months[240].OwedAtEnd.Amount.ShouldBe(0m);
+    }
+
+    [Test]
+    public void AWithdrawalOfTheSameAmountOnTheSameDayBringsTheRepaymentBack()
+    {
+        IReadOnlyList<HomeLoanMonth> plain = Calculate(1_000_000m, 240, [TenAndAHalf], January, 12);
+
+        IReadOnlyList<HomeLoanMonth> months = Calculate(1_000_000m, 240, [TenAndAHalf], January, 12, On(
+            new HomeLoanExtraPayment(January.AddDays(9), Rand(20_000m)),
+            new HomeLoanDrawing(January.AddDays(9), Rand(20_000m))));
+
+        months.Select(m => m.Repayment.Amount).ShouldBe(plain.Select(m => m.Repayment.Amount));
+        months.Select(m => m.OwedAtEnd.Amount).ShouldBe(plain.Select(m => m.OwedAtEnd.Amount));
+    }
+
+    [Test]
+    public void AWithdrawalCountsFromItsOwnDay()
+    {
+        HomeLoanMonth month = Calculate(980_000m, 240, [TenAndAHalf], January, 1, On(new HomeLoanDrawing(January.AddDays(9), Rand(20_000m)))).Single();
+
+        month.CalculatedInterest.Amount.ShouldBe(8_917.81m - 51.78m);
+        month.Withdrawals.Amount.ShouldBe(20_000m);
+        month.OwedAtEnd.Amount.ShouldBe(1_000_000m - month.Capital.Amount);
+    }
+
+    [Test]
+    public void AnExtraPaymentAtTheEndOfAMonthLeavesItsInterestAlone()
+    {
+        IReadOnlyList<HomeLoanMonth> months = Calculate(
+            1_000_000m, 240, [TenAndAHalf], January, 2, month => new KnownHomeLoanAmounts(null, null, null, month == January ? Rand(20_000m) : null));
+
+        months[0].CalculatedInterest.Amount.ShouldBe(8_917.81m);
+        months[1].OwedAtStart.Amount.ShouldBe(978_934.01m);
+        months[1].Repayment.Amount.ShouldBeLessThan(months[0].Repayment.Amount);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public void AnExtraPaymentOfMoreThanIsOwedStopsAtZero(bool atTheEnd)
+    {
+        IReadOnlyList<HomeLoanMonth> months = Calculate(100_000m, 240, [TenAndAHalf], January, 3, month =>
+            month != January ? new KnownHomeLoanAmounts(null, null)
+            : atTheEnd ? new KnownHomeLoanAmounts(null, null, null, Rand(150_000m))
+            : new KnownHomeLoanAmounts(null, null, Movements: [new HomeLoanExtraPayment(January.AddDays(9), Rand(150_000m))]));
+
+        months.ShouldAllBe(m => m.OwedAtEnd.Amount == 0m);
+        months.Skip(1).ShouldAllBe(m => m.Repayment.Amount == 0m && m.Interest.Amount == 0m && m.Capital.Amount == 0m);
+        months[0].ExtraPayments.Amount.ShouldBeLessThanOrEqualTo(100_000m);
+    }
+
+    [Test]
+    public void ARepaymentThatDiffersFromThePlanDiffersInCapital()
+    {
+        IReadOnlyList<HomeLoanMonth> months = Calculate(
+            1_000_000m, 240, [TenAndAHalf], January, 2, month => new KnownHomeLoanAmounts(null, null, month == January ? Rand(12_000m) : null));
+
+        months[0].Interest.Amount.ShouldBe(8_917.81m);
+        months[0].Capital.Amount.ShouldBe(3_082.19m);
+        months[1].OwedAtStart.Amount.ShouldBe(996_917.81m);
+        months[1].Repayment.Amount.ShouldBeLessThan(months[0].Repayment.Amount);
+    }
+
+    private static Func<DateOnly, KnownHomeLoanAmounts> On(params HomeLoanMovement[] movements) =>
+        month => new KnownHomeLoanAmounts(null, null, Movements: [.. movements.Where(m => m.On.Year == month.Year && m.On.Month == month.Month)]);
+
     private static IReadOnlyList<HomeLoanMonth> Calculate(
         decimal owed,
         int monthsLeft,

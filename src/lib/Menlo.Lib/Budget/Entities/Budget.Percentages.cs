@@ -304,6 +304,7 @@ public sealed partial class Budget
             IsTaxed = line.IsTaxed,
             FollowsTaxableIncome = FollowsKnownTax(line.Id),
             FollowsPackage = package is not null,
+            ExtraPayments = IsWorkedOutByHomeLoan(line.Id) ? HomeLoan!.ExtraPaymentsLineId : null,
             Funds = package?.CashLineId == line.Id ? [.. package.Funds.Select(fund => fund.LineId)] : []
         };
     }

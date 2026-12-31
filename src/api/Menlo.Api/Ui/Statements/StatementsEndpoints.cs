@@ -6,6 +6,7 @@ using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Receipts;
 using Menlo.Api.Ui.Shared;
 using Menlo.Application.Auth;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Statements.Errors;
@@ -331,6 +332,7 @@ internal static class StatementsEndpoints
         Guid id,
         HttpContext context,
         [FromServices] StatementHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         [FromServices] StatementReviewLoader loader,
         CancellationToken cancellationToken)
     {
@@ -341,7 +343,7 @@ internal static class StatementsEndpoints
             StatementConfirmed done = confirmed.Value;
 
             return new HxResponse()
-                .Toast(StatementsPresentation.Decided(done.Recorded, done.Matched, done.LeftOut) ?? "Nothing was ready to confirm.")
+                .Toast(planner.AndRepayment(StatementsPresentation.Decided(done.Recorded, done.Matched, done.LeftOut) ?? "Nothing was ready to confirm."))
                 .Raise(UiEvents.StatementChanged)
                 .NoContent(context);
         }

@@ -20,6 +20,7 @@ internal static class PayslipNetPay
     /// <param name="year">The calendar year of the budget.</param>
     /// <param name="payslipId">The payslip's ID.</param>
     /// <param name="change">The change.</param>
+    /// <param name="currentMonth">The current month, as its first day.</param>
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>What it did to the net pay, or no value when that stays as it was, or why it was refused.</returns>
     public static async Task<Result<Maybe<NetPayChangeDto>, BudgetError>> ChangeAsync(
@@ -27,6 +28,7 @@ internal static class PayslipNetPay
         int year,
         Guid payslipId,
         Func<BudgetAggregate, UnitResult<BudgetError>> change,
+        DateOnly currentMonth,
         CancellationToken cancellationToken)
     {
         BudgetAggregate? budget = await context.LoadBudgetAsync(year, cancellationToken);
@@ -48,6 +50,8 @@ internal static class PayslipNetPay
         {
             return changed.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 

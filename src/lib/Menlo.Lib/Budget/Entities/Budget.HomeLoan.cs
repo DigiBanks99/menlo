@@ -194,50 +194,159 @@ public sealed partial class Budget
     /// <param name="line">A line of the budget.</param>
     public static bool CanBeUsedForHomeLoan(Line line) => HomeLoanLineProblem(line) is null;
 
-    /// <summary>
-    /// Works out the home loan for the months of this year it covers. A frozen month was paid as it was planned, and its
-    /// interest is worked out at the rates that count now, so it differs from the plan when a rate was entered for a month
-    /// that was over. A month typed over counts as typed.
+    /// Works out the home loan for the months of this year it covers. In a month that is over, what was recorded counts: the
+    /// repayment as recorded, or else as planned, and only the extra payments that were made. Its interest is worked out at
+    /// the rates that count now, so it can differ from the plan. The current month takes the
+    /// planned extra payment, or what is recorded when that is more, and a coming month the planned one. An amount typed over
+    /// a month counts as typed.
     /// </summary>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>The months, the first one first. None without a home loan.</returns>
     public IReadOnlyList<HomeLoanMonth> HomeLoanMonths(DateOnly currentMonth) =>
         HomeLoan is { } loan
-            ? HomeLoanMonths(loan, BudgetCalendar.FirstOpenMonth(Year, currentMonth), id => _lines.Find(l => l.Id == id)!.Overrides)
+            ? HomeLoanMonths(loan, currentMonth, id => _lines.Find(l => l.Id == id)!.Overrides, StoredAmount)
             : [];
 
-    // The loan's months in this year, with the overrides given for the open ones. The repayment of a frozen month is taken as
-    // paid as it was planned. A month that was over before the loan was set up may never have been planned, and is then
-    // worked out
-    private IReadOnlyList<HomeLoanMonth> HomeLoanMonths(HomeLoan loan, int firstOpenMonth, Func<LineId, IReadOnlyCollection<Override>> overridesOf)
+    /// <summary>
+    /// Gives the home loan what is recorded on its lines. Nothing is planned again: call <see cref="PlanHomeLoan"/> for that.
+    /// </summary>
+    /// <param name="payments">The budget's payments. Those on other lines don't matter.</param>
+    public void ReadHomeLoanPayments(IEnumerable<Payment> payments)
+    {
+        if (HomeLoan is { } loan)
+        {
+            loan.Payments = HomeLoanPayments.From(loan, payments);
+        }
+    }
+
+    /// <summary>
+    /// Plans the home loan's open months again, with the lines that follow them, from what is recorded and what month it is.
+    /// </summary>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    public void PlanHomeLoan(DateOnly currentMonth)
+    {
+        if (HomeLoan is { } loan)
+        {
+            Replan(_lines.Find(l => l.Id == loan.InterestLineId)!, currentMonth);
+        }
+    }
+
+    /// <summary>
+    /// The days a withdrawal from the home loan can have: from the day after the month the loan started from, up to today.
+    /// </summary>
+    /// <param name="today">Today, from <see cref="BudgetCalendar.Today"/>.</param>
+    /// <returns>The first and the last day, or why there is none: the budget has no home loan, or it starts later.</returns>
+    public Result<(DateOnly First, DateOnly Last), BudgetError> HomeLoanWithdrawalDays(DateOnly today)
+    {
+        if (HomeLoan is not { } loan)
+        {
+            return new HomeLoanNotFoundError(Year);
+        }
+
+        DateOnly end = new(Year, PlanCalculator.MonthsInYear, 31);
+        DateOnly last = today < end ? today : end;
+
+        return loan.FirstMonth > last
+            ? new InvalidHomeLoanWithdrawalDateError($"The home loan starts on {DayText(loan.FirstMonth)}, so it can't have a withdrawal yet.")
+            : (loan.FirstMonth, last);
+    }
+
+    /// <summary>
+    /// Adds a withdrawal to the home loan, and plans it again. It raises what is owed from its own day. Nothing changes when
+    /// it is refused.
+    /// </summary>
+    /// <param name="date">The day it was drawn.</param>
+    /// <param name="amount">The amount.</param>
+    /// <param name="today">Today, from <see cref="BudgetCalendar.Today"/>.</param>
+    /// <returns>The withdrawal, or why it is refused: the budget has no home loan, the amount isn't allowed, or the date is
+    /// before the loan started, after today or in another year.</returns>
+    public Result<HomeLoanWithdrawal, BudgetError> AddHomeLoanWithdrawal(DateOnly date, Money amount, DateOnly today)
+    {
+        Result<(DateOnly First, DateOnly Last), BudgetError> days = HomeLoanWithdrawalDays(today);
+        if (days.IsFailure)
+        {
+            return days.Error;
+        }
+
+        if (amount.Amount <= 0m || !amount.IsWithinStoredRange)
+        {
+            return new InvalidHomeLoanWithdrawalAmountError();
+        }
+
+        if (date < days.Value.First || date > days.Value.Last)
+        {
+            return new InvalidHomeLoanWithdrawalDateError($"Give a date from {DayText(days.Value.First)} to {DayText(days.Value.Last)}.");
+        }
+
+        HomeLoanWithdrawal withdrawal = new(HomeLoanWithdrawalId.NewId(), date, amount);
+        HomeLoan!.Withdraw(withdrawal);
+        PlanHomeLoan(new DateOnly(today.Year, today.Month, 1));
+        AddDomainEvent(new HomeLoanWithdrawalAddedEvent(Id, withdrawal.Id));
+
+        return withdrawal;
+    }
+
+    /// <summary>
+    /// Removes a withdrawal from the home loan, and plans it again.
+    /// </summary>
+    /// <param name="withdrawalId">The withdrawal.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>Success, or why it can't be removed: the budget has no home loan, or the loan no such withdrawal.</returns>
+    public UnitResult<BudgetError> RemoveHomeLoanWithdrawal(HomeLoanWithdrawalId withdrawalId, DateOnly currentMonth)
+    {
+        if (HomeLoan is not { } loan)
+        {
+            return new HomeLoanNotFoundError(Year);
+        }
+
+        if (!loan.TakeBack(withdrawalId))
+        {
+            return new HomeLoanWithdrawalNotFoundError(withdrawalId);
+        }
+
+        PlanHomeLoan(currentMonth);
+        AddDomainEvent(new HomeLoanWithdrawalRemovedEvent(Id, withdrawalId));
+
+        return UnitResult.Success<BudgetError>();
+    }
+
+    // The loan's months in this year, with the overrides and the planned amounts given
+    private IReadOnlyList<HomeLoanMonth> HomeLoanMonths(
+        HomeLoan loan,
+        DateOnly currentMonth,
+        Func<LineId, IReadOnlyCollection<Override>> overridesOf,
+        Func<LineId, int, Money> plannedFor)
     {
         if (loan.FirstMonth.Year != Year)
         {
             return [];
         }
 
-        Dictionary<LineId, IReadOnlyCollection<Override>> overrides = new[] { loan.InterestLineId, loan.CapitalLineId }.ToDictionary(id => id, overridesOf);
+        IReadOnlyCollection<Override> interestTyped = overridesOf(loan.InterestLineId);
+        IReadOnlyCollection<Override> capitalTyped = overridesOf(loan.CapitalLineId);
 
-        static Money? Typed(IEnumerable<Override> typed, int month) => typed.FirstOrDefault(o => o.Month == month)?.Amount;
-
-        KnownHomeLoanAmounts Known(int month)
+        KnownHomeLoanAmounts Known(DateOnly month)
         {
-            if (month >= firstOpenMonth)
+            IReadOnlyList<HomeLoanExtraPayment> paid = loan.Payments.ExtraIn(month.Month);
+            Money? interest = interestTyped.FirstOrDefault(o => o.Month == month.Month)?.Amount;
+            Money? capital = capitalTyped.FirstOrDefault(o => o.Month == month.Month)?.Amount;
+            IReadOnlyCollection<HomeLoanMovement> movements =
+            [
+                .. month > currentMonth ? [] : paid,
+                .. loan.Withdrawals
+                    .Where(withdrawal => withdrawal.Date.Month == month.Month)
+                    .Select(withdrawal => new HomeLoanDrawing(withdrawal.Date, withdrawal.Amount))
+            ];
+
+            if (month < currentMonth)
             {
-                return new KnownHomeLoanAmounts(Typed(overrides[loan.InterestLineId], month), Typed(overrides[loan.CapitalLineId], month));
+                return RepaidIn(loan, month.Month, interest, capital) with { Movements = movements };
             }
 
-            Line interestLine = _lines.Find(l => l.Id == loan.InterestLineId)!;
-            Line capitalLine = _lines.Find(l => l.Id == loan.CapitalLineId)!;
-            Money? interest = interestLine.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount;
-            Money? capital = capitalLine.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount;
+            decimal planned = loan.ExtraPaymentsLineId is { } extraLine ? plannedFor(extraLine, month.Month).Amount : 0m;
+            decimal stillToPay = month > currentMonth ? planned : Math.Max(0m, planned - paid.Sum(payment => payment.Amount.Amount));
 
-            return interest is { } plannedInterest && capital is { } plannedCapital
-                ? new KnownHomeLoanAmounts(
-                    Typed(interestLine.Overrides, month),
-                    Typed(capitalLine.Overrides, month),
-                    Money.Create(plannedInterest.Amount + plannedCapital.Amount, PlanCalculator.Currency).Value)
-                : new KnownHomeLoanAmounts(interest, capital);
+            return new KnownHomeLoanAmounts(interest, capital, null, Money.Create(stillToPay, PlanCalculator.Currency).Value, movements);
         }
 
         return HomeLoanSchedule.Calculate(
@@ -246,7 +355,23 @@ public sealed partial class Budget
             loan.Rates,
             loan.FirstMonth,
             PlanCalculator.MonthsInYear - loan.FirstMonth.Month + 1,
-            month => Known(month.Month));
+            Known);
+    }
+
+    // What was repaid in a month that is over: what is recorded on the interest and the capital together, or else what they
+    // planned. A month that was over before the loan was set up may never have been planned, and is then worked out
+    private KnownHomeLoanAmounts RepaidIn(HomeLoan loan, int month, Money? interestTyped, Money? capitalTyped)
+    {
+        if (loan.Payments.RepaidIn(month) is { } repaid)
+        {
+            return new KnownHomeLoanAmounts(interestTyped, null, repaid);
+        }
+
+        Money? Planned(LineId lineId) => _lines.Find(l => l.Id == lineId)!.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.Amount;
+
+        return (Planned(loan.InterestLineId), Planned(loan.CapitalLineId)) is ({ } interest, { } capital)
+            ? new KnownHomeLoanAmounts(interestTyped, capitalTyped, Money.Create(interest.Amount + capital.Amount, PlanCalculator.Currency).Value)
+            : new KnownHomeLoanAmounts(Planned(loan.InterestLineId), Planned(loan.CapitalLineId));
     }
 
     // What the loan works out for its interest or its capital line in a month, from the loan's months. A month before its
@@ -295,6 +420,8 @@ public sealed partial class Budget
             ? $"Give what you owe at the end of {MonthText(only)}."
             : $"Give what you owe at the end of a month from {MonthText(months.Value[0])} to {MonthText(months.Value[^1])}.");
     }
+
+    private static string DayText(DateOnly day) => day.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
 
     private static string MonthText(DateOnly month) => month.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
 

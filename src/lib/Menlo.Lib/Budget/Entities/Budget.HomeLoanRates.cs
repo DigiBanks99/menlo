@@ -46,6 +46,24 @@ public sealed partial class Budget
         Replan(_lines.Find(line => line.Id == loan.InterestLineId)!, currentMonth);
         AddDomainEvent(new HomeLoanRatesChangedEvent(Id, loan.Id));
 
+        return HomeLoanRepaymentChangeSince(before, currentMonth);
+    }
+
+    /// <summary>
+    /// Compares the home loan with what it was before a change.
+    /// </summary>
+    /// <param name="before">What <see cref="HomeLoanMonths(DateOnly)"/> gave before it.</param>
+    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
+    /// <returns>The first open month that is planned at another repayment, or <see langword="null"/> when there is none. A
+    /// month whose capital is typed over is planned as it was typed, so it is left out.</returns>
+    public HomeLoanRepaymentChange? HomeLoanRepaymentChangeSince(IReadOnlyList<HomeLoanMonth> before, DateOnly currentMonth)
+    {
+        if (HomeLoan is not { } loan)
+        {
+            return null;
+        }
+
+        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
         IReadOnlyCollection<Override> typed = _lines.Find(line => line.Id == loan.CapitalLineId)!.Overrides;
 
         return before

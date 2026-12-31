@@ -41,6 +41,7 @@ internal sealed class InflationObserver(IBudgetContext context, TimeProvider tim
             }
 
             yearBefore = budget.ApplyInflation(percent, currentMonth, yearBefore);
+            await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
             if (yearBefore.LinesChanged > 0)
             {
                 messages.Add(Sentence(yearBefore));
