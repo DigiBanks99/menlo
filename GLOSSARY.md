@@ -71,6 +71,14 @@ A company contribution that comes out of the package, as a percentage of it or a
 The earning that is left of the package once the funds are out.
 _Avoid_: Basic salary
 
+**Hourly rate**:
+What a member is paid for an hour, for one payslip that has no package. The latest typed rate at or before a month counts for that month.
+_Avoid_: Wage, tariff
+
+**Hours**:
+The hours that are paid in a month, for a payslip with an hourly rate. They count in the month the money comes in, not the one they were worked in. The pay of a month is its hours × the hourly rate.
+_Avoid_: Timesheet, hours worked
+
 **Known tax**:
 The tax of a real payslip, with the month it is from, its taxable income and the member's top rate. The payslip's planned tax starts from it: the latest known tax at or before a month counts for that month.
 _Avoid_: Tax table, tax estimate
