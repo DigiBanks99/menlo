@@ -4,6 +4,7 @@ using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.Errors;
 using Menlo.Ui.Components;
 using System.Globalization;
@@ -21,33 +22,66 @@ public sealed class ReceiptCheckLoader(
     /// <summary>The check page for a receipt, or why it can't be checked: it isn't in the year, or it hasn't been read.</summary>
     public async Task<Result<ReceiptCheckPageModel, ReceiptError>> LoadAsync(int year, Guid id, CancellationToken cancellationToken)
     {
-        Result<Checked, ReceiptError> found = await FindAsync(year, id, cancellationToken);
-        if (found.IsFailure)
+        if (await receipts.GetAsync(year, id, cancellationToken) is not { } receipt)
         {
-            return found.Error;
+            return new ReceiptNotFoundError(year, id);
         }
 
-        BudgetPaymentFormModel form = await FilledInAsync(year, id, found.Value, cancellationToken);
+        Result<ReceiptCheckDto, ReceiptError> check = await receipts.CheckAsync(year, id, cancellationToken);
+        if (check.IsFailure)
+        {
+            return check.Error;
+        }
 
-        return PageOf(year, id, found.Value, form);
+        Checked found = new(receipt, check.Value);
+        BudgetPaymentFormModel form = await FilledInAsync(year, id, found, cancellationToken);
+
+        return PageOf(year, id, found, form, ReceiptItemsInput.Of(receipt.Reading), string.Empty);
     }
 
-    /// <summary>The page again around a form as the member left it, for the form's refreshes and refusals.</summary>
+    /// <summary>
+    /// The page again around a form as the member left it, for the form's refreshes and refusals. The change that is named in the
+    /// form is applied to the items. The splits are proposed again from the items and the amount, until the member changed one.
+    /// </summary>
     public async Task<Result<ReceiptCheckPageModel, ReceiptError>> ReloadAsync(
         int year,
         Guid id,
         IFormCollection submitted,
         CancellationToken cancellationToken)
     {
-        Result<Checked, ReceiptError> found = await FindAsync(year, id, cancellationToken);
-        if (found.IsFailure)
+        if (await receipts.GetAsync(year, id, cancellationToken) is not { } receipt)
         {
-            return found.Error;
+            return new ReceiptNotFoundError(year, id);
         }
 
-        BudgetPaymentFormModel form = await ReadFormAsync(year, id, found.Value, submitted, cancellationToken);
+        string changed = submitted[BudgetPaymentFormModel.Changed].ToString();
+        ReceiptItemsInput items = ReceiptItemsInput.From(submitted, receipt.Reading).Apply(changed);
+        List<BudgetPaymentSplitInput> splits = SplitsIn(submitted);
+        bool ownSplits = changed is "split" or "add-split"
+            || changed.StartsWith("remove-split-", StringComparison.Ordinal)
+            || submitted[BudgetPaymentReceipt.ProposedSplits] != BudgetPaymentFormModel.TextOf(splits);
+        decimal? total = BudgetPaymentFormModel.TryAmount(submitted["amount"].ToString(), out decimal amount) && Money.IsStorable(amount) ? amount : null;
 
-        return PageOf(year, id, found.Value, form);
+        Result<ReceiptCheckDto, ReceiptError> check = await receipts.CheckAsync(year, id, items.Request, total, ownSplits, cancellationToken);
+        if (check.IsFailure)
+        {
+            return check.Error;
+        }
+
+        Checked found = new(receipt, check.Value, ownSplits);
+        BudgetPaymentFormModel form = await FormAsync(
+            year,
+            id,
+            found,
+            submitted["kind"].ToString(),
+            submitted["date"].ToString(),
+            submitted["amount"].ToString(),
+            submitted["member"].ToString(),
+            submitted["note"].ToString(),
+            ownSplits ? splits : ProposedSplits(check.Value),
+            cancellationToken);
+
+        return PageOf(year, id, found, form, items, changed);
     }
 
     /// <summary>Where Close and Cancel go back to: the budget view the receipt came from, or else the year's budget.</summary>
@@ -65,23 +99,11 @@ public sealed class ReceiptCheckLoader(
     public async Task<string?> BudgetViewAsync(int year, Guid id, CancellationToken cancellationToken) =>
         (await receipts.GetAsync(year, id, cancellationToken))?.BudgetView;
 
-    private sealed record Checked(ReceiptDto Receipt, ReceiptCheckDto Check);
+    private sealed record Checked(ReceiptDto Receipt, ReceiptCheckDto Check, bool OwnSplits = false);
 
-    private async Task<Result<Checked, ReceiptError>> FindAsync(int year, Guid id, CancellationToken cancellationToken)
-    {
-        Result<ReceiptCheckDto, ReceiptError> check = await receipts.CheckAsync(year, id, cancellationToken);
-        if (check.IsFailure)
-        {
-            return check.Error;
-        }
-
-        return await receipts.GetAsync(year, id, cancellationToken) is { } receipt
-            ? new Checked(receipt, check.Value)
-            : new ReceiptNotFoundError(year, id);
-    }
-
-    private static ReceiptCheckPageModel PageOf(int year, Guid id, Checked found, BudgetPaymentFormModel form) => new(
+    private static ReceiptCheckPageModel PageOf(int year, Guid id, Checked found, BudgetPaymentFormModel form, ReceiptItemsInput items, string changed) => new(
         form,
+        ReceiptItemsModel.Of(items, found.Check.Difference, form.KindValue, form.RefreshUrl, changed),
         ReceiptCheckPageModel.PhotosOf(year, id, found.Receipt.Photos),
         found.Receipt.Status == "CouldntRead",
         ReceiptsPresentation.Taken(found.Receipt.TakenAt),
@@ -93,19 +115,6 @@ public sealed class ReceiptCheckLoader(
     private async Task<BudgetPaymentFormModel> FilledInAsync(int year, Guid id, Checked found, CancellationToken cancellationToken)
     {
         FilledInPaymentDto payment = found.Check.Payment;
-        bool several = payment.Splits.Count > 1;
-        List<BudgetPaymentSplitInput> splits =
-        [
-            .. payment.Splits.Select(split => new BudgetPaymentSplitInput(
-                split.LineId is { } line
-                    ? BudgetPaymentTarget.LineValue(line)
-                    : split.CategoryId is { } category ? BudgetPaymentTarget.CategoryValue(category) : string.Empty,
-                several ? split.Amount.ToString("0.00", CultureInfo.InvariantCulture) : string.Empty))
-        ];
-        if (splits.Count == 0)
-        {
-            splits.Add(new BudgetPaymentSplitInput(string.Empty, string.Empty));
-        }
 
         return await FormAsync(
             year,
@@ -116,40 +125,38 @@ public sealed class ReceiptCheckLoader(
             payment.Amount?.ToString("0.00", CultureInfo.InvariantCulture) ?? string.Empty,
             payment.MemberId.ToString(),
             payment.Note ?? string.Empty,
-            splits,
+            ProposedSplits(found.Check),
             cancellationToken);
     }
 
-    private async Task<BudgetPaymentFormModel> ReadFormAsync(
-        int year,
-        Guid id,
-        Checked found,
-        IFormCollection submitted,
-        CancellationToken cancellationToken)
+    private static List<BudgetPaymentSplitInput> ProposedSplits(ReceiptCheckDto check)
+    {
+        IReadOnlyList<FilledInSplitDto> proposed = check.Payment.Splits;
+        bool several = proposed.Count > 1;
+
+        return AtLeastOne(
+        [
+            .. proposed.Select(split => new BudgetPaymentSplitInput(
+                split.LineId is { } line
+                    ? BudgetPaymentTarget.LineValue(line)
+                    : split.CategoryId is { } category ? BudgetPaymentTarget.CategoryValue(category) : string.Empty,
+                several ? split.Amount.ToString("0.00", CultureInfo.InvariantCulture) : string.Empty))
+        ]);
+    }
+
+    private static List<BudgetPaymentSplitInput> SplitsIn(IFormCollection submitted)
     {
         string[] targets = [.. submitted["split-target"].Select(value => value ?? string.Empty)];
         string[] amounts = [.. submitted["split-amount"].Select(value => value ?? string.Empty)];
-        List<BudgetPaymentSplitInput> splits =
+
+        return AtLeastOne(
         [
             .. targets.Select((target, index) => new BudgetPaymentSplitInput(target, index < amounts.Length ? amounts[index] : string.Empty))
-        ];
-        if (splits.Count == 0)
-        {
-            splits.Add(new BudgetPaymentSplitInput(string.Empty, string.Empty));
-        }
-
-        return await FormAsync(
-            year,
-            id,
-            found,
-            submitted["kind"].ToString(),
-            submitted["date"].ToString(),
-            submitted["amount"].ToString(),
-            submitted["member"].ToString(),
-            submitted["note"].ToString(),
-            splits,
-            cancellationToken);
+        ]);
     }
+
+    private static List<BudgetPaymentSplitInput> AtLeastOne(List<BudgetPaymentSplitInput> splits) =>
+        splits.Count > 0 ? splits : [new BudgetPaymentSplitInput(string.Empty, string.Empty)];
 
     private async Task<BudgetPaymentFormModel> FormAsync(
         int year,
@@ -185,6 +192,7 @@ public sealed class ReceiptCheckLoader(
                 found.Check.CouldntRead,
                 found.Check.Messages,
                 CloseUrl(year, found.Receipt.BudgetView),
-                ReceiptsPresentation.SharedDiscount(found.Check)));
+                ReceiptsPresentation.SharedDiscount(found.Check),
+                found.OwnSplits));
     }
 }

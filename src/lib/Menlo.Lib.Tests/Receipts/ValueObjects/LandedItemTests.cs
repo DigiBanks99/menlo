@@ -24,7 +24,7 @@ public sealed class LandedItemTests
     private static ReceiptReading Read(ReceiptLine[] lines, ItemPlacement[] placements) =>
         ReceiptReading.Empty with { Lines = lines, Splits = ProposedSplit.Group(lines, placements) };
 
-    private static LineId?[] LinesOf(ReceiptReading reading, params LineId?[] saved) => [.. LandedItem.Of(reading, saved).Select(landed => landed.LineId)];
+    private static LineId?[] LinesOf(ReceiptReading reading, params LineId?[] saved) => [.. LandedItem.Of(CheckedItems.Of(reading), saved).Select(landed => landed.LineId)];
 
     [Test]
     public void AnItemIsOnTheLineOfItsProposedSplitWhileThePaymentHasThatLine() =>
@@ -66,6 +66,15 @@ public sealed class LandedItemTests
     {
         ReceiptReading reading = Read([Bread, new(" ", null), NoPrice], []);
 
-        LandedItem.Of(reading, [Groceries]).Select(landed => landed.Item).ShouldBe([Bread, NoPrice]);
+        LandedItem.Of(CheckedItems.Of(reading), [Groceries]).Select(landed => landed.Item).ShouldBe([Bread, NoPrice]);
+    }
+
+    [Test]
+    public void AnAddedItemIsOnlyOnThePaymentsOnlyLine()
+    {
+        CheckedItems items = CheckedItems.Of(Reading, [new(Bread with { Description = "Rye" }, 1), new(Bread, null)], []).Value;
+
+        LandedItem.Of(items, [Groceries, Gifts]).Select(landed => landed.LineId).ShouldBe([Groceries, null]);
+        LandedItem.Of(items, [Gifts]).Select(landed => landed.LineId).ShouldBe([Gifts, Gifts]);
     }
 }

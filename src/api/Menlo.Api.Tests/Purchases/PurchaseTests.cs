@@ -247,6 +247,55 @@ public sealed class PurchaseTests(PostgresApiFixture fixture)
         purchase.Difference.ShouldBe(0m);
     }
 
+    [Test]
+    public async Task ThePurchaseHasTheCorrectedItemsAndDiscounts()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        Guid receipt = await AddAsync(home, ReadReceipts.Discounted(home.Year, home.Groceries, home.Transport));
+        SaveReceiptRequest corrected = Corrected(
+            home,
+            [new("Onions 1KG", 25m, null, 1), new("PNP GRND COFFEE 250G", 89.99m, 19.99m, 2), new("Milk 2L", 40m), new(" ", null)],
+            [new("Loyalty discount", 10m)]);
+
+        PurchaseDto purchase = await PurchaseAsync(home, await SaveAsync(home, receipt, corrected));
+
+        purchase.Items.ShouldBe(
+        [
+            new(1, "Onions 1KG", "1KG", 25m, home.Groceries, null, 25m),
+            new(2, "PNP GRND COFFEE 250G", "250G", 89.99m, home.Groceries, 19.99m, 70m),
+            new(3, "Milk 2L", "2L", 40m, null, null, 40m)
+        ]);
+        purchase.Discounts.ShouldBe([new("Loyalty discount", 10m)]);
+        purchase.Difference.ShouldBe(125m - 80m);
+        (await home.PaymentsAsync(home.Groceries)).ShouldHaveSingleItem().Purchase!.Difference.ShouldBe(45m);
+    }
+
+    [Test]
+    public async Task ItemsThatCantBeKeptAreRefusedAndTheReceiptStays()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        Guid receipt = await AddAsync(home, ReadReceipts.Reading(home.Year, 80m, ("Bread", 80m, home.Groceries)));
+
+        HttpResponseMessage refused = await home.Client.PostAsJsonAsync(
+            $"/api/budgets/{home.Year}/receipts/{receipt}/payment", Corrected(home, [new("Bread", -1m)], null), Cancellation);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync(Cancellation)).ShouldContain("Receipt.InvalidItems");
+        (await home.PaymentsAsync(home.Groceries)).ShouldBeEmpty();
+        (await home.Client.GetAsync($"/api/budgets/{home.Year}/receipts/{receipt}", Cancellation)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private static SaveReceiptRequest Corrected(
+        StatementHousehold home, IReadOnlyList<ReceiptItemRequest>? items, IReadOnlyList<ReceiptDiscountRequest>? discounts) => new(
+        PaymentKind.ExpensePayment,
+        new DateOnly(home.Year, 3, 15),
+        80m,
+        home.Member,
+        "Pick n Pay",
+        [new(home.Groceries, null, 50m), new(home.Transport, null, 30m)],
+        Items: items,
+        Discounts: discounts);
+
     private static async Task<T> GetAsync<T>(StatementHousehold home, string path) =>
         (await home.Client.GetFromJsonAsync<T>($"/api/budgets/{home.Year}/{path}", Cancellation))!;
 
@@ -263,7 +312,7 @@ public sealed class PurchaseTests(PostgresApiFixture fixture)
         await AddAsync(home, ReadReceipts.Reading(home.Year, price, ("Bread 700G", price, home.Groceries))),
         Payment(home, price, (home.Groceries, price)));
 
-    private static Task<PaymentDto> SaveAsync(StatementHousehold home, Guid receipt, RecordPaymentRequest payment) =>
+    private static Task<PaymentDto> SaveAsync(StatementHousehold home, Guid receipt, object payment) =>
         home.PostAsync<PaymentDto>($"/api/budgets/{home.Year}/receipts/{receipt}/payment", payment);
 
     // The member corrected the date to the 15th

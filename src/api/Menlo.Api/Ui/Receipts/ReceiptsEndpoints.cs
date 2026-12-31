@@ -82,7 +82,7 @@ internal static class ReceiptsEndpoints
         return page.IsSuccess ? Render.Page<ReceiptCheckPage>(context, page.Value) : Gone(context, page.Error);
     }
 
-    // The form again, with its choices applied: the kind, a split added or removed
+    // The form again, with its choices applied: the kind, the amount, an item corrected, a split added or removed
     private static async Task<IResult> Refresh(
         int year,
         Guid id,
@@ -100,7 +100,7 @@ internal static class ReceiptsEndpoints
 
         string changed = submitted[BudgetPaymentFormModel.Changed].ToString();
 
-        return Render.Fragment<BudgetPaymentForm>(await payments.ApplyAsync(page.Value.Form, changed, cancellationToken));
+        return Render.Fragment<ReceiptCheckForm>(page.Value.Around(await payments.ApplyAsync(page.Value.Form, changed, cancellationToken)));
     }
 
     // Saves the checked payment and the receipt goes. A refusal or a possible duplicate shows the form again
@@ -120,12 +120,15 @@ internal static class ReceiptsEndpoints
             return Gone(context, page.Error);
         }
 
-        BudgetPaymentFormModel form = page.Value.Form;
+        // Splits that still follow the items may not have caught up with the last correction
+        BudgetPaymentFormModel form = page.Value.Form.Receipt is { OwnSplits: false }
+            ? await payments.ApplyAsync(page.Value.Form, string.Empty, cancellationToken)
+            : page.Value.Form;
         bool saveAnyway = submitted[BudgetPaymentFormModel.SaveAnyway] == "true";
         (RecordPaymentRequest? request, FormErrors errors) = form.ToRequest(saveAnyway);
-        if (request is not null)
+        if (request is not null && page.Value.Items.Errors.IsValid)
         {
-            Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, cancellationToken);
+            Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, page.Value.Items.Request, cancellationToken);
             if (saved.IsSuccess)
             {
                 Flash.Set(context, "Payment recorded.");
@@ -140,13 +143,14 @@ internal static class ReceiptsEndpoints
 
             if (saved.Error is PossibleDuplicatePaymentError duplicate)
             {
-                return Render.Invalid<BudgetPaymentForm>(form with { DuplicateWarning = await payments.DuplicateWarningAsync(duplicate, cancellationToken) });
+                return Render.Invalid<ReceiptCheckForm>(
+                    page.Value.Around(form with { DuplicateWarning = await payments.DuplicateWarningAsync(duplicate, cancellationToken) }));
             }
 
             errors = errors.AddForm(saved.Error.Message);
         }
 
-        return Render.Invalid<BudgetPaymentForm>(form with { Errors = errors });
+        return Render.Invalid<ReceiptCheckForm>(page.Value.Around(form with { Errors = errors }));
     }
 
     // Discards the receipt from its check page, and goes where saving would
@@ -170,7 +174,12 @@ internal static class ReceiptsEndpoints
     {
         Flash.Set(
             context,
-            error is InvalidReceiptStatusError ? "That receipt hasn't been read yet." : "That receipt is already gone.",
+            error switch
+            {
+                InvalidReceiptStatusError => "That receipt hasn't been read yet.",
+                InvalidReceiptItemsError => error.Message,
+                _ => "That receipt is already gone."
+            },
             MnlTone.Info);
 
         return Navigate.To(context, ReceiptsQuery.Path);

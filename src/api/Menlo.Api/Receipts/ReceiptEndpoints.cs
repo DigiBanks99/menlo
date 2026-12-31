@@ -69,7 +69,7 @@ public static class ReceiptEndpoints
         receipts
             .MapPost("/{id:guid}/payment", SaveAsPayment)
             .WithName("SaveReceiptAsPayment")
-            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, keeps its items as a purchase, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
+            .WithSummary("Saves a checked receipt as a payment, by the rules of recording one, keeps its items, as they were read or as they are sent, as a purchase, and deletes the receipt and its photos. A refused payment leaves the receipt. A possible duplicate is a 409 with the payment it matches, unless saveAnyway is set.")
             .Produces<PaymentDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -125,11 +125,11 @@ public static class ReceiptEndpoints
     private static async Task<IResult> SaveAsPayment(
         int year,
         Guid id,
-        RecordPaymentRequest request,
+        SaveReceiptRequest request,
         [FromServices] ReceiptHandlers handlers,
         CancellationToken cancellationToken)
     {
-        Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, cancellationToken);
+        Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request.Payment, request.Checked, cancellationToken);
 
         return saved.IsSuccess
             ? Results.Created($"/api/budgets/{year}/payments/{saved.Value.Id}", saved.Value)
@@ -149,6 +149,11 @@ public static class ReceiptEndpoints
                 title: "The receipt hasn't been read yet",
                 detail: error.Message,
                 statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = error.Code }),
+            InvalidReceiptItemsError => Results.Problem(
+                title: "The items can't be kept",
+                detail: error.Message,
+                statusCode: StatusCodes.Status400BadRequest,
                 extensions: new Dictionary<string, object?> { ["code"] = error.Code }),
             _ => PaymentEndpoints.Problem(error, "The payment can't be recorded", missingIsNotFound: false)
         };

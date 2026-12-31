@@ -1,0 +1,10 @@
+@* What is wrong with a field of the items list, under the field. The field refers to it by its ID. *@
+@if (Field.Error is { } error)
+{
+    <p id="@($"{Field.Id}-error")" class="receipt-item-error" data-testid="@($"error-{Field.Id}")">@error</p>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ReceiptItemField Field { get; set; } = null!;
+}

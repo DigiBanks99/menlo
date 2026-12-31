@@ -70,9 +70,11 @@ public sealed class ReceiptCheckPageTests(PostgresApiFixture fixture) : TestFixt
 
         void ItShouldShowThePhotosInTheSameSplitAsTheForm()
         {
-            photos.ParentElement.ShouldBeSameAs(form.ParentElement);
-            photos.ParentElement!.ClassList.ShouldContain("mnl-split");
-            photos.PreviousElementSibling.ShouldBeNull();
+            IElement column = photos.ParentElement!;
+            column.ParentElement.ShouldBeSameAs(form.ParentElement);
+            column.ParentElement!.ClassList.ShouldContain("mnl-split");
+            column.PreviousElementSibling.ShouldBeNull();
+            photos.NextElementSibling.ShouldBeSameAs(page.ByTestId("receipt-items"));
         }
 
         void ItShouldLinkEachPhotoToItsFullScreenView()

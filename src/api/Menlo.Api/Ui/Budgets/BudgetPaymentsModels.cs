@@ -210,11 +210,23 @@ public sealed record BudgetPaymentTarget(string Value, string Label, bool IsInco
 /// <param name="Messages">What doesn't add up or stand right, in plain words.</param>
 /// <param name="CloseUrl">Where Cancel goes back to.</param>
 /// <param name="SharedDiscount">What the form says about a discount that was shared over the splits, or null when none was.</param>
+/// <param name="OwnSplits">Whether the member changed a split, so the splits no longer follow the items and the amount.</param>
 public sealed record BudgetPaymentReceipt(
     IReadOnlyList<string> CouldntRead,
     IReadOnlyList<string> Messages,
     string CloseUrl,
-    string? SharedDiscount);
+    string? SharedDiscount,
+    bool OwnSplits = false)
+{
+    /// <summary>The ID of the form that checks a receipt. The receipt's items are outside it and belong to it by this ID.</summary>
+    public const string FormId = "receipt-payment-form";
+
+    /// <summary>The name of the field that carries the splits as they were proposed.</summary>
+    public const string ProposedSplits = "proposed-splits";
+
+    /// <summary>What the field holds once the splits are the member's own.</summary>
+    public const string Own = "own";
+}
 
 /// <summary>One split of the form: where it goes and, when the payment has several, how much.</summary>
 public sealed record BudgetPaymentSplitInput(string Target, string Amount);
@@ -303,6 +315,17 @@ public sealed record BudgetPaymentFormModel(
         .. Targets.Where(target => target.Suits(KindValue) && target.IsLine).Select(target => new MnlOption(target.Value, target.Label)),
         .. Targets.Where(target => target.Suits(KindValue) && !target.IsLine).Select(target => new MnlOption(target.Value, $"{target.Label} (unsorted)"))
     ];
+
+    /// <summary>
+    /// The splits in the form as one text, or that they are the member's own. The form sends it back, so splits that no longer
+    /// match it were changed by the member.
+    /// </summary>
+    public string ProposedSplits => Receipt is { OwnSplits: true }
+        ? BudgetPaymentReceipt.Own
+        : TextOf(Splits.Select(split => OptionsFor(split).Any(option => option.Value == split.Target) ? split : split with { Target = string.Empty }));
+
+    /// <summary>Splits as one text, to compare them with the ones that were proposed.</summary>
+    public static string TextOf(IEnumerable<BudgetPaymentSplitInput> splits) => string.Join('|', splits.Select(split => $"{split.Target}={split.Amount}"));
 
     /// <summary>The message under the note when its line was picked from an earlier payment.</summary>
     public string? MatchedMessage => MatchedNote is null ? null : $"Picked from your last payment at \"{MatchedNote}\".";

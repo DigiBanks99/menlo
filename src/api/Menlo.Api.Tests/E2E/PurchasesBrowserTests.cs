@@ -74,6 +74,75 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
     [Test]
     [Arguments(ColorScheme.Light)]
     [Arguments(ColorScheme.Dark)]
+    public async Task AMemberCorrectsItemsThatDontAddUpWithTheKeyboard(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        await month.PlanAsync("Shopping", "Household", LineDirection.Expense, 500);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Reading(year, 100m, ("PNP TOM PRSV 450G", 34.99m, groceries), ("PNP SOFT 2PLY 18", 45.01m, month.LineOf("Household"))),
+            TestPhotos.Jpeg(400, 600),
+            BudgetLinks.Line(year, 3, [month.CategoryOf("Shopping")], groceries).Split('#')[0]);
+        ILocator summary = page.GetByTestId("receipt-items-summary");
+        ILocator prices = page.GetByTestId("receipt-item-price");
+        ILocator amounts = page.GetByTestId("budget-payment-split-amount");
+
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await Expect(summary).ToHaveTextAsync("2 items, R 20.00 less than was paid");
+        await Expect(prices.First).ToBeVisibleAsync();
+        await Expect(amounts).ToHaveCountAsync(3);
+        await ItShouldNotScrollSideways();
+
+        await TabToAsync(prices.First);
+        await page.Keyboard.TypeAsync("54.99");
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(summary).ToHaveTextAsync("2 items");
+        await Expect(amounts).ToHaveCountAsync(2);
+        await Expect(amounts.First).ToHaveValueAsync("54.99");
+        await Expect(page.GetByTestId("receipt-check-message")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("receipt-item-remove").First).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("receipt-items-undo-button")).ToBeFocusedAsync();
+        await Expect(page.GetByTestId("receipt-item")).ToHaveCountAsync(1);
+        await ItShouldNotScrollSideways();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("receipt-item")).ToHaveCountAsync(2);
+        await Expect(prices.First).ToHaveValueAsync("54.99");
+        await Expect(page.GetByTestId("receipt-item-text").First).ToBeFocusedAsync();
+
+        await TabToAsync(page.GetByTestId("budget-payment-save"));
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("budget-payment-items")).ToHaveTextAsync("2 items");
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task TabToAsync(ILocator target)
+        {
+            await app.HtmxIdleAsync();
+            for (int tabs = 0; tabs < 60 && !await target.EvaluateAsync<bool>("element => element === document.activeElement"); tabs++)
+            {
+                await page.Keyboard.PressAsync("Tab");
+            }
+
+            await Expect(target).ToBeFocusedAsync();
+        }
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
     public async Task AMemberSavesAReceiptAndOpensItsItemsFromThePayment(ColorScheme scheme)
     {
         int year = TestYears.Next();
