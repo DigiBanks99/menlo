@@ -25,13 +25,17 @@ public sealed record PurchasesPageModel(string Title, OpenItemModel? Open, bool 
     /// <param name="step">What is under "What is it?".</param>
     public static PurchasesPageModel Of(IReadOnlyList<UnsortedItem> items, PurchasesQuery query, bool canEdit, StepModel step)
     {
-        int index = query.Item is { } id ? Math.Max(0, IndexOf(items, id)) : 0;
-
         return new PurchasesPageModel(
             PurchasesPresentation.ToSort(items.Count),
-            items.Count == 0 ? null : OpenItemModel.Of(items, index, canEdit ? step : new StepModel.Choices()),
+            items.Count == 0 ? null : OpenItemModel.Of(items, OpenIndex(items, query), step),
             canEdit);
     }
+
+    /// <summary>The item that is open in a state, or <see langword="null"/> when there is nothing to sort.</summary>
+    /// <param name="items">What there is to sort, in order.</param>
+    /// <param name="query">The state. An item that isn't there opens the first one.</param>
+    public static UnsortedItem? OpenIn(IReadOnlyList<UnsortedItem> items, PurchasesQuery query) =>
+        items.Count == 0 ? null : items[OpenIndex(items, query)];
 
     /// <summary>
     /// The item to open after one was answered or put off: the one that took its place, or the first after the last.
@@ -46,6 +50,9 @@ public sealed record PurchasesPageModel(string Title, OpenItemModel? Open, bool 
 
         return next?.Newest.Id;
     }
+
+    private static int OpenIndex(IReadOnlyList<UnsortedItem> items, PurchasesQuery query) =>
+        query.Item is { } id ? Math.Max(0, IndexOf(items, id)) : 0;
 
     private static int IndexOf(IReadOnlyList<UnsortedItem> items, PurchasedItemId id) =>
         items.Index().Where(entry => entry.Item.Items.Contains(id)).Select(entry => entry.Index).FirstOrDefault(-1);
@@ -132,8 +139,26 @@ public abstract record StepModel
     {
     }
 
-    /// <summary>The choices.</summary>
-    public sealed record Choices : StepModel;
+    /// <summary>The choices, with the likely products first.</summary>
+    /// <param name="Likely">The products that show at once.</param>
+    /// <param name="More">The likely products after those.</param>
+    public sealed record Choices(IReadOnlyList<ProductResult> Likely, IReadOnlyList<ProductResult> More) : StepModel
+    {
+        /// <summary>How many likely products show at once.</summary>
+        public const int AtOnce = 3;
+
+        /// <summary>The choices without a likely product.</summary>
+        public static Choices WithoutProducts { get; } = new([], []);
+
+        /// <summary>The choices with what a search found.</summary>
+        /// <param name="found">The likely products, the best first.</param>
+        public static Choices Of(IReadOnlyList<LikelyProduct> found)
+        {
+            ProductResult[] products = [.. found.Select(product => new ProductResult(product.Id.Value, product.Name, product.Group))];
+
+            return new Choices([.. products.Take(AtOnce)], [.. products.Skip(AtOnce)]);
+        }
+    }
 
     /// <summary>The search for a product, with what it finds before anything is typed.</summary>
     public sealed record Search(ProductResultsModel Results) : StepModel;

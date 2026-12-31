@@ -69,6 +69,8 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.HasPostgresExtension("pg_trgm");
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(MenloDbContext).Assembly);
 
         foreach (IMutableEntityType entityType in modelBuilder.Model.GetEntityTypes())

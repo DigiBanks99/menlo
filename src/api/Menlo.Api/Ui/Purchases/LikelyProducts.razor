@@ -1,0 +1,26 @@
+@* The products the open item is likely to be, best first. Choosing one is the answer. *@
+@if (Choices.Likely.Count > 0)
+{
+    <form data-testid="purchases-likely-products" @attributes="PurchasesRegion.Send(PurchasesQuery.AnswerUrl(Item.Id))">
+        <MnlStack Gap="MnlGap.Sm">
+            <ProductButtons Products="Choices.Likely" Label="Likely products" TestId="purchases-likely" />
+            @if (Choices.More.Count > 0)
+            {
+                <MnlDisclosure data-testid="purchases-likely-more">
+                    <Summary>More</Summary>
+                    <ChildContent>
+                        <ProductButtons Products="Choices.More" Label="More likely products" TestId="purchases-likely" />
+                    </ChildContent>
+                </MnlDisclosure>
+            }
+        </MnlStack>
+    </form>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public OpenItemModel Item { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public StepModel.Choices Choices { get; set; } = null!;
+}

@@ -2,7 +2,10 @@ using Menlo.Api.Tests.Fixtures;
 using Menlo.Api.Tests.Purchases;
 using Menlo.Api.Tests.Receipts;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Application.Purchases;
 using Menlo.Lib.Budget.Entities;
+using Menlo.Lib.Purchases.Entities;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -203,6 +206,58 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
 
             await Expect(target).ToBeFocusedAsync();
             await page.Keyboard.PressAsync("Enter");
+        }
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task AMemberSortsAnItemByTappingTheFirstLikelyProduct(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Reading(year, 80m, ("PNP TOM PRSV 450G", 34.99m, groceries), ("SASKO BRN BREAD 700G", 45.01m, groceries)),
+            TestPhotos.Jpeg(400, 600));
+        await AddProductsAsync("Tom preserve", "Tomatoes", "Tomato sauce", "Tomato pur\u00e9e", "Brown bread");
+        ILocator likely = page.GetByTestId("purchases-likely");
+
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await page.GetByTestId("budget-payment-save").ClickAsync();
+        await Expect(page.GetByText("Payment recorded.")).ToBeVisibleAsync();
+        await page.GotoAsync("/purchases");
+        await Expect(likely.Filter(new() { Visible = true })).ToHaveCountAsync(3);
+        await ItShouldNotScrollSideways();
+        await page.GetByTestId("purchases-likely-more").GetByText("More", new() { Exact = true }).ClickAsync();
+        await Expect(likely.Filter(new() { Visible = true })).ToHaveCountAsync(4);
+        await ItShouldNotScrollSideways();
+        await likely.First.ClickAsync();
+
+        await Expect(page.GetByTestId("mnl-toast")).ToContainTextAsync("Tom preserve, 1 item");
+        await Expect(page.GetByTestId("purchases-title")).ToHaveTextAsync("1 item to sort");
+        await Expect(page.GetByTestId("purchases-title")).ToBeFocusedAsync();
+        await Expect(page.GetByTestId("purchases-text")).ToHaveTextAsync("SASKO BRN BREAD 700G");
+        await Expect(likely.First).ToHaveTextAsync("Brown bread");
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task AddProductsAsync(params string[] names)
+        {
+            using IServiceScope scope = app.Services.CreateScope();
+            IPurchaseContext context = scope.ServiceProvider.GetRequiredService<IPurchaseContext>();
+            context.Products.AddRange(names.Select(name => Product.Create(name, null).Value));
+            await context.SaveChangesAsync();
         }
 
         async Task ItShouldNotScrollSideways() =>

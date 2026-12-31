@@ -26,6 +26,11 @@ public sealed class ProductEntityTypeConfiguration : IEntityTypeConfiguration<Pr
             .IsRequired()
             .HasMaxLength(Product.MaxNameLength);
 
+        builder.HasIndex(product => product.Name)
+            .HasMethod("gist")
+            .HasOperators("gist_trgm_ops")
+            .HasDatabaseName("ix_products_name_similarity");
+
         builder.Property(product => product.GroupId)
             .IsRequired(false);
 

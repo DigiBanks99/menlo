@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231035710_AddInsightTexts";
+    public override string LastMigrationId => "20261231041253_AddSpellingSearch";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+        NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
         modelBuilder.Entity("Menlo.Lib.Auth.Entities.User", b =>
@@ -1528,6 +1529,12 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("GroupId")
                     .HasDatabaseName("ix_products_group_id");
 
+                var index = b.HasIndex("Name")
+                    .HasDatabaseName("ix_products_name_similarity");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gist");
+                NpgsqlIndexBuilderExtensions.HasOperators(index, new[] { "gist_trgm_ops" });
+
                 b.ToTable("products", "purchases");
             });
 
@@ -1723,6 +1730,11 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("added_product");
 
+                b.Property<string>("ComparedText")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("compared_text");
+
                 b.Property<Guid?>("ProductId")
                     .HasColumnType("uuid")
                     .HasColumnName("product_id");
@@ -1760,6 +1772,13 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("pk_spellings");
+
+                var index = b.HasIndex("ComparedText")
+                    .HasDatabaseName("ix_spellings_compared_text")
+                    .HasFilter("product_id IS NOT NULL");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gist");
+                NpgsqlIndexBuilderExtensions.HasOperators(index, new[] { "gist_trgm_ops" });
 
                 b.HasIndex("ProductId")
                     .HasDatabaseName("ix_spellings_product_id");

@@ -100,6 +100,8 @@ Create a migration from the repository root:
 dotnet ef migrations add <MigrationName> --project src/lib/Menlo.Application --startup-project src/api/Menlo.Api
 ```
 
+The database has one extension, `pg_trgm`, for the [search for likely products](purchases.md#likely-products). A migration adds it. PostgreSQL trusts it, so the owner of the database can add it without being a superuser.
+
 ## Tests
 
 Persistence tests in `src/lib/Menlo.Application.Tests/` run against real PostgreSQL containers through Testcontainers; the EF Core in-memory provider isn't used. See the [Testing guide](../guides/testing-howto.md).

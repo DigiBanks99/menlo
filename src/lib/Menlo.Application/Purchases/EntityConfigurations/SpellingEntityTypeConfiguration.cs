@@ -22,6 +22,9 @@ public sealed class SpellingEntityTypeConfiguration : IEntityTypeConfiguration<S
         builder.Property(spelling => spelling.Text)
             .IsRequired();
 
+        builder.Property(spelling => spelling.ComparedText)
+            .IsRequired();
+
         builder.Property(spelling => spelling.ProductId)
             .IsRequired(false);
 
@@ -36,6 +39,12 @@ public sealed class SpellingEntityTypeConfiguration : IEntityTypeConfiguration<S
         // One answer for each text at a shop: of two members who answer at the same time, the first one counts
         builder.HasIndex(spelling => new { spelling.ShopKey, spelling.Text })
             .IsUnique();
+
+        // Only a GiST index can give the closest texts first
+        builder.HasIndex(spelling => spelling.ComparedText)
+            .HasMethod("gist")
+            .HasOperators("gist_trgm_ops")
+            .HasFilter("product_id IS NOT NULL");
 
         builder.HasOne<Product>()
             .WithMany()
