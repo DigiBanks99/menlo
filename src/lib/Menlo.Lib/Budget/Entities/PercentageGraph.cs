@@ -28,8 +28,8 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
         /// <summary>Gets whether the line is a tax line worked out from its payslip's last known tax.</summary>
         public bool FollowsTaxableIncome { get; init; }
 
-        /// <summary>Gets whether the line is the cash or a fund of its payslip's package.</summary>
-        public bool FollowsPackage { get; init; }
+        /// <summary>Gets whether its payslip's package or hourly rate works the line out.</summary>
+        public bool FollowsPay { get; init; }
 
         /// <summary>Gets the funds the line is left after, when it is the cash of its payslip's package.</summary>
         public IReadOnlyList<LineId> Funds { get; init; } = [];
@@ -161,7 +161,7 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
             yield break;
         }
 
-        if (line.FollowsPackage)
+        if (line.FollowsPay)
         {
             foreach (Shape fund in lines.Where(l => line.Funds.Contains(l.LineId)))
             {

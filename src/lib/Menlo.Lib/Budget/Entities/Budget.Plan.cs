@@ -560,9 +560,9 @@ public sealed partial class Budget
             return line.ReplanCalculated(Year, currentMonth, month => TaxFor(taxed, month, StoredAmount));
         }
 
-        if (PackageUsing(line.Id) is { } package)
+        if (PayUsing(line.Id) is { } pay)
         {
-            return line.ReplanCalculated(Year, currentMonth, WorkedOutByPackage(package, line, StoredAmount));
+            return line.ReplanCalculated(Year, currentMonth, WorkedOutByPay(pay, line, StoredAmount));
         }
 
         return line.Percentage is { } percentage

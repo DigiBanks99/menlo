@@ -1704,8 +1704,8 @@ public sealed partial class McpBudgetToolTests(PostgresApiFixture fixture) : Tes
             new { lineId = cash, payslipId = payslip, payslipKind = "earning" },
         })).IsError.ShouldBeFalse();
         await session.SetUpPackageAsync(payslip, new SetUpPackageRequest(
-            new PackageLineRequest(cash),
-            [new FundRequest(new PackageLineRequest(null, "Provident fund", IsTaxed: false), 5m, null)],
+            new PayLineRequest(cash),
+            [new FundRequest(new PayLineRequest(null, "Provident fund", IsTaxed: false), 5m, null)],
             new TypedPackageDto(0, 50_000m)));
 
         ToolResult typed = await session.CommitAsync(1, new[] { new { lineId = cash, amount = "1" } });

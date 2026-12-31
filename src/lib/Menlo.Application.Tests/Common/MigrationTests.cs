@@ -329,8 +329,8 @@ public sealed class MigrationTests(MigrationFixture fixture)
 
         void ItShouldHaveThePayslipColumns() => columns.ShouldBe(
         [
-            "budget_id", "cash_line_id", "created_at", "created_by", "id", "known_tax_line_id", "modified_at", "modified_by", "name", "net_pay_line_id",
-            "owner_id"
+            "budget_id", "cash_line_id", "created_at", "created_by", "hourly_line_id", "id", "known_tax_line_id", "modified_at", "modified_by", "name",
+            "net_pay_line_id", "owner_id"
         ]);
 
         void ItShouldPointToItsBudgetAndOwner() => foreignKeys.ShouldBe(

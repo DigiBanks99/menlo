@@ -9,9 +9,10 @@ namespace Menlo.Api.Budget;
 /// <param name="KnownTaxes">Its known taxes, earliest month first.</param>
 /// <param name="Months">Its pay in each of the twelve months, January first.</param>
 /// <param name="FirstOpenMonth">The first month that can still change, or <see langword="null"/> when the whole year has passed.</param>
-/// <param name="Earnings">Its earnings that can be the cash of a package, by name.</param>
+/// <param name="Earnings">Its earnings that can be the cash of a package or the pay of an hourly rate, by name.</param>
 /// <param name="Contributions">Its company contributions that can be a fund of a package, by name.</param>
-/// <param name="Package">Its package, or <see langword="null"/> when its amounts are typed.</param>
+/// <param name="Package">Its package, or <see langword="null"/> when it has none.</param>
+/// <param name="Hourly">Its hourly rate and hours, or <see langword="null"/> when it has none.</param>
 public sealed record PayslipPayDto(
     PayslipDto Payslip,
     IReadOnlyList<LineDto> TaxLines,
@@ -21,7 +22,8 @@ public sealed record PayslipPayDto(
     int? FirstOpenMonth,
     IReadOnlyList<LineDto> Earnings,
     IReadOnlyList<LineDto> Contributions,
-    PayslipPackageDto? Package);
+    PayslipPackageDto? Package,
+    PayslipHourlyDto? Hourly);
 
 /// <summary>
 /// The tax of a real payslip.
@@ -42,12 +44,14 @@ public sealed record KnownTaxDto(int Month, decimal Tax, decimal TaxableIncome, 
 public sealed record PayslipMonthDto(int Month, decimal TaxableIncome, decimal Tax, decimal NetPay);
 
 /// <summary>
-/// What a change on the payslip's page did to the net pay: the first month it changed.
+/// What a change on the payslip's page did to the net pay: the first month it changed, and the whole year.
 /// </summary>
 /// <param name="FromMonth">The month, from 1 to 12.</param>
 /// <param name="NetPay">What the net pay plans in it now, in rand.</param>
 /// <param name="Difference">How much more that is than before, in rand; negative for less.</param>
-public sealed record NetPayChangeDto(int FromMonth, decimal NetPay, decimal Difference);
+/// <param name="YearNetPay">What the net pay plans in the whole year now, in rand.</param>
+/// <param name="YearDifference">How much more that is than before, in rand; negative for less.</param>
+public sealed record NetPayChangeDto(int FromMonth, decimal NetPay, decimal Difference, decimal YearNetPay, decimal YearDifference);
 
 /// <summary>
 /// A known tax to add to a payslip.

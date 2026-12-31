@@ -395,11 +395,11 @@ public sealed partial class Budget
             ? [.. lineIds.Union([loan.InterestLineId, loan.CapitalLineId])]
             : lineIds;
 
-    // Why a line of the plan takes no typed amounts, because the home loan, a known tax, a package or its percentage works it out; nothing when it does
+    // Why a line of the plan takes no typed amounts, because the home loan, a known tax, its payslip's package or hourly rate, or its percentage works it out; nothing when it does
     private BudgetError? WorkedOutProblem(Line line) =>
         IsWorkedOutByHomeLoan(line.Id) ? new LineIsWorkedOutByHomeLoanError(line.Id)
         : FollowsKnownTax(line.Id) ? new LineFollowsKnownTaxError(line.Id)
-        : FollowsPackage(line.Id) ? new LineFollowsPackageError(line.Id)
+        : PayUsing(line.Id) is { } pay ? pay.Refusal(line.Id)
         : line.Percentage is not null ? new LineIsCalculatedError(line.Id)
         : null;
 

@@ -100,11 +100,7 @@ public sealed class BudgetPayBrowserTests(PostgresApiFixture fixture, BrowserFix
         await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)), Phone, scheme);
         IPage page = app.Page;
         await PayslipAsync(app.Services, year);
-        Guid payslip;
-        using (IServiceScope scope = app.Services.CreateScope())
-        {
-            payslip = (await scope.ServiceProvider.GetRequiredService<PayslipHandlers>().ListAsync(year, Cancellation))!.Single().Payslip.Id;
-        }
+        Guid payslip = (await PayslipOfAsync(app.Services, year)).Id;
 
         ILocator form = page.GetByTestId("package-form");
         ILocator typeForm = page.GetByTestId("type-package-form");
@@ -162,6 +158,53 @@ public sealed class BudgetPayBrowserTests(PostgresApiFixture fixture, BrowserFix
     }
 
     [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task AMemberFillsInTheHoursChangesAMonthAndSeesTheNetPayInTheGridOnAPhone(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(fixture.CreateFactory(BudgetOn, MidMarch(year)), Phone, scheme);
+        IPage page = app.Page;
+        await PayslipAsync(app.Services, year);
+        PayslipDto payslip = await PayslipOfAsync(app.Services, year);
+        ILocator form = page.GetByTestId("hourly-form");
+        ILocator toast = page.GetByTestId("mnl-toast").Last;
+
+        await page.GotoAsync($"/budgets/{year}/payslips/{payslip.Id}/pay");
+        await page.GetByTestId("budget-pay-source").GetByText("Hourly rate").ClickAsync();
+        await page.GetByTestId("hourly-set-up").ClickAsync();
+        await form.GetByTestId("hourly-input-rate").FillAsync("400");
+        await form.GetByTestId("hourly-input-hours").FillAsync("70");
+        await form.GetByTestId("hourly-input-line").SelectOptionAsync("Cash");
+        await Expect(form.GetByTestId("hourly-input-line-name")).ToBeHiddenAsync();
+        await ItShouldFitThePhone();
+        await form.GetByTestId("hourly-save").ClickAsync();
+        await Expect(toast).ToContainTextAsync($"Net pay becomes {MoneyFormat.Rand(31_500m)} from March {year}");
+
+        await page.GetByTestId("hours-every").FillAsync("80");
+        await page.GetByTestId("hours-every").PressAsync("Enter");
+        await Expect(page.GetByTestId("hours-12")).ToHaveValueAsync("80");
+        await Expect(page.GetByTestId("hours-1")).ToHaveTextAsync("70");
+        await page.GetByTestId("hours-4").FillAsync("64");
+        await ItShouldFitThePhone();
+        await page.GetByTestId("hours-save").ClickAsync();
+        await Expect(toast).ToContainTextAsync($"Saved the hours. Net pay for {year} becomes {MoneyFormat.Rand(348_600m)}");
+        await Expect(page.GetByTestId("budget-pay-net").Nth(3)).ToHaveTextAsync(MoneyFormat.Rand(29_100m));
+        await app.HtmxIdleAsync();
+        await ItShouldFitThePhone();
+
+        await page.GotoAsync($"/budgets?year={year}&open=all");
+        ILocator amounts = page.GetByTestId("budget-payslip-amount");
+        await Expect(amounts.Nth(2)).ToContainTextAsync("35 500");
+        await Expect(amounts.Nth(3)).ToContainTextAsync("29 100");
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task ItShouldFitThePhone() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
     public async Task ACompanyContributionsFormAsksWhetherItIsTaxed()
     {
         int year = TestYears.Next();
@@ -185,6 +228,12 @@ public sealed class BudgetPayBrowserTests(PostgresApiFixture fixture, BrowserFix
         (await LinesAsync(app.Services, year)).Single(line => line.Name == "Company medical").IsTaxed.ShouldBeFalse();
         app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
         app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+    }
+
+    private static async Task<PayslipDto> PayslipOfAsync(IServiceProvider services, int year)
+    {
+        using IServiceScope scope = services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<PayslipHandlers>().ListAsync(year, Cancellation))!.Single().Payslip;
     }
 
     private static async Task<IReadOnlyList<LineDto>> LinesAsync(IServiceProvider services, int year)

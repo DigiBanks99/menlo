@@ -60,7 +60,7 @@ internal static class PayslipNetPay
         {
             if (after[i] != before[i])
             {
-                return Maybe.From(new NetPayChangeDto(i + 1, after[i], after[i] - before[i]));
+                return Maybe.From(new NetPayChangeDto(i + 1, after[i], after[i] - before[i], after.Sum(), after.Sum() - before.Sum()));
             }
         }
 

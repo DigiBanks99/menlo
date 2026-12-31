@@ -184,6 +184,8 @@ public sealed record PlanCategoryDto(
 /// JSON.</param>
 /// <param name="FollowsPackage">Whether the line is the cash or a fund of its payslip's package. Not part of the
 /// JSON.</param>
+/// <param name="FollowsHourlyRate">Whether the line is the pay its payslip's hourly rate works out. Not part of the
+/// JSON.</param>
 public sealed record PlanLineDto(
     Guid Id,
     string Name,
@@ -209,7 +211,8 @@ public sealed record PlanLineDto(
     [property: JsonIgnore] LineInflationDto? Inflation = null,
     [property: JsonIgnore] HomeLoanLineKind? HomeLoan = null,
     [property: JsonIgnore] bool FollowsKnownTax = false,
-    [property: JsonIgnore] bool FollowsPackage = false)
+    [property: JsonIgnore] bool FollowsPackage = false,
+    [property: JsonIgnore] bool FollowsHourlyRate = false)
 {
     /// <summary>Whether the home loan works out what the line plans.</summary>
     [JsonIgnore]
@@ -217,7 +220,7 @@ public sealed record PlanLineDto(
 
     /// <summary>Whether what the line plans is worked out, so it takes no typed amounts.</summary>
     [JsonIgnore]
-    public bool IsWorkedOut => Percentage is not null || IsWorkedOutByHomeLoan || FollowsKnownTax || FollowsPackage;
+    public bool IsWorkedOut => Percentage is not null || IsWorkedOutByHomeLoan || FollowsKnownTax || FollowsPackage || FollowsHourlyRate;
 }
 
 /// <summary>

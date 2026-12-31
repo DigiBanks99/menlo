@@ -113,7 +113,7 @@ internal static class BudgetPackageEndpoints
         }
 
         return pay.Value.Package is { } current
-            ? Render.Fragment<BudgetTypePackagePanel>(BudgetTypePackageFormModel.For(
+            ? Render.Fragment<BudgetTypePayPanel>(TypeModel(
                 year,
                 pay.Value,
                 current,
@@ -152,7 +152,7 @@ internal static class BudgetPackageEndpoints
 
         (string month, string amount) = (form["month"].ToString(), form["package"].ToString());
         FormErrors errors = FormErrors.None;
-        TypedPackageDto? request = BudgetPackageInput.ReadPackage(month, amount, errors);
+        TypedPackageDto? request = BudgetTypePayKind.Package.Read(month, amount, errors) is var (from, package) ? new TypedPackageDto(from, package) : null;
         if (work.Proposal is { } working)
         {
             errors = errors.AddForm(BudgetWork.CantHold("Typing a real package", working));
@@ -172,8 +172,19 @@ internal static class BudgetPackageEndpoints
                 : BudgetPackageFormModel.ErrorsFor(typed.Error);
         }
 
-        return Render.Invalid<BudgetTypePackageForm>(BudgetTypePackageFormModel.For(year, pay.Value, current, month, amount, errors));
+        return Render.Invalid<BudgetTypePayForm>(TypeModel(year, pay.Value, current, month, amount, errors));
     }
+
+    private static BudgetTypePayFormModel TypeModel(int year, PayslipPayDto pay, PayslipPackageDto package, string month, string amount, FormErrors errors) =>
+        BudgetTypePayFormModel.For(
+            year,
+            pay,
+            BudgetTypePayKind.Package,
+            $"{BudgetPackageFormModel.ActionUrl(year, pay.Payslip.Id)}/amounts",
+            from => package.For(from)?.Amount,
+            month,
+            amount,
+            errors);
 
     private static Task<IResult> Remove(
         int year,
@@ -203,13 +214,13 @@ internal static class BudgetPackageEndpoints
             year,
             context,
             proposalHandlers,
-            "Stopping the package",
-            "The cash and the funds keep what they plan, as typed amounts.",
+            "Going back to typed amounts",
+            "The payslip's lines keep what they plan, as typed amounts.",
             () => handlers.StopAsync(year, payslipId, cancellationToken),
             cancellationToken);
 
-    // A change a button makes, without a form
-    private static async Task<IResult> ChangeAsync(
+    /// <summary>Makes a change a button asks for, without a form.</summary>
+    internal static async Task<IResult> ChangeAsync(
         int year,
         HttpContext context,
         BudgetProposalHandlers proposalHandlers,

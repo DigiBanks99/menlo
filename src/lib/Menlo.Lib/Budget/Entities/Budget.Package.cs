@@ -23,14 +23,19 @@ public sealed partial class Budget
     /// <param name="payslipId">The payslip.</param>
     /// <param name="setup">The cash line, the funds and the first package.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
-    /// <returns>The package, or why it was refused: the payslip isn't in the budget, the package or its month is wrong, a
-    /// line can't be used, a fund's percentage or amount is wrong, or the funds are more than the package.</returns>
+    /// <returns>The package, or why it was refused: the payslip isn't in the budget or has an hourly rate, the package or its month is
+    /// wrong, a line can't be used, a fund's percentage or amount is wrong, or the funds are more than the package.</returns>
     public Result<PackagePay, BudgetError> SetUpPackage(PayslipId payslipId, PackageSetup setup, DateOnly currentMonth)
     {
         Payslip? payslip = _payslips.Find(p => p.Id == payslipId);
         if (payslip is null)
         {
             return new PayslipNotFoundError(payslipId);
+        }
+
+        if (payslip.Hourly is not null)
+        {
+            return new PayAlreadyWorkedOutError(payslipId, "The payslip's pay is worked out from its hourly rate. Stop working it out before you set up a package.");
         }
 
         PackagePay? before = payslip.Package;
@@ -47,7 +52,7 @@ public sealed partial class Budget
         // The new lines have no ID yet, so a stand-in counts for each until they are made
         List<(LineId LineId, FundShare Share)> planned =
         [
-            .. setup.Funds.Select(fund => (fund.Line is ExistingPackageLine existing ? existing.LineId : LineId.NewId(), fund.Share))
+            .. setup.Funds.Select(fund => (fund.Line is ExistingPayLine existing ? existing.LineId : LineId.NewId(), fund.Share))
         ];
         PackagePay asPlanned = new(
             LineId.NewId(),
@@ -59,10 +64,10 @@ public sealed partial class Budget
         }
 
         CategoryId categoryId = PayslipLineCategory(payslip);
-        LineId cashLineId = PackageLine(payslip, categoryId, setup.Cash, PayslipKind.Earning);
+        LineId cashLineId = PayLine(payslip, categoryId, setup.Cash, PayslipKind.Earning);
         List<(LineId LineId, FundShare Share)> funds =
         [
-            .. setup.Funds.Select(fund => (PackageLine(payslip, categoryId, fund.Line, PayslipKind.CompanyContribution), fund.Share))
+            .. setup.Funds.Select(fund => (PayLine(payslip, categoryId, fund.Line, PayslipKind.CompanyContribution), fund.Share))
         ];
         if (before is null)
         {
@@ -71,17 +76,7 @@ public sealed partial class Budget
 
         payslip.SetPackageLines(cashLineId, funds);
         PackagePay package = payslip.Package!;
-        List<LineId> now = LinesOf(package);
-        List<LineId> then = before is null ? [] : LinesOf(before);
-        foreach (LineId joined in now.Except(then))
-        {
-            StartFollowingPackage(_lines.Single(l => l.Id == joined), package, currentMonth);
-        }
-
-        List<LineId> left = [.. then.Except(now)];
-        left.ForEach(id => _lines.Single(l => l.Id == id).TypeOpenMonths(BudgetCalendar.FirstOpenMonth(Year, currentMonth)));
-        TakeOutSpentRemovals();
-        ReplanAll([.. now, .. left], currentMonth);
+        MoveLines(before, package, currentMonth);
         AddDomainEvent(new PayslipPackageSetUpEvent(Id, payslip.Id));
 
         return package;
@@ -121,7 +116,7 @@ public sealed partial class Budget
         }
 
         TypedPackage added = payslip.SetTypedPackage(month, amount);
-        ReplanAll(LinesOf(package), currentMonth);
+        ReplanAll(package.LineIds, currentMonth);
         AddDomainEvent(new PayslipPackageTypedEvent(Id, payslip.Id, month));
 
         return added;
@@ -162,50 +157,11 @@ public sealed partial class Budget
         }
 
         payslip.RemoveTypedPackage(month);
-        ReplanAll(LinesOf(package), currentMonth);
+        ReplanAll(package.LineIds, currentMonth);
         AddDomainEvent(new PayslipTypedPackageRemovedEvent(Id, payslip.Id, month));
 
         return UnitResult.Success<BudgetError>();
     }
-
-    /// <summary>
-    /// Stops working out a payslip's pay. The cash and the funds keep what they plan from the current month, as typed
-    /// amounts, so the plan doesn't move. The known taxes stay.
-    /// </summary>
-    /// <param name="payslipId">The payslip.</param>
-    /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
-    /// <returns>Success, or why it was refused: the payslip isn't in the budget or has no package.</returns>
-    public UnitResult<BudgetError> StopPackage(PayslipId payslipId, DateOnly currentMonth)
-    {
-        Result<(Payslip, PackagePay), BudgetError> found = FindPackage(payslipId);
-        if (found.IsFailure)
-        {
-            return found.Error;
-        }
-
-        (Payslip payslip, PackagePay package) = found.Value;
-        List<LineId> lines = LinesOf(package);
-        lines.ForEach(id => _lines.Single(l => l.Id == id).TypeOpenMonths(BudgetCalendar.FirstOpenMonth(Year, currentMonth)));
-        payslip.ForgetPackage();
-        ReplanAll(lines, currentMonth);
-        AddDomainEvent(new PayslipPackageStoppedEvent(Id, payslip.Id));
-
-        return UnitResult.Success<BudgetError>();
-    }
-
-    /// <summary>
-    /// Whether a line is the cash or a fund of a payslip's package, which works it out.
-    /// </summary>
-    /// <param name="lineId">The line.</param>
-    public bool FollowsPackage(LineId lineId) => PackageUsing(lineId) is not null;
-
-    /// <summary>
-    /// The package that works out a line.
-    /// </summary>
-    /// <param name="lineId">The line.</param>
-    /// <returns>The package, or <see langword="null"/> when the line is neither the cash nor a fund of one.</returns>
-    public PackagePay? PackageUsing(LineId lineId) =>
-        _payslips.Find(p => p.CashLineId == lineId || p.Funds.Any(fund => fund.LineId == lineId))?.Package;
 
     private Result<(Payslip, PackagePay), BudgetError> FindPackage(PayslipId payslipId)
     {
@@ -215,33 +171,7 @@ public sealed partial class Budget
             : new PackageNotFoundError(payslipId);
     }
 
-    private static List<LineId> LinesOf(PackagePay package) => [.. package.Funds.Select(fund => fund.LineId), package.CashLineId];
-
     private IReadOnlyCollection<Override> OverridesOf(LineId lineId) => _lines.Find(l => l.Id == lineId)?.Overrides ?? [];
-
-    // What a package plans for its cash or a fund in a month. A month before its first typed one keeps what it planned
-    private static Func<int, Money> WorkedOutByPackage(PackagePay package, Line line, Func<LineId, int, Money> amountOf) =>
-        month => package.AmountFor(line.Id, month, amountOf)
-            ?? line.PlannedAmounts.FirstOrDefault(p => p.Month == month)?.CalculatedAmount
-            ?? Money.Zero(PlanCalculator.Currency);
-
-    private void ReplanAll(IReadOnlyCollection<LineId> changed, DateOnly currentMonth)
-    {
-        foreach (LineId lineId in Graph().FollowersInOrder(changed, includeRoots: true))
-        {
-            ReplanOne(_lines.Single(l => l.Id == lineId), currentMonth);
-        }
-    }
-
-    // What the line plans before the first typed package becomes typed amounts, and nothing typed is left from then on
-    private void StartFollowingPackage(Line line, PackagePay package, DateOnly currentMonth)
-    {
-        int firstOpenMonth = BudgetCalendar.FirstOpenMonth(Year, currentMonth);
-        line.SetPercentage(null);
-        line.TypeOpenMonths(firstOpenMonth);
-        line.DropTypedChangesFrom(Math.Max(firstOpenMonth, package.TypedPackages[0].Month));
-        SetFollowsInflation(line, false);
-    }
 
     private static InvalidPackageError? TypedPackageProblem(int? month, Money? amount) =>
         month is not { } given || !TypedPackage.IsValidMonth(given)
@@ -256,14 +186,14 @@ public sealed partial class Budget
     private InvalidPackageError? PackageLinesProblem(Payslip payslip, PackageSetup setup)
     {
         HashSet<LineId> used = [];
-        if (PackageLineProblem(payslip, setup.Cash, PayslipKind.Earning, used) is { } cash)
+        if (PayLineProblem(payslip, setup.Cash, PayslipKind.Earning, used) is { } cash)
         {
             return new InvalidPackageError(PackagePart.Cash, cash);
         }
 
         foreach (FundSetup fund in setup.Funds)
         {
-            string? problem = PackageLineProblem(payslip, fund.Line, PayslipKind.CompanyContribution, used) ?? fund.Share switch
+            string? problem = PayLineProblem(payslip, fund.Line, PayslipKind.CompanyContribution, used) ?? fund.Share switch
             {
                 PercentOfPackage percent when !Percentage.IsValidRate(percent.Percent) =>
                     "A fund's percentage is from 0 to 100 with up to four decimals.",
@@ -280,30 +210,9 @@ public sealed partial class Budget
         return null;
     }
 
-    private string? PackageLineProblem(Payslip payslip, PackageLineChoice choice, PayslipKind kind, HashSet<LineId> used)
-    {
-        if (choice is not ExistingPackageLine existing)
-        {
-            return choice is NewPackageLine made && !TextRule.TryTrim(made.Name, Line.MaxNameLength, out _)
-                ? $"Give the new line a name of up to {Line.MaxNameLength} characters."
-                : null;
-        }
-
-        if (_lines.Find(l => l.Id == existing.LineId) is not { } line || line.PayslipId != payslip.Id || line.PayslipKind != kind)
-        {
-            return kind == PayslipKind.Earning
-                ? "Choose one of the payslip's earnings."
-                : "Choose one of the payslip's company contributions.";
-        }
-
-        return line.LineType == LineType.Event ? $"{line.Name} is an event line, so the package can't work it out."
-            : !used.Add(line.Id) ? $"{line.Name} is chosen twice. Choose another line."
-            : null;
-    }
-
     // The funds of the package a line is a fund of, checked as if the lines had the overrides given
     private InvalidPackageError? FundsProblem(Line line, Func<LineId, IReadOnlyCollection<Override>> overridesOf, DateOnly currentMonth) =>
-        PackageUsing(line.Id) is { } package && package.CashLineId != line.Id
+        PayUsing(line.Id) is PackagePay package && package.CashLineId != line.Id
             ? FundsProblem(package, overridesOf, BudgetCalendar.FirstOpenMonth(Year, currentMonth))
             : null;
 
@@ -330,32 +239,4 @@ public sealed partial class Budget
             PackagePart.Funds,
             $"The funds are more than the package in {CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(month)}, so no cash is left.");
     }
-
-    // Where the payslip's other lines sit, the category most of them share, or its net pay's when it has none
-    private CategoryId PayslipLineCategory(Payslip payslip) =>
-        _lines
-            .Where(l => l.PayslipId == payslip.Id)
-            .GroupBy(l => l.CategoryId)
-            .OrderByDescending(group => group.Count())
-            .Select(group => (CategoryId?)group.Key)
-            .FirstOrDefault()
-        ?? _lines.Single(l => l.Id == payslip.NetPayLineId).CategoryId;
-
-    private LineId PackageLine(Payslip payslip, CategoryId categoryId, PackageLineChoice choice, PayslipKind kind) => choice switch
-    {
-        ExistingPackageLine existing => existing.LineId,
-        NewPackageLine made => AddLine(
-            new NewLine(
-                categoryId,
-                made.Name,
-                kind == PayslipKind.Earning ? LineDirection.Income : LineDirection.Expense,
-                LineType.Fixed,
-                [],
-                null,
-                PayslipId: payslip.Id,
-                PayslipKind: kind,
-                IsTaxed: made.IsTaxed),
-            new HashSet<UserId>(),
-            new HashSet<BeneficiaryTagId>()).Value.Id
-    };
 }

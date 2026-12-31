@@ -1,0 +1,10 @@
+@* The hours of a month that can't be changed. *@
+<MnlStack Gap="MnlGap.Xs" data-testid="hours-over">
+    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@Month.Name</MnlText>
+    <MnlText Numeric="true" data-testid="@Month.Field">@Month.Hours</MnlText>
+</MnlStack>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHoursMonth Month { get; set; } = null!;
+}

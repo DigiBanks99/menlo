@@ -182,14 +182,14 @@ public sealed class BudgetPackageTests
 
         With(setup with { Cash = On(f.Provident) }).ShouldBe(PackagePart.Cash);
         With(setup with { Cash = On(f.NetPay) }).ShouldBe(PackagePart.Cash);
-        With(setup with { Cash = new NewPackageLine(" ") }).ShouldBe(PackagePart.Cash);
+        With(setup with { Cash = new NewPayLine(" ") }).ShouldBe(PackagePart.Cash);
         With(setup with { Funds = [new(On(f.Allowance), share)] }).ShouldBe(PackagePart.Funds);
         With(setup with { Funds = [new(On(f.Provident), share), new(On(f.Provident), share)] }).ShouldBe(PackagePart.Funds);
         Edit(f, f.Provident, new LineChanges(LineType: LineType.Event)).IsSuccess.ShouldBeTrue();
         With(setup).ShouldBe(PackagePart.Funds);
         f.Budget.SetUpPackage(PayslipId.NewId(), setup, January).Error.ShouldBeOfType<PayslipNotFoundError>();
         f.Budget.TypePackage(f.Payslip.Id, 1, Rand(1m), January).Error.ShouldBeOfType<PackageNotFoundError>();
-        f.Budget.StopPackage(f.Payslip.Id, January).Error.ShouldBeOfType<PackageNotFoundError>();
+        f.Budget.StopPay(f.Payslip.Id, January).Error.ShouldBeOfType<PayNotWorkedOutError>();
     }
 
     [Test]
@@ -205,8 +205,8 @@ public sealed class BudgetPackageTests
         PackagePay package = f.Budget.SetUpPackage(
             f.Payslip.Id,
             new PackageSetup(
-                new NewPackageLine("Basic"),
-                [new(new NewPackageLine("Pension", IsTaxed: false), new PercentOfPackage(10m))],
+                new NewPayLine("Basic"),
+                [new(new NewPayLine("Pension", IsTaxed: false), new PercentOfPackage(10m))],
                 new TypedPackage(0, Rand(50_000m))),
             January).Value;
 
@@ -321,7 +321,7 @@ public sealed class BudgetPackageTests
         List<decimal> cash = Planned(f.Cash);
         List<decimal> netPay = Planned(f.NetPay);
 
-        f.Budget.StopPackage(f.Payslip.Id, January).IsSuccess.ShouldBeTrue();
+        f.Budget.StopPay(f.Payslip.Id, January).IsSuccess.ShouldBeTrue();
 
         f.Payslip.Package.ShouldBeNull();
         f.Payslip.KnownTaxLineId.ShouldBe(f.Tax.Id);
@@ -425,7 +425,7 @@ public sealed class BudgetPackageTests
         ],
         new TypedPackage(month, Rand(package)));
 
-    private static PackageLineChoice On(Line line) => new ExistingPackageLine(line.Id);
+    private static PayLineChoice On(Line line) => new ExistingPayLine(line.Id);
 
     private static Result<Line, BudgetError> Edit(Fixture f, Line line, LineChanges changes) =>
         f.Budget.EditLine(line.Id, changes, new HashSet<UserId> { Wilma }, new HashSet<BeneficiaryTagId>(), currentMonth: January);

@@ -22,7 +22,7 @@ public sealed partial class Budget
     /// <param name="percentage">The percentage, or <see langword="null"/> to clear it.</param>
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>.</param>
     /// <returns>The line, or why it was refused: the budget has no such line, or no such line or payslip as its base,
-    /// the line is an event line, a payslip's net pay, a tax worked out from a known tax, or the cash or a fund of a package, or the base follows the line, directly or through others.</returns>
+    /// the line is an event line, a payslip's net pay, a tax worked out from a known tax, the cash or a fund of a package, or the pay of an hourly rate, or the base follows the line, directly or through others.</returns>
     public Result<Line, BudgetError> SetPercentage(LineId lineId, Percentage? percentage, DateOnly currentMonth)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -199,8 +199,8 @@ public sealed partial class Budget
         {
             int index = shapes.FindIndex(shape => shape.LineId == change.LineId);
 
-            // One staged before the home loan, a known tax or a package took the line over is left out, as its commit is refused
-            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId) && !shapes[index].FollowsTaxableIncome && !shapes[index].FollowsPackage)
+            // One staged before the home loan, a known tax, a package or an hourly rate took the line over is left out, as its commit is refused
+            if (index >= 0 && !IsWorkedOutByHomeLoan(shapes[index].LineId) && !shapes[index].FollowsTaxableIncome && !shapes[index].FollowsPay)
             {
                 shapes[index] = shapes[index] with { Percentage = change.Percentage };
             }
@@ -209,7 +209,7 @@ public sealed partial class Budget
         return shapes;
     }
 
-    // Why a line takes no typed changes in a proposal: the home loan, a known tax or a package works it out, or the proposal leaves it with
+    // Why a line takes no typed changes in a proposal: the home loan, a known tax, a package or an hourly rate works it out, or the proposal leaves it with
     // a percentage, the one it stages or else the plan's own. Nothing when it takes them
     private BudgetError? WorkedOutProblem(IReadOnlyList<ProposalChange> changes, LineId lineId)
     {
@@ -223,9 +223,9 @@ public sealed partial class Budget
             return new LineFollowsKnownTaxError(lineId);
         }
 
-        if (FollowsPackage(lineId))
+        if (PayUsing(lineId) is { } pay)
         {
-            return new LineFollowsPackageError(lineId);
+            return pay.Refusal(lineId);
         }
 
         bool calculated = changes.FirstOrDefault(c => c.Kind == ProposalChangeKind.PercentageChange && c.LineId == lineId) is { } staged
@@ -269,9 +269,9 @@ public sealed partial class Budget
             return new LineFollowsKnownTaxError(line.LineId);
         }
 
-        if (line.FollowsPackage)
+        if (PayUsing(line.LineId) is { } pay)
         {
-            return new LineFollowsPackageError(line.LineId);
+            return pay.Refusal(line.LineId);
         }
 
         return CycleProblem(line, shapes);
@@ -298,14 +298,14 @@ public sealed partial class Budget
     // The parts of a line of the plan that decide what its amount follows
     private PercentageGraph.Shape ShapeOf(Line line)
     {
-        PackagePay? package = PackageUsing(line.Id);
+        WorkedOutPay? pay = PayUsing(line.Id);
         return new(line.Id, line.Name, line.PayslipId, line.PayslipKind, line.Percentage)
         {
             IsTaxed = line.IsTaxed,
             FollowsTaxableIncome = FollowsKnownTax(line.Id),
-            FollowsPackage = package is not null,
+            FollowsPay = pay is not null,
             ExtraPayments = IsWorkedOutByHomeLoan(line.Id) ? HomeLoan!.ExtraPaymentsLineId : null,
-            Funds = package?.CashLineId == line.Id ? [.. package.Funds.Select(fund => fund.LineId)] : []
+            Funds = pay is PackagePay package && package.CashLineId == line.Id ? [.. package.Funds.Select(fund => fund.LineId)] : []
         };
     }
 

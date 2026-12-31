@@ -17,6 +17,7 @@ public static class PayslipEndpoints
         builder.Services.AddScoped<PayslipHandlers>();
         builder.Services.AddScoped<PayslipTaxHandlers>();
         builder.Services.AddScoped<PayslipPackageHandlers>();
+        builder.Services.AddScoped<PayslipHourlyHandlers>();
         return builder;
     }
 

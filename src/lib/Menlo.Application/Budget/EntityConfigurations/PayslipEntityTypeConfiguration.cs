@@ -21,7 +21,9 @@ public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Pa
 
     public void Configure(EntityTypeBuilder<Payslip> builder)
     {
-        builder.ToTable("payslips", "budget");
+        // The pay is worked out from a package or from an hourly rate, never both
+        builder.ToTable("payslips", "budget", table =>
+            table.HasCheckConstraint("ck_payslips_one_pay", "cash_line_id IS NULL OR hourly_line_id IS NULL"));
 
         builder.HasKey(payslip => payslip.Id);
 
@@ -104,6 +106,41 @@ public sealed class PayslipEntityTypeConfiguration : IEntityTypeConfiguration<Pa
             typed.HasKey("PayslipId", nameof(TypedPackage.Month));
             typed.Property(item => item.Month).ValueGeneratedNever();
             typed.Property(item => item.Amount).HasRandAmount();
+        });
+
+        // The earning that plans the hours times the rate, while the pay is worked out from an hourly rate
+        builder.Property(payslip => payslip.HourlyLineId)
+            .IsRequired(false);
+
+        builder.Ignore(payslip => payslip.Hourly);
+        builder.Ignore(payslip => payslip.Pay);
+
+        // The hourly rate of a real payslip, one for a month. Month 0 is December of the year before
+        builder.OwnsMany(payslip => payslip.HourlyRates, rate =>
+        {
+            rate.ToTable("payslip_hourly_rates", "budget", table =>
+            {
+                table.HasCheckConstraint("ck_payslip_hourly_rates_month", "month BETWEEN 0 AND 12");
+                table.HasCheckConstraint("ck_payslip_hourly_rates_amount", "amount > 0");
+            });
+            rate.WithOwner().HasForeignKey("PayslipId");
+            rate.HasKey("PayslipId", nameof(HourlyRate.Month));
+            rate.Property(item => item.Month).ValueGeneratedNever();
+            rate.Property(item => item.Amount).HasRandAmount();
+        });
+
+        // The hours that are paid in each month of the year
+        builder.OwnsMany(payslip => payslip.PaidHours, paid =>
+        {
+            paid.ToTable("payslip_hours", "budget", table =>
+            {
+                table.HasCheckConstraint("ck_payslip_hours_month", "month BETWEEN 1 AND 12");
+                table.HasCheckConstraint("ck_payslip_hours_hours", "hours >= 0 AND hours <= 744");
+            });
+            paid.WithOwner().HasForeignKey("PayslipId");
+            paid.HasKey("PayslipId", nameof(PaidHours.Month));
+            paid.Property(item => item.Month).ValueGeneratedNever();
+            paid.Property(item => item.Hours).HasPrecision(5, 2).IsRequired();
         });
 
         builder.HasAuditInfo(payslip => payslip.AuditInfo);

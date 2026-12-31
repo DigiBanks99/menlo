@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231053423_AddHomeLoanWithdrawals";
+    public override string LastMigrationId => "20261231090037_AddPayslipHourlyRates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -796,6 +796,10 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("cash_line_id");
 
+                b.Property<Guid?>("HourlyLineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("hourly_line_id");
+
                 b.Property<Guid?>("KnownTaxLineId")
                     .HasColumnType("uuid")
                     .HasColumnName("known_tax_line_id");
@@ -844,7 +848,10 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("OwnerId")
                     .HasDatabaseName("ix_payslips_owner_id");
 
-                b.ToTable("payslips", "budget");
+                b.ToTable("payslips", "budget", t =>
+                    {
+                        t.HasCheckConstraint("ck_payslips_one_pay", "cash_line_id IS NULL OR hourly_line_id IS NULL");
+                    });
             });
 
         modelBuilder.Entity("Menlo.Lib.Budget.Entities.Proposal", b =>
@@ -3380,6 +3387,36 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                             .HasConstraintName("fk_payslip_funds_payslips_payslip_id");
                     });
 
+                b.OwnsMany("Menlo.Lib.Budget.ValueObjects.HourlyRate", "HourlyRates", b1 =>
+                    {
+                        b1.Property<Guid>("PayslipId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("payslip_id");
+
+                        b1.Property<int>("Month")
+                            .HasColumnType("integer")
+                            .HasColumnName("month");
+
+                        b1.Property<decimal>("Amount")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("amount");
+
+                        b1.HasKey("PayslipId", "Month")
+                            .HasName("pk_payslip_hourly_rates");
+
+                        b1.ToTable("payslip_hourly_rates", "budget", t =>
+                            {
+                                t.HasCheckConstraint("ck_payslip_hourly_rates_amount", "amount > 0");
+
+                                t.HasCheckConstraint("ck_payslip_hourly_rates_month", "month BETWEEN 0 AND 12");
+                            });
+
+                        b1.WithOwner()
+                            .HasForeignKey("PayslipId")
+                            .HasConstraintName("fk_payslip_hourly_rates_payslips_payslip_id");
+                    });
+
                 b.OwnsMany("Menlo.Lib.Budget.ValueObjects.KnownTax", "KnownTaxes", b1 =>
                     {
                         b1.Property<Guid>("PayslipId")
@@ -3422,6 +3459,36 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                             .HasConstraintName("fk_payslip_known_taxes_payslips_payslip_id");
                     });
 
+                b.OwnsMany("Menlo.Lib.Budget.ValueObjects.PaidHours", "PaidHours", b1 =>
+                    {
+                        b1.Property<Guid>("PayslipId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("payslip_id");
+
+                        b1.Property<int>("Month")
+                            .HasColumnType("integer")
+                            .HasColumnName("month");
+
+                        b1.Property<decimal>("Hours")
+                            .HasPrecision(5, 2)
+                            .HasColumnType("numeric(5,2)")
+                            .HasColumnName("hours");
+
+                        b1.HasKey("PayslipId", "Month")
+                            .HasName("pk_payslip_hours");
+
+                        b1.ToTable("payslip_hours", "budget", t =>
+                            {
+                                t.HasCheckConstraint("ck_payslip_hours_hours", "hours >= 0 AND hours <= 744");
+
+                                t.HasCheckConstraint("ck_payslip_hours_month", "month BETWEEN 1 AND 12");
+                            });
+
+                        b1.WithOwner()
+                            .HasForeignKey("PayslipId")
+                            .HasConstraintName("fk_payslip_hours_payslips_payslip_id");
+                    });
+
                 b.OwnsMany("Menlo.Lib.Budget.ValueObjects.TypedPackage", "TypedPackages", b1 =>
                     {
                         b1.Property<Guid>("PayslipId")
@@ -3454,7 +3521,11 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("Funds");
 
+                b.Navigation("HourlyRates");
+
                 b.Navigation("KnownTaxes");
+
+                b.Navigation("PaidHours");
 
                 b.Navigation("TypedPackages");
             });

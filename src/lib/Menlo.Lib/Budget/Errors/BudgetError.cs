@@ -1056,7 +1056,7 @@ public sealed class LineIsCalculatedError(LineId lineId)
 
 /// <summary>
 /// Error indicating a line whose amount Menlo works out was chosen to follow inflation: a percentage line, a payslip's
-/// net pay, a tax worked out from the last known tax, the cash or a fund of a package, or the home loan's interest or capital.
+/// net pay, a tax worked out from the last known tax, the cash or a fund of a package, the pay of an hourly rate, or the home loan's interest or capital.
 /// </summary>
 /// <param name="lineId">The line given.</param>
 public sealed class LineCannotFollowInflationError(LineId lineId)
@@ -1108,17 +1108,33 @@ public sealed class KnownTaxNotFoundError(PayslipId payslipId, int month)
 }
 
 /// <summary>
-/// Error indicating a typed amount, a percentage or another kind was asked of the cash or a fund of a payslip's package.
+/// Error indicating a typed amount, a percentage or another kind was asked of a line that its payslip's package or hourly
+/// rate works out.
 /// </summary>
 /// <param name="lineId">The line.</param>
-public sealed class LineFollowsPackageError(LineId lineId)
-    : BudgetError("Budget.LineFollowsPackage", "The line is worked out from its payslip's package, so it takes no typed amounts, percentage or other changes to its plan, and keeps its kind on the payslip. Change the package on the payslip's page, or stop working out the pay there.")
+/// <param name="code">The error's code.</param>
+/// <param name="message">Why, for the member.</param>
+public abstract class LineFollowsPayError(LineId lineId, string code, string message) : BudgetError(code, message)
 {
     /// <summary>
     /// Gets the line.
     /// </summary>
     public LineId LineId { get; } = lineId;
 }
+
+/// <summary>
+/// Error indicating a typed amount, a percentage or another kind was asked of the pay that an hourly rate works out.
+/// </summary>
+/// <param name="lineId">The line.</param>
+public sealed class LineFollowsHourlyRateError(LineId lineId)
+    : LineFollowsPayError(lineId, "Budget.LineFollowsHourlyRate", "The line is worked out from its payslip's hourly rate and hours, so it takes no typed amounts, percentage or other changes to its plan, and keeps its kind on the payslip. Change the rate or the hours on the payslip's page, or stop working out the pay there.");
+
+/// <summary>
+/// Error indicating a typed amount, a percentage or another kind was asked of the cash or a fund of a payslip's package.
+/// </summary>
+/// <param name="lineId">The line.</param>
+public sealed class LineFollowsPackageError(LineId lineId)
+    : LineFollowsPayError(lineId, "Budget.LineFollowsPackage", "The line is worked out from its payslip's package, so it takes no typed amounts, percentage or other changes to its plan, and keeps its kind on the payslip. Change the package on the payslip's page, or stop working out the pay there.");
 
 /// <summary>
 /// Error indicating a payslip's package can't be kept: its amount, its month, its cash line or its funds are wrong.
@@ -1181,4 +1197,93 @@ public sealed class TypedPackageNotFoundError(PayslipId payslipId, int month)
     /// Gets the month given.
     /// </summary>
     public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating a payslip's hourly rate can't be kept: the rate, its month, its line or the hours are wrong.
+/// </summary>
+/// <param name="part">What is wrong.</param>
+/// <param name="reason">Why, for the member.</param>
+public sealed class InvalidHourlyPayError(HourlyPayPart part, string reason) : BudgetError("Budget.InvalidHourlyPay", reason)
+{
+    /// <summary>
+    /// Gets what is wrong.
+    /// </summary>
+    public HourlyPayPart Part { get; } = part;
+}
+
+/// <summary>
+/// A part of a payslip's hourly rate a refusal is about.
+/// </summary>
+public enum HourlyPayPart
+{
+    /// <summary>The month a rate is from.</summary>
+    Month,
+
+    /// <summary>The rate.</summary>
+    Rate,
+
+    /// <summary>The line for the pay.</summary>
+    Line,
+
+    /// <summary>The hours of a month.</summary>
+    Hours
+}
+
+/// <summary>
+/// Error indicating a payslip's pay isn't worked out from an hourly rate.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+public sealed class HourlyPayNotFoundError(PayslipId payslipId)
+    : BudgetError("Budget.HourlyPayNotFound", "The payslip has no hourly rate.")
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+}
+
+/// <summary>
+/// Error indicating a payslip has no hourly rate typed for the month given.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+/// <param name="month">The month given.</param>
+public sealed class HourlyRateNotFoundError(PayslipId payslipId, int month)
+    : BudgetError("Budget.HourlyRateNotFound", "The payslip has no hourly rate typed for that month.")
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+
+    /// <summary>
+    /// Gets the month given.
+    /// </summary>
+    public int Month { get; } = month;
+}
+
+/// <summary>
+/// Error indicating a payslip's pay is already worked out the other way, from its package or its hourly rate.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+/// <param name="reason">Which way it is, and what to do first.</param>
+public sealed class PayAlreadyWorkedOutError(PayslipId payslipId, string reason) : BudgetError("Budget.PayAlreadyWorkedOut", reason)
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
+}
+
+/// <summary>
+/// Error indicating a payslip's lines are typed, so there is no working out to stop.
+/// </summary>
+/// <param name="payslipId">The payslip.</param>
+public sealed class PayNotWorkedOutError(PayslipId payslipId)
+    : BudgetError("Budget.PayNotWorkedOut", "The payslip's amounts are already typed.")
+{
+    /// <summary>
+    /// Gets the payslip.
+    /// </summary>
+    public PayslipId PayslipId { get; } = payslipId;
 }

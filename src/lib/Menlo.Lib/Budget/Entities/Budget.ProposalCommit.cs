@@ -270,8 +270,8 @@ public sealed partial class Budget
                     when FollowsKnownTax(lineId):
                     return new LineFollowsKnownTaxError(lineId);
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
-                    when FollowsPackage(lineId):
-                    return new LineFollowsPackageError(lineId);
+                    when PayUsing(lineId) is { } pay:
+                    return pay.Refusal(lineId);
                 case ProposalChangeKind.DatedChange or ProposalChangeKind.YearlyChange or ProposalChangeKind.SeasonalVariation or ProposalChangeKind.ConditionalChange
                     when _lines.Find(l => l.Id == lineId)?.Percentage is not null && !percentages.Contains(lineId):
                     return new LineIsCalculatedError(lineId);
@@ -293,7 +293,7 @@ public sealed partial class Budget
                     package,
                     id => WithChanges(LayersOf(_lines.Single(l => l.Id == id)), [.. changes.Where(c => c.LineId == id)], firstOpenMonth).Overrides,
                     firstOpenMonth) is { } funds
-                && changes.Any(c => c.LineId is { } touched && package.Uses(touched)))
+                && changes.Any(c => c.LineId is { } touched && package.LineIds.Contains(touched)))
             {
                 return funds;
             }

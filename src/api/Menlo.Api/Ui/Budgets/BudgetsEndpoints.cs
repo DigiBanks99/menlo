@@ -54,6 +54,7 @@ internal static class BudgetsEndpoints
         budgets.MapBudgetPayslipPages();
         budgets.MapBudgetPayPages();
         budgets.MapBudgetPackagePages();
+        budgets.MapBudgetHourlyPages();
         budgets.MapBudgetTagPages();
 
         return app;

@@ -1,0 +1,49 @@
+@*
+    A payslip's hourly rate: its amount, its month and the hours of every month while there is none, and the line for the
+    pay. It answers 422 with this form again, and its errors.
+*@
+<form class="budget-hourly-form" hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="hourly-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="hourly-form-error">@problem</MnlAlert>
+            }
+            @if (Model.Months.Count > 0)
+            {
+                <MnlFormField Label="Rate for an hour" For="hourly-rate" Error="@Model.Errors.For("rate")">
+                    <MnlAmountInput Name="rate" Id="hourly-rate" Text="@Model.Input.Rate" Invalid="@Model.Errors.Has("rate")" data-testid="hourly-input-rate" />
+                </MnlFormField>
+                <MnlFormField Label="From" For="hourly-month" Error="@Model.Errors.For("month")">
+                    <MnlSelect Name="month" Id="hourly-month" Value="@Model.Input.Month" Options="Model.Months" Invalid="@Model.Errors.Has("month")" data-testid="hourly-input-month" />
+                </MnlFormField>
+                <MnlFormField Label="Hours that are paid in a month" For="hourly-every" Error="@Model.Errors.For("hours")"
+                              Hint="Count them in the month they are paid in, not the month they are worked in. You can change single months once this is saved.">
+                    <MnlInput Name="hours" Id="hourly-every" Value="@Model.Input.Hours" Invalid="@Model.Errors.Has("hours")"
+                              inputmode="decimal" autocomplete="off" data-testid="hourly-input-hours" />
+                </MnlFormField>
+            }
+            <MnlStack Gap="MnlGap.Sm">
+                <MnlFormField Label="Line for the pay" For="hourly-line" Error="@Model.Errors.For("line")">
+                    <MnlSelect Name="line" Id="hourly-line" Value="@Model.Input.Line" Options="Model.Lines" Placeholder="Choose a line"
+                               Invalid="@Model.Errors.Has("line")" data-testid="hourly-input-line" />
+                </MnlFormField>
+                <div class="budget-hourly-form__new">
+                    <MnlFormField Label="Name of the new line" For="hourly-line-name">
+                        <MnlInput Name="lineName" Id="hourly-line-name" Value="@Model.Input.LineName" autocomplete="off" data-testid="hourly-input-line-name" />
+                    </MnlFormField>
+                </div>
+            </MnlStack>
+            <MnlAlert Tone="MnlTone.Info" data-testid="hourly-notice">@Model.Notice</MnlAlert>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="hourly-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHourlyFormModel Model { get; set; } = null!;
+}

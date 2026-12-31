@@ -84,6 +84,9 @@ public sealed class ToolList(IBudgetContext context)
     /// <summary>Why the cash and the funds of a payslip's package take no typed amounts and no percentage, and who can change that.</summary>
     private const string FollowsPackage = "The line is worked out from its payslip's package, so it takes no typed amounts and no percentage, and keeps its kind on the payslip. A member can change the package in Menlo, on the payslip's page. No tool can.";
 
+    /// <summary>Why the pay a payslip's hourly rate works out takes no typed amounts and no percentage, and who can change that.</summary>
+    private const string FollowsHourlyRate = "The line is worked out from its payslip's hourly rate and hours, so it takes no typed amounts and no percentage, and keeps its kind on the payslip. A member can change the rate and the hours in Menlo, on the payslip's page. No tool can.";
+
     /// <summary>
     /// Turns a domain refusal into the words of an item's refusal: what was refused, and how to correct it.
     /// </summary>
@@ -103,6 +106,7 @@ public sealed class ToolList(IBudgetContext context)
         LineIsCalculatedError => $"{error.Message} Change its percentage with change_lines (percentage), or clear it (percentage: null), then set the amount.",
         LineFollowsKnownTaxError => FollowsKnownTax,
         LineFollowsPackageError => FollowsPackage,
+        LineFollowsHourlyRateError => FollowsHourlyRate,
         ProposalNotFoundError => "No such proposal in this year's budget. Use ids from list_proposals or add_proposals for this year.",
         ProposalChangeNotFoundError => "The proposal has no such change. Use the ids of its changes in list_proposals.",
         TriggeredChangeOnEventLineError => $"{error.Message} Use a line that isn't an event line.",

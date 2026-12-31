@@ -222,11 +222,11 @@ public sealed partial class Budget
             return new LineFollowsKnownTaxError(lineId);
         }
 
-        // The cash of a package stays an earning, and its funds company contributions
-        if (FollowsPackage(lineId)
+        // The cash of a package and the pay of an hourly rate stay earnings, and the funds company contributions
+        if (PayUsing(lineId) is { } pay
             && (changes.LineType is LineType.Event || (changes.PayslipKind is { } otherKind && otherKind != line.PayslipKind)))
         {
-            return new LineFollowsPackageError(lineId);
+            return pay.Refusal(lineId);
         }
 
         // A percentage is checked as the line will be once these changes are made: an event line follows nothing, and a
@@ -319,7 +319,7 @@ public sealed partial class Budget
     /// <param name="currentMonth">The current month, from <see cref="BudgetCalendar.CurrentMonth"/>. Removing a payslip's
     /// line recalculates the payslip's tax and net pay from it.</param>
     /// <returns>Nothing when the line is removed, or why it can't be: it isn't in the budget, the home
-    /// loan or a payslip's package uses it, or it is in use.</returns>
+    /// loan, or a payslip's package or hourly rate, uses it, or it is in use.</returns>
     public UnitResult<BudgetError> RemoveLine(LineId lineId, bool hasPayments, bool hasFrozenPlannedAmount, DateOnly? currentMonth = null)
     {
         Line? line = _lines.Find(l => l.Id == lineId);
@@ -333,9 +333,9 @@ public sealed partial class Budget
             return new LineInUseError(lineId, $"The home loan uses {line.Name}, so it can't be removed. Remove the home loan first.");
         }
 
-        if (FollowsPackage(lineId))
+        if (PayUsing(lineId) is { } pay)
         {
-            return new LineInUseError(lineId, $"The payslip's package works out {line.Name}, so it can't be removed. Take it out of the package on the payslip's page first.");
+            return pay.RemovalRefusal(lineId, line.Name);
         }
 
         if (FollowersProblem(line, null) is { } followers)

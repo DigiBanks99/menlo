@@ -174,11 +174,11 @@ public sealed class BudgetPackagePageTests(PostgresApiFixture fixture) : TestFix
         IHtmlDocument page = await setup.PageAsync();
 
         typed.ByTestId("package-stop").GetAttribute("hx-post").ShouldBe($"{setup.PayslipUrl}/pay/stop");
-        Toast(stopped).ShouldBe("The cash and the funds keep what they plan, as typed amounts. The net pay stays the same.");
+        Toast(stopped).ShouldBe("The payslip's lines keep what they plan, as typed amounts. The net pay stays the same.");
         page.ByTestId("budget-pay-typed").TextContent.ShouldContain("on the budget page");
         NetPay(page)[2..].ShouldAllBe(net => net == 29_340m);
         await setup.CommitAsync(setup.Cash, 48_000m);
-        Toast(await setup.PostFormAsync("/pay/stop")).ShouldBe("The payslip has no package.");
+        Toast(await setup.PostFormAsync("/pay/stop")).ShouldBe("The payslip's amounts are already typed.");
         (await setup.TypeAsync("5", "1")).Triggers().ShouldContain("no package");
         (await setup.Client.HtmxAsync(HttpMethod.Get, $"{setup.PayslipUrl}/package/amounts/new")).Triggers().ShouldContain("no package");
     }

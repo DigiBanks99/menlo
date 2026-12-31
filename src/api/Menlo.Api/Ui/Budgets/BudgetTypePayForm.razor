@@ -1,0 +1,49 @@
+@*
+    The package or the hourly rate of a real payslip: its month and its amount. Another month or amount asks for the form again and takes only
+    the comparison with Menlo's own from the answer. It answers 422 with this form again, and its errors.
+*@
+<form hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="@($"{Model.Kind.Prefix}-form")">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="@($"{Model.Kind.Prefix}-form-error")">@problem</MnlAlert>
+            }
+            <MnlFormField Label="Month" For="@($"{Model.Kind.Prefix}-month")" Error="@Model.Errors.For("month")"
+                          Hint="It counts from this month on. Earlier months don't change.">
+                <MnlSelect Name="month" Id="@($"{Model.Kind.Prefix}-month")" Value="@Model.Month" Options="Model.Months" Invalid="@Model.Errors.Has("month")"
+                           hx-get="@Model.CompareUrl" hx-trigger="change" hx-include="closest form"
+                           hx-target="@($"#{Model.Kind.Prefix}-compare")" hx-select="@($"#{Model.Kind.Prefix}-compare")" hx-swap="outerHTML"
+                           hx-sync="closest form:queue last" data-testid="@($"{Model.Kind.Prefix}-input-month")" />
+            </MnlFormField>
+            <MnlFormField Label="@Model.Kind.Label" For="@($"{Model.Kind.Prefix}-amount")" Error="@Model.Errors.For(Model.Kind.Field)">
+                <MnlAmountInput Name="@Model.Kind.Field" Id="@($"{Model.Kind.Prefix}-amount")" Text="@Model.Amount" Invalid="@Model.Errors.Has(Model.Kind.Field)"
+                                hx-get="@Model.CompareUrl" hx-trigger="input changed delay:300ms" hx-include="closest form"
+                                hx-target="@($"#{Model.Kind.Prefix}-compare")" hx-select="@($"#{Model.Kind.Prefix}-compare")" hx-swap="outerHTML"
+                                hx-sync="closest form:queue last" data-testid="@($"{Model.Kind.Prefix}-input-amount")" />
+            </MnlFormField>
+            <div aria-live="polite">
+                <div id="@($"{Model.Kind.Prefix}-compare")">
+                    <MnlText data-testid="@($"{Model.Kind.Prefix}-compare")">@Model.Compare</MnlText>
+                </div>
+            </div>
+            @if (Model.TaxUrl is { } tax)
+            {
+                <MnlCluster Gap="MnlGap.Sm">
+                    <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">Once the @Model.Kind.Field is saved, type the payslip's tax too.</MnlText>
+                    <MnlButton Size="MnlSize.Sm" Variant="MnlButtonVariant.Ghost" hx-get="@tax" hx-include="@($"#{Model.Kind.Prefix}-month")"
+                               hx-target="@MnlPanel.HostSelector" data-testid="@($"{Model.Kind.Prefix}-tax")">Add the real tax</MnlButton>
+                </MnlCluster>
+            }
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="@($"{Model.Kind.Prefix}-save")">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetTypePayFormModel Model { get; set; } = null!;
+}
