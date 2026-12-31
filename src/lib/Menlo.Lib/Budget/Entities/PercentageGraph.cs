@@ -5,7 +5,7 @@ namespace Menlo.Lib.Budget.Entities;
 /// <summary>
 /// What each line's amount is worked out from: a percentage line follows its base (another line, or the earnings lines
 /// of a payslip, whose sum is its gross), a tax line with a known tax follows its payslip's taxable income, the cash of a
-/// package follows the package's funds, and a payslip's net pay follows every line of the payslip. It finds the lines to replan after a change, in the order they must be replanned in, and the cycles a change would make.
+/// package follows the package's funds, the interest and the capital of the home loan follow its extra payments, and a payslip's net pay follows every line of the payslip. It finds the lines to replan after a change, in the order they must be replanned in, and the cycles a change would make.
 /// </summary>
 /// <param name="lines">The lines, as they are or as a change that isn't made yet would leave them.</param>
 /// <param name="payslips">The budget's payslips.</param>
@@ -33,6 +33,9 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
 
         /// <summary>Gets the funds the line is left after, when it is the cash of its payslip's package.</summary>
         public IReadOnlyList<LineId> Funds { get; init; } = [];
+
+        /// <summary>Gets the home loan's line for extra payments, when the line is the loan's interest or its capital.</summary>
+        public LineId? ExtraPayments { get; init; }
     }
 
     /// <summary>
@@ -163,6 +166,16 @@ internal sealed class PercentageGraph(IReadOnlyList<PercentageGraph.Shape> lines
             foreach (Shape fund in lines.Where(l => line.Funds.Contains(l.LineId)))
             {
                 yield return (null, fund);
+            }
+
+            yield break;
+        }
+
+        if (line.ExtraPayments is { } extraPayments)
+        {
+            foreach (Shape extra in lines.Where(l => l.LineId == extraPayments))
+            {
+                yield return (null, extra);
             }
 
             yield break;

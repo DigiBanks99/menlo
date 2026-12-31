@@ -13,7 +13,8 @@ public static class BudgetLoader
     /// Loads a year's budget with its categories, lines, payers, dated changes, planned amounts, payslips, triggers and
     /// proposals, tracked. The request's <c>DbContext</c> keeps the copy, so asking again in the same request returns
     /// the copy already loaded, with whatever has since been changed or saved in it, and queries nothing. A new request
-    /// has a new <c>DbContext</c> and starts from the database: nothing is kept across requests.
+    /// has a new <c>DbContext</c> and starts from the database: nothing is kept across requests. A home loan also gets what is
+    /// recorded on its lines.
     /// </summary>
     /// <param name="context">The budget slice of the database.</param>
     /// <param name="year">The calendar year.</param>
@@ -24,7 +25,18 @@ public static class BudgetLoader
         int year,
         CancellationToken cancellationToken)
     {
-        return context.LoadedBudget(year) ?? await context.Budgets.SingleOrDefaultAsync(budget => budget.Year == year, cancellationToken);
+        if (context.LoadedBudget(year) is { } loaded)
+        {
+            return loaded;
+        }
+
+        BudgetAggregate? budget = await context.Budgets.SingleOrDefaultAsync(budget => budget.Year == year, cancellationToken);
+        if (budget is not null)
+        {
+            await context.ReadHomeLoanPaymentsAsync(budget, cancellationToken);
+        }
+
+        return budget;
     }
 
     /// <summary>

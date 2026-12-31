@@ -1,0 +1,31 @@
+@* The date and the amount of a withdrawal. It answers 422 with itself and its errors; once saved, the page loads again. *@
+<form hx-post="@Model.Action" hx-target="this" hx-swap="outerHTML" novalidate data-testid="home-loan-withdrawal-form">
+    <MnlFormLayout>
+        <ChildContent>
+            @if (Model.Errors.Form is { } problem)
+            {
+                <MnlAlert Tone="MnlTone.Error" data-testid="home-loan-withdrawal-problem">@problem</MnlAlert>
+            }
+            <MnlAlert Tone="MnlTone.Info" data-testid="home-loan-withdrawal-statement">On your statement, mark this row as Not a payment. It isn't income.</MnlAlert>
+            <MnlFormField Label="Date" For="home-loan-withdrawal-date" Required="true"
+                          Error="@Model.Errors.For(BudgetHomeLoanWithdrawalFormModel.DateField)">
+                <MnlInput Name="@BudgetHomeLoanWithdrawalFormModel.DateField" Id="home-loan-withdrawal-date" Type="date" Value="@Model.Date" Required="true"
+                          Invalid="@Model.Errors.Has(BudgetHomeLoanWithdrawalFormModel.DateField)" data-testid="home-loan-withdrawal-date" />
+            </MnlFormField>
+            <MnlFormField Label="Amount" For="home-loan-withdrawal-amount" Required="true"
+                          Error="@Model.Errors.For(BudgetHomeLoanWithdrawalFormModel.AmountField)">
+                <MnlAmountInput Name="@BudgetHomeLoanWithdrawalFormModel.AmountField" Id="home-loan-withdrawal-amount" Text="@Model.Amount" Required="true"
+                                Invalid="@Model.Errors.Has(BudgetHomeLoanWithdrawalFormModel.AmountField)" data-testid="home-loan-withdrawal-amount" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Variant="MnlButtonVariant.Ghost" data-mnl-close>Cancel</MnlButton>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Check" data-testid="home-loan-withdrawal-save">Save</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHomeLoanWithdrawalFormModel Model { get; set; } = null!;
+}

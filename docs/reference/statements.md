@@ -103,7 +103,7 @@ The lines offered are those that take payments, so a salary goes on its payslip'
 
 ## Confirming
 
-**Confirm** says what it will do, such as "Record 41 payments, match 3, leave out 2", and does it in one save through the rules of a typed payment (`PaymentHandlers`). When a row breaks a rule nothing is recorded, and the row says why. The possible-duplicate check is skipped, because the review has shown the matches. A match changes nothing on the typed payment: only the row keeps the link.
+**Confirm** says what it will do, such as "Record 41 payments, match 3, leave out 2", and does it in one save through the rules of a typed payment (`PaymentHandlers`). When a row breaks a rule nothing is recorded, and the row says why. A payment on the home loan's lines [plans the loan again](../explanations/budget-domain.md#the-home-loan), and the message then says the new repayment. The possible-duplicate check is skipped, because the review has shown the matches. A match changes nothing on the typed payment: only the row keeps the link.
 
 Rows with no line stay, and the statement is finished when no row is undecided. An unread row is decided once a member marks it as seen.
 

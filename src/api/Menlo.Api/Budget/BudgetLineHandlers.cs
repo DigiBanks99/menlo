@@ -78,6 +78,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return added.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -225,6 +227,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
             return edited.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -350,6 +354,8 @@ public sealed class BudgetLineHandlers(IBudgetContext context, IUserContext user
                 context.Payments.Remove(payment);
             }
         }
+
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
 
         if (save)
         {

@@ -4,13 +4,14 @@ using Menlo.Lib.Common.ValueObjects;
 namespace Menlo.Lib.Budget;
 
 /// <summary>
-/// Works out a home loan month by month: the interest, the repayment, the capital and what is owed. It is a pure function
-/// of what is owed, the months left, the interest rates and the amounts that are already known.
+/// Works out a home loan month by month: the interest, the repayment, the capital, the extra payments and what is owed. It
+/// is a pure function of what is owed, the months left, the interest rates and the amounts that are already known.
 /// </summary>
 /// <remarks>
 /// The repayment is the fixed amount that pays off what is owed over the months left. It is worked out in the first month,
 /// and again in the month after a rate or what is owed changed by something else than the repayment. In other months it
-/// stays the same, to the cent. Interest is worked out per day, on a year of 365 days, also in a leap year.
+/// stays the same, to the cent. Interest is worked out per day, on a year of 365 days, also in a leap year. An extra payment
+/// or a withdrawal with a date changes it from that day, and a planned extra payment counts at the end of its month.
 /// </remarks>
 public static class HomeLoanSchedule
 {
@@ -25,8 +26,7 @@ public static class HomeLoanSchedule
     /// <param name="rates">The interest rates, in any order. One of them counts on the first day of the first month.</param>
     /// <param name="firstMonth">The first month, as its first day.</param>
     /// <param name="months">How many months to work out.</param>
-    /// <param name="known">The interest and capital that count in a month in place of what is worked out, such as an amount
-    /// typed over it.</param>
+    /// <param name="known">What is known of a month, such as an amount typed over it or an extra payment.</param>
     /// <returns>The months, the first one first.</returns>
     public static IReadOnlyList<HomeLoanMonth> Calculate(
         Money owed,
@@ -57,13 +57,16 @@ public static class HomeLoanSchedule
                 repaymentRate = rate;
             }
 
-            decimal calculatedInterest = Interest(balance, byDate, month);
+            (decimal calculatedInterest, decimal stillOwed, decimal paidExtra, decimal withdrawn) = Days(balance, byDate, month, given.Movements ?? []);
             decimal interest = given.Interest?.Amount ?? calculatedInterest;
-            bool clears = left == 1 || balance + interest <= repayment;
-            decimal due = balance == 0m ? 0m : clears ? balance + interest : repayment;
-            decimal calculatedCapital = balance == 0m ? 0m : due - interest;
+            bool nothingOwed = balance == 0m && stillOwed == 0m;
+            bool clears = left == 1 || stillOwed + interest <= repayment;
+            decimal due = nothingOwed ? 0m : clears ? stillOwed + interest : repayment;
+            decimal calculatedCapital = nothingOwed ? 0m : due - interest;
             decimal capital = given.Capital?.Amount ?? given.Paid?.Amount - interest ?? calculatedCapital;
-            decimal atEnd = Math.Max(0m, balance - capital);
+            decimal afterRepayment = Math.Max(0m, stillOwed - capital);
+            decimal extraAtEnd = Math.Min(afterRepayment, given.ExtraAtEnd?.Amount ?? 0m);
+            decimal atEnd = afterRepayment - extraAtEnd;
 
             schedule.Add(new HomeLoanMonth(
                 month,
@@ -73,9 +76,15 @@ public static class HomeLoanSchedule
                 Rand(calculatedInterest),
                 Rand(capital),
                 Rand(calculatedCapital),
-                Rand(atEnd)));
+                Rand(atEnd))
+            {
+                ExtraPayments = Rand(paidExtra + extraAtEnd),
+                Withdrawals = Rand(withdrawn)
+            });
 
-            balanceMoved = capital != due - calculatedInterest;
+            // Movements that cancel out leave the repayment as it is
+            bool movementsCount = stillOwed != balance || (given.Movements is { Count: > 0 } && calculatedInterest != Days(balance, byDate, month, []).Interest);
+            balanceMoved = capital != due - calculatedInterest || movementsCount || extraAtEnd != 0m;
             balance = atEnd;
         }
 
@@ -100,12 +109,41 @@ public static class HomeLoanSchedule
         return ToCents(owed * monthly / (1m - (1m / growth)));
     }
 
-    // Each day has its own rate, so a rate that counts from the middle of the month counts for its own days
-    private static decimal Interest(decimal owed, IReadOnlyList<HomeLoanRate> rates, DateOnly month)
+    // Each day has its own rate and its own balance, so a rate, an extra payment or a withdrawal counts from its own day. An
+    // extra payment stops at what is owed. Of what has the same date, what raises the balance counts first
+    private static (decimal Interest, decimal StillOwed, decimal PaidExtra, decimal Withdrawn) Days(
+        decimal owed,
+        IReadOnlyList<HomeLoanRate> rates,
+        DateOnly month,
+        IReadOnlyCollection<HomeLoanMovement> movements)
     {
-        decimal percentDays = Enumerable.Range(0, DateTime.DaysInMonth(month.Year, month.Month)).Sum(day => RateOn(rates, month.AddDays(day)));
+        ILookup<int, HomeLoanMovement> byDay = movements.OrderBy(movement => movement is HomeLoanExtraPayment { Amount.Amount: > 0m }).ToLookup(movement => movement.On.Day);
+        decimal stillOwed = owed;
+        decimal paidExtra = 0m;
+        decimal withdrawn = 0m;
+        decimal percentDays = 0m;
+        for (int day = 1; day <= DateTime.DaysInMonth(month.Year, month.Month); day++)
+        {
+            foreach (HomeLoanMovement movement in byDay[day])
+            {
+                switch (movement)
+                {
+                    case HomeLoanExtraPayment extra:
+                        decimal counts = Math.Min(stillOwed, extra.Amount.Amount);
+                        stillOwed -= counts;
+                        paidExtra += counts;
+                        break;
+                    case HomeLoanDrawing drawing:
+                        stillOwed += drawing.Amount.Amount;
+                        withdrawn += drawing.Amount.Amount;
+                        break;
+                }
+            }
 
-        return ToCents(owed * percentDays / 100m / DaysInYear);
+            percentDays += stillOwed * RateOn(rates, month.AddDays(day - 1));
+        }
+
+        return (ToCents(percentDays / 100m / DaysInYear), stillOwed, paidExtra, withdrawn);
     }
 
     private static decimal RateOn(IReadOnlyList<HomeLoanRate> rates, DateOnly date) =>
@@ -118,13 +156,41 @@ public static class HomeLoanSchedule
 }
 
 /// <summary>
-/// The amounts of a month that count in place of what the home loan works out.
+/// What is known of a month of the home loan. Everything that isn't known is worked out.
 /// </summary>
-/// <param name="Interest">The interest, or <see langword="null"/> when what is worked out counts.</param>
-/// <param name="Capital">The capital, or <see langword="null"/> when what is worked out counts.</param>
-/// <param name="Paid">What was paid, or <see langword="null"/> when it isn't known. Without a known capital, what is left
-/// of it after the interest is the capital.</param>
-public readonly record struct KnownHomeLoanAmounts(Money? Interest, Money? Capital, Money? Paid = null);
+/// <param name="Interest">The interest that counts, or <see langword="null"/> when what is worked out counts.</param>
+/// <param name="Capital">The capital that counts, or <see langword="null"/> when what is worked out counts.</param>
+/// <param name="Paid">What was paid on the interest and the capital together, or <see langword="null"/> when it isn't known.
+/// Without a known capital, what is left of it after the interest is the capital.</param>
+/// <param name="ExtraAtEnd">The extra payment that counts at the end of the month, or <see langword="null"/> for none.</param>
+/// <param name="Movements">The extra payments and withdrawals with a date in the month, or <see langword="null"/> for none.</param>
+public readonly record struct KnownHomeLoanAmounts(
+    Money? Interest,
+    Money? Capital,
+    Money? Paid = null,
+    Money? ExtraAtEnd = null,
+    IReadOnlyCollection<HomeLoanMovement>? Movements = null);
+
+/// <summary>
+/// Something that changes what is owed on a day, apart from the repayment.
+/// </summary>
+/// <param name="On">The day it counts from.</param>
+/// <param name="Amount">The amount.</param>
+public abstract record HomeLoanMovement(DateOnly On, Money Amount);
+
+/// <summary>
+/// An extra payment, which lowers what is owed. One that was paid back is below zero, and raises it.
+/// </summary>
+/// <param name="On">The day it was paid.</param>
+/// <param name="Amount">The amount.</param>
+public sealed record HomeLoanExtraPayment(DateOnly On, Money Amount) : HomeLoanMovement(On, Amount);
+
+/// <summary>
+/// Money that was drawn from the loan, which raises what is owed.
+/// </summary>
+/// <param name="On">The day it was drawn.</param>
+/// <param name="Amount">The amount, above zero.</param>
+public sealed record HomeLoanDrawing(DateOnly On, Money Amount) : HomeLoanMovement(On, Amount);
 
 /// <summary>
 /// One month of a home loan.
@@ -137,7 +203,8 @@ public readonly record struct KnownHomeLoanAmounts(Money? Interest, Money? Capit
 /// <param name="Capital">The capital that counts: what is worked out, the amount known for the month, or what was paid less
 /// the interest.</param>
 /// <param name="CalculatedCapital">The capital that is worked out: the repayment less the interest that counts.</param>
-/// <param name="OwedAtEnd">What is owed at the end of the month: what was owed at the start, less the capital.</param>
+/// <param name="OwedAtEnd">What is owed at the end of the month: what was owed at the start, less the capital and the extra
+/// payments, plus the withdrawals.</param>
 public sealed record HomeLoanMonth(
     DateOnly Month,
     Money OwedAtStart,
@@ -146,4 +213,11 @@ public sealed record HomeLoanMonth(
     Money CalculatedInterest,
     Money Capital,
     Money CalculatedCapital,
-    Money OwedAtEnd);
+    Money OwedAtEnd)
+{
+    /// <summary>Gets the extra payments that count in the month.</summary>
+    public Money ExtraPayments { get; init; } = Money.Zero(PlanCalculator.Currency);
+
+    /// <summary>Gets what was withdrawn in the month.</summary>
+    public Money Withdrawals { get; init; } = Money.Zero(PlanCalculator.Currency);
+}

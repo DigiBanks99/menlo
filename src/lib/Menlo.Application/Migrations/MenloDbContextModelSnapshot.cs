@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231050556_AddProductSearchIndexes";
+    public override string LastMigrationId => "20261231053423_AddHomeLoanWithdrawals";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2241,7 +2241,44 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                             .HasConstraintName("fk_home_loan_rates_home_loans_home_loan_id");
                     });
 
+                b.OwnsMany("Menlo.Lib.Budget.ValueObjects.HomeLoanWithdrawal", "Withdrawals", b1 =>
+                    {
+                        b1.Property<Guid>("Id")
+                            .HasColumnType("uuid")
+                            .HasColumnName("id");
+
+                        b1.Property<decimal>("Amount")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("amount");
+
+                        b1.Property<DateOnly>("Date")
+                            .HasColumnType("date")
+                            .HasColumnName("date");
+
+                        b1.Property<Guid>("HomeLoanId")
+                            .HasColumnType("uuid")
+                            .HasColumnName("home_loan_id");
+
+                        b1.HasKey("Id")
+                            .HasName("pk_home_loan_withdrawals");
+
+                        b1.HasIndex("HomeLoanId")
+                            .HasDatabaseName("ix_home_loan_withdrawals_home_loan_id");
+
+                        b1.ToTable("home_loan_withdrawals", "budget", t =>
+                            {
+                                t.HasCheckConstraint("ck_home_loan_withdrawals_amount", "amount > 0");
+                            });
+
+                        b1.WithOwner()
+                            .HasForeignKey("HomeLoanId")
+                            .HasConstraintName("fk_home_loan_withdrawals_home_loans_home_loan_id");
+                    });
+
                 b.Navigation("Rates");
+
+                b.Navigation("Withdrawals");
             });
 
         modelBuilder.Entity("Menlo.Lib.Budget.Entities.Line", b =>

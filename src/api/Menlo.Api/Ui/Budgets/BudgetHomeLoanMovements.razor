@@ -1,0 +1,55 @@
+@* The year's extra payments and withdrawals on the home loan, with the ways to add one. *@
+<MnlCard data-testid="home-loan-movements">
+    <Header>
+        <MnlHeading Level="2">Extra payments and withdrawals</MnlHeading>
+    </Header>
+    <ChildContent>
+        @if (Model.Movements.Count == 0)
+        {
+            <MnlText Tone="MnlTextTone.Subtle" data-testid="home-loan-movements-empty">Nothing is recorded this year.</MnlText>
+        }
+        else
+        {
+            <MnlStack Gap="MnlGap.None">
+                @foreach (BudgetHomeLoanMovement movement in Model.Movements)
+                {
+                    <MnlListItem data-testid="home-loan-movement">
+                        <ChildContent>
+                            <MnlStack Gap="MnlGap.None">
+                                <span>@movement.Name</span>
+                                <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle">@movement.Date</MnlText>
+                            </MnlStack>
+                        </ChildContent>
+                        <Trailing>
+                            <span data-testid="home-loan-movement-amount">@movement.Amount</span>
+                            @if (movement.RemoveUrl is { } removeUrl)
+                            {
+                                <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash" aria-label="@movement.RemoveLabel"
+                                           hx-post="@removeUrl" hx-swap="none" hx-confirm="@($"{movement.RemoveLabel}?")"
+                                           data-testid="home-loan-withdrawal-remove" />
+                            }
+                        </Trailing>
+                    </MnlListItem>
+                }
+            </MnlStack>
+        }
+    </ChildContent>
+    <Footer>
+        <MnlCluster>
+            @if (Model.AddWithdrawalUrl is { } addUrl)
+            {
+                <MnlButton Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" Icon="MnlIconName.Plus"
+                           hx-get="@addUrl" hx-target="@MnlPanel.HostSelector" data-testid="home-loan-withdrawal-add">Add a withdrawal</MnlButton>
+            }
+            @if (Model.ExtraPaymentsLine is { } line)
+            {
+                <MnlButton Href="@line.Url" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" data-testid="home-loan-extra-line">@line.Text</MnlButton>
+            }
+        </MnlCluster>
+    </Footer>
+</MnlCard>
+
+@code {
+    [Parameter, EditorRequired]
+    public BudgetHomeLoanView Model { get; set; } = null!;
+}

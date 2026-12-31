@@ -102,3 +102,29 @@ public sealed class LineIsWorkedOutByHomeLoanError(LineId lineId)
     /// </summary>
     public LineId LineId { get; } = lineId;
 }
+
+/// <summary>
+/// Error indicating the amount of a withdrawal from the home loan isn't above zero or can't be stored.
+/// </summary>
+public sealed class InvalidHomeLoanWithdrawalAmountError()
+    : BudgetError("Budget.InvalidHomeLoanWithdrawalAmount", "A withdrawal has to be more than R0, and no more than R9 999 999 999 999 999.99.");
+
+/// <summary>
+/// Error indicating the home loan can't have a withdrawal on a date.
+/// </summary>
+/// <param name="reason">What is wrong with it.</param>
+public sealed class InvalidHomeLoanWithdrawalDateError(string reason)
+    : BudgetError("Budget.InvalidHomeLoanWithdrawalDate", reason);
+
+/// <summary>
+/// Error indicating the home loan has no such withdrawal.
+/// </summary>
+/// <param name="withdrawalId">The withdrawal.</param>
+public sealed class HomeLoanWithdrawalNotFoundError(HomeLoanWithdrawalId withdrawalId)
+    : BudgetError("Budget.HomeLoanWithdrawalNotFound", "That withdrawal has gone.")
+{
+    /// <summary>
+    /// Gets the withdrawal.
+    /// </summary>
+    public HomeLoanWithdrawalId WithdrawalId { get; } = withdrawalId;
+}

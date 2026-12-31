@@ -1,5 +1,6 @@
 using CSharpFunctionalExtensions;
 using Menlo.AI.Interfaces;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
@@ -25,7 +26,8 @@ public interface IAgentRunner
 }
 
 /// <summary>
-/// The run: the rules pass and the follow suggestions it leads to, which need no model, then the analysis agent and the
+/// The run: the home loan planned again for the months that passed, then the rules pass and the follow suggestions it leads
+/// to, which need no model, then the analysis agent and the
 /// proposal agent, which do, and the suggestions their checked candidates are published as. They can't fail the run: with
 /// the model down, or when a pass fails or times out, the follow suggestions are already written and the year's problems
 /// are queued for the next run, which takes them off once its passes finish.
@@ -34,6 +36,8 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
 {
     public async Task<AgentRunSummary> RunAsync(int year, CancellationToken cancellationToken)
     {
+        await PlanHomeLoanAsync(year, cancellationToken);
+
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         BudgetProposalHandlers handlers = scope.ServiceProvider.GetRequiredService<BudgetProposalHandlers>();
 
@@ -49,6 +53,21 @@ public sealed class FollowAgentRunner(IServiceScopeFactory scopes, BudgetAgentQu
         return new AgentRunSummary(
             results.Count(r => r.Outcome == SuggestionOutcome.Created),
             results.Count(r => r.Outcome == SuggestionOutcome.Replaced));
+    }
+
+    // The run judges the plan, so the plan is brought up to date first. When that fails, such as because a member saves the
+    // budget at the same time, the next run does it
+    private async Task PlanHomeLoanAsync(int year, CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<HomeLoanPlanner>().PlanAgainAsync(year, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.HomeLoanNotPlanned(ex, year);
+        }
     }
 
     /// <summary>
@@ -254,6 +273,9 @@ public sealed class BudgetAgent(
 
 internal static partial class BudgetAgentLog
 {
+    [LoggerMessage(LogLevel.Warning, "The home loan of {Year} could not be planned again; the next run tries it again.")]
+    public static partial void HomeLoanNotPlanned(this ILogger logger, Exception exception, int year);
+
     [LoggerMessage(LogLevel.Warning, "The model passes for {Year} failed; the follow suggestions stay.")]
     public static partial void ModelPassesFailed(this ILogger logger, Exception exception, int year);
 

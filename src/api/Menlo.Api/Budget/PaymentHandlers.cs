@@ -15,9 +15,9 @@ namespace Menlo.Api.Budget;
 /// <summary>
 /// What can be done with a budget's payments: record one, change, remove or sort one, record Nothing this month for a line, read a month of
 /// payments on a line or a category, and work out what the payment form fills in. The JSON endpoints call these, and
-/// so will the budget page.
+/// so will the budget page. A payment on a line of the home loan plans the loan again in the same save.
 /// </summary>
-public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, CurrentUser currentUser, IPurchases purchases)
+public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, CurrentUser currentUser, IPurchases purchases, HomeLoanPlanner homeLoan)
 {
     /// <summary>
     /// Records a payment on a year's budget.
@@ -46,6 +46,8 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
         }
 
         context.Payments.Add(recorded.Value);
+        BudgetAggregate budget = (await context.LoadBudgetAsync(year, cancellationToken))!;
+        await homeLoan.AfterPaymentAsync(budget, LinesOf(recorded.Value), cancellationToken);
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -140,6 +142,7 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
         }
 
         bool dateOrAmountChanged = payment.Date != request.Date || payment.Amount.Amount != request.Amount;
+        LineId?[] linesBefore = LinesOf(payment);
         UnitResult<PaymentError> changed = payment.Change(target, given.Value);
         if (changed.IsFailure)
         {
@@ -150,6 +153,12 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
         if (!request.SaveAnyway && dateOrAmountChanged && await PossibleDuplicateAsync(payment, cancellationToken) is { } duplicate)
         {
             return duplicate;
+        }
+
+        // The earlier year first, so that the later one starts from what it comes to
+        foreach (BudgetAggregate changedBudget in new[] { budget, target }.Distinct().OrderBy(b => b.Year))
+        {
+            await homeLoan.AfterPaymentAsync(changedBudget, [.. linesBefore, .. LinesOf(payment)], cancellationToken);
         }
 
         await context.SaveChangesAsync(cancellationToken);
@@ -188,6 +197,7 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
 
         found.Value.Payment.Remove();
         context.Payments.Remove(found.Value.Payment);
+        await homeLoan.AfterPaymentAsync(found.Value.Budget, LinesOf(found.Value.Payment), cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
 
         return UnitResult.Success<Error>();
@@ -222,10 +232,13 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
             return sorted.Error;
         }
 
+        await homeLoan.AfterPaymentAsync(found.Value.Budget, LinesOf(found.Value.Payment), cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
 
         return ToDto(found.Value.Payment);
     }
+
+    private static LineId?[] LinesOf(Payment payment) => [.. payment.Splits.Select(split => split.LineId)];
 
     // The year's budget and one of its payments, loaded to be changed
     private async Task<Result<(BudgetAggregate Budget, Payment Payment), Error>> FindAsync(
@@ -364,6 +377,7 @@ public sealed class PaymentHandlers(IBudgetContext context, IUserContext users, 
         }
 
         context.Payments.Add(recorded.Value);
+        await homeLoan.AfterPaymentAsync(budget, LinesOf(recorded.Value), cancellationToken);
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);

@@ -91,7 +91,7 @@ public sealed partial class Budget
     }
 
     // The lines the changes name or whose trigger they move, then the lines that follow one, directly or through others, whose plan changes
-    // (the home loan's interest and capital move together, so one follows the other), and
+    // (the home loan's interest and capital move together, so one follows the other, and both follow its extra payments), and
     // then the proposals' new lines. They are worked out in the order the plan replans them, with the proposals'
     // percentages in place of the stored ones, so a line that follows another reads its previewed amounts
     private List<PreviewedLine> PreviewLines(
@@ -115,9 +115,10 @@ public sealed partial class Budget
         Money AmountOf(LineId lineId, int month) =>
             byLine.TryGetValue(lineId, out PreviewedLine? shown) ? shown.Months[month - 1].Amount : StoredAmount(lineId, month);
 
-        IReadOnlyList<HomeLoanMonth> loanMonths = HomeLoan is { } loan
-            ? HomeLoanMonths(loan, firstOpenMonth, id => WithChanges(LayersOf(_lines.Find(l => l.Id == id)!), [.. changes[id]], firstOpenMonth).Overrides)
-            : [];
+        // Worked out when the first line needs them, which is after the extra payments they follow
+        Lazy<IReadOnlyList<HomeLoanMonth>> loanMonths = new(() => HomeLoan is { } loan
+            ? HomeLoanMonths(loan, currentMonth, id => WithChanges(LayersOf(_lines.Find(l => l.Id == id)!), [.. changes[id]], firstOpenMonth).Overrides, AmountOf)
+            : []);
         IReadOnlyCollection<LineId> roots = WithHomeLoanLines(
             [.. changed.Select(line => line.Id), .. newLines.Select(line => line.Change.NewLineId!.Value)]);
         foreach (LineId lineId in new PercentageGraph(shapes, _payslips).FollowersInOrder(roots, includeRoots: true))
@@ -408,9 +409,9 @@ public sealed partial class Budget
         Line line,
         Percentage? percentage,
         Func<LineId, int, Money> amountOf,
-        IReadOnlyList<HomeLoanMonth> loanMonths) =>
+        Lazy<IReadOnlyList<HomeLoanMonth>> loanMonths) =>
         HomeLoan is { } loan && loan.WorksOut(line.Id)
-            ? WorkedOutByHomeLoan(loan, line, loanMonths)
+            ? WorkedOutByHomeLoan(loan, line, loanMonths.Value)
             : PackageUsing(line.Id) is { } package
             ? WorkedOutByPackage(package, line, amountOf)
             : WorkedOut(line.Id, percentage, amountOf);

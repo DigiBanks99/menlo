@@ -45,6 +45,7 @@ public sealed class PayslipPackageHandlers(IBudgetContext context, TimeProvider 
                     CurrentMonth);
                 return set.IsSuccess ? UnitResult.Success<BudgetError>() : set.Error;
             },
+            CurrentMonth,
             cancellationToken);
 
     /// <summary>
@@ -69,6 +70,7 @@ public sealed class PayslipPackageHandlers(IBudgetContext context, TimeProvider 
                 Result<TypedPackage, BudgetError> typed = budget.TypePackage(new PayslipId(payslipId), request.Month, Rand(request.Amount), CurrentMonth);
                 return typed.IsSuccess ? UnitResult.Success<BudgetError>() : typed.Error;
             },
+            CurrentMonth,
             cancellationToken);
 
     /// <summary>
@@ -85,7 +87,7 @@ public sealed class PayslipPackageHandlers(IBudgetContext context, TimeProvider 
         int month,
         CancellationToken cancellationToken) =>
         PayslipNetPay.ChangeAsync(
-            context, year, payslipId, budget => budget.RemoveTypedPackage(new PayslipId(payslipId), month, CurrentMonth), cancellationToken);
+            context, year, payslipId, budget => budget.RemoveTypedPackage(new PayslipId(payslipId), month, CurrentMonth), CurrentMonth, cancellationToken);
 
     /// <summary>
     /// Stops working out a payslip's pay. Its lines keep what they plan, as typed amounts.
@@ -95,7 +97,7 @@ public sealed class PayslipPackageHandlers(IBudgetContext context, TimeProvider 
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>What it did to the net pay, or no value when that stays as it was, or why it was refused.</returns>
     public Task<Result<Maybe<NetPayChangeDto>, BudgetError>> StopAsync(int year, Guid payslipId, CancellationToken cancellationToken) =>
-        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.StopPackage(new PayslipId(payslipId), CurrentMonth), cancellationToken);
+        PayslipNetPay.ChangeAsync(context, year, payslipId, budget => budget.StopPackage(new PayslipId(payslipId), CurrentMonth), CurrentMonth, cancellationToken);
 
     private DateOnly CurrentMonth => BudgetCalendar.CurrentMonth(time.GetUtcNow());
 

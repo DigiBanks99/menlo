@@ -75,6 +75,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return committed.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             try
@@ -133,7 +135,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return overridden.Error;
         }
 
-        await context.CarryHomeLoanAfterAsync(budget, lineId, currentMonth, cancellationToken);
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         if (save)
         {
@@ -175,7 +177,7 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
-        await context.CarryHomeLoanAfterAsync(budget, lineId, currentMonth, cancellationToken);
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         if (save)
         {
@@ -220,6 +222,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         {
             return added.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
 
         if (save)
         {
@@ -577,6 +581,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -621,6 +627,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return set.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -661,6 +669,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         {
             return removed.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
 
         if (save)
         {
@@ -704,6 +714,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         {
             return added.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 
@@ -769,6 +781,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         {
             return added.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         Line line = budget.Lines.Single(l => l.Id.Value == lineId);
         return new ConditionalChangeBatchResult(ToDto(added.Value, line.Id, PlannedFromNow(year, line, currentMonth)), true);
@@ -866,6 +880,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return removed.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
+
         if (save)
         {
             await context.SaveChangesAsync(cancellationToken);
@@ -909,6 +925,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         {
             return added.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 
@@ -968,6 +986,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
             return added.Error;
         }
 
+        await context.CarryHomeLoanAsync(budget, currentMonth, cancellationToken);
+
         Line line = budget.Lines.Single(l => l.Id.Value == item.LineId);
         return new SeasonalVariationBatchResult(PlannedFromNow(year, line, currentMonth, added.Value), true);
     }
@@ -1019,6 +1039,8 @@ public sealed class BudgetPlanHandlers(IBudgetContext context, IUserContext user
         {
             return removed.Error;
         }
+
+        await context.CarryHomeLoanAsync(budget, BudgetCalendar.CurrentMonth(time.GetUtcNow()), cancellationToken);
 
         if (save)
         {

@@ -1,6 +1,7 @@
 using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Ui.Shared;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
@@ -43,6 +44,7 @@ internal static class BudgetPaymentsEndpoints
         HttpContext context,
         [FromServices] BudgetPaymentsLoader loader,
         [FromServices] PaymentHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         CancellationToken cancellationToken)
     {
         BudgetPaymentFormModel? form = await loader.ReadFormAsync(year, lineId, month, context, cancellationToken);
@@ -58,7 +60,7 @@ internal static class BudgetPaymentsEndpoints
             Result<PaymentDto, Error> recorded = await handlers.RecordAsync(year, request, cancellationToken);
             if (recorded.IsSuccess)
             {
-                return new HxResponse().Toast("Payment recorded.").Raise(UiEvents.BudgetChanged).NoContent(context);
+                return new HxResponse().Toast(planner.AndRepayment("Payment recorded.")).Raise(UiEvents.BudgetChanged).NoContent(context);
             }
 
             if (recorded.Error is PossibleDuplicatePaymentError duplicate)
@@ -112,6 +114,7 @@ internal static class BudgetPaymentsEndpoints
         HttpContext context,
         [FromServices] BudgetPaymentsLoader loader,
         [FromServices] PaymentHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         CancellationToken cancellationToken)
     {
         BudgetPaymentFormModel? form = await loader.ReadFormAsync(year, lineId, month, context, cancellationToken);
@@ -130,7 +133,7 @@ internal static class BudgetPaymentsEndpoints
             {
                 string message = request.Date.Year == year ? "Payment changed." : $"Payment moved to {request.Date.Year}.";
 
-                return new HxResponse().Toast(message).Raise(UiEvents.BudgetChanged).NoContent(context);
+                return new HxResponse().Toast(planner.AndRepayment(message)).Raise(UiEvents.BudgetChanged).NoContent(context);
             }
 
             if (changed.Error is PossibleDuplicatePaymentError duplicate)
@@ -149,12 +152,13 @@ internal static class BudgetPaymentsEndpoints
         Guid paymentId,
         HttpContext context,
         [FromServices] PaymentHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         CancellationToken cancellationToken)
     {
         UnitResult<Error> removed = await handlers.RemoveAsync(year, paymentId, cancellationToken);
 
         return removed.IsSuccess
-            ? new HxResponse().Toast("Payment removed.").Raise(UiEvents.BudgetChanged).NoContent(context)
+            ? new HxResponse().Toast(planner.AndRepayment("Payment removed.")).Raise(UiEvents.BudgetChanged).NoContent(context)
             : new HxResponse().Toast(removed.Error.Message, MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
     }
 
@@ -200,6 +204,7 @@ internal static class BudgetPaymentsEndpoints
         HttpContext context,
         [FromServices] BudgetPaymentsLoader loader,
         [FromServices] PaymentHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         CancellationToken cancellationToken)
     {
         IFormCollection form = await context.Request.ReadFormAsync(cancellationToken);
@@ -214,7 +219,7 @@ internal static class BudgetPaymentsEndpoints
             Result<PaymentDto, Error> sorted = await handlers.SortSplitAsync(year, paymentId, splitId, lineId, cancellationToken);
             if (sorted.IsSuccess)
             {
-                return new HxResponse().Toast("Payment sorted.").Raise(UiEvents.BudgetChanged).NoContent(context);
+                return new HxResponse().Toast(planner.AndRepayment("Payment sorted.")).Raise(UiEvents.BudgetChanged).NoContent(context);
             }
 
             errors = errors.AddForm(sorted.Error.Message);
@@ -251,12 +256,13 @@ internal static class BudgetPaymentsEndpoints
         int month,
         HttpContext context,
         [FromServices] PaymentHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         CancellationToken cancellationToken)
     {
         Result<PaymentDto, Error> recorded = await handlers.RecordNothingThisMonthAsync(year, lineId, month, cancellationToken);
 
         return recorded.IsSuccess
-            ? new HxResponse().Toast("Nothing recorded for the month.").Raise(UiEvents.BudgetChanged).NoContent(context)
+            ? new HxResponse().Toast(planner.AndRepayment("Nothing recorded for the month.")).Raise(UiEvents.BudgetChanged).NoContent(context)
             : new HxResponse().Toast(recorded.Error.Message, MnlTone.Error).Raise(UiEvents.BudgetChanged).NoContent(context);
     }
 

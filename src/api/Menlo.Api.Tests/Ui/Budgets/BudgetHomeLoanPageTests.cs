@@ -321,13 +321,18 @@ public sealed class BudgetHomeLoanPageTests(PostgresApiFixture fixture) : TestFi
         await setup.SaveAsync(setup.Form());
         IHtmlDocument with = await (await reader.GetAsync(setup.Budget.Url, Cancellation)).DocumentAsync();
         HttpResponseMessage remove = await reader.HtmxAsync(HttpMethod.Post, $"{setup.Budget.Url}/remove");
+        HttpResponseMessage withdraw = await reader.HtmxAsync(HttpMethod.Post, $"{setup.Budget.Url}/withdrawals", new Dictionary<string, string>());
+        HttpResponseMessage takeBack = await reader.HtmxAsync(HttpMethod.Post, $"{setup.Budget.Url}/withdrawals/{Guid.NewGuid()}/remove");
 
         without.ByTestId("home-loan-empty").TextContent.ShouldContain($"The {setup.Year} budget has no home loan.");
         without.FindByTestId("home-loan-form").ShouldBeNull();
         save.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         with.QuerySelectorAll("[data-testid='home-loan-month']").Length.ShouldBe(12);
         with.FindByTestId("home-loan-remove").ShouldBeNull();
+        with.FindByTestId("home-loan-withdrawal-add").ShouldBeNull();
         remove.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        withdraw.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        takeBack.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Test]
@@ -411,6 +416,101 @@ public sealed class BudgetHomeLoanPageTests(PostgresApiFixture fixture) : TestFi
         page.FindByTestId("home-loan-months").ShouldBeNull();
     }
 
+    [Test]
+    public async Task AWithdrawalIsAddedListedAndRemovedAndTheMessagesSayTheNewRepayment()
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SaveAsync(setup.Form(extraPayments: true));
+        Guid extra = Line(await setup.Client.PlanAsync(setup.Year), "Extra payments").Id;
+        (await setup.Client.PostAsJsonAsync(
+            $"/api/budgets/{setup.Year}/payments",
+            new RecordPaymentRequest(PaymentKind.ExpensePayment, new DateOnly(setup.Year, 1, 12), 1_500m, setup.Budget.Member, null, [new PaymentSplitRequest(extra, null, 1_500m)]),
+            Cancellation)).EnsureSuccessStatusCode();
+
+        IElement empty = (await setup.PageAsync()).ByTestId("home-loan-movements");
+        IHtmlDocument panel = await (await setup.Client.HtmxAsync(HttpMethod.Get, empty.QuerySelector("[data-testid='home-loan-withdrawal-add']")!.GetAttribute("hx-get")!)).DocumentAsync();
+        IElement form = panel.ByTestId("home-loan-withdrawal-form");
+        HttpResponseMessage added = await setup.Client.HtmxAsync(
+            HttpMethod.Post, form.GetAttribute("hx-post")!, new Dictionary<string, string> { ["date"] = $"{setup.Year}-01-10", ["amount"] = "20 000" });
+        IHtmlDocument page = await setup.PageAsync();
+        IElement[] movements = [.. page.QuerySelectorAll("[data-testid='home-loan-movement']")];
+        IElement remove = movements[0].QuerySelector("[data-testid='home-loan-withdrawal-remove']")!;
+        HttpResponseMessage removed = await setup.Client.HtmxAsync(HttpMethod.Post, remove.GetAttribute("hx-post")!);
+        IHtmlDocument after = await setup.PageAsync();
+        await setup.Client.HtmxAsync(HttpMethod.Post, remove.GetAttribute("hx-post")!);
+        IHtmlDocument gone = await setup.PageAsync();
+
+        ItShouldLinkToTheLine();
+        ItShouldSayWhatToDoOnTheStatement();
+        added.Headers.Contains("HX-Location").ShouldBeTrue();
+        ItShouldListBothByDate();
+        page.ByTestId("home-loan-remove").GetAttribute("hx-confirm").ShouldNotBeNull().ShouldContain("Its withdrawals are deleted.");
+        page.Body!.TextContent.ShouldMatch(@"Withdrawal added\. Your home loan repayment is planned at R\s10\s172 from February\. That is R\s202 a month more\.");
+        removed.Headers.Contains("HX-Location").ShouldBeTrue();
+        after.QuerySelectorAll("[data-testid='home-loan-movement']").ShouldHaveSingleItem();
+        after.Body!.TextContent.ShouldContain("Withdrawal removed. Your home loan repayment is planned at");
+        gone.Body!.TextContent.ShouldContain("That withdrawal has gone.");
+
+        void ItShouldLinkToTheLine() =>
+            empty.QuerySelector("[data-testid='home-loan-extra-line']")!.GetAttribute("href").ShouldNotBeNull().ShouldEndWith($"#line-{extra}");
+
+        void ItShouldSayWhatToDoOnTheStatement()
+        {
+            form.ByTestId("home-loan-withdrawal-statement").TextContent.ShouldContain("On your statement, mark this row as Not a payment. It isn't income.");
+            form.ByTestId("home-loan-withdrawal-date").GetAttribute("value").ShouldBe($"{setup.Year}-01-15");
+        }
+
+        void ItShouldListBothByDate()
+        {
+            movements.Select(movement => movement.ByTestId("home-loan-movement-amount").TextContent).ShouldBe([MoneyFormat.Rand(20_000m), MoneyFormat.Rand(1_500m)]);
+            movements[0].TextContent.ShouldContain($"10 January {setup.Year}");
+            movements[1].TextContent.ShouldContain("Extra payment");
+            movements[1].QuerySelector("[data-testid='home-loan-withdrawal-remove']").ShouldBeNull();
+        }
+    }
+
+    [Test]
+    [Arguments("", "20 000", "Give the date it was drawn.")]
+    [Arguments("01-16", "20 000", "Give a date from 1 January")]
+    [Arguments("01-10", "0", "Enter an amount above R 0")]
+    [Arguments("01-10", "lots", "Enter an amount above R 0")]
+    public async Task AWithdrawalTypedWrongComesBackWithItsMessage(string day, string amount, string message)
+    {
+        await using Setup setup = await SetupAsync();
+        await setup.SaveAsync(setup.Form());
+
+        HttpResponseMessage response = await setup.Client.HtmxAsync(
+            HttpMethod.Post,
+            $"{setup.Budget.Url}/withdrawals",
+            new Dictionary<string, string> { ["date"] = day.Length == 0 ? "" : $"{setup.Year}-{day}", ["amount"] = amount });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        IElement form = (await response.DocumentAsync()).ByTestId("home-loan-withdrawal-form");
+        form.TextContent.ShouldContain(message);
+        form.ByTestId("home-loan-withdrawal-amount").GetAttribute("value").ShouldBe(amount);
+        IHtmlDocument page = await setup.PageAsync();
+        page.FindByTestId("home-loan-movements-empty").ShouldNotBeNull();
+        page.FindByTestId("home-loan-extra-line").ShouldBeNull();
+    }
+
+    [Test]
+    public async Task ALoanThatHasNotStartedTakesNoWithdrawal()
+    {
+        await using Setup setup = await SetupAsync();
+        Dictionary<string, string> typed = setup.Form();
+        typed["owedAtEndOf"] = $"{setup.Year}-01";
+        HttpResponseMessage without = await setup.Client.HtmxAsync(
+            HttpMethod.Post, $"{setup.Budget.Url}/withdrawals", new Dictionary<string, string> { ["date"] = $"{setup.Year}-01-10", ["amount"] = "100" });
+        await setup.SaveAsync(typed);
+
+        IHtmlDocument page = await setup.PageAsync();
+        HttpResponseMessage panel = await setup.Client.HtmxAsync(HttpMethod.Get, $"{setup.Budget.Url}/withdrawals/new");
+
+        without.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        page.FindByTestId("home-loan-withdrawal-add").ShouldBeNull();
+        panel.Triggers().ShouldContain("Reload the page to see why.");
+    }
+
     private static PlanLineDto Line(PlanDto plan, string name) =>
         plan.Categories.SelectMany(category => category.Lines).Single(line => line.Name == name);
 
@@ -432,7 +532,8 @@ public sealed class BudgetHomeLoanPageTests(PostgresApiFixture fixture) : TestFi
 
         public int Year => budget.Year;
 
-        public Dictionary<string, string> Form() => HomeLoanInTests.Form(budget);
+        public Dictionary<string, string> Form(bool extraPayments = false) =>
+            new(HomeLoanInTests.Form(budget)) { ["extraPayments"] = extraPayments ? "new" : "" };
 
         public async Task<IHtmlDocument> PageAsync() => await (await client.GetAsync(budget.Url, Cancellation)).DocumentAsync();
 

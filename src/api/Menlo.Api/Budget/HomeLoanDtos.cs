@@ -26,6 +26,12 @@ public sealed record HomeLoanPageDto(int Year, HomeLoanDto? Loan, HomeLoanSetupD
 /// <param name="LastMonth">The month that clears the loan, as its first day.</param>
 /// <param name="Lines">The lines it uses, in the order of their kinds.</param>
 /// <param name="Months">The loan's months in this year, the first one first.</param>
+/// <param name="ExtraPayments">The extra payments recorded in this year since the loan's first day, the first one
+/// first.</param>
+/// <param name="ExtraPaymentsCategories">The categories that hold the extra payments line, the top-level one first. Empty
+/// when the loan has no such line.</param>
+/// <param name="Withdrawals">The withdrawals, the first one first.</param>
+/// <param name="WithdrawalDays">The days a withdrawal can have, or <see langword="null"/> when the loan starts later.</param>
 public sealed record HomeLoanDto(
     decimal Owed,
     DateOnly OwedAtEndOf,
@@ -37,7 +43,33 @@ public sealed record HomeLoanDto(
     int MonthsLeft,
     DateOnly LastMonth,
     IReadOnlyList<HomeLoanLineDto> Lines,
-    IReadOnlyList<HomeLoanMonthDto> Months);
+    IReadOnlyList<HomeLoanMonthDto> Months,
+    IReadOnlyList<HomeLoanExtraPaymentDto> ExtraPayments,
+    IReadOnlyList<Guid> ExtraPaymentsCategories,
+    IReadOnlyList<HomeLoanWithdrawalDto> Withdrawals,
+    HomeLoanDaysDto? WithdrawalDays);
+
+/// <summary>
+/// An extra payment that is recorded on the home loan's line for them.
+/// </summary>
+/// <param name="Date">The day it was paid.</param>
+/// <param name="Amount">The amount, below zero when it was paid back.</param>
+public sealed record HomeLoanExtraPaymentDto(DateOnly Date, decimal Amount);
+
+/// <summary>
+/// Money that was drawn from the home loan.
+/// </summary>
+/// <param name="Id">The withdrawal's ID.</param>
+/// <param name="Date">The day it was drawn.</param>
+/// <param name="Amount">The amount.</param>
+public sealed record HomeLoanWithdrawalDto(Guid Id, DateOnly Date, decimal Amount);
+
+/// <summary>
+/// A stretch of days.
+/// </summary>
+/// <param name="First">The first day.</param>
+/// <param name="Last">The last day.</param>
+public sealed record HomeLoanDaysDto(DateOnly First, DateOnly Last);
 
 /// <summary>
 /// A line the home loan uses.

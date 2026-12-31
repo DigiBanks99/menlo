@@ -203,6 +203,21 @@ public sealed class HomeLoanIntegrationTests(PersistenceFixture fixture)
         Planned(stored, stored.HomeLoan!.InterestLineId).ShouldAllBe(month => month.Amount == 0m);
     }
 
+    [Test]
+    public async Task AWithdrawalIsSavedWithTheLoanAndRemoved()
+    {
+        (int year, HomeLoan _) = await SavedLoanAsync(await SaveUserAsync());
+        DateOnly today = new(year, 2, 20);
+
+        await ChangeAsync(year, b => b.AddHomeLoanWithdrawal(new DateOnly(year, 2, 10), Rand(20_000.55m), today).IsSuccess.ShouldBeTrue());
+        HomeLoanWithdrawal stored = (await LoadAsync(year)).ShouldNotBeNull().HomeLoan!.Withdrawals.ShouldHaveSingleItem();
+        await ChangeAsync(year, b => b.RemoveHomeLoanWithdrawal(stored.Id, new DateOnly(year, 2, 1)).IsSuccess.ShouldBeTrue());
+
+        stored.Date.ShouldBe(new DateOnly(year, 2, 10));
+        stored.Amount.ShouldBe(Rand(20_000.55m));
+        (await LoadAsync(year))!.HomeLoan!.Withdrawals.ShouldBeEmpty();
+    }
+
     private async Task<(int Year, HomeLoan Loan)> SavedLoanAsync(User payer)
     {
         BudgetAggregate budget = BudgetAggregate.Create(fixture.TakeYears()).Value;

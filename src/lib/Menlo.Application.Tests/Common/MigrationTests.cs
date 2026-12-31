@@ -643,6 +643,25 @@ public sealed class MigrationTests(MigrationFixture fixture)
     }
 
     [Test]
+    public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheWithdrawalsHangOffTheirHomeLoanAndRefuseAnAmountOfZero()
+    {
+        CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
+        using IServiceScope scope = fixture.Services.CreateScope();
+        MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
+
+        List<string> columns = await ColumnsAsync(ctx, "home_loan_withdrawals", ct);
+        List<string> foreignKeys = await ForeignKeysAsync(ctx, "home_loan_withdrawals", ct);
+        List<string> checks = await ctx.Database
+            .SqlQuery<string>($@"SELECT conname AS ""Value"" FROM pg_constraint
+                WHERE contype = 'c' AND conrelid = 'budget.home_loan_withdrawals'::regclass ORDER BY conname")
+            .ToListAsync(ct);
+
+        columns.ShouldBe(["amount", "date", "home_loan_id", "id"]);
+        foreignKeys.ShouldBe(["fk_home_loan_withdrawals_home_loans_home_loan_id"]);
+        checks.ShouldBe(["ck_home_loan_withdrawals_amount"]);
+    }
+
+    [Test]
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineSeasonalVariations_ThenTheSeasonalVariationsAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;

@@ -4,6 +4,7 @@ using Menlo.Api.Features;
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Budgets;
 using Menlo.Api.Ui.Shared;
+using Menlo.Application.Budget;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Common.Abstractions;
@@ -110,6 +111,7 @@ internal static class ReceiptsEndpoints
         HttpContext context,
         [FromServices] ReceiptCheckLoader loader,
         [FromServices] ReceiptHandlers handlers,
+        [FromServices] HomeLoanPlanner planner,
         [FromServices] BudgetPaymentsLoader payments,
         CancellationToken cancellationToken)
     {
@@ -131,7 +133,7 @@ internal static class ReceiptsEndpoints
             Result<PaymentDto, Error> saved = await handlers.SaveAsPaymentAsync(year, id, request, page.Value.Items.Request, cancellationToken);
             if (saved.IsSuccess)
             {
-                Flash.Set(context, "Payment recorded.");
+                Flash.Set(context, planner.AndRepayment("Payment recorded."));
 
                 return Navigate.To(context, await loader.AfterUrlAsync(year, page.Value.BudgetView, cancellationToken));
             }
