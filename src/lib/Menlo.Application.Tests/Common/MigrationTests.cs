@@ -1,13 +1,9 @@
 using Menlo.Application.Common;
 using Menlo.Application.Tests.Fixtures;
-using Menlo.Lib.Common.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Testcontainers.PostgreSql;
 
 namespace Menlo.Application.Tests.Common;
 
@@ -15,63 +11,19 @@ namespace Menlo.Application.Tests.Common;
 /// Tests the full migration lifecycle including rollback, exercising InitialCreate.Down().
 /// Uses its own container to avoid interfering with the shared Persistence fixture.
 /// </summary>
-public sealed class MigrationTests : IAsyncDisposable
+[ClassDataSource<MigrationFixture>(Shared = SharedType.PerClass)]
+public sealed class MigrationTests(MigrationFixture fixture)
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
-        .Build();
-
-    private IHost _host = null!;
-
-    [Before(Test)]
-    public async Task InitializeAsync()
-    {
-        await _container.StartAsync();
-
-        HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
-        {
-            EnvironmentName = Environments.Production
-        });
-
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["ConnectionStrings:menlo"] = $"{_container.GetConnectionString()};SSL Mode=Disable"
-        });
-
-        builder.AddMenloApplication();
-        builder.Services.AddScoped<IAuditStampFactory, TestAuditStampFactory>();
-        builder.Services.AddScoped<ISoftDeleteStampFactory, TestSoftDeleteStampFactory>();
-
-        _host = builder.Build();
-
-        using IServiceScope scope = _host.Services.CreateScope();
-        await scope.ServiceProvider
-            .GetRequiredService<MenloDbContext>()
-            .Database.MigrateAsync(TestContext.Current!.Execution.CancellationToken);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        // _host is null when setup failed before building it; don't hide that failure behind a NullReferenceException.
-        if (_host is IAsyncDisposable asyncDisposable)
-        {
-            await asyncDisposable.DisposeAsync();
-        }
-        else
-        {
-            _host?.Dispose();
-        }
-        await _container.DisposeAsync();
-    }
+    private const string EmptyDatabase = "0";
 
     [Test]
     public async Task GivenMigratedDatabase_WhenRolledBackToBaseline_ThenMigrationsTableIsEmpty()
     {
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
         // Act - rollback all migrations (exercises InitialCreate.Down())
-        await migrator.MigrateAsync("0", TestContext.Current!.Execution.CancellationToken);
+        await fixture.RollBackToAsync(ctx, EmptyDatabase);
 
         // Assert - no applied migrations remain
         IEnumerable<string> applied = await ctx.Database.GetAppliedMigrationsAsync(TestContext.Current!.Execution.CancellationToken);
@@ -82,11 +34,11 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenHouseholdScopedData_WhenUpgradingToRemoveHouseholds_ThenOnlyUsersSurvive()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
         IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(PreviousMigration, ct);
+        await fixture.RollBackToAsync(ctx, PreviousMigration);
         Guid userId = await SeedHouseholdScopedDataAsync(ctx, ct);
 
         await migrator.MigrateAsync(RemoveHouseholdsMigration, ct);
@@ -100,7 +52,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenNoShippedBudgetTablesAreLeft()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         await ItShouldHaveNoShippedBudgetTablesOrSchema(ctx, ct);
@@ -110,7 +62,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheBudgetsTableKeepsOneBudgetPerYear()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ctx.Database
@@ -136,7 +88,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheCategoriesTableHangsOffItsBudget()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ctx.Database
@@ -163,11 +115,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgetCategories_ThenOnlyTheBudgetsTableIsLeft()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddBudgetsMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddBudgetsMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget'")
             .ToListAsync(ct);
@@ -181,7 +132,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheRentalUnitsTableHoldsANameUpTo100Characters()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ctx.Database
@@ -206,7 +157,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenRentalUnitAndPayslipNamesAreUniqueIgnoringCase()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> indexes = await ctx.Database
@@ -231,7 +182,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheLinesHangOffTheirBudgetCategoryAndPayers()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> lineColumns = await ColumnsAsync(ctx, "lines", ct);
@@ -282,7 +233,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheDatedChangesAndPlannedAmountsHangOffTheirLine()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> changeColumns = await ColumnsAsync(ctx, "line_changes", ct);
@@ -310,11 +261,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgetPlan_ThenThePlanTablesAndSetUpColumnAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddBudgetLinesMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddBudgetLinesMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget' ORDER BY table_name")
             .ToListAsync(ct);
@@ -333,7 +283,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenThePaymentsHangOffTheirBudgetAndMemberAndTheSplitsOffTheirPayment()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> paymentColumns = await ColumnsAsync(ctx, "payments", ct);
@@ -368,7 +318,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenThePayslipsHangOffTheirBudgetAndOwner()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "payslips", ct);
@@ -391,7 +341,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheOverridesHangOffTheirLine()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "line_overrides", ct);
@@ -409,11 +359,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineOverrides_ThenTheOverridesAndCalculatedAmountsAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddPayslipsMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddPayslipsMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -432,7 +381,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheYearlyChangesHangOffTheirLine()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "line_yearly_changes", ct);
@@ -450,11 +399,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineYearlyChanges_ThenTheYearlyChangesAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddLineCopiedFromMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddLineCopiedFromMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -472,7 +420,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheTriggersHangOffTheirBudget()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "triggers", ct);
@@ -491,7 +439,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheConditionalChangesHangOffTheirLineAndTrigger()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "line_conditional_changes", ct);
@@ -510,7 +458,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheTriggeredEffectsAndKeptMonthsHangOffTheirLine()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> payers = await ColumnsAsync(ctx, "line_triggered_payer_changes", ct);
@@ -546,7 +494,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheFoldedTriggersAndProposalChangesHangOffTheirBudget()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> triggers = await ColumnsAsync(ctx, "folded_triggers", ct);
@@ -586,7 +534,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheFoldedEffectsAndBasesHangOffTheirLine()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> effects = await ColumnsAsync(ctx, "line_folded_effects", ct);
@@ -637,11 +585,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddFoldedTriggers_ThenTheFoldedTablesAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddLineTaxRateMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddLineTaxRateMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -655,11 +602,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineConditionalChanges_ThenTheConditionalChangesAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddTriggersMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddTriggersMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -673,7 +619,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheSeasonalVariationsHangOffTheirLineAndRefuseABadRate()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "line_seasonal_variations", ct);
@@ -700,11 +646,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineSeasonalVariations_ThenTheSeasonalVariationsAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddLineConditionalChangesMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddLineConditionalChangesMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -718,7 +663,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenTheRentalSharesHangOffTheirLineAndUnitAndRefuseABadPercent()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "line_rental_shares", ct);
@@ -744,7 +689,7 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAnEmptyDatabase_WhenMigrated_ThenThePayerChangesHangOffTheirLineAndMemberAndRefuseABadPercent()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
 
         List<string> columns = await ColumnsAsync(ctx, "line_payer_changes", ct);
@@ -763,11 +708,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddTriggers_ThenTheTriggersAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddLineYearlyChangesMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddLineYearlyChangesMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -781,11 +725,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineCopiedFrom_ThenOnlyTheLineItCameFromIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddLineOverridesMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddLineOverridesMigration);
         List<string> lineColumns = await ColumnsAsync(ctx, "lines", ct);
         List<string> lineForeignKeys = await ForeignKeysAsync(ctx, "lines", ct);
 
@@ -804,11 +747,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddPayslips_ThenThePayslipsTableAndLineColumnsAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddPaymentsMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddPaymentsMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -831,11 +773,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddRentalUnits_ThenOnlyTheRentalUnitsTableIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddBudgetCategoriesMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddBudgetCategoriesMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables
                 WHERE table_schema = 'budget' ORDER BY table_name")
@@ -850,11 +791,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddLineRentalUnit_ThenTheLinesKeepNoRentalUnitColumn()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddBudgetLinesMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddBudgetLinesMigration);
         List<string> columns = await ColumnsAsync(ctx, "lines", ct);
         List<string> foreignKeys = await ForeignKeysAsync(ctx, "lines", ct);
 
@@ -871,11 +811,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgetLines_ThenTheLinePayersLinesAndTagsTablesAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddRentalUnitsMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddRentalUnitsMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget' ORDER BY table_name")
             .ToListAsync(ct);
@@ -889,11 +828,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddPayments_ThenThePaymentTablesAndTheTakesPaymentsColumnAreGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddBudgetPlanMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddBudgetPlanMigration);
         List<string> tables = await ctx.Database
             .SqlQuery<string>($@"SELECT table_name AS ""Value"" FROM information_schema.tables WHERE table_schema = 'budget' ORDER BY table_name")
             .ToListAsync(ct);
@@ -916,11 +854,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenLinesBeforeAddPayments_WhenUpgrading_ThenEveryLineTakesPayments()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(AddBudgetPlanMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddBudgetPlanMigration);
         Guid budgetId = Guid.NewGuid();
         Guid categoryId = Guid.NewGuid();
         await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
@@ -941,9 +878,8 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenATaxRate_WhenUpgradingToPercentages_ThenItFollowsItsOwnPayslipsGrossAtTheSameRateAndKeepsItsPlan()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
         Guid userId = Guid.NewGuid();
         Guid budgetId = Guid.NewGuid();
         Guid categoryId = Guid.NewGuid();
@@ -951,7 +887,7 @@ public sealed class MigrationTests : IAsyncDisposable
         Guid payslipId = Guid.NewGuid();
         Guid taxId = Guid.NewGuid();
 
-        await migrator.MigrateAsync(AddFoldedTriggersMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddFoldedTriggersMigration);
         await ctx.Database.ExecuteSqlAsync($"INSERT INTO shared.users (id, display_name, email, external_id) VALUES ({userId}, 'Member', 'm@example.test', 'ext-1')", ct);
         await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2031)", ct);
         await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.categories (id, budget_id, name) VALUES ({categoryId}, {budgetId}, 'Pay')", ct);
@@ -987,13 +923,12 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenARememberedSuggestion_WhenUpgradingToDismissedSuggestions_ThenTheRowIsKeptUnderTheNewName()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
         Guid budgetId = Guid.NewGuid();
         Guid lineId = Guid.NewGuid();
 
-        await migrator.MigrateAsync(AddSuggestionNetsMigration, ct);
+        await fixture.RollBackToAsync(ctx, AddSuggestionNetsMigration);
         await ctx.Database.ExecuteSqlAsync($"INSERT INTO budget.budgets (id, year) VALUES ({budgetId}, 2032)", ct);
         await ctx.Database.ExecuteSqlAsync($@"INSERT INTO budget.dropped_suggestions (budget_id, line_id, trigger, band)
             VALUES ({budgetId}, {lineId}, 'VariableOverTrend', 'Worse')", ct);
@@ -1016,11 +951,10 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenAMigratedDatabase_WhenRolledBackBeforeAddBudgets_ThenTheBudgetSchemaIsGone()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
-        IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(RemoveShippedBudgetMigration, ct);
+        await fixture.RollBackToAsync(ctx, RemoveShippedBudgetMigration);
         long schemas = await ctx.Database
             .SqlQuery<long>($@"SELECT count(*) AS ""Value"" FROM information_schema.schemata WHERE schema_name = 'budget'")
             .SingleAsync(ct);
@@ -1034,11 +968,11 @@ public sealed class MigrationTests : IAsyncDisposable
     public async Task GivenBudgetRows_WhenUpgradingToRemoveTheShippedBudget_ThenTheBudgetTablesAreDroppedAndUsersSurvive()
     {
         CancellationToken ct = TestContext.Current!.Execution.CancellationToken;
-        using IServiceScope scope = _host.Services.CreateScope();
+        using IServiceScope scope = fixture.Services.CreateScope();
         MenloDbContext ctx = scope.ServiceProvider.GetRequiredService<MenloDbContext>();
         IMigrator migrator = ctx.Database.GetService<IMigrator>()!;
 
-        await migrator.MigrateAsync(RemoveHouseholdsMigration, ct);
+        await fixture.RollBackToAsync(ctx, RemoveHouseholdsMigration);
         Guid userId = await SeedShippedBudgetAsync(ctx, ct);
 
         await migrator.MigrateAsync(RemoveShippedBudgetMigration, ct);
@@ -1082,6 +1016,30 @@ public sealed class MigrationTests : IAsyncDisposable
     private const string AddLineTaxRateMigration = "20261210093803_AddLineTaxRate";
     private const string AddFoldedTriggersMigration = "20261211215953_AddFoldedTriggers";
     private const string AddLineCopiedFromMigration = "20261130191719_AddLineCopiedFrom";
+
+    /// <summary>Where the tests roll back to. <see cref="MigrationFixture"/> keeps a database at each.</summary>
+    internal static readonly string[] RollbackTargets =
+    [
+        AddFoldedTriggersMigration,
+        AddLineTaxRateMigration,
+        AddSuggestionNetsMigration,
+        AddLineConditionalChangesMigration,
+        AddTriggersMigration,
+        AddLineYearlyChangesMigration,
+        AddLineCopiedFromMigration,
+        AddLineOverridesMigration,
+        AddPayslipsMigration,
+        AddPaymentsMigration,
+        AddBudgetPlanMigration,
+        AddBudgetLinesMigration,
+        AddRentalUnitsMigration,
+        AddBudgetCategoriesMigration,
+        AddBudgetsMigration,
+        RemoveShippedBudgetMigration,
+        RemoveHouseholdsMigration,
+        PreviousMigration,
+        EmptyDatabase
+    ];
 
     // A user and a budget with a category and an item, in the schema the shipped budget left behind
     private static async Task<Guid> SeedShippedBudgetAsync(MenloDbContext ctx, CancellationToken ct)

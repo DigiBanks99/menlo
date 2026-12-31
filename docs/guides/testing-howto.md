@@ -277,7 +277,8 @@ Fixtures that start a container are shared with `[ClassDataSource<T>(Shared = Sh
 | `UserPersistenceFixture` | Api | Migrated database, `Services` and `Clock`, with no web host |
 | `PersistenceFixture` | Application | Migrated database, `Services` and `Clock`. It holds one budget per year, so a test takes its years from `TakeYears()` |
 | `InterceptorPersistenceFixture` | Application | Unmigrated database, a host with interceptors, the connection string and `Clock` |
+| `MigrationFixture` | Application | A database with every migration applied, for `MigrationTests` to read, and `RollBackToAsync`, which gives a test its own copy rolled back to an earlier migration |
 
-TUnit runs tests in parallel, including tests in the same class. Each fixture's classes also carry `[NotInParallel("<fixture group>")]`, so tests that share a fixture run one at a time, as they did under xUnit. Keep that attribute when you add a class to a fixture group. In tests without a shared fixture, give each test its own state.
+TUnit runs tests in parallel, including tests in the same class. Each fixture's classes also carry `[NotInParallel("<fixture group>")]`, so tests that share a fixture run one at a time, as they did under xUnit. Keep that attribute when you add a class to a fixture group. `MigrationTests` goes without it, because its tests only read or change a copy of their own. In tests without a shared fixture, give each test its own state.
 
 User tests isolate by data: use a fresh `Guid` in every user ID and email, as `UserApiFixture.CreateFactory` does. `TestWebApplicationFactory` stands in a stub for user provisioning unless you set `UseRealUserProvisioning`, so tests with no database still reach `/api` endpoints.
