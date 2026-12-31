@@ -109,7 +109,7 @@ public sealed record StoryText(
                 finding,
                 members,
                 $"{name} {(isOver ? "kept" : isPlural ? "keep" : "keeps")} going up",
-                $"{They(finding)} went from {Rand(finding, FactName.From)} a month in {Wording.Month(finding.FromMonth, year)} to {Rand(finding, FactName.To)} in {Wording.Month(finding.ToMonth, year)}."),
+                $"{They(finding)} went from {Rand(finding, FactName.From)} a month in {Wording.Month(finding.FromMonth, year)} to {Rand(finding, FactName.To)} in {Wording.Month(finding.ToMonth, finding.FromMonth?.Year == year ? year : 0)}."),
             InsightKind.Jump => Rise(
                 finding,
                 members,

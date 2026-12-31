@@ -1,4 +1,5 @@
 using Menlo.Lib.Budget;
+using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Budget.ValueObjects;
 using System.Globalization;
 
@@ -137,6 +138,11 @@ public sealed class YearFacts
             case InsightKind.GoingWell:
                 decimal more = finding[FactName.Recorded].GetValueOrDefault() - finding[FactName.Planned].GetValueOrDefault();
                 Move(Wording.Rand(Math.Abs(more)), more);
+                if (finding.Line?.Direction == LineDirection.Income)
+                {
+                    facts.Add($"{name} is income, so it pays for the planned costs.");
+                }
+
                 break;
         }
 

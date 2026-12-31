@@ -44,7 +44,7 @@ public sealed class StoriesToFileTests(PersistenceFixture fixture)
         StoryLine groceries = lines.Where(line => line.Story == "Food").ShouldHaveSingleItem();
         groceries.Year.ShouldBe(Year);
         groceries.Round.ShouldBe(1);
-        groceries.Facts.ShouldContain("Groceries is in the category Food.");
+        groceries.Facts.ShouldContain("Groceries and Take-aways are 2 things in the category Food.");
         groceries.Tries.Count.ShouldBe(2);
         groceries.Tries[0].Text.ShouldNotBeNull().Sentence.ShouldBe("It cost R 123 456 789.");
         groceries.Tries[0].Refusal.ShouldNotBeNull().Reason.ShouldBe(StoryRefusalReason.Figure);
