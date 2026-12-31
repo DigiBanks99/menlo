@@ -7,13 +7,14 @@ using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Purchases.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace Menlo.Api.Tests.E2E;
 
 /// <summary>
 /// The items of a receipt in a real browser, on a phone: saving the receipt, opening its items from the payment, closing back
-/// to it, and sorting the items into products from Home.
+/// to it, sorting the items into products from Home, and finding and correcting a product.
 /// </summary>
 [ClassDataSource<PostgresApiFixture, BrowserFixture>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 [NotInParallel("Receipts")]
@@ -327,6 +328,106 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
             IPurchaseContext context = scope.ServiceProvider.GetRequiredService<IPurchaseContext>();
             context.Products.AddRange(names.Select(name => Product.Create(name, null).Value));
             await context.SaveChangesAsync();
+        }
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task AMemberFindsAProductByATextJoinsItWithAnotherAndMovesAnItem(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Reading(year, 80m, ("SRVT LRG 50S", 34.99m, groceries), ("PPR NPKN 100S", 25.01m, groceries), ("FOIL HVY DTY", 20m, groceries)),
+            TestPhotos.Jpeg(400, 600));
+        ILocator found = page.GetByTestId("purchases-found-title");
+
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await page.GetByTestId("budget-payment-save").ClickAsync();
+        await Expect(page.GetByText("Payment recorded.")).ToBeVisibleAsync();
+        await page.GotoAsync("/purchases");
+        await Expect(page.GetByTestId("purchases-month")).ToHaveTextAsync("This month you sorted 0 of 3 items");
+        await SortAsync("Serviettes");
+        await Expect(page.GetByTestId("purchases-month")).ToHaveTextAsync("This month you sorted 1 of 3 items");
+        await Expect(page.GetByTestId("purchases-group").First).ToContainTextAsync("No group yet");
+        await SortAsync("Paper napkins");
+        await SortAsync("Foil");
+        await Expect(page.GetByTestId("purchases-title")).ToHaveTextAsync("Everything is sorted");
+        await ItShouldNotScrollSideways();
+
+        await page.GetByTestId("purchases-q").PressSequentiallyAsync("srvt");
+        await Expect(page.GetByTestId("purchases-found-text")).ToHaveTextAsync("SRVT LRG");
+        await Expect(page.GetByTestId("purchases-q")).ToBeFocusedAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("/purchases\\?q=srvt$"));
+        await ItShouldNotScrollSideways();
+        await page.GetByTestId("purchases-found-product").ClickAsync();
+        await Expect(page.GetByTestId("product-name")).ToHaveTextAsync("Serviettes");
+        await ItShouldNotScrollSideways();
+
+        await page.GetByTestId("product-rename").ClickAsync();
+        await Expect(page.GetByTestId("correction-name").And(page.GetByRole(AriaRole.Textbox))).ToBeFocusedAsync();
+        await page.GetByRole(AriaRole.Textbox, new() { Name = "Name" }).FillAsync("Napkins");
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByTestId("product-name")).ToHaveTextAsync("Napkins");
+        await Expect(page.GetByTestId("correction-panel")).ToHaveCountAsync(0);
+        await Expect(page.GetByTestId("product-rename")).ToBeFocusedAsync();
+        await Expect(page).ToHaveTitleAsync("Napkins \u00b7 Menlo");
+
+        await page.GetByTestId("product-join").ClickAsync();
+        await page.GetByTestId("correction-search").FillAsync("paper");
+        await Expect(page.GetByTestId("purchases-product")).ToHaveCountAsync(1);
+        await page.GetByTestId("purchases-product").ClickAsync();
+        await Expect(page.GetByTestId("correction-afterwards")).ToHaveTextAsync("1 item and 1 text go to Paper napkins. Napkins disappears.");
+        await Expect(page.GetByTestId("correction-question")).ToBeFocusedAsync();
+        await ItShouldNotScrollSideways();
+        await page.GetByTestId("correction-join").ClickAsync();
+        await Expect(page.GetByTestId("product-name")).ToHaveTextAsync("Paper napkins");
+        await Expect(page.GetByText("Napkins is now part of Paper napkins.")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("product-item-text")).ToHaveTextAsync(["SRVT LRG 50S", "PPR NPKN 100S"]);
+        await page.GetByTestId("product-spellings").ClickAsync();
+        await Expect(page.GetByTestId("product-spelling-text").First).ToBeVisibleAsync();
+        await ItShouldNotScrollSideways();
+
+        await page.GetByTestId("product-item-move").First.ClickAsync();
+        await page.GetByTestId("purchases-product").Filter(new() { HasText = "Foil" }).ClickAsync();
+        await Expect(page.GetByTestId("product-item-text")).ToHaveTextAsync(["PPR NPKN 100S"]);
+        await Expect(page.GetByTestId("product-items-title")).ToBeFocusedAsync();
+
+        await page.GetByTestId("product-back").ClickAsync();
+        await Expect(found).ToHaveTextAsync("Search for \u201csrvt\u201d");
+        await page.GetByTestId("purchases-q").FillAsync("");
+        await Expect(found).ToHaveTextAsync("Browse by group");
+        await page.GetByTestId("purchases-group").First.ClickAsync();
+        await Expect(found).ToHaveTextAsync("No group yet");
+        await Expect(found).ToBeFocusedAsync();
+        await Expect(page.GetByTestId("purchases-found-name")).ToHaveTextAsync(["Foil", "Paper napkins"]);
+        await page.GetByTestId("purchases-all-groups").ClickAsync();
+        await page.GetByTestId("purchases-manage-groups").ClickAsync();
+        await Expect(page.GetByTestId("product-groups-title")).ToBeVisibleAsync();
+        await ItShouldNotScrollSideways();
+
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        async Task SortAsync(string name)
+        {
+            await page.GetByTestId("purchases-new").ClickAsync();
+            await page.GetByTestId("purchases-new-name").FillAsync(name);
+            await page.Keyboard.PressAsync("Enter");
+            await Expect(page.GetByTestId("mnl-toast").Filter(new() { HasText = $"{name}, 1 item" })).ToBeVisibleAsync();
+            await app.HtmxIdleAsync();
         }
 
         async Task ItShouldNotScrollSideways() =>

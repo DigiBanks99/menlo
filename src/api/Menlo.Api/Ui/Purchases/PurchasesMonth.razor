@@ -1,0 +1,15 @@
+@* How many of this month's items a member had to sort. The element stays without a text, so that one can be put in it. *@
+<div id="@PurchasesRegion.MonthId" hx-swap-oob="@(Swap ? "true" : null)">
+    @if (Text is { } text)
+    {
+        <MnlText Tone="MnlTextTone.Subtle" data-testid="purchases-month">@text</MnlText>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public bool Swap { get; set; }
+}

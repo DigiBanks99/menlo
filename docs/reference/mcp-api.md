@@ -45,7 +45,7 @@ Anonymous. RFC 9728 metadata:
 
 ## Tools
 
-Menlo offers 55 tools. The ones that change a budget share one convention, described first; the proposal tools, the reads, the home loan tools and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetProposalTools`, `BudgetTools`, `HomeLoanTools`, `MenloTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
+Menlo offers 56 tools. The ones that change a budget share one convention, described first; the proposal tools, the reads, the home loan tools, the tool for product groups and the two tools that make and delete a whole budget follow. The names, descriptions and parameter help are in `src/api/Menlo.Api/Mcp` (`BudgetListTools`, `BudgetProposalTools`, `BudgetTools`, `HomeLoanTools`, `MenloTools`, `PurchaseTools`). Every tool calls the same handlers as the JSON endpoints, as the signed-in member.
 
 Call the `list_*` tools and `get_budget` first to get IDs. `direction` is `income` or `expense`, and `lineType` is `fixed`, `variable`, `provision` or `event`. A `fixed` line has the same amount every month, a `variable` line is spending that moves from month to month, a `provision` line is a yearly amount set aside, and an `event` line has amounts in only the months chosen for it. A line's direction, payers and beneficiary are not changed after it is added; `change_payers` changes who pays from a month.
 
@@ -213,6 +213,16 @@ A budget has at most one [home loan](../explanations/budget-domain.md#the-home-l
 - `rentalUnitId` and `rentalPercent` go together.
 - `version` is checked as the list tools check it. A refusal is a failed call with the domain's code and reason, and an input that can't be read is a failed call that names the field. Nothing is saved then.
 - The interest rate is the one in Settings, which no tool changes. Without one the loan is refused with `Budget.HomeLoanRateMissing`.
+
+### Product groups
+
+The [groups of products](purchases.md#sorting-items-into-products) belong to the household and to no budget, so the tool takes no `year` and no `version`.
+
+| Tool | Input | Result |
+| --- | --- | --- |
+| `add_product_groups` | `{ names }`, 1 to 50 names of up to 100 characters | `{ names: [{ name, added }], groups }`. `names` has an answer for each name, in the order sent: `added` is `false` for a group that existed already, whatever the case of its letters, and `name` is what the group is called. `groups` has the names of all the groups. |
+
+A repeated call adds nothing. A name that can't be used refuses the whole call. The tool needs a member who can edit the budget (`CanEditBudget`), and refuses others with `Auth.CannotEdit`. A member renames and joins groups in the app.
 
 ### Making and deleting a budget
 

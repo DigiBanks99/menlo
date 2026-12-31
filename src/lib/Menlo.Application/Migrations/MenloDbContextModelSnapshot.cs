@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231045105_AddPayslipPackages";
+    public override string LastMigrationId => "20261231050556_AddProductSearchIndexes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1648,6 +1648,9 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("pk_purchases");
+
+                b.HasIndex("Date")
+                    .HasDatabaseName("ix_purchases_date");
 
                 b.HasIndex("PaymentId")
                     .IsUnique()

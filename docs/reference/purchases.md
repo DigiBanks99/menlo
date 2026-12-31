@@ -48,7 +48,7 @@ What a shop prints is short and differs by shop, so an item is linked to a produ
 
 | Entity         | Holds                                                                                                            |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `ProductGroup` | A name. There are 22 to begin with, such as Vegetables, Cleaning and Pets, and a member can add more while sorting. |
+| `ProductGroup` | A name. There are 22 to begin with, such as Vegetables, Cleaning and Pets, and a member can add more. |
 | `Product`      | A name and at most one group. Names of products, and of groups, are unique whatever the case of their letters.   |
 | `Spelling`     | One text at one shop and what it is: a product, or not a product. It also remembers whether a product or group was added with it. |
 | `ItemMatch`    | An item's answer: the product or none, the spelling it follows, and its `MatchOrigin` (`KnownSpelling`, `Answer` or `ByHand`). An item without one is unsorted. |
@@ -79,6 +79,26 @@ They are worked out when an item is opened, and only a member's choice matches t
 
 `UnsortedItem.ListOf` lists each text at a shop once, with its newest item. The newest purchase comes first, and within a purchase the order is the receipt's. What was put off comes after everything else, the one that was put off longest ago first.
 
+## Correcting products
+
+`ProductCorrections` changes products, spellings and matches, and `ProductGroups` changes groups. A correction doesn't change the purchase.
+
+| Correction                | Does                                                                                                      |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Rename a product          | Gives it another name. A name that another product has is refused, with a link to join the two.           |
+| Change a product's group  | Puts it in another group.                                                                                 |
+| Join a product            | Moves its items and spellings to the other product, which keeps its name and group. The joined one is deleted. |
+| Move a spelling           | Links it to another product. The items that follow it go along, and so do items bought later. Items that were moved by hand stay. |
+| Move an item              | Moves that item alone, to another product or to not a product. Its `MatchOrigin` becomes `ByHand`.        |
+| Rename a group            | Gives it another name. A name that another group has is refused, with a link to join the two.             |
+| Join a group              | Moves its products to the other group, which keeps its name. The joined one is deleted.                   |
+
+- A join can't be undone, so the form asks to confirm and says what happens: "12 items and 3 texts go to Paper napkins. Serviettes disappears." Joining a product or a group with itself is refused.
+- After a spelling moved, or its product or group was joined, Undo of the answer that made it leaves the product and the group in place.
+- When someone else changes the same product at that moment, the correction is tried again on what is saved by then. A product, spelling, item or group that is gone gets a toast, and nothing is saved.
+
+Claude adds groups with the connector's [`add_product_groups`](mcp-api.md#product-groups).
+
 ## The Purchases page
 
 `/purchases` shows one unsorted item at a time: the text as printed, the shop, the date, the size and the price. On a wide screen the list is beside it. Up to ten items have a mark each. With more, the page says "12 of 23" and lists the ten that the open one is among.
@@ -95,9 +115,23 @@ They are worked out when an item is opened, and only a member's choice matches t
 
 After an answer the next item opens, the title takes focus, and a toast says what was sorted and how many items, with Undo. A member who can only view the budget sees the items with See receipt and Next, and no answers.
 
-The state is in the address: `?item={itemId}` opens an item, and `&as=search` or `&as=new` opens a step of it. An item that isn't unsorted any more opens the first one. An item's ID is its purchase's ID and its position, `{purchaseId}-{position}`.
+Under the title a line says how much of the month was left to the household: "This month you sorted 40 of 200 items". The second number is the items of purchases dated this month in South Africa, and the first is those that a member answered or moved by hand, rather than Menlo from a spelling it knew. A month without items has no line.
+
+Under the items to sort is a search, and the groups as tiles with their number of products. The groups with products come first, then "No group yet" when there are products without a group, then the empty groups. A tile lists the products of the group by name. The search finds products by a part of their name or of a spelling, and shows the text it found.
+
+The state is in the address: `?item={itemId}` opens an item, and `&as=search` or `&as=new` opens a step of it. `?q=` searches and `?group=` lists a group, by its ID or `none`. The items to sort and what is listed under them are swapped on their own, and each keeps the other's part of the address. An item that isn't unsorted any more opens the first one. An item's ID is its purchase's ID and its position, `{purchaseId}-{position}`.
 
 Home has one task for all unsorted items together, such as "8 items to sort" (see [Home's tasks](app-shell.md#homes-tasks)).
+
+## The page of a product
+
+`/purchases/products/{id}` shows a product's name, its group, how often it was bought and every time it was, newest first and ten at a time: the date, the shop, the text, the size and what was paid, with the full price when there was a discount. An item that was returned says so, and doesn't count as bought. **See receipt** opens the receipt page with the item marked. The spellings are under the items, each with its shop and how many items follow it.
+
+A member who can edit the budget has **Rename**, **Change group** and **Join with another**, **Move this item** on each item and **Move** on each spelling. They open a panel, and the page behind it changes when it is saved. After a join, the page of the product that stays opens.
+
+## Product groups
+
+`/purchases/groups` lists the groups with their number of products. A member who can edit the budget adds, renames and joins them there. **Manage groups** on the Purchases page opens it.
 
 ## Using it from another feature
 
@@ -115,12 +149,24 @@ All return `404` while `Features:Budget` is off. Reading needs a member who can 
 | Endpoint                                              | Does                                                                                  |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `GET /api/budgets/{year}/payments/{paymentId}/purchase` | Gets the purchase: `id`, `paymentId`, `source`, `shop`, `date`, `isRefund`, `total`, `items` (each `position`, `text`, `size`, `price`, `lineId`, `discount` and `paid`), `discounts` (each `text` and `amount`), `fullPrice`, `discountOnItems`, `discountOnWhole` and `difference`. `404` when the year has no such payment, or the payment's items aren't known. |
-| `GET /purchases?item=&as=`                            | The Purchases page, with the likely products of the open item.                        |
-| `GET /purchases/products/search?q=`                   | The products with that in their name, as a fragment.                                  |
+| `GET /purchases?item=&as=&q=&group=`                  | The Purchases page, with the likely products of the open item. With `HX-Target: purchases-found`, only what is listed under the items to sort. |
+| `GET /purchases/products/search?q=&except=`           | The products with that in their name, as a fragment, without the one with the ID in `except`. |
 | `POST /purchases/items/{itemId}/answer`               | Saves an answer: `product` (an ID), or `name` with `group` (an ID) or `new-group`, or `answer=not-a-product`. `422` with the form when a name can't be used. |
 | `POST /purchases/items/{itemId}/answer/undo`          | Takes the answer with the ID in `spelling` back.                                      |
 | `POST /purchases/items/{itemId}/not-now`              | Puts the item behind the others.                                                      |
 | `GET /purchases/receipts/{purchaseId}?view=&item=`    | The receipt page, with an item marked.                                                |
+| `GET /purchases/products/{id}?page=&view=`            | The page of a product.                                                                |
+| `POST /purchases/products/{id}/name`                  | Renames a product: `name`. `422` with the form when the name can't be used.           |
+| `POST /purchases/products/{id}/group`                 | Changes its group: `group` (an ID).                                                   |
+| `POST /purchases/products/{id}/join`                  | Joins it with the one that stays: `product` (an ID).                                  |
+| `POST /purchases/spellings/{id}/move`                 | Moves a spelling: `product` (an ID).                                                  |
+| `POST /purchases/items/{itemId}/move`                 | Moves one item: `product` (an ID), or `answer=not-a-product`.                         |
+| `GET /purchases/groups`                               | The page of the groups.                                                               |
+| `POST /purchases/groups`                              | Adds a group: `name`. `422` with the form when the name can't be used.                |
+| `POST /purchases/groups/{id}/name`                    | Renames a group: `name`.                                                              |
+| `POST /purchases/groups/{id}/join`                    | Joins it with the one that stays: `group` (an ID).                                    |
+
+A `GET` on the address of a correction answers its form. It needs `CanEditBudget` as well.
 
 The [payment lists](../explanations/budget-domain.md) answer `purchase` on each payment: its `id`, the number of `items` and the `difference`, or `null`.
 
@@ -134,10 +180,14 @@ A receipt that doesn't add up says so above its items: "Doesn't add up. The item
 
 `view` is the path Close goes back to. The link on a payment's row sends the budget page with that payment's row as the fragment, so Close lands on the payment. Anything that isn't a path within Menlo is dropped, and Close then goes to the budget.
 
-`item` marks one item with "Your item" and brings it into view. Close then goes back to that item on the Purchases page.
+`item` marks one item with "Your item" and brings it into view. Close then goes back to where it was opened: that item on the Purchases page, or the page of its product.
 
 ## Storage
 
 Purchases are in `purchases.purchases` and their items in `purchases.purchased_items`, keyed by purchase and position. The discounts on the whole receipt are JSONB on the purchase. Products, their groups, the spellings, the matches and the put-off texts are in the same schema. The database deletes a purchase, its items and their matches with the payment (`ON DELETE CASCADE`), however the payment goes. When a budget line is removed, the items that landed on it land on none (`ON DELETE SET NULL`).
 
 The search for likely products has a GiST index with `gist_trgm_ops` on `products.name` and one on `spellings.compared_text`, which give the closest texts first.
+
+Searching a part of a product's name or of a spelling uses trigram indexes (`ix_products_name_trigrams` on `lower(name)` and `ix_spellings_text_trigrams`).
+
+Both kinds of index need PostgreSQL's `pg_trgm` extension, which the migrations add.

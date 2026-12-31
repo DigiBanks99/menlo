@@ -25,11 +25,17 @@ internal static class PurchasesEndpoints
     /// <summary>The field with a product that was chosen.</summary>
     public const string ProductField = "product";
 
+    /// <summary>The query-string value with a product that can't be chosen.</summary>
+    public const string ExceptKey = "except";
+
     /// <summary>What Not a product sends.</summary>
     public const string NotAProductValues = $$"""{"{{AnswerField}}":"{{NotAProduct}}"}""";
 
-    private const string AnswerField = "answer";
-    private const string NotAProduct = "not-a-product";
+    /// <summary>The field that Not a product sends.</summary>
+    public const string AnswerField = "answer";
+
+    /// <summary>What Not a product says in it.</summary>
+    public const string NotAProduct = "not-a-product";
 
     public static IEndpointRouteBuilder MapPurchasePages(this IEndpointRouteBuilder app)
     {
@@ -43,19 +49,35 @@ internal static class PurchasesEndpoints
         items.MapPost("/answer/undo", Undo);
         items.MapPost("/not-now", NotNow);
 
+        app.MapProductPages();
+        app.MapProductGroupPages();
+
         return app;
     }
 
-    private static async Task<RazorComponentResult<PurchasesPage>> Page(
+    private static async Task<IResult> Page(
         HttpContext context,
         [FromServices] ItemSorting sorting,
         [FromServices] ProductCatalogue products,
         [FromServices] IProductSearch search,
+        [FromServices] ProductBrowser browser,
         [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
         PurchasesQuery query = PurchasesQuery.From(context.Request);
         AuthorizationResult edit = await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget);
+        if (HxRequest.IsFragment(context.Request) && !PurchasesRegion.IsReload(context.Request))
+        {
+            // One part of the page was asked for, and the address has both. A reload was sent before the address had the next item.
+            context.Response.Headers["HX-Replace-Url"] = query.Url();
+        }
+
+        PurchasesBrowseModel browse = await BrowseAsync(browser, query, edit.Succeeded, cancellationToken);
+        if (PurchasesRegion.IsFound(context.Request))
+        {
+            return Render.Fragment<PurchasesBrowse>(browse with { Found = browse.Found with { FocusTitle = PurchasesRegion.IsBrowsing(context.Request) } });
+        }
+
         IReadOnlyList<UnsortedItem> items = await sorting.ListAsync(cancellationToken);
         StepModel step = query.Step switch
         {
@@ -67,14 +89,35 @@ internal static class PurchasesEndpoints
 
         PurchasesPageModel model = PurchasesPageModel.Of(items, query, edit.Succeeded, step);
 
-        return Render.Page<PurchasesPage>(context, model with { FocusTitle = PurchasesRegion.IsBack(context.Request) });
+        return Render.Page<PurchasesPage>(context, new PurchasesScreenModel(model with { FocusTitle = PurchasesRegion.IsBack(context.Request) }, browse));
+    }
+
+    // A group that isn't there any more shows the groups
+    private static async Task<PurchasesBrowseModel> BrowseAsync(ProductBrowser browser, PurchasesQuery query, bool canEdit, CancellationToken cancellationToken)
+    {
+        PurchasesFoundModel? found = null;
+        if (query.Search is { } search)
+        {
+            found = PurchasesFoundModel.OfSearch(search, await browser.SearchAsync(search, cancellationToken));
+        }
+        else if (query.Group is { } filter)
+        {
+            string? name = filter.Id is { } id ? (await browser.FindAsync(id, cancellationToken))?.Name : PurchasesPresentation.NoGroup;
+            found = name is null ? null : PurchasesFoundModel.OfGroup(name, filter, await browser.InGroupAsync(filter, cancellationToken));
+        }
+
+        return new PurchasesBrowseModel(
+            PurchasesPresentation.Month(await browser.MonthAsync(cancellationToken)),
+            query.Search ?? string.Empty,
+            found ?? PurchasesFoundModel.OfGroups(await browser.GroupsAsync(cancellationToken), canEdit));
     }
 
     private static async Task<RazorComponentResult<ProductResults>> Search(
         [FromServices] ProductCatalogue products,
         CancellationToken cancellationToken,
-        string q = "") =>
-        Render.Fragment<ProductResults>(await products.SearchAsync(q.Trim(), cancellationToken));
+        string q = "",
+        Guid? except = null) =>
+        Render.Fragment<ProductResults>(await products.SearchAsync(q.Trim(), cancellationToken, except is { } id ? new ProductId(id) : null));
 
     private static async Task<IResult> Answer(
         PurchasedItemId itemId,
@@ -106,6 +149,7 @@ internal static class PurchasesEndpoints
             {
                 // A receipt that was saved at the same moment may have the same text
                 matching.Ask();
+                new HxResponse().Raise(UiEvents.PurchasesChanged).Apply(context.Response);
                 UndoAnswerModel undo = new(PurchasesPresentation.Saved(saved.Value), itemId, saved.Value.SpellingId);
 
                 return await NextAsync(context, sorting, search, before, itemId, undo, cancellationToken);
@@ -141,6 +185,10 @@ internal static class PurchasesEndpoints
         if (undone.IsFailure)
         {
             new HxResponse().Toast(undone.Error.Message, MnlTone.Warning).Apply(context.Response);
+        }
+        else
+        {
+            new HxResponse().Raise(UiEvents.PurchasesChanged).Apply(context.Response);
         }
 
         return await RegionAsync(context, search, await sorting.ListAsync(cancellationToken), itemId, undo: null, cancellationToken);
@@ -265,7 +313,7 @@ internal static class PurchasesEndpoints
     {
         PurchasesQuery query = new(open);
         PurchasesPageModel model = PurchasesPageModel.Of(items, query, canEdit: true, await ChoicesAsync(search, items, query, cancellationToken));
-        context.Response.Headers["HX-Replace-Url"] = new PurchasesQuery(model.Open?.Id).Url();
+        context.Response.Headers["HX-Replace-Url"] = (PurchasesQuery.Current(context.Request) with { Item = model.Open?.Id, Step = SortingStep.Choose }).Url();
 
         return Render.Fragment<ItemsToSort>(model with { FocusTitle = true, Undo = undo });
     }

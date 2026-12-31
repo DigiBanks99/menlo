@@ -8,6 +8,7 @@ using Menlo.Lib.Purchases;
 using Menlo.Lib.Purchases.Entities;
 using Menlo.Lib.Purchases.Enums;
 using Menlo.Lib.Purchases.ValueObjects;
+using Menlo.Ui.Components;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -228,6 +229,7 @@ public sealed class PurchasesPageTests(PostgresApiFixture fixture)
             responses.ShouldAllBe(response => response.StatusCode == HttpStatusCode.OK);
             string counted = (await ProductsOnAsync(home, purchase)).ShouldHaveSingleItem();
             responses.SelectMany(response => response.Headers.TryGetValues("HX-Trigger", out IEnumerable<string>? values) ? values : [])
+                .Where(value => value.Contains(MnlToastMessage.EventName, StringComparison.Ordinal))
                 .ShouldHaveSingleItem()
                 .ShouldContain($"Already sorted as {counted}.");
         }
@@ -500,7 +502,7 @@ public sealed class PurchasesPageTests(PostgresApiFixture fixture)
     {
         HttpResponseMessage response = await home.Client.HtmxAsync(HttpMethod.Post, UndoUrl(answered), [SpellingOf(answered)]);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        response.Triggers().ShouldBeEmpty();
+        response.Triggers().ShouldNotContain(MnlToastMessage.EventName);
         return await response.DocumentAsync();
     }
 

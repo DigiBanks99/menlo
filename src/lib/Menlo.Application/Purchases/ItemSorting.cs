@@ -6,7 +6,6 @@ using Menlo.Lib.Purchases.Errors;
 using Menlo.Lib.Purchases.ValueObjects;
 using Menlo.Lib.Statements.ValueObjects;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Menlo.Application.Purchases;
 
@@ -27,10 +26,6 @@ public sealed record SavedAnswer(SpellingId SpellingId, ItemAnswer Answer, int I
 /// <param name="time">The clock.</param>
 public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 {
-    // A save that lost a race is worked out again from what is there now. More than one other member at the same moment is
-    // already rare in a household
-    private const int Attempts = 3;
-
     /// <summary>
     /// Lists what there is to sort. An item whose text is known isn't listed, also when its match isn't saved yet.
     /// </summary>
@@ -106,7 +101,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                 context.Entry(entity).State = EntityState.Added;
             }
 
-            if (await TrySaveAsync(added, attempt, cancellationToken))
+            if (await context.TrySaveAsync(added, attempt, cancellationToken))
             {
                 return new SavedAnswer(
                     spelling.Id,
@@ -147,7 +142,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                 context.Entry(entity).State = EntityState.Deleted;
             }
 
-            if (await TrySaveAsync(removed, attempt, cancellationToken))
+            if (await context.TrySaveAsync(removed, attempt, cancellationToken))
             {
                 return UnitResult.Success<PurchaseError>();
             }
@@ -182,7 +177,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                 putOff.PutOffAgain(time.GetUtcNow());
             }
 
-            if (await TrySaveAsync([putOff], attempt, cancellationToken))
+            if (await context.TrySaveAsync([putOff], attempt, cancellationToken))
             {
                 return UnitResult.Success<PurchaseError>();
             }
@@ -213,7 +208,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
             }
 
             context.ItemMatches.AddRange(matches);
-            if (await TrySaveAsync(matches, attempt, cancellationToken))
+            if (await context.TrySaveAsync(matches, attempt, cancellationToken))
             {
                 return matches.Length;
             }
@@ -333,28 +328,6 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 
         return [product, group];
     }
-
-    // False when someone else changed the same thing first. The changes are let go then, so they can be worked out again
-    private async Task<bool> TrySaveAsync(IReadOnlyCollection<object> changed, int attempt, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-        catch (DbUpdateException exception) when (attempt < Attempts && IsLostRace(exception))
-        {
-            foreach (object entity in changed)
-            {
-                context.Entry(entity).State = EntityState.Detached;
-            }
-
-            return false;
-        }
-    }
-
-    private static bool IsLostRace(DbUpdateException exception) => exception is DbUpdateConcurrencyException
-        || exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation };
 
     /// <summary>The product an answer comes down to, and what has to be added for it.</summary>
     private sealed record Choice(Product? Product, bool AddsProduct = false, ProductGroup? NewGroup = null, string? KnownGroup = null);

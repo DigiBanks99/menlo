@@ -1,0 +1,18 @@
+@* The groups that products are in: adding one, renaming one, and joining two. *@
+<AppPage Page="Page" Title="Product groups">
+    <MnlStack Gap="MnlGap.Lg" data-testid="product-groups-page">
+        <div>
+            <MnlButton Variant="MnlButtonVariant.Ghost" Icon="MnlIconName.ChevronLeft" Href="@PurchasesQuery.Path" data-testid="product-groups-back">Back</MnlButton>
+        </div>
+        <MnlHeading Level="1">Product groups</MnlHeading>
+        <ProductGroupsRegion Model="Model" />
+    </MnlStack>
+</AppPage>
+
+@code {
+    [Parameter, EditorRequired]
+    public PageContext Page { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public ProductGroupsModel Model { get; set; } = null!;
+}

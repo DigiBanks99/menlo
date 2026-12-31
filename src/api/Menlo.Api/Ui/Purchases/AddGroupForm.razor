@@ -1,0 +1,18 @@
+@* Adds a group. It answers 422 with itself and its error. *@
+<form method="post" action="@ProductUrls.Groups" hx-post="@ProductUrls.Groups" hx-target="this" hx-swap="outerHTML" hx-sync="this:drop" novalidate data-testid="product-groups-add">
+    <MnlFormLayout>
+        <ChildContent>
+            <MnlFormField Label="New group" For="new-group-name" Error="@Model.Error">
+                <MnlInput Name="@RenameStep.Field" Id="new-group-name" Value="@Model.Name" autocomplete="off" autofocus="@(Model.Error is not null)" Invalid="@(Model.Error is not null)" data-testid="product-groups-add-name" />
+            </MnlFormField>
+        </ChildContent>
+        <Actions>
+            <MnlButton Type="MnlButtonType.Submit" Icon="MnlIconName.Plus" data-testid="product-groups-add-save">Add</MnlButton>
+        </Actions>
+    </MnlFormLayout>
+</form>
+
+@code {
+    [Parameter, EditorRequired]
+    public AddGroupModel Model { get; set; } = null!;
+}

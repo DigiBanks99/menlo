@@ -33,6 +33,15 @@ public static class PurchasesUrls
     public static string MarkedReceipt(PurchasedItemId item) =>
         string.Create(CultureInfo.InvariantCulture, $"{Receipts}/{item.PurchaseId}?{ItemKey}={item.Position}#{ItemAnchor(item.Position)}");
 
+    /// <summary>The address of an item's receipt with the item marked. Close goes back to where it was opened from.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="view">The path in Menlo that Close goes back to.</param>
+    public static string MarkedReceipt(PurchasedItemId item, string view) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Receipt(item.PurchaseId.Value, view)}&{ItemKey}={item.Position}#{ItemAnchor(item.Position)}");
+
+    /// <summary>A path in Menlo that an address holds, or <see langword="null"/> when it is anything else.</summary>
+    public static string? PathIn(string view) => LocalUrl.IsLocal(view) && !view.Any(char.IsControl) ? view : null;
+
     /// <summary>The id of an item's row on its receipt.</summary>
     public static string ItemAnchor(int position) => string.Create(CultureInfo.InvariantCulture, $"receipt-item-{position}");
 
@@ -47,7 +56,7 @@ public static class PurchasesUrls
     /// that isn't a path in Menlo is dropped.
     /// </summary>
     public static string CloseUrl(HttpRequest request, PurchaseDto purchase, int? marked) =>
-        request.Query[ViewKey].ToString() is var view && LocalUrl.IsLocal(view) && !view.Any(char.IsControl) ? view
+        PathIn(request.Query[ViewKey].ToString()) is { } view ? view
         : marked is { } position ? new PurchasesQuery(new PurchasedItemId(new PurchaseId(purchase.Id), position)).Url()
         : BudgetQuery.Path;
 }

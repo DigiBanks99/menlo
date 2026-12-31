@@ -1,0 +1,4 @@
+/* A name or a receipt's text can be one long word */
+.correction-panel__title {
+  overflow-wrap: anywhere;
+}

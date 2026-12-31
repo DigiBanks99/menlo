@@ -1,0 +1,124 @@
+@* A product without the page around it. Every correction answers with this. htmx takes the title for the browser's tab. *@
+@if (Model.TabTitle is { } tab)
+{
+    <title>@tab</title>
+}
+<div id="@ProductPageModel.RegionId" class="product-region" data-testid="product">
+    <MnlStack Gap="MnlGap.Lg">
+        <MnlCard>
+            <MnlStack>
+                <MnlStack Gap="MnlGap.Xs">
+                    <MnlHeading Level="1" data-testid="product-name">@Model.Name</MnlHeading>
+                    <MnlText Tone="MnlTextTone.Subtle" data-testid="product-group">@Model.Group</MnlText>
+                    <MnlText Tone="MnlTextTone.Subtle" data-testid="product-bought">@Model.Bought</MnlText>
+                </MnlStack>
+                @if (Model.Edit is { } edit)
+                {
+                    <MnlCluster>
+                        <MnlButton id="product-rename" Variant="MnlButtonVariant.Secondary" hx-get="@edit.Name" hx-target="@MnlPanel.HostSelector" data-testid="product-rename">Rename</MnlButton>
+                        <MnlButton id="product-change-group" Variant="MnlButtonVariant.Secondary" hx-get="@edit.Group" hx-target="@MnlPanel.HostSelector" data-testid="product-change-group">Change group</MnlButton>
+                        <MnlButton id="product-join" Variant="MnlButtonVariant.Secondary" hx-get="@edit.Join" hx-target="@MnlPanel.HostSelector" data-testid="product-join">Join with another</MnlButton>
+                    </MnlCluster>
+                }
+            </MnlStack>
+        </MnlCard>
+
+        <MnlCard>
+            <Header>
+                <MnlHeading Level="2" Size="MnlTextSize.Lg" tabindex="-1" autofocus="@Model.FocusItems" data-testid="product-items-title">Every time you bought it</MnlHeading>
+            </Header>
+            <ChildContent>
+                @if (Model.Items.Count == 0)
+                {
+                    <MnlText Tone="MnlTextTone.Subtle" data-testid="product-no-items">No receipt has it. You can still sort items into it.</MnlText>
+                }
+                <ul role="list">
+                    @foreach (BoughtRow listed in Model.Items)
+                    {
+                        BoughtRow item = listed;
+                        <li>
+                            <MnlListItem data-testid="product-item">
+                                <ChildContent>
+                                    <MnlText data-testid="product-item-where"><strong>@item.Date</strong> · @item.Shop</MnlText>
+                                    <MnlText data-testid="product-item-text">@item.Text</MnlText>
+                                    @if (item.Size is { } size)
+                                    {
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="product-item-size">@size</MnlText>
+                                    }
+                                    <MnlCluster>
+                                        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Receipt" Href="@item.ReceiptUrl" aria-label="@($"See receipt: {item.Label}")" data-testid="product-item-receipt">See receipt</MnlButton>
+                                        @if (item.MoveUrl is { } move)
+                                        {
+                                            <MnlButton id="@item.MoveId" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" hx-get="@move" hx-target="@MnlPanel.HostSelector" aria-label="@($"Move this item: {item.Label}")" data-testid="product-item-move">Move this item</MnlButton>
+                                        }
+                                    </MnlCluster>
+                                </ChildContent>
+                                <Trailing>
+                                    @if (item.IsReturned)
+                                    {
+                                        <MnlBadge Size="MnlSize.Sm" data-testid="product-item-returned">Returned</MnlBadge>
+                                    }
+                                    @if (item.FullPrice is { } full)
+                                    {
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" Numeric="true" data-testid="product-item-full-price">@full</MnlText>
+                                    }
+                                    <MnlText Weight="MnlWeight.Semibold" Numeric="true" data-testid="product-item-price">@item.Price</MnlText>
+                                </Trailing>
+                            </MnlListItem>
+                        </li>
+                    }
+                </ul>
+                @if (Model.Shown is { } shown)
+                {
+                    <MnlCluster Justify="MnlJustify.Between">
+                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="product-items-shown">@shown</MnlText>
+                        <MnlCluster>
+                            @if (Model.NewerUrl is { } newer)
+                            {
+                                <MnlButton id="product-newer" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Href="@newer" data-testid="product-newer" @attributes="ProductPageModel.GoTo(newer)">Newer</MnlButton>
+                            }
+                            @if (Model.OlderUrl is { } older)
+                            {
+                                <MnlButton id="product-older" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Href="@older" data-testid="product-older" @attributes="ProductPageModel.GoTo(older)">Older</MnlButton>
+                            }
+                        </MnlCluster>
+                    </MnlCluster>
+                }
+            </ChildContent>
+        </MnlCard>
+
+        @if (Model.Spellings.Count > 0)
+        {
+            <MnlDisclosure data-testid="product-spellings">
+                <Summary>@Model.SpellingsTitle</Summary>
+                <ChildContent>
+                    <ul role="list">
+                        @foreach (SpellingRow listed in Model.Spellings)
+                        {
+                            SpellingRow spelling = listed;
+                            <li>
+                                <MnlListItem data-testid="product-spelling">
+                                    <ChildContent>
+                                        <MnlText data-testid="product-spelling-text">@spelling.Text</MnlText>
+                                        <MnlText Size="MnlTextSize.Sm" Tone="MnlTextTone.Subtle" data-testid="product-spelling-where">@spelling.Where</MnlText>
+                                    </ChildContent>
+                                    <Trailing>
+                                        @if (spelling.MoveUrl is { } move)
+                                        {
+                                            <MnlButton id="@spelling.MoveId" Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" hx-get="@move" hx-target="@MnlPanel.HostSelector" aria-label="@($"Move {spelling.Text}")" data-testid="product-spelling-move">Move</MnlButton>
+                                        }
+                                    </Trailing>
+                                </MnlListItem>
+                            </li>
+                        }
+                    </ul>
+                </ChildContent>
+            </MnlDisclosure>
+        }
+    </MnlStack>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ProductPageModel Model { get; set; } = null!;
+}

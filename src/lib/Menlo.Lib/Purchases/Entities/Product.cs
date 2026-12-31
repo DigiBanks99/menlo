@@ -31,10 +31,10 @@ public sealed class Product : IAggregateRoot<ProductId>, IAuditable
     /// <summary>
     /// Gets the name. It is unique among products, ignoring case; where products are stored checks that.
     /// </summary>
-    public string Name { get; }
+    public string Name { get; private set; }
 
     /// <summary>Gets the group it is in, or <see langword="null"/> for none.</summary>
-    public ProductGroupId? GroupId { get; }
+    public ProductGroupId? GroupId { get; private set; }
 
     /// <summary>
     /// Who created and last modified this, and when. The <see cref="IAuditable"/> members read from it.
@@ -63,6 +63,64 @@ public sealed class Product : IAggregateRoot<ProductId>, IAuditable
         TextRule.TryTrim(name, MaxNameLength, out string? trimmed)
             ? new Product(ProductId.NewId(), trimmed, groupId)
             : new InvalidProductNameError();
+
+    /// <summary>
+    /// Gives it another name.
+    /// </summary>
+    /// <param name="name">The name. Spaces around it are trimmed.</param>
+    /// <returns>Success, or that the name is blank or too long.</returns>
+    public UnitResult<PurchaseError> Rename(string? name)
+    {
+        if (!TextRule.TryTrim(name, MaxNameLength, out string? trimmed))
+        {
+            return new InvalidProductNameError();
+        }
+
+        Name = trimmed;
+        return UnitResult.Success<PurchaseError>();
+    }
+
+    /// <summary>
+    /// Puts it in another group.
+    /// </summary>
+    /// <param name="groupId">The group.</param>
+    /// <param name="spellings">The product's spellings. Taking back the answer that added the product leaves this group.</param>
+    public void MoveTo(ProductGroupId groupId, IEnumerable<Spelling> spellings)
+    {
+        GroupId = groupId;
+        foreach (Spelling spelling in spellings.Where(spelling => spelling.ProductId == Id))
+        {
+            spelling.ForgetAddedGroup();
+        }
+    }
+
+    /// <summary>
+    /// Gives everything this product has to another one, which keeps its name and group. This one has nothing left after
+    /// it and can be deleted.
+    /// </summary>
+    /// <param name="other">The product that stays.</param>
+    /// <param name="spellings">This product's spellings.</param>
+    /// <param name="matches">What this product's items are, those that were moved by hand included.</param>
+    /// <returns>Success, or that the other one is this product.</returns>
+    public UnitResult<PurchaseError> JoinInto(Product other, IEnumerable<Spelling> spellings, IEnumerable<ItemMatch> matches)
+    {
+        if (other.Id == Id)
+        {
+            return new JoinedWithItselfError();
+        }
+
+        foreach (Spelling spelling in spellings.Where(spelling => spelling.ProductId == Id))
+        {
+            spelling.GoAlongTo(other.Id);
+        }
+
+        foreach (ItemMatch match in matches.Where(match => match.ProductId == Id))
+        {
+            match.GoAlongTo(other.Id);
+        }
+
+        return UnitResult.Success<PurchaseError>();
+    }
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>

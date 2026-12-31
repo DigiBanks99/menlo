@@ -1,5 +1,6 @@
 using Menlo.Application.Purchases;
 using Menlo.Lib.Purchases.Entities;
+using Menlo.Lib.Purchases.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 
 namespace Menlo.Api.Ui.Purchases;
@@ -15,19 +16,20 @@ public sealed class ProductCatalogue(IPurchaseContext context)
     /// </summary>
     /// <param name="text">The text, in any case. Empty finds every product.</param>
     /// <param name="cancellationToken">A token to cancel the read.</param>
-    public async Task<ProductResultsModel> SearchAsync(string text, CancellationToken cancellationToken)
+    /// <param name="except">A product that can't be chosen, or <see langword="null"/>.</param>
+    public async Task<ProductResultsModel> SearchAsync(string text, CancellationToken cancellationToken, ProductId? except = null)
     {
         string lowered = text.ToLower();
         List<ProductResult> found = await context.Products
             .AsNoTracking()
-            .Where(product => product.Name.ToLower().Contains(lowered))
+            .Where(product => product.Name.ToLower().Contains(lowered) && (except == null || product.Id != except))
             .OrderByDescending(product => product.Name.ToLower().StartsWith(lowered))
             .ThenBy(product => product.Name.ToLower())
             .Take(ProductResultsModel.Most + 1)
             .LeftJoin(context.ProductGroups, product => product.GroupId, group => group.Id, (product, group) => new ProductResult(product.Id.Value, product.Name, group!.Name))
             .ToListAsync(cancellationToken);
 
-        return ProductResultsModel.Of(text, found);
+        return ProductResultsModel.Of(text, found, except is null ? "There are no products yet. Go back and choose It's new." : "There is no other product yet.");
     }
 
     /// <summary>Reads every group.</summary>

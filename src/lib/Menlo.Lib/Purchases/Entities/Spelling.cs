@@ -1,6 +1,8 @@
+using CSharpFunctionalExtensions;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Common.Enums;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Purchases.Errors;
 using Menlo.Lib.Purchases.ValueObjects;
 using Menlo.Lib.Statements.ValueObjects;
 
@@ -38,13 +40,13 @@ public sealed class Spelling : IAggregateRoot<SpellingId>, IAuditable
     public string ComparedText { get; }
 
     /// <summary>Gets the product, or <see langword="null"/> when the text isn't a product.</summary>
-    public ProductId? ProductId { get; }
+    public ProductId? ProductId { get; private set; }
 
     /// <summary>Gets whether the product was added with this answer, so taking the answer back can remove it.</summary>
-    public bool AddedProduct { get; }
+    public bool AddedProduct { get; private set; }
 
     /// <summary>Gets whether the product's group was added with this answer, so taking the answer back can remove it.</summary>
-    public bool AddedGroup { get; }
+    public bool AddedGroup { get; private set; }
 
     /// <summary>Gets what the answer counts for.</summary>
     public SpellingKey Key => new(ShopKey, Text);
@@ -75,6 +77,46 @@ public sealed class Spelling : IAggregateRoot<SpellingId>, IAuditable
     /// <param name="addedGroup">Whether the product's group was added with the answer.</param>
     public static Spelling Of(SpellingKey key, ProductId? productId, bool addedProduct = false, bool addedGroup = false) =>
         new(SpellingId.NewId(), key.Shop, key.Text, productId, addedProduct, addedGroup);
+
+    /// <summary>
+    /// Moves the text to another product, with the items that follow it. An item that was moved by hand stays where it is.
+    /// </summary>
+    /// <param name="productId">The product.</param>
+    /// <param name="matches">What items are. Those that don't follow this spelling are left alone.</param>
+    /// <returns>How many items went along, or that the text is there already.</returns>
+    public Result<int, PurchaseError> MoveTo(ProductId productId, IEnumerable<ItemMatch> matches)
+    {
+        if (productId == ProductId)
+        {
+            return new AlreadyThereError();
+        }
+
+        ItemMatch[] following = [.. matches.Where(match => match.SpellingId == Id)];
+        foreach (ItemMatch match in following)
+        {
+            match.GoAlongTo(productId);
+        }
+
+        GoAlongTo(productId);
+        return following.Length;
+    }
+
+    /// <summary>
+    /// Takes the text along to another product. That product and its group didn't come with this answer, so taking the
+    /// answer back leaves them.
+    /// </summary>
+    /// <param name="productId">The product.</param>
+    internal void GoAlongTo(ProductId productId)
+    {
+        ProductId = productId;
+        AddedProduct = false;
+        AddedGroup = false;
+    }
+
+    /// <summary>
+    /// Forgets that the group was added with this answer, because the product is in another group now.
+    /// </summary>
+    internal void ForgetAddedGroup() => AddedGroup = false;
 
     /// <inheritdoc />
     public void Audit(IAuditStampFactory factory, AuditOperation operation) =>

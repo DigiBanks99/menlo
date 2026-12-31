@@ -1,0 +1,36 @@
+/* A name or a receipt's text can be one long word */
+.purchases-found {
+  overflow-wrap: anywhere;
+}
+
+.purchases-found__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: var(--mnl-space-3);
+}
+
+.purchases-found__group {
+  display: grid;
+  align-content: center;
+  height: 100%;
+  min-height: 4rem;
+  padding: var(--mnl-space-3) var(--mnl-space-4);
+  border: var(--mnl-border-width) solid var(--mnl-border);
+  border-radius: var(--mnl-radius-lg);
+  background-color: var(--mnl-surface);
+  text-decoration: none;
+  color: var(--mnl-text);
+}
+
+.purchases-found__group:hover {
+  background-color: var(--mnl-surface-alt);
+}
+
+.purchases-found__name {
+  font-weight: var(--mnl-weight-semibold);
+}
+
+.purchases-found__count {
+  font-size: var(--mnl-text-sm);
+  color: var(--mnl-subtext);
+}

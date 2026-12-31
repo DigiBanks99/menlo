@@ -61,7 +61,8 @@ public static class McpExtensions
                 .WithTools<BudgetTools>()
                 .WithTools<BudgetListTools>()
                 .WithTools<BudgetProposalTools>()
-                .WithTools<HomeLoanTools>();
+                .WithTools<HomeLoanTools>()
+                .WithTools<PurchaseTools>();
             builder.Services.AddScoped<BudgetImport>();
             builder.Services.AddScoped<ToolList>();
             builder.Services.AddScoped<BudgetTotals>();
