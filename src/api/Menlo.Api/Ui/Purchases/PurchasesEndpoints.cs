@@ -50,19 +50,22 @@ internal static class PurchasesEndpoints
         HttpContext context,
         [FromServices] ItemSorting sorting,
         [FromServices] ProductCatalogue products,
+        [FromServices] IProductSearch search,
         [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
         PurchasesQuery query = PurchasesQuery.From(context.Request);
         AuthorizationResult edit = await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget);
+        IReadOnlyList<UnsortedItem> items = await sorting.ListAsync(cancellationToken);
         StepModel step = query.Step switch
         {
+            _ when !edit.Succeeded => StepModel.Choices.WithoutProducts,
             SortingStep.Search => new StepModel.Search(await products.SearchAsync(string.Empty, cancellationToken)),
             SortingStep.New => new StepModel.New(NewProductFormModel.Empty(await products.GroupsAsync(cancellationToken))),
-            _ => new StepModel.Choices()
+            _ => await ChoicesAsync(search, items, query, cancellationToken)
         };
 
-        PurchasesPageModel model = PurchasesPageModel.Of(await sorting.ListAsync(cancellationToken), query, edit.Succeeded, step);
+        PurchasesPageModel model = PurchasesPageModel.Of(items, query, edit.Succeeded, step);
 
         return Render.Page<PurchasesPage>(context, model with { FocusTitle = PurchasesRegion.IsBack(context.Request) });
     }
@@ -78,6 +81,7 @@ internal static class PurchasesEndpoints
         HttpContext context,
         [FromServices] ItemSorting sorting,
         [FromServices] ProductCatalogue products,
+        [FromServices] IProductSearch search,
         [FromServices] ItemMatchingSignal matching,
         CancellationToken cancellationToken)
     {
@@ -104,12 +108,12 @@ internal static class PurchasesEndpoints
                 matching.Ask();
                 UndoAnswerModel undo = new(PurchasesPresentation.Saved(saved.Value), itemId, saved.Value.SpellingId);
 
-                return await NextAsync(context, sorting, before, itemId, undo, cancellationToken);
+                return await NextAsync(context, sorting, search, before, itemId, undo, cancellationToken);
             }
 
             if (given is not NewProduct || saved.Error is AlreadySortedError or ItemChangedError)
             {
-                return await RefusedAsync(context, sorting, before, itemId, saved.Error, cancellationToken);
+                return await RefusedAsync(context, sorting, search, before, itemId, saved.Error, cancellationToken);
             }
 
             Refuse(errors, saved.Error);
@@ -124,6 +128,7 @@ internal static class PurchasesEndpoints
         PurchasedItemId itemId,
         HttpContext context,
         [FromServices] ItemSorting sorting,
+        [FromServices] IProductSearch search,
         CancellationToken cancellationToken)
     {
         IFormCollection sent = await context.Request.ReadFormAsync(cancellationToken);
@@ -138,21 +143,22 @@ internal static class PurchasesEndpoints
             new HxResponse().Toast(undone.Error.Message, MnlTone.Warning).Apply(context.Response);
         }
 
-        return Region(context, await sorting.ListAsync(cancellationToken), itemId);
+        return await RegionAsync(context, search, await sorting.ListAsync(cancellationToken), itemId, undo: null, cancellationToken);
     }
 
     private static async Task<IResult> NotNow(
         PurchasedItemId itemId,
         HttpContext context,
         [FromServices] ItemSorting sorting,
+        [FromServices] IProductSearch search,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<UnsortedItem> before = await sorting.ListAsync(cancellationToken);
         UnitResult<PurchaseError> putOff = await sorting.PutOffAsync(itemId, cancellationToken);
 
         return putOff.IsSuccess
-            ? await NextAsync(context, sorting, before, itemId, undo: null, cancellationToken)
-            : await RefusedAsync(context, sorting, before, itemId, putOff.Error, cancellationToken);
+            ? await NextAsync(context, sorting, search, before, itemId, undo: null, cancellationToken)
+            : await RefusedAsync(context, sorting, search, before, itemId, putOff.Error, cancellationToken);
     }
 
     private static async Task<IResult> Receipt(
@@ -220,6 +226,7 @@ internal static class PurchasesEndpoints
     private static async Task<IResult> RefusedAsync(
         HttpContext context,
         ItemSorting sorting,
+        IProductSearch search,
         IReadOnlyList<UnsortedItem> before,
         PurchasedItemId item,
         PurchaseError error,
@@ -229,13 +236,14 @@ internal static class PurchasesEndpoints
 
         // Only the chosen product is gone, so the same item is still open
         return error is ProductGoneError
-            ? Region(context, before, item)
-            : await NextAsync(context, sorting, before, item, undo: null, cancellationToken);
+            ? await RegionAsync(context, search, before, item, undo: null, cancellationToken)
+            : await NextAsync(context, sorting, search, before, item, undo: null, cancellationToken);
     }
 
     private static async Task<IResult> NextAsync(
         HttpContext context,
         ItemSorting sorting,
+        IProductSearch search,
         IReadOnlyList<UnsortedItem> before,
         PurchasedItemId done,
         UndoAnswerModel? undo,
@@ -243,19 +251,31 @@ internal static class PurchasesEndpoints
     {
         IReadOnlyList<UnsortedItem> after = await sorting.ListAsync(cancellationToken);
 
-        return Region(context, after, PurchasesPageModel.Next(before, after, done), undo);
+        return await RegionAsync(context, search, after, PurchasesPageModel.Next(before, after, done), undo, cancellationToken);
     }
 
     // The region with an item open, and its address, so that a reload shows the same
-    private static RazorComponentResult<ItemsToSort> Region(
+    private static async Task<RazorComponentResult<ItemsToSort>> RegionAsync(
         HttpContext context,
+        IProductSearch search,
         IReadOnlyList<UnsortedItem> items,
         PurchasedItemId? open,
-        UndoAnswerModel? undo = null)
+        UndoAnswerModel? undo,
+        CancellationToken cancellationToken)
     {
-        PurchasesPageModel model = PurchasesPageModel.Of(items, new PurchasesQuery(open), canEdit: true, new StepModel.Choices());
+        PurchasesQuery query = new(open);
+        PurchasesPageModel model = PurchasesPageModel.Of(items, query, canEdit: true, await ChoicesAsync(search, items, query, cancellationToken));
         context.Response.Headers["HX-Replace-Url"] = new PurchasesQuery(model.Open?.Id).Url();
 
         return Render.Fragment<ItemsToSort>(model with { FocusTitle = true, Undo = undo });
     }
+
+    private static async Task<StepModel.Choices> ChoicesAsync(
+        IProductSearch search,
+        IReadOnlyList<UnsortedItem> items,
+        PurchasesQuery query,
+        CancellationToken cancellationToken) =>
+        PurchasesPageModel.OpenIn(items, query) is { } open
+            ? StepModel.Choices.Of(await search.FindAsync(open.Newest.Text, cancellationToken))
+            : StepModel.Choices.WithoutProducts;
 }

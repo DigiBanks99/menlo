@@ -19,6 +19,7 @@ public sealed class Spelling : IAggregateRoot<SpellingId>, IAuditable
         Id = id;
         ShopKey = shopKey;
         Text = text;
+        ComparedText = ValueObjects.ComparedText.Of(text);
         ProductId = productId;
         AddedProduct = addedProduct;
         AddedGroup = addedGroup;
@@ -32,6 +33,9 @@ public sealed class Spelling : IAggregateRoot<SpellingId>, IAuditable
 
     /// <summary>Gets the text without its size.</summary>
     public SpellingText Text { get; }
+
+    /// <summary>Gets what is compared with another text to find likely products.</summary>
+    public string ComparedText { get; }
 
     /// <summary>Gets the product, or <see langword="null"/> when the text isn't a product.</summary>
     public ProductId? ProductId { get; }

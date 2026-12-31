@@ -64,6 +64,17 @@ What a shop prints is short and differs by shop, so an item is linked to a produ
 
 `ItemMatchingWorker` matches unsorted items whose text is known already. It runs in the background when Menlo starts, after a receipt is saved and after an answer, so saving never waits for it. When it fails it logs an error and tries again after a minute.
 
+### Likely products
+
+`IProductSearch.FindAsync(text)` gives the products a text is likely to be: at most ten, each once, the best first, with a score from 0 to 1. A product that is nothing like the text isn't among them. `SpellingSearch` answers it with the `similarity` of PostgreSQL's `pg_trgm`, which counts the groups of three letters that two texts share.
+
+- **The score of a product** is that of its best spelling at any shop, or of its name when that is better.
+- **The text that is compared** is `ComparedText.Of`: the text without its size, and without the shop's prefix when it starts with one, such as `PNP` or `CHK`. The prefix stays when nothing else would be left. Capitals don't count. `CHK TOMATO PRESRV 1KG` is compared as `TOMATO PRESRV`.
+- **A spelling keeps its compared text**, so it can be indexed. A change to the list of prefixes needs a migration that works out the stored ones again.
+- **A text that isn't a product** is never among the likely products.
+
+They are worked out when an item is opened, and only a member's choice matches the item.
+
 ### The order
 
 `UnsortedItem.ListOf` lists each text at a shop once, with its newest item. The newest purchase comes first, and within a purchase the order is the receipt's. What was put off comes after everything else, the one that was put off longest ago first.
@@ -71,6 +82,8 @@ What a shop prints is short and differs by shop, so an item is linked to a produ
 ## The Purchases page
 
 `/purchases` shows one unsorted item at a time: the text as printed, the shop, the date, the size and the price. On a wide screen the list is beside it. Up to ten items have a mark each. With more, the page says "12 of 23" and lists the ten that the open one is among.
+
+"What is it?" starts with the three most likely products, each with its group, and **More** opens the rest of the ten. Choosing one is the answer. When nothing is like the text, only the buttons show:
 
 | Button             | Does                                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
@@ -102,7 +115,7 @@ All return `404` while `Features:Budget` is off. Reading needs a member who can 
 | Endpoint                                              | Does                                                                                  |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `GET /api/budgets/{year}/payments/{paymentId}/purchase` | Gets the purchase: `id`, `paymentId`, `source`, `shop`, `date`, `isRefund`, `total`, `items` (each `position`, `text`, `size`, `price`, `lineId`, `discount` and `paid`), `discounts` (each `text` and `amount`), `fullPrice`, `discountOnItems`, `discountOnWhole` and `difference`. `404` when the year has no such payment, or the payment's items aren't known. |
-| `GET /purchases?item=&as=`                            | The Purchases page.                                                                   |
+| `GET /purchases?item=&as=`                            | The Purchases page, with the likely products of the open item.                        |
 | `GET /purchases/products/search?q=`                   | The products with that in their name, as a fragment.                                  |
 | `POST /purchases/items/{itemId}/answer`               | Saves an answer: `product` (an ID), or `name` with `group` (an ID) or `new-group`, or `answer=not-a-product`. `422` with the form when a name can't be used. |
 | `POST /purchases/items/{itemId}/answer/undo`          | Takes the answer with the ID in `spelling` back.                                      |
@@ -126,3 +139,5 @@ A receipt that doesn't add up says so above its items: "Doesn't add up. The item
 ## Storage
 
 Purchases are in `purchases.purchases` and their items in `purchases.purchased_items`, keyed by purchase and position. The discounts on the whole receipt are JSONB on the purchase. Products, their groups, the spellings, the matches and the put-off texts are in the same schema. The database deletes a purchase, its items and their matches with the payment (`ON DELETE CASCADE`), however the payment goes. When a budget line is removed, the items that landed on it land on none (`ON DELETE SET NULL`).
+
+The search for likely products has a GiST index with `gist_trgm_ops` on `products.name` and one on `spellings.compared_text`, which give the closest texts first.

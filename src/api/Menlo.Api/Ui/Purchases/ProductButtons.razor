@@ -1,0 +1,27 @@
+@* Products to choose from, each a button that answers with it. They go in the form that sends the answer. *@
+<ul class="product-buttons" role="list" aria-label="@Label">
+    @foreach (ProductResult found in Products)
+    {
+        ProductResult product = found;
+        <li>
+            <button type="submit" class="product-buttons__product" name="@PurchasesEndpoints.ProductField" value="@product.Id" data-testid="@TestId">
+                <span class="product-buttons__name">@product.Name</span>
+                @if (product.Group is { } group)
+                {
+                    <span class="product-buttons__group">@group</span>
+                }
+            </button>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ProductResult> Products { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string TestId { get; set; } = null!;
+}

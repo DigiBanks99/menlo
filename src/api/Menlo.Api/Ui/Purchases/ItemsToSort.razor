@@ -39,7 +39,8 @@
                                     case StepModel.New added:
                                         <NewProductForm Item="open" Model="added.Form" />
                                         break;
-                                    default:
+                                    case StepModel.Choices choices:
+                                        <LikelyProducts Item="open" Choices="choices" />
                                         <div class="items-to-sort__choices">
                                             <MnlButton Variant="MnlButtonVariant.Secondary" Icon="MnlIconName.Search" FullWidth="true" Href="@open.Url(SortingStep.Search)"
                                                        data-testid="purchases-something-else" @attributes="PurchasesRegion.GoTo(open.Url(SortingStep.Search))">Something else</MnlButton>

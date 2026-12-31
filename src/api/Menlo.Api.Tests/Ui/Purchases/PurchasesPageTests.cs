@@ -313,19 +313,77 @@ public sealed class PurchasesPageTests(PostgresApiFixture fixture)
     }
 
     [Test]
+    public async Task TheThreeMostLikelyProductsShowAndMoreHasTheRest()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        Guid purchase = await home.BuyAsync(1, Spar, ("SPAR TOMATO JAM 450G", 40m), ("HYDRO", 10m));
+        ProductGroupId pantry = new(Guid.Parse(await GroupAsync(home, "Pantry")));
+        await WithAsync(home, async context =>
+        {
+            Product jam = Product.Create("Konfyt", pantry).Value;
+            context.Products.AddRange(jam, Product.Create("Bread", null).Value);
+            context.Products.AddRange(Enumerable.Range(1, 12).Select(number => Product.Create($"Tomato {new string('x', number * 3)}", null).Value));
+            context.Spellings.Add(Spelling.Of(SpellingKey.Of(Lib.Statements.ValueObjects.MerchantKey.Of(PickNPay), "PNP TOMATO JAM 1KG"), jam.Id));
+            return await context.SaveChangesAsync(Cancellation);
+        });
+
+        IHtmlDocument page = await home.PageAsync("/purchases");
+        IHtmlDocument nothingLikeIt = await home.PageAsync($"/purchases?item={purchase}-2");
+
+        IElement more = page.ByTestId("purchases-likely-more");
+        Plain(page, "purchases-likely").Length.ShouldBe(10);
+        page.QuerySelectorAll("[data-testid='purchases-likely']").Take(4).Select(product => string.Join(" / ", product.Children.Select(part => part.TextContent)))
+            .ShouldBe(["Konfyt / Pantry", "Tomato xxx", "Tomato xxxxxx", "Tomato xxxxxxxxx"]);
+        Plain(more, "purchases-likely").Length.ShouldBe(7);
+        more.HasAttribute("open").ShouldBeFalse();
+        nothingLikeIt.QuerySelector("[data-testid='purchases-likely-products']").ShouldBeNull();
+        nothingLikeIt.ByTestId("purchases-something-else").ShouldNotBeNull();
+        await ItShouldSortTheItemAndShowNoneForTheNext();
+
+        async Task ItShouldSortTheItemAndShowNoneForTheNext()
+        {
+            IHtmlDocument next = await AnsweredAsync(home, purchase, 1, ("product", page.ByTestId("purchases-likely").GetAttribute("value")!));
+            Text(next, "mnl-toast").ShouldStartWith("Konfyt, 1 item");
+            Text(next, "purchases-text").ShouldBe("HYDRO");
+            next.QuerySelector("[data-testid='purchases-likely']").ShouldBeNull();
+        }
+    }
+
+    [Test]
+    public async Task AnAnswerMakesItsProductLikelyForTheNextItem()
+    {
+        await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
+        Guid purchase = await home.BuyAsync(1, PickNPay, ("PNP UIE BRUIN 1KG", 20m), ("UIE BRUIN LOS", 10m));
+
+        IHtmlDocument next = await AnsweredAsync(home, purchase, 1, ("name", "Onions"));
+        IHtmlDocument undone = await UndoAsync(home, next);
+
+        Text(next, "purchases-text").ShouldBe("UIE BRUIN LOS");
+        Plain(next, "purchases-likely").ShouldBe(["Onions"]);
+        Plain(undone, "purchases-likely").ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task SomeoneWhoCanOnlyViewSeesTheItemsAndIsRefusedAnAnswer()
     {
         await using StatementHousehold home = await StatementHousehold.StartAsync(fixture);
         Guid purchase = await home.BuyAsync(1, PickNPay, ("A", 10m), ("B", 10m));
+        await WithAsync(home, context =>
+        {
+            context.Products.Add(Product.Create("A", null).Value);
+            return context.SaveChangesAsync(Cancellation);
+        });
         await using PostgresTestWebApplicationFactory factory = fixture.CreateFactory(BudgetOn, role: "Menlo.Reader");
         using HttpClient reader = await factory.CreateAntiforgeryClientAsync(cancellationToken: Cancellation);
 
         IHtmlDocument page = await (await reader.GetAsync("/purchases?as=new", Cancellation)).DocumentAsync();
+        IHtmlDocument choices = await (await reader.GetAsync("/purchases", Cancellation)).DocumentAsync();
 
         Text(page, "purchases-text").ShouldBe("A");
         page.ByTestId("purchases-see-receipt").ShouldNotBeNull();
         page.ByTestId("purchases-next").GetAttribute("href").ShouldBe($"/purchases?item={purchase}-2");
         page.QuerySelector("[data-testid='purchases-open'] button, [data-testid='purchases-open'] form").ShouldBeNull();
+        choices.QuerySelector("[data-testid='purchases-likely']").ShouldBeNull();
         foreach (string action in new[] { "answer", "answer/undo", "not-now" })
         {
             (await reader.HtmxAsync(HttpMethod.Post, $"/purchases/items/{purchase}-1/{action}", [new("answer", "not-a-product")])).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
