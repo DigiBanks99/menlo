@@ -12,11 +12,15 @@ namespace Menlo.Lib.Purchases;
 public interface IPurchases
 {
     /// <summary>
-    /// Records what was bought with a payment. It is saved together with the payment, when the caller saves.
+    /// Saves what was bought with a payment, together with everything else the caller changed. What a member said an item is
+    /// counts as an answer given while sorting: it is remembered for the text at that shop, and sorts every unsorted item with
+    /// it. When the text is known already as something else, it counts for that item only.
     /// </summary>
     /// <param name="purchase">What was bought.</param>
-    /// <returns>The new purchase's ID, or why it is refused: it has no items, or an item has neither a text nor a price.</returns>
-    Result<PurchaseId, PurchaseError> Record(NewPurchase purchase);
+    /// <param name="cancellationToken">A token to cancel it.</param>
+    /// <returns>The new purchase's ID, or why nothing is saved: it has no items, an item has neither a text nor a price, a
+    /// product or group isn't there any more, or a name can't be used.</returns>
+    Task<Result<PurchaseId, PurchaseError>> SaveAsync(NewPurchase purchase, CancellationToken cancellationToken);
 
     /// <summary>
     /// Reads what was bought with a payment.
@@ -41,6 +45,15 @@ public interface IPurchases
     /// <param name="cancellationToken">A token to cancel the request.</param>
     /// <returns>The product of each sorted item, or that it isn't one, by the item's position. An item that is left out is unsorted.</returns>
     Task<IReadOnlyDictionary<int, ItemAnswer>> AnswersOfAsync(PurchaseId purchaseId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads what a shop's texts are known as.
+    /// </summary>
+    /// <param name="shop">The shop as printed, or <see langword="null"/> when it isn't known.</param>
+    /// <param name="texts">The texts, as they were printed.</param>
+    /// <param name="cancellationToken">A token to cancel the request.</param>
+    /// <returns>What each known text is, by the text as it was given. A text that is left out isn't known.</returns>
+    Task<IReadOnlyDictionary<string, ItemAnswer>> KnownAsync(string? shop, IReadOnlyCollection<string> texts, CancellationToken cancellationToken);
 }
 
 /// <summary>

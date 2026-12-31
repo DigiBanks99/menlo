@@ -1,8 +1,10 @@
 using CSharpFunctionalExtensions;
+using Menlo.Api.Auth.Policies;
 using Menlo.Api.Budget;
 using Menlo.Api.Features;
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Api.Ui.Shared;
 using Menlo.Application.Budget;
 using Menlo.Lib.Budget.Entities;
@@ -10,6 +12,7 @@ using Menlo.Lib.Budget.Errors;
 using Menlo.Lib.Common.Abstractions;
 using Menlo.Lib.Receipts.Errors;
 using Menlo.Ui.Components;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using IResult = Microsoft.AspNetCore.Http.IResult;
 
@@ -21,6 +24,9 @@ namespace Menlo.Api.Ui.Receipts;
 /// </summary>
 internal static class ReceiptsEndpoints
 {
+    // A receipt with as many items and discounts as it can have, with room for the payment
+    private const int MostFields = 2_000;
+
     public static IEndpointRouteBuilder MapReceiptPages(this IEndpointRouteBuilder app)
     {
         RouteGroupBuilder receipts = app.MapGroup(ReceiptsQuery.Path).RequireBudgetFeature();
@@ -31,8 +37,12 @@ internal static class ReceiptsEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(ReceiptUpload.MaxRequestBytes));
         receipts.MapDelete("{year:int}/{id:guid}", Discard);
         receipts.MapGet("{year:int}/{id:guid}", Check);
-        receipts.MapPost("{year:int}/{id:guid}/refresh", Refresh);
-        receipts.MapPost("{year:int}/{id:guid}/payment", Save);
+        receipts.MapPost("{year:int}/{id:guid}/refresh", Refresh).WithFormOptions(valueCountLimit: MostFields);
+        receipts.MapPost("{year:int}/{id:guid}/payment", Save).WithFormOptions(valueCountLimit: MostFields);
+        receipts
+            .MapPost("{year:int}/{id:guid}/products", Products)
+            .WithFormOptions(valueCountLimit: MostFields)
+            .RequireAuthorization(MenloPolicies.CanEditBudget);
         receipts.MapPost("{year:int}/{id:guid}/discard", DiscardChecked);
 
         return app;
@@ -76,9 +86,9 @@ internal static class ReceiptsEndpoints
     }
 
     // The check page: the photos beside the payment form filled in from the read. A receipt not read yet goes back to the list
-    private static async Task<IResult> Check(int year, Guid id, HttpContext context, [FromServices] ReceiptCheckLoader loader, CancellationToken cancellationToken)
+    private static async Task<IResult> Check(int year, Guid id, HttpContext context, [FromServices] ReceiptCheckLoader loader, [FromServices] IAuthorizationService authorization, CancellationToken cancellationToken)
     {
-        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.LoadAsync(year, id, cancellationToken);
+        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.LoadAsync(year, id, await CanEditAsync(context, authorization), cancellationToken);
 
         return page.IsSuccess ? Render.Page<ReceiptCheckPage>(context, page.Value) : Gone(context, page.Error);
     }
@@ -90,10 +100,11 @@ internal static class ReceiptsEndpoints
         HttpContext context,
         [FromServices] ReceiptCheckLoader loader,
         [FromServices] BudgetPaymentsLoader payments,
+        [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
         IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
-        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.ReloadAsync(year, id, submitted, cancellationToken);
+        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.ReloadAsync(year, id, submitted, await CanEditAsync(context, authorization), cancellationToken);
         if (page.IsFailure)
         {
             return Gone(context, page.Error);
@@ -102,6 +113,14 @@ internal static class ReceiptsEndpoints
         string changed = submitted[BudgetPaymentFormModel.Changed].ToString();
 
         return Render.Fragment<ReceiptCheckForm>(page.Value.Around(await payments.ApplyAsync(page.Value.Form, changed, cancellationToken)));
+    }
+
+    // What a search for the open item's product finds. The form comes along, for the products that are new on this receipt
+    private static async Task<IResult> Products(int year, Guid id, HttpContext context, [FromServices] ReceiptCheckLoader loader, CancellationToken cancellationToken)
+    {
+        IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
+
+        return Render.Fragment<ProductResults>(await loader.SearchAsync(submitted[PurchasesQuery.SearchKey].ToString().Trim(), submitted, cancellationToken));
     }
 
     // Saves the checked payment and the receipt goes. A refusal or a possible duplicate shows the form again
@@ -113,10 +132,11 @@ internal static class ReceiptsEndpoints
         [FromServices] ReceiptHandlers handlers,
         [FromServices] HomeLoanPlanner planner,
         [FromServices] BudgetPaymentsLoader payments,
+        [FromServices] IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
         IFormCollection submitted = await context.Request.ReadFormAsync(cancellationToken);
-        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.ReloadAsync(year, id, submitted, cancellationToken);
+        Result<ReceiptCheckPageModel, ReceiptError> page = await loader.ReloadAsync(year, id, submitted, await CanEditAsync(context, authorization), cancellationToken);
         if (page.IsFailure)
         {
             return Gone(context, page.Error);
@@ -170,6 +190,9 @@ internal static class ReceiptsEndpoints
 
         return Navigate.To(context, await loader.AfterUrlAsync(year, view, cancellationToken));
     }
+
+    private static async Task<bool> CanEditAsync(HttpContext context, IAuthorizationService authorization) =>
+        (await authorization.AuthorizeAsync(context.User, MenloPolicies.CanEditBudget)).Succeeded;
 
     // A receipt that isn't in the year, was saved or discarded, or hasn't been read: the list says what is there
     private static IResult Gone(HttpContext context, ReceiptError error)

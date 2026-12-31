@@ -26,10 +26,25 @@ public sealed class ProductCatalogue(IPurchaseContext context)
             .OrderByDescending(product => product.Name.ToLower().StartsWith(lowered))
             .ThenBy(product => product.Name.ToLower())
             .Take(ProductResultsModel.Most + 1)
-            .LeftJoin(context.ProductGroups, product => product.GroupId, group => group.Id, (product, group) => new ProductResult(product.Id.Value, product.Name, group!.Name))
+            .LeftJoin(context.ProductGroups, product => product.GroupId, group => group.Id, (product, group) => new ProductResult(product.Id.ToString(), product.Name, group!.Name))
             .ToListAsync(cancellationToken);
 
         return ProductResultsModel.Of(text, found, except is null ? "There are no products yet. Go back and choose It's new." : "There is no other product yet.");
+    }
+
+    /// <summary>Reads the names of products. One that isn't there any more is left out.</summary>
+    /// <param name="ids">The products.</param>
+    /// <param name="cancellationToken">A token to cancel the read.</param>
+    public async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        ProductId[] asked = [.. ids.Distinct().Select(id => new ProductId(id))];
+
+        return asked.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await context.Products
+                .AsNoTracking()
+                .Where(product => asked.Contains(product.Id))
+                .ToDictionaryAsync(product => product.Id.Value, product => product.Name, cancellationToken);
     }
 
     /// <summary>Reads every group.</summary>

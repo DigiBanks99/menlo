@@ -2,9 +2,11 @@ using CSharpFunctionalExtensions;
 using Menlo.Api.Budget;
 using Menlo.Api.Receipts;
 using Menlo.Api.Ui.Budgets;
+using Menlo.Api.Ui.Purchases;
 using Menlo.Api.Ui.Shared;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Common.ValueObjects;
+using Menlo.Lib.Purchases;
 using Menlo.Lib.Receipts.Errors;
 using Menlo.Ui.Components;
 using System.Globalization;
@@ -17,10 +19,15 @@ namespace Menlo.Api.Ui.Receipts;
 public sealed class ReceiptCheckLoader(
     ReceiptHandlers receipts,
     BudgetPlanHandlers plans,
-    MemberHandlers members)
+    MemberHandlers members,
+    IPurchases purchases,
+    ProductCatalogue catalogue)
 {
-    /// <summary>The check page for a receipt, or why it can't be checked: it isn't in the year, or it hasn't been read.</summary>
-    public async Task<Result<ReceiptCheckPageModel, ReceiptError>> LoadAsync(int year, Guid id, CancellationToken cancellationToken)
+    /// <summary>
+    /// The check page for a receipt, or why it can't be checked: it isn't in the year, or it hasn't been read. Only a member who
+    /// can edit the budget can say what an item is.
+    /// </summary>
+    public async Task<Result<ReceiptCheckPageModel, ReceiptError>> LoadAsync(int year, Guid id, bool canEdit, CancellationToken cancellationToken)
     {
         if (await receipts.GetAsync(year, id, cancellationToken) is not { } receipt)
         {
@@ -36,7 +43,9 @@ public sealed class ReceiptCheckLoader(
         Checked found = new(receipt, check.Value);
         BudgetPaymentFormModel form = await FilledInAsync(year, id, found, cancellationToken);
 
-        return PageOf(year, id, found, form, ReceiptItemsInput.Of(receipt.Reading), string.Empty);
+        ReceiptItemsInput items = ReceiptItemsInput.Of(receipt.Reading);
+
+        return PageOf(year, id, found, form, items, string.Empty, canEdit ? await ProductsAsync(items, receipt, form.Note, cancellationToken) : null);
     }
 
     /// <summary>
@@ -47,6 +56,7 @@ public sealed class ReceiptCheckLoader(
         int year,
         Guid id,
         IFormCollection submitted,
+        bool canEdit,
         CancellationToken cancellationToken)
     {
         if (await receipts.GetAsync(year, id, cancellationToken) is not { } receipt)
@@ -56,6 +66,15 @@ public sealed class ReceiptCheckLoader(
 
         string changed = submitted[BudgetPaymentFormModel.Changed].ToString();
         ReceiptItemsInput items = ReceiptItemsInput.From(submitted, receipt.Reading).Apply(changed);
+        if (!canEdit)
+        {
+            items = items.WithoutAnswers();
+        }
+        else if (changed.Length == 0)
+        {
+            items = items.WithTypedProduct();
+        }
+
         List<BudgetPaymentSplitInput> splits = SplitsIn(submitted);
         bool ownSplits = changed is "split" or "add-split"
             || changed.StartsWith("remove-split-", StringComparison.Ordinal)
@@ -81,8 +100,15 @@ public sealed class ReceiptCheckLoader(
             ownSplits ? splits : ProposedSplits(check.Value),
             cancellationToken);
 
-        return PageOf(year, id, found, form, items, changed);
+        return PageOf(year, id, found, form, items, changed, canEdit ? await ProductsAsync(items, receipt, form.Note, cancellationToken) : null);
     }
+
+    /// <summary>The products that can be chosen for the open item: the ones that are new on the receipt, and the ones Menlo has.</summary>
+    public async Task<ProductResultsModel> SearchAsync(string text, IFormCollection submitted, CancellationToken cancellationToken) =>
+        ReceiptItemProducts.Found(
+            text,
+            ReceiptItemsInput.From(submitted, reading: null),
+            text.Length == 0 ? null : await catalogue.SearchAsync(text, cancellationToken));
 
     /// <summary>Where Close and Cancel go back to: the budget view the receipt came from, or else the year's budget.</summary>
     public static string CloseUrl(int year, string? budgetView) => budgetView ?? new BudgetQuery(year).Url();
@@ -101,9 +127,9 @@ public sealed class ReceiptCheckLoader(
 
     private sealed record Checked(ReceiptDto Receipt, ReceiptCheckDto Check, bool OwnSplits = false);
 
-    private static ReceiptCheckPageModel PageOf(int year, Guid id, Checked found, BudgetPaymentFormModel form, ReceiptItemsInput items, string changed) => new(
+    private static ReceiptCheckPageModel PageOf(int year, Guid id, Checked found, BudgetPaymentFormModel form, ReceiptItemsInput items, string changed, ReceiptItemProducts? products) => new(
         form,
-        ReceiptItemsModel.Of(items, found.Check.Difference, form.KindValue, form.RefreshUrl, changed),
+        ReceiptItemsModel.Of(items, found.Check.Difference, form.KindValue, form.RefreshUrl, changed, products),
         ReceiptCheckPageModel.PhotosOf(year, id, found.Receipt.Photos),
         found.Receipt.Status == "CouldntRead",
         ReceiptsPresentation.Taken(found.Receipt.TakenAt),
@@ -111,6 +137,16 @@ public sealed class ReceiptCheckLoader(
         CloseUrl(year, found.Receipt.BudgetView),
         ReceiptCheckPageModel.DiscardUrlFor(year, id),
         "Discard this receipt? Its photos are deleted for good.");
+
+    // The shop is the one the receipt is saved with
+    private async Task<ReceiptItemProducts> ProductsAsync(ReceiptItemsInput items, ReceiptDto receipt, string note, CancellationToken cancellationToken) => new(
+        await catalogue.NamesAsync(items.Items.Select(item => item.Answer?.ProductId).OfType<Guid>(), cancellationToken),
+        await purchases.KnownAsync(
+            string.IsNullOrWhiteSpace(receipt.Reading?.Merchant) ? note : receipt.Reading.Merchant,
+            [.. items.Items.Where(item => item.Answer is null).Select(item => item.Text)],
+            cancellationToken),
+        items.Choosing?.New is null ? [] : NewProductFormModel.OptionsOf(await catalogue.GroupsAsync(cancellationToken)),
+        ReceiptCheckPageModel.ProductsUrl(receipt.Year, receipt.Id));
 
     private async Task<BudgetPaymentFormModel> FilledInAsync(int year, Guid id, Checked found, CancellationToken cancellationToken)
     {

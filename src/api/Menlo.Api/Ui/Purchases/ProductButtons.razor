@@ -4,7 +4,7 @@
     {
         ProductResult product = found;
         <li>
-            <button type="submit" class="product-buttons__product" name="@PurchasesEndpoints.ProductField" value="@product.Id" data-testid="@TestId">
+            <button type="submit" class="product-buttons__product" name="@PurchasesEndpoints.ProductField" value="@product.Value" data-testid="@TestId">
                 <span class="product-buttons__name">@product.Name</span>
                 @if (product.Group is { } group)
                 {

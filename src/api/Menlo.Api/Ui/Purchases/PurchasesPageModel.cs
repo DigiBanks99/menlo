@@ -154,7 +154,7 @@ public abstract record StepModel
         /// <param name="found">The likely products, the best first.</param>
         public static Choices Of(IReadOnlyList<LikelyProduct> found)
         {
-            ProductResult[] products = [.. found.Select(product => new ProductResult(product.Id.Value, product.Name, product.Group))];
+            ProductResult[] products = [.. found.Select(product => new ProductResult(product.Id.ToString(), product.Name, product.Group))];
 
             return new Choices([.. products.Take(AtOnce)], [.. products.Skip(AtOnce)]);
         }
@@ -196,10 +196,10 @@ public sealed record ProductResultsModel(IReadOnlyList<ProductResult> Products, 
 /// <summary>
 /// A product a search found.
 /// </summary>
-/// <param name="Id">The product.</param>
+/// <param name="Value">What choosing it sends: the product's ID.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Group">Its group, or <see langword="null"/> for none.</param>
-public sealed record ProductResult(Guid Id, string Name, string? Group);
+public sealed record ProductResult(string Value, string Name, string? Group);
 
 /// <summary>
 /// The form of a new product.

@@ -18,36 +18,57 @@
                     <ul class="receipt-items">
                         @foreach (ReceiptItemRow item in Model.Items)
                         {
-                            <li class="receipt-items__row" data-testid="receipt-item">
-                                <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@ReceiptItemsInput.ReadAsField" value="@item.ReadAs" />
-                                <div class="receipt-items__text">
-                                    <MnlInput Name="@ReceiptItemsInput.TextField" Id="@item.Text.Id" Value="@item.Text.Value" Invalid="@(item.Text.Error is not null)"
-                                              maxlength="@CheckedItems.MaxTextLength" autocomplete="off" autofocus="@item.Text.TakesFocus"
-                                              Placeholder="What it is" aria-label="@($"Text of {item.Name}")" @attributes="Model.Typed" data-testid="receipt-item-text" />
-                                    <ReceiptItemError Field="item.Text" />
-                                </div>
-                                <div class="receipt-items__price">
-                                    <MnlAmountInput Name="@ReceiptItemsInput.PriceField" Id="@item.Price.Id" Text="@item.Price.Value" Invalid="@(item.Price.Error is not null)"
-                                                    aria-label="@($"Price of {item.Name}")" @attributes="Model.Typed" data-testid="receipt-item-price" />
-                                    <ReceiptItemError Field="item.Price" />
-                                </div>
-                                <div class="receipt-items__remove">
-                                    <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
-                                               aria-label="@($"Remove {item.Name}")" title="Remove item"
-                                               @attributes="ReceiptItemsModel.Asks(Model.RefreshUrl, item.Remove)" data-testid="receipt-item-remove" />
-                                </div>
-                                @if (item.Discount is { } discount)
-                                {
-                                    <span class="receipt-items__label" aria-hidden="true">Discount</span>
-                                    <div class="receipt-items__discount">
-                                        <MnlAmountInput Name="@ReceiptItemsInput.DiscountField" Id="@discount.Id" Text="@discount.Value" Invalid="@(discount.Error is not null)"
-                                                        aria-label="@($"Discount on {item.Name}")" @attributes="Model.Typed" data-testid="receipt-item-discount" />
-                                        <ReceiptItemError Field="discount" />
+                            <li class="receipt-items__item" data-testid="receipt-item">
+                                <div class="receipt-items__row">
+                                    <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@ReceiptItemsInput.ReadAsField" value="@item.ReadAs" />
+                                    <div class="receipt-items__text">
+                                        <MnlInput Name="@ReceiptItemsInput.TextField" Id="@item.Text.Id" Value="@item.Text.Value" Invalid="@(item.Text.Error is not null)"
+                                                  maxlength="@CheckedItems.MaxTextLength" autocomplete="off" autofocus="@item.Text.TakesFocus"
+                                                  Placeholder="What it is" aria-label="@($"Text of {item.Name}")" @attributes="Model.Typed" data-testid="receipt-item-text" />
+                                        <ReceiptItemError Field="item.Text" />
                                     </div>
-                                }
-                                else
+                                    <div class="receipt-items__price">
+                                        <MnlAmountInput Name="@ReceiptItemsInput.PriceField" Id="@item.Price.Id" Text="@item.Price.Value" Invalid="@(item.Price.Error is not null)"
+                                                        aria-label="@($"Price of {item.Name}")" @attributes="Model.Typed" data-testid="receipt-item-price" />
+                                        <ReceiptItemError Field="item.Price" />
+                                    </div>
+                                    <div class="receipt-items__remove">
+                                        <MnlButton Variant="MnlButtonVariant.Ghost" Size="MnlSize.Sm" Icon="MnlIconName.Trash"
+                                                   aria-label="@($"Remove {item.Name}")" title="Remove item"
+                                                   @attributes="ReceiptItemsModel.Asks(Model.RefreshUrl, item.Remove)" data-testid="receipt-item-remove" />
+                                    </div>
+                                    @if (item.Discount is { } discount)
+                                    {
+                                        <span class="receipt-items__label" aria-hidden="true">Discount</span>
+                                        <div class="receipt-items__discount">
+                                            <MnlAmountInput Name="@ReceiptItemsInput.DiscountField" Id="@discount.Id" Text="@discount.Value" Invalid="@(discount.Error is not null)"
+                                                            aria-label="@($"Discount on {item.Name}")" @attributes="Model.Typed" data-testid="receipt-item-discount" />
+                                            <ReceiptItemError Field="discount" />
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@ReceiptItemsInput.DiscountField" value="" />
+                                    }
+                                    @if (item.Product is { } product)
+                                    {
+                                        <div class="receipt-items__product">
+                                            <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@ReceiptItemsInput.AnswerField" value="@product.Answer" />
+                                            <MnlButton id="@product.Id" Variant="MnlButtonVariant.Secondary" Size="MnlSize.Sm" autofocus="@product.TakesFocus"
+                                                       aria-expanded="@(product.Choices is null ? "false" : "true")" aria-controls="@(product.Choices is null ? null : product.ChoicesId)"
+                                                       @attributes="ReceiptItemsModel.Asks(Model.RefreshUrl, product.Open)" data-testid="receipt-item-product">
+                                                <span id="@product.LabelId" class="receipt-items__label-of-product">@product.Label</span><span class="mnl-visually-hidden">, @item.Name</span>
+                                            </MnlButton>
+                                            @if (product.Error is { } error)
+                                            {
+                                                <ReceiptItemError Field="@(new ReceiptItemField(product.Id, product.Label, error))" />
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                                @if (item.Product?.Choices is { } choices)
                                 {
-                                    <input type="hidden" form="@BudgetPaymentReceipt.FormId" name="@ReceiptItemsInput.DiscountField" value="" />
+                                    <ReceiptItemChoices Model="choices" RefreshUrl="@Model.RefreshUrl" />
                                 }
                             </li>
                         }

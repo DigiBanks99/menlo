@@ -2,21 +2,7 @@
 <form novalidate data-testid="purchases-new-form" @attributes="PurchasesRegion.Send(PurchasesQuery.AnswerUrl(Item.Id))">
     <MnlFormLayout>
         <ChildContent>
-            <MnlFormField Label="Name" For="product-name" Hint="As you'd write it on a shopping list" Error="@Model.Errors.For(NewProductFormModel.NameField)">
-                <MnlInput Name="@NewProductFormModel.NameField" Id="product-name" Value="@Model.Name" autocomplete="off"
-                          autofocus="@(!Model.Errors.Has(NewProductFormModel.NewGroupField))"
-                          Invalid="@Model.Errors.Has(NewProductFormModel.NameField)" data-testid="purchases-new-name" />
-            </MnlFormField>
-            <MnlGrid Columns="MnlGridColumns.Two">
-                <MnlFormField Label="Group" For="product-group">
-                    <MnlSelect Name="@NewProductFormModel.GroupField" Id="product-group" Options="Model.Groups" Value="@Model.Group" Placeholder="No group" data-testid="purchases-new-group" />
-                </MnlFormField>
-                <MnlFormField Label="Or a new group" For="product-new-group" Error="@Model.Errors.For(NewProductFormModel.NewGroupField)">
-                    <MnlInput Name="@NewProductFormModel.NewGroupField" Id="product-new-group" Value="@Model.NewGroup" autocomplete="off"
-                              autofocus="@Model.Errors.Has(NewProductFormModel.NewGroupField)"
-                              Invalid="@Model.Errors.Has(NewProductFormModel.NewGroupField)" data-testid="purchases-new-group-name" />
-                </MnlFormField>
-            </MnlGrid>
+            <NewProductFields Model="Model" />
             @if (Model.Errors.Form is { } error)
             {
                 <MnlAlert Tone="MnlTone.Error">@error</MnlAlert>

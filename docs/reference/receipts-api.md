@@ -71,17 +71,22 @@ A discount on one item is already taken off its split. The discounts on the whol
 - A receipt can have 200 items and 200 discounts, a text 200 characters, and prices and discounts start at R0.00. What was read and not changed is always taken.
 - An item with neither a text nor a price is left out.
 
+### What an item is
+
+A checked item can carry a member's answer: a product Menlo has, a new product with its group, or not a product (`GivenAnswer`). It goes with the item, whatever is corrected afterwards. Nothing is made until the receipt is saved, so a receipt that is discarded, or a payment that is refused, leaves no product, group or spelling behind. Then it counts as an [answer given while sorting](purchases.md#sorting-items-into-products), for the text as it was corrected.
+
 ## Saving a receipt as a payment
 
 `POST /api/budgets/{year}/receipts/{id}/payment` takes the payment as the member checked it, in the body of `POST /api/budgets/{year}/payments` (`RecordPaymentRequest`: `kind`, `date`, `amount`, `memberId`, `note`, `splits` of `lineId`, `categoryId` and `amount`, and `saveAnyway`), and records it through `PaymentHandlers.RecordAsync`, the handler a typed payment uses, so it follows every rule of a typed payment, the duplicate warning included. The line isn't matched from the note: that match only fills in the form of a typed payment. The body may also have what was bought, as the member checked it:
 
-- `items`, each with a `text`, `price`, `discount` and `readAs`, its place in the reading's `lines` from 1, or `null` for an added item;
+- `items`, each with a `text`, `price`, `discount` and `readAs`, its place in the reading's `lines` from 1, or `null` for an added item, and an `answer` or `null`. An `answer` is one of `{ productId }`, `{ name, groupId }` or `{ name, newGroup }` for a new product, whose group may be left out, and `{ notAProduct: true }`;
 - `discounts` on the whole receipt, each with a `text` and an `amount`.
 
 Either may be left out, and then what was read counts. The items are kept as a [purchase](purchases.md). The payment, the purchase and the deletion of the receipt, photos and all, are saved together.
 
 - `201` with the payment and its URL in `Location`; the receipt and its photos are gone. When there are no items, there is no purchase.
-- `400` and `409` as for recording a payment (a possible duplicate is a `409` with the matching payment, unless `saveAnyway` is set). The receipt stays, and there is no purchase. Items that break a limit are a `400` with `code` `Receipt.InvalidItems`.
+- `400` and `409` as for recording a payment (a possible duplicate is a `409` with the matching payment, unless `saveAnyway` is set). The receipt stays, and there is no purchase. Items that break a limit, and an `answer` that isn't one of the forms above, are a `400` with `code` `Receipt.InvalidItems`. So is an answer with a product or group that is gone (`Product.Gone`) or a name that can't be used (`Product.InvalidName`, `ProductGroup.InvalidName`).
+- `403` when an item has an `answer` and the member can't edit the budget (`CanEditBudget`).
 - `404` when the year has no such receipt; `409` with `code` `Receipt.InvalidStatus` when it is still Waiting or Reading.
 
 ## Sending a receipt
@@ -155,7 +160,8 @@ The side rail's Payments section and the All receipts page (`/receipts`) call th
 | `POST /receipts/{year}`        | Sends a receipt from the rail's form; answers with the form (422 on a refusal). |
 | `DELETE /receipts/{year}/{id}` | Discards a receipt; answers with the list as it now is.                         |
 | `GET /receipts/{year}/{id}`    | The check page of a receipt that is ReadyToCheck or CouldntRead (see below). A receipt that isn't in the year, or isn't read yet, goes back to `/receipts` with a toast. |
-| `POST /receipts/{year}/{id}/refresh` | Takes the form, the items and which part `changed`. Answers with the payment form with the change applied (the kind, the amount, an item, a split added or removed), and out of band the items list or only its summary. |
+| `POST /receipts/{year}/{id}/refresh` | Takes the form, the items and which part `changed`. Answers with the payment form with the change applied (the kind, the amount, an item, its product, a split added or removed), and out of band the items list, or only its summary and what each item is. |
+| `POST /receipts/{year}/{id}/products` | Takes the form and `q`. Answers with the products that have that in their name, those that are new on this receipt first. Needs `CanEditBudget`. |
 | `POST /receipts/{year}/{id}/payment` | Saves the form through `ReceiptHandlers.SaveAsPaymentAsync`. Saved: a toast and a move to the receipts list while other receipts wait, otherwise to the budget view. A refusal (422) or a possible duplicate (422 with Save anyway) shows the form again. |
 | `POST /receipts/{year}/{id}/discard` | Discards the receipt from its check page and goes where saving would. |
 
@@ -166,6 +172,7 @@ Each ReadyToCheck or CouldntRead row in the receipts list (and in the rail) has 
 - **Couldn't read** marks the amount, date or note the agent left empty, until the member fills the field in. A receipt that couldn't be read at all opens the same page with an empty form and a message above it, to type in from the photos or to discard.
 - **Rule messages** from the check sit above the splits.
 - **The items** are in a folded list under the photos (`ReceiptItems`), between the photos and the form on a phone. The list is open when the items don't add up, and its heading says by how much: "6 items, R 15.00 less than was paid". A member can type over each text, price and discount, add items and discounts on the whole receipt, and remove them, with Undo until the next change. The corrections are only in the form until it is saved.
+- **What an item is** shows on a small button under its text: the product that was chosen or that its text is known as at this shop, or "What is it?". It opens the choices under the item, one item at a time: a search, **It's new** with a name and a group, and **Not a product**. **Clear choice** takes a choice away, and Close changes nothing. A new product or group is only in the form until the receipt is saved, and can be picked for other items too. A new product that was typed is also saved when the member saves the receipt without pressing **Use it**. A member who can't edit the budget doesn't see the buttons.
 - **The splits follow the items and the amount** until the member changes a split: its amount, line or category, or by adding or removing one. From then on they stay as they are, and only the difference is shown. The form's `proposed-splits` field holds the splits as they were proposed, so the server can tell.
 - **A price that isn't an amount** is refused at its field. Nothing else about the items stops saving.
 - **A shared discount** is named above the splits when there are several: "The discount of R 15.00 is shared over the splits".

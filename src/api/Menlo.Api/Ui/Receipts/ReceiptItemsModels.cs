@@ -8,8 +8,10 @@ using System.Globalization;
 
 namespace Menlo.Api.Ui.Receipts;
 
-/// <summary>An item as it was typed, and its place in the reading, or an empty text for an added one.</summary>
-public sealed record ReceiptItemInput(string ReadAs, string Text, string Price, string Discount)
+/// <summary>
+/// An item as it was typed, its place in the reading, or an empty text for an added one, and what the member said it is.
+/// </summary>
+public sealed record ReceiptItemInput(string ReadAs, string Text, string Price, string Discount, ReceiptItemAnswerRequest? Answer = null)
 {
     /// <summary>An item to fill in.</summary>
     public static ReceiptItemInput Blank { get; } = new(string.Empty, string.Empty, string.Empty, string.Empty);
@@ -23,16 +25,18 @@ public sealed record RemovedReceiptRow(int Index, ReceiptItemInput? Item, Receip
 
 /// <summary>
 /// The items and discounts as the form has them. Every value is the text the member typed, so the list comes back as it was
-/// typed. A row that was just added or put back takes the focus.
+/// typed. A row that was just added or put back takes the focus, and so does the product of an item that was just chosen.
 /// </summary>
-public sealed record ReceiptItemsInput(
+public sealed partial record ReceiptItemsInput(
     IReadOnlyList<ReceiptItemInput> Items,
     IReadOnlyList<ReceiptDiscountInput> Discounts,
     IReadOnlyList<ReceiptLineDto> Read,
     RemovedReceiptRow? Removed = null,
     bool WasRefused = false,
     int? ItemInFocus = null,
-    int? DiscountInFocus = null)
+    int? DiscountInFocus = null,
+    ReceiptItemChoosing? Choosing = null,
+    int? ProductInFocus = null)
 {
     /// <summary>The names of the list's fields.</summary>
     public const string ListField = "items", ReadAsField = "item-read-as", TextField = "item-text", PriceField = "item-price",
@@ -78,13 +82,15 @@ public sealed record ReceiptItemsInput(
         string[] prices = Values(PriceField);
         string[] discounts = Values(DiscountField);
         string[] names = Values(WholeTextField);
+        string[] answers = Values(AnswerField);
 
         return new(
-            [.. texts.Select((text, index) => new ReceiptItemInput(At(places, index), text, At(prices, index), At(discounts, index)))],
+            [.. texts.Select((text, index) => new ReceiptItemInput(At(places, index), text, At(prices, index), At(discounts, index), AnswerIn(At(answers, index))))],
             [.. Values(WholeAmountField).Select((amount, index) => new ReceiptDiscountInput(At(names, index), amount))],
             reading?.Lines ?? [],
             RemovedIn(form),
-            form[ListField] == Refused);
+            form[ListField] == Refused,
+            Choosing: ReceiptItemChoosing.In(form, texts.Length));
 
         string[] Values(string field) => [.. form[field].Select(value => value ?? string.Empty)];
     }
@@ -102,7 +108,7 @@ public sealed record ReceiptItemsInput(
                 Discounts = [.. Discounts, new(string.Empty, string.Empty)],
                 DiscountInFocus = Discounts.Count
             },
-            Undo when Removed is { Item: { } item, Index: var index } => next with { Items = Inserted(Items, index, item), ItemInFocus = index },
+            Undo when Removed is { Item: { } item, Index: var index } => next with { Items = Inserted(Items, index, item), ItemInFocus = index, Choosing = null },
             Undo when Removed is { Discount: { } discount, Index: var index } => next with { Discounts = Inserted(Discounts, index, discount), DiscountInFocus = index },
             _ when IndexIn(changed, RemoveDiscount, Discounts.Count) is { } index => next with
             {
@@ -112,9 +118,10 @@ public sealed record ReceiptItemsInput(
             _ when IndexIn(changed, RemoveItem, Items.Count) is { } index => next with
             {
                 Items = [.. Items.Where((_, at) => at != index)],
+                Choosing = null,
                 Removed = new(index, Items[index], null)
             },
-            _ => next
+            _ => next.Chosen(changed)
         };
     }
 
@@ -128,7 +135,8 @@ public sealed record ReceiptItemsInput(
                 TooLong(item) ? item.Text[..CheckedItems.MaxTextLength] : item.Text,
                 Amount(item.Price, ReadLine(item)?.Amount),
                 Amount(item.Discount, ReadLine(item)?.Discount),
-                Place(item)))
+                Place(item),
+                item.Answer))
         ],
         [
             .. Discounts
@@ -168,6 +176,11 @@ public sealed record ReceiptItemsInput(
                 {
                     errors.Add($"{WholeAmountField}-{index}", "Enter the discount, such as 5.00.");
                 }
+            }
+
+            if (Choosing?.New is { Errors.IsValid: false })
+            {
+                errors.Add(ChoosingField, "The new product can't be used yet.");
             }
 
             return errors;
@@ -214,7 +227,7 @@ public sealed record ReceiptItemsInput(
 
         return form[RemovedKindField] == DiscountKind
             ? new(index, null, new(form[RemovedTextField].ToString(), form[RemovedDiscountField].ToString()))
-            : new(index, new(form[RemovedReadAsField].ToString(), form[RemovedTextField].ToString(), form[RemovedPriceField].ToString(), form[RemovedDiscountField].ToString()), null);
+            : new(index, new(form[RemovedReadAsField].ToString(), form[RemovedTextField].ToString(), form[RemovedPriceField].ToString(), form[RemovedDiscountField].ToString(), AnswerIn(form[RemovedAnswerField].ToString())), null);
     }
 
     /// <summary>The fields that carry what was removed, so Undo can put it back.</summary>
@@ -225,7 +238,8 @@ public sealed record ReceiptItemsInput(
         new(RemovedReadAsField, removed.Item?.ReadAs ?? string.Empty),
         new(RemovedTextField, removed.Item?.Text ?? removed.Discount?.Text ?? string.Empty),
         new(RemovedPriceField, removed.Item?.Price ?? string.Empty),
-        new(RemovedDiscountField, removed.Item?.Discount ?? removed.Discount?.Amount ?? string.Empty)
+        new(RemovedDiscountField, removed.Item?.Discount ?? removed.Discount?.Amount ?? string.Empty),
+        new(RemovedAnswerField, TextOf(removed.Item?.Answer))
     ];
 }
 
@@ -236,7 +250,15 @@ public sealed record ReceiptItemsInput(
 /// <param name="Price">The full price.</param>
 /// <param name="Discount">The discount on the item, or null for an item without one.</param>
 /// <param name="Remove">The change that removes it.</param>
-public sealed record ReceiptItemRow(string ReadAs, string Name, ReceiptItemField Text, ReceiptItemField Price, ReceiptItemField? Discount, string Remove);
+/// <param name="Product">What it is, or null for a member who can't say so.</param>
+public sealed record ReceiptItemRow(
+    string ReadAs,
+    string Name,
+    ReceiptItemField Text,
+    ReceiptItemField Price,
+    ReceiptItemField? Discount,
+    string Remove,
+    ReceiptItemProduct? Product);
 
 /// <summary>The row of a discount on the whole receipt.</summary>
 /// <param name="Text">What the receipt calls it, or empty.</param>
@@ -293,9 +315,17 @@ public sealed record ReceiptItemsModel(
     /// <param name="kind">The payment's kind.</param>
     /// <param name="refreshUrl">Where a change is sent.</param>
     /// <param name="changed">What was changed, or empty.</param>
-    public static ReceiptItemsModel Of(ReceiptItemsInput input, decimal? difference, PaymentKind kind, string refreshUrl, string changed)
+    /// <param name="products">The products to choose from, or null for a member who can't choose one.</param>
+    public static ReceiptItemsModel Of(
+        ReceiptItemsInput input,
+        decimal? difference,
+        PaymentKind kind,
+        string refreshUrl,
+        string changed,
+        ReceiptItemProducts? products = null)
     {
         FormErrors errors = input.Errors;
+        products?.Refuse(input, errors);
         int count = input.Items.Count(item => item.Text.Trim().Length > 0 || item.Price.Trim().Length > 0);
         decimal off = count == 0 ? 0m : difference ?? 0m;
         bool changesRows = ReceiptItemsInput.ChangesRows(changed);
@@ -323,7 +353,8 @@ public sealed record ReceiptItemsModel(
                 Field(ReceiptItemsInput.TextField, index, item.Text, takesFocus),
                 Field(ReceiptItemsInput.PriceField, index, item.Price),
                 item.Discount.Length == 0 ? null : Field(ReceiptItemsInput.DiscountField, index, item.Discount),
-                $"{ReceiptItemsInput.RemoveItem}{index.ToString(CultureInfo.InvariantCulture)}");
+                $"{ReceiptItemsInput.RemoveItem}{index.ToString(CultureInfo.InvariantCulture)}",
+                products?.Of(input, index, errors));
         }
 
         ReceiptDiscountRow DiscountRow(ReceiptDiscountInput discount, int index, bool takesFocus) => new(

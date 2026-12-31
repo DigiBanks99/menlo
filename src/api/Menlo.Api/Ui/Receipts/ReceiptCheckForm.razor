@@ -2,7 +2,7 @@
 @*
     The answer to a change on the check page, and to a save that is refused: the payment form, which takes the place of the one
     on the page, and out of band what changed of the items beside it. That is the whole list only when a row was added or
-    removed or a field is refused. Otherwise it is only the summary and Undo, so what is being typed in the list stays.
+    removed, a product is chosen or a field is refused. Otherwise it is only the summary, Undo and what each item is, so what is being typed in the list stays.
 *@
 <BudgetPaymentForm Model="Model.Form" />
 @if (Model.WholeList)
@@ -13,6 +13,10 @@ else
 {
     <span id="@ReceiptItemsModel.SummaryId" hx-swap-oob="innerHTML">@Model.Items.Summary</span>
     <div id="@ReceiptItemsModel.UndoId" hx-swap-oob="innerHTML"></div>
+    @foreach (ReceiptItemProduct product in Model.Items.Items.Select(item => item.Product).OfType<ReceiptItemProduct>())
+    {
+        <span id="@product.LabelId" hx-swap-oob="innerHTML">@product.Label</span>
+    }
 }
 
 @code {
