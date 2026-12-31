@@ -302,6 +302,10 @@ _Avoid_: Category, product type
 How one shop prints one thing: a text without its sizes, at that shop, and the product it is. Menlo remembers it from a member's answer and sorts later items with it. A spelling can also say that the text isn't a product, such as a carrier bag.
 _Avoid_: Alias, mapping, rule
 
+**Matched by Menlo**:
+Said of a purchased item that Menlo sorted by itself, because its text is both spelled like and means the same as one product. A member can correct it, and Menlo doesn't remember the text from it as a spelling.
+_Avoid_: Auto-matched, AI match, guess
+
 **Statement**:
 What one household member's FNB cheque account or credit card statement says happened over the days it covers, as rows read from its PDF. Only the rows are kept, never the PDF. It is finished when every row is decided. Until a row is confirmed it can be discarded, which deletes it for good, rows and all.
 _Avoid_: Bank import, transaction file

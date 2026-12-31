@@ -204,6 +204,7 @@ public sealed record ProductEditUrls(string Name, string Group, string Join);
 /// <param name="MoveUrl">Where it can be moved, or <see langword="null"/> when the member may not.</param>
 /// <param name="Label">What tells it from the other ones, for a screen reader.</param>
 /// <param name="MoveId">The id of the button that moves it.</param>
+/// <param name="IsByMenlo">Whether Menlo matched it with its searches.</param>
 public sealed record BoughtRow(
     string Date,
     string Shop,
@@ -215,7 +216,8 @@ public sealed record BoughtRow(
     string ReceiptUrl,
     string? MoveUrl,
     string Label,
-    string MoveId)
+    string MoveId,
+    bool IsByMenlo)
 {
     /// <summary>The row of an item.</summary>
     /// <param name="bought">The item.</param>
@@ -237,7 +239,8 @@ public sealed record BoughtRow(
             PurchasesUrls.MarkedReceipt(bought.Id, view),
             canEdit ? ProductUrls.Move(bought.Id) : null,
             $"{text}, {date}",
-            $"move-item-{bought.Id}");
+            $"move-item-{bought.Id}",
+            PurchasesPresentation.IsByMenlo(bought.Origin));
     }
 }
 

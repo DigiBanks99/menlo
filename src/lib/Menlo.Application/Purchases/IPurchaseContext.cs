@@ -37,6 +37,16 @@ public interface IPurchaseContext
     DbSet<PutOffText> PutOffTexts { get; }
 
     /// <summary>
+    /// The meaning of the texts that the search by meaning compares.
+    /// </summary>
+    DbSet<TextVector> TextVectors { get; }
+
+    /// <summary>
+    /// What the matches of the searches were made with, at most one.
+    /// </summary>
+    DbSet<MatchingRun> MatchingRuns { get; }
+
+    /// <summary>
     /// The change tracker's entry for an entity, to let go of a change that lost a race.
     /// </summary>
     EntityEntry Entry(object entity);

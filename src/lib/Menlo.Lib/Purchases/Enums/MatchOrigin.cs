@@ -12,5 +12,8 @@ public enum MatchOrigin
     Answer = 2,
 
     /// <summary>A member set it for that one item.</summary>
-    ByHand = 3
+    ByHand = 3,
+
+    /// <summary>The search by spelling and the search by meaning both put it first.</summary>
+    Searches = 4
 }

@@ -1,8 +1,8 @@
 # AI Services
 
-`Menlo.AI` gives the API a chat service, a vision service and a decision-model chat client, all backed by a local llama.cpp `llama-server` through its OpenAI-compatible API. It uses Microsoft Agent Framework (`Microsoft.Agents.AI`) and `Microsoft.Extensions.AI`. Why llama.cpp and Agent Framework, and not Ollama and Semantic Kernel, is in [ADR-006](../decisions/adr-006-llamacpp-and-agent-framework.md).
+`Menlo.AI` gives the API a chat service, a vision service, a decision-model chat client and an embedder, all backed by a local llama.cpp `llama-server` through its OpenAI-compatible API. It uses Microsoft Agent Framework (`Microsoft.Agents.AI`) and `Microsoft.Extensions.AI`. Why llama.cpp and Agent Framework, and not Ollama and Semantic Kernel, is in [ADR-006](../decisions/adr-006-llamacpp-and-agent-framework.md), and why there are embeddings is in [ADR-011](../decisions/adr-011-embeddings-for-purchased-items.md).
 
-The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`, and the statement suggestion worker (see [Statements](statements.md#suggested-lines)) calls the chat model through `IMerchantMapper`. The run of [Insights](../explanations/budget-domain.md#stories-written-by-the-model) calls it through `IStoryWriter`. The `/api/ai/health` endpoint calls the chat service.
+The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worker)) calls the vision service through `IReceiptReader`, and the statement suggestion worker (see [Statements](statements.md#suggested-lines)) calls the chat model through `IMerchantMapper`. The run of [Insights](../explanations/budget-domain.md#stories-written-by-the-model) calls it through `IStoryWriter`. The item matching worker (see [Purchases](purchases.md#matching-by-the-searches)) calls the embedding model through `IEmbedder`. The `/api/ai/health` endpoint calls the chat service.
 
 ## How a call flows
 
@@ -10,13 +10,16 @@ The receipt reading worker (see [Receipts API](receipts-api.md#the-reading-worke
 flowchart LR
   Endpoint["API endpoint<br/>(/api/ai/health)"] --> Chat[IChatService]
   Worker["Receipt reading worker"] --> Reader[IReceiptReader] --> Vision[IVisionService]
+  Matching["Item matching worker"] --> Embedder[IEmbedder] --> Gate
   Chat --> Gate{{IModelGate}}
   Vision --> Gate
   Gate --> ChatAgent["AIAgent<br/>(chat client)"]
   Gate --> VisionAgent["keyed AIAgent<br/>(vision client)"]
+  Gate --> Generator["IEmbeddingGenerator"] --> Llama
   ChatAgent --> Llama["llama-server<br/>/v1 (router mode)"]
   VisionAgent --> Llama
   Llama --> Model["qwen3.5-4b<br/>+ image projector"]
+  Llama --> Embedding["embeddinggemma-300m"]
 ```
 
 ## Registration
@@ -37,6 +40,8 @@ flowchart LR
 | `IMerchantMapper` → `MerchantMapper`         | Scoped    | Suggests a budget line for each merchant on a bank statement                                   |
 | `IStoryWriter` → `StoryWriter`               | Scoped    | Writes the stories of Insights                                                                 |
 | `IChatClient` keyed `Menlo.AI.Story`         | Singleton | Chat client for `ChatModel` that writes stories, with a longer network timeout and no retries  |
+| `IEmbedder` → `Embedder`                     | Singleton | Turns texts into vectors                                                                       |
+| `IEmbeddingGenerator<string, Embedding<float>>` | Singleton | OpenAI embedding client for `EmbeddingModel`, with a longer network timeout and no retries |
 | `AnalysisAgent`                              | Scoped    | The budget agent's full-year analysis: an agent over the chat client with three tools          |
 | `ProposalAgent`                              | Scoped    | The budget agent's candidates: an agent over the chat client with the proposal tools           |
 
@@ -56,6 +61,7 @@ Settings bind from `Menlo:AI` (`AiSettings`) and are validated on start.
 | `Menlo:AI:ChatModel`      | `qwen3.5-4b` | Required. A model name the server serves (a section of its preset file)                                 |
 | `Menlo:AI:DecisionModel`  | `ChatModel`  | Optional. The model for decisions. When blank, decisions use `ChatModel`                                |
 | `Menlo:AI:VisionModel`    | `qwen3.5-4b` | Required. Separate from `ChatModel` so vision can move to another model; the model needs its projector |
+| `Menlo:AI:EmbeddingModel` | none         | Optional. The model that turns texts into vectors. When blank, items aren't matched by meaning          |
 | `Menlo:AI:ApiKey`         | none         | The server's `--api-key`. When blank, the client sends `no-key`, which llama.cpp ignores unless it has a key |
 | `Menlo:AI:EnableThinking` | `false`      | When false, each request sends `chat_template_kwargs.enable_thinking = false`                           |
 | `Menlo:AI:VisionTimeout`  | 10 minutes   | Positive, at most one day. Matches `llama-server`'s 600 s `--timeout` on the production VM                 |
@@ -129,6 +135,14 @@ A photo can take minutes on CPU, so run vision calls as background work, not ins
 
 What it writes isn't checked here: see [Stories written by the model](../explanations/budget-domain.md#stories-written-by-the-model).
 
+## The embedder
+
+`IEmbedder.EmbedAsync(texts, cancellationToken)` turns at most 32 texts into a `TextVector` each, in one call and in the order they were given. `Model` is `EmbeddingModel`, or `null` when it is blank, and then nothing may be asked.
+
+- A vector has length 1, so `TextVector.SimilarityTo` is one multiplication and addition per number.
+- The texts are sent as they are. What purchased items look like to the model is in `EmbeddedText` (see [Purchases](purchases.md#matching-by-the-searches)).
+- It fails as the receipt reader does: `TimeoutException` after 3 minutes through the gate, and any other exception when the model couldn't be reached. Nothing is logged.
+
 ## `/api/ai/health`
 
 `GET /api/ai/health` sends a fixed prompt through `IChatService`. Like every `/api` route it needs a signed-in user.
@@ -144,28 +158,21 @@ The API's own `/health` doesn't check the model server, so the API stays healthy
 
 The Aspire AppHost runs the `llama` container from `ghcr.io/ggml-org/llama.cpp`, tag `server-b12242` (pinned; it must be new enough for the `qwen35` architecture and MTP speculative decoding). It:
 
-- runs in router mode with `--models-preset /presets/models.ini --models-max 1`, bind-mounting `src/api/Menlo.AppHost/llama/` read-only at `/presets`,
-- loads a model on its first request, downloading it from Hugging Face into the persistent `llama-hf-cache` volume the first time,
+- runs in router mode with `--models-preset /presets/models.ini --models-max 2`, bind-mounting `src/api/Menlo.AppHost/llama/` read-only at `/presets`,
+- loads a model on its first request, downloading it from Hugging Face into the persistent `llama-hf-cache` volume the first time, and keeps both loaded,
 - is a persistent container with a `/health` check, and the API waits for it,
 - runs on CPU only.
 
-The AppHost passes `Menlo__AI__Endpoint` as the container's `http` endpoint plus `/v1` to the API, and to `api-bundled` when `Menlo:BundledUi` is on. It sets no API key.
+The AppHost passes `Menlo__AI__Endpoint` as the container's `http` endpoint plus `/v1` and `Menlo__AI__EmbeddingModel` as `embeddinggemma-300m` to the API, and to `api-bundled` when `Menlo:BundledUi` is on. It sets no API key.
 
-`llama/models.ini` has one preset, `[qwen3.5-4b]`: `unsloth/Qwen3.5-4B-MTP-GGUF:UD-Q4_K_XL`, Jinja chat templates, a 16384-token context, one parallel slot, the image projector (`mmproj-auto`) and MTP draft decoding. It mirrors the production VM's preset.
+`llama/models.ini` has two presets. `[qwen3.5-4b]` is `unsloth/Qwen3.5-4B-MTP-GGUF:UD-Q4_K_XL`, Jinja chat templates, a 16384-token context, one parallel slot, the image projector (`mmproj-auto`) and MTP draft decoding. It mirrors the production VM's preset. `[embeddinggemma-300m]` is `ggml-org/embeddinggemma-300M-GGUF:Q8_0`, with a 2048-token context.
 
 ### Production
 
-Production starts no model server. The API container uses host networking and calls the VM's shared `llama-server` at `http://127.0.0.1:9931/v1`. CD sets the endpoint and model names at the top of `.github/workflows/cd.yml` (`MENLO_AI_ENDPOINT`, `MENLO_AI_CHAT_MODEL`, `MENLO_AI_VISION_MODEL`) and the key from the `MENLO_AI_API_KEY` secret, and fails early when the secret is missing. Setup and troubleshooting are in `deployment/README.md`.
+Production starts no model server. The API container uses host networking and calls the VM's shared `llama-server` at `http://127.0.0.1:9931/v1`. CD sets the endpoint and model names at the top of `.github/workflows/cd.yml` (`MENLO_AI_ENDPOINT`, `MENLO_AI_CHAT_MODEL`, `MENLO_AI_VISION_MODEL`) and the key from the `MENLO_AI_API_KEY` secret, and fails early when the secret is missing. The embedding model is the `MENLO_AI_EMBEDDING_MODEL` repository variable, and unset leaves it off. Setup and troubleshooting are in `deployment/README.md`.
 
 ## Tests
 
-- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe`, `ReceiptReader` and the mappers over a substitute `IChatClient`, and tests the registration, `StoryWriter` and the request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
+- `Menlo.AI.Tests` tests `ChatService`, `VisionService`, `ModelGate`, `ModelProbe`, `ReceiptReader` and the mappers over a substitute `IChatClient`, and tests the registration, `StoryWriter`, `Embedder` and the request shape against `StubLlamaServer`, an `HttpMessageHandler` registered through an `HttpClientPipelineTransport`.
 - `TestWebApplicationFactory` replaces `IChatService` and `IVisionService` with substitutes unless `UseMockAiServices = false`.
 - `AiLiveTests` (`Menlo.Api.Tests`) and `VisionLiveTests` (`Menlo.AI.Tests`) call a real `llama-server`. They're skipped unless `MENLO_AI_LIVE_ENDPOINT` is set to its base URL including `/v1`, for example the Aspire `llama` resource's URL, so CI never needs a model. The vision test can take minutes on CPU.
-
-## Not built yet
-
-[ADR-006](../decisions/adr-006-llamacpp-and-agent-framework.md) leaves two things for later:
-
-- Provenance for each AI suggestion (model, version, timestamp and user) is built with the first feature that produces suggestions.
-- Embeddings are dropped until a feature needs them.

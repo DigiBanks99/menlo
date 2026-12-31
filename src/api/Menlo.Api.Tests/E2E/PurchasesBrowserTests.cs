@@ -5,6 +5,8 @@ using Menlo.Api.Ui.Budgets;
 using Menlo.Application.Purchases;
 using Menlo.Lib.Budget.Entities;
 using Menlo.Lib.Purchases.Entities;
+using Menlo.Lib.Purchases.ValueObjects;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using System.Text.RegularExpressions;
@@ -428,6 +430,81 @@ public sealed class PurchasesBrowserTests(PostgresApiFixture fixture, BrowserFix
             await page.Keyboard.PressAsync("Enter");
             await Expect(page.GetByTestId("mnl-toast").Filter(new() { HasText = $"{name}, 1 item" })).ToBeVisibleAsync();
             await app.HtmxIdleAsync();
+        }
+
+        async Task ItShouldNotScrollSideways() =>
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth")).ShouldBeTrue();
+    }
+
+    [Test]
+    [Arguments(ColorScheme.Light)]
+    [Arguments(ColorScheme.Dark)]
+    public async Task AMemberCorrectsWhatMenloMatchedForEveryItemLikeIt(ColorScheme scheme)
+    {
+        int year = TestYears.Next();
+        await using AppSession app = await browser.StartAsync(
+            ReceiptHosts.Create(fixture, new DateTimeOffset(year, 3, 15, 10, 0, 0, TimeSpan.Zero)), Phone, scheme);
+        IPage page = app.Page;
+        HomeMonth month = await HomeMonth.CreateAsync(app.Services, year, 3);
+        await month.PlanAsync("Shopping", "Groceries", LineDirection.Expense, 1_000);
+        Guid groceries = month.LineOf("Groceries");
+        Guid receipt = await ReadReceipts.AddAsync(
+            app.Services,
+            year,
+            month.Anna,
+            ReadReceipts.Reading(year, 80m, ("PNP TOM PRSV 450G", 34.99m, groceries), ("PNP TOM PRSV 1KG", 44.01m, groceries), ("CARRIER BAG", 1m, groceries)),
+            TestPhotos.Jpeg(400, 600));
+        await page.GotoAsync($"/receipts/{year}/{receipt}");
+        await page.GetByTestId("budget-payment-save").ClickAsync();
+        await Expect(page.GetByText("Payment recorded.")).ToBeVisibleAsync();
+        Guid purchase = await MatchAsync("Sauces");
+        ILocator products = page.GetByTestId("purchase-receipt-item-product");
+        ILocator byMenlo = page.GetByTestId("purchase-receipt-item-by-menlo");
+        ILocator every = page.GetByRole(AriaRole.Checkbox);
+
+        await page.GotoAsync($"/purchases/receipts/{purchase}");
+        await Expect(products).ToHaveTextAsync(["Sauces", "Sauces", "Sauces"]);
+        await Expect(byMenlo).ToHaveTextAsync(["Matched by Menlo", "Matched by Menlo", "Matched by Menlo"]);
+        await ItShouldNotScrollSideways();
+
+        await page.GetByTestId("purchase-receipt-item-move").First.ClickAsync();
+        await Expect(page.GetByLabel("Use this for every PNP TOM PRSV at Pick n Pay")).Not.ToBeCheckedAsync();
+        await page.GetByText("Use this for every PNP TOM PRSV at Pick n Pay").ClickAsync();
+        await Expect(every).ToBeCheckedAsync();
+        await ItShouldNotScrollSideways();
+        await page.GetByTestId("purchases-product").Filter(new() { HasText = "Tomato jam" }).ClickAsync();
+        await Expect(products).ToHaveTextAsync(["Tomato jam", "Tomato jam", "Sauces"]);
+        await Expect(byMenlo).ToHaveCountAsync(1);
+        await Expect(page).ToHaveURLAsync(new Regex($"/purchases/receipts/{purchase}$"));
+
+        await page.GetByTestId("purchase-receipt-item-move").ClickAsync();
+        await page.GetByText("Use this for every CARRIER BAG at Pick n Pay").ClickAsync();
+        await Expect(every).ToBeCheckedAsync();
+        await page.GetByTestId("correction-not-a-product").ClickAsync();
+        await Expect(products).ToHaveTextAsync(["Tomato jam", "Tomato jam", "Not a product"]);
+        await Expect(byMenlo).ToHaveCountAsync(0);
+        (await SpellingsAsync()).ShouldBe(["CARRIER BAG", "PNP TOM PRSV"]);
+        app.CspViolations.ShouldBeEmpty(string.Join(" || ", app.CspViolations));
+        app.BrowserErrors.ShouldBeEmpty(string.Join(" || ", app.BrowserErrors));
+
+        // As the worker does it, which needs a model
+        async Task<Guid> MatchAsync(string name)
+        {
+            using IServiceScope scope = app.Services.CreateScope();
+            IPurchaseContext context = scope.ServiceProvider.GetRequiredService<IPurchaseContext>();
+            Purchase bought = await context.Purchases.SingleAsync();
+            Product product = Product.Create(name, null).Value;
+            context.Products.AddRange(product, Product.Create("Tomato jam", null).Value);
+            context.ItemMatches.AddRange(bought.Items.Select(item => ItemMatch.Found(new PurchasedItemId(bought.Id, item.Position), product.Id)));
+            await context.SaveChangesAsync();
+            return bought.Id.Value;
+        }
+
+        async Task<List<string>> SpellingsAsync()
+        {
+            using IServiceScope scope = app.Services.CreateScope();
+            List<Spelling> spellings = await scope.ServiceProvider.GetRequiredService<IPurchaseContext>().Spellings.ToListAsync();
+            return [.. spellings.Select(spelling => $"{spelling.Text}").Order(StringComparer.Ordinal)];
         }
 
         async Task ItShouldNotScrollSideways() =>

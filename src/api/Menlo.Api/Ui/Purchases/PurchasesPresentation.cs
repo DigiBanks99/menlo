@@ -1,4 +1,6 @@
 using Menlo.Application.Purchases;
+using Menlo.Lib.Purchases.Enums;
+using Menlo.Lib.Purchases.ValueObjects;
 using Menlo.Ui.Utilities;
 using System.Globalization;
 
@@ -14,6 +16,19 @@ public static class PurchasesPresentation
 
     /// <summary>What the group of a product without one is called.</summary>
     public const string NoGroup = "No group yet";
+
+    /// <summary>What an item says whose product comes from the searches, so that a mistake is easy to find.</summary>
+    public const string MatchedByMenlo = "Matched by Menlo";
+
+    /// <summary>Whether an item says that Menlo matched it.</summary>
+    /// <param name="origin">Where its match comes from.</param>
+    public static bool IsByMenlo(MatchOrigin? origin) => origin == MatchOrigin.Searches;
+
+    /// <summary>What a member can choose for all items like one that is moved: "Use this for every PNP TOM PRSV at Pick n Pay".</summary>
+    /// <param name="text">The item's text, as it was printed.</param>
+    /// <param name="shop">The shop, or null when it isn't known.</param>
+    public static string ForEvery(string text, string? shop) =>
+        $"Use this for every {SpellingText.Of(text)}{(shop is null ? string.Empty : $" at {shop}")}";
 
     /// <summary>A number of items: "3 items".</summary>
     public static string Items(int count) => count == 1 ? "1 item" : $"{count.ToString(CultureInfo.InvariantCulture)} items";

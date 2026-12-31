@@ -1,3 +1,4 @@
+using Menlo.Lib.Purchases;
 using Menlo.Lib.Purchases.Entities;
 using Menlo.Lib.Purchases.Enums;
 
@@ -35,7 +36,7 @@ public sealed record PurchaseDto(
     decimal DiscountOnWhole,
     decimal Difference)
 {
-    internal static PurchaseDto From(Purchase purchase) => new(
+    internal static PurchaseDto From(Purchase purchase, IReadOnlyDictionary<int, SortedItem> sorted) => new(
         purchase.Id.Value,
         purchase.PaymentId.Value,
         purchase.Source,
@@ -46,7 +47,15 @@ public sealed record PurchaseDto(
         [
             .. purchase.Items
                 .OrderBy(item => item.Position)
-                .Select(item => new PurchasedItemDto(item.Position, item.Text, item.Size, item.Price?.Amount, item.LineId?.Value, item.Discount?.Amount, item.Paid?.Amount))
+                .Select(item => new PurchasedItemDto(
+                    item.Position,
+                    item.Text,
+                    item.Size,
+                    item.Price?.Amount,
+                    item.LineId?.Value,
+                    item.Discount?.Amount,
+                    item.Paid?.Amount,
+                    sorted.GetValueOrDefault(item.Position)?.Origin))
         ],
         [.. purchase.Discounts.Select(discount => new PurchaseDiscountDto(discount.Text, discount.Amount.Amount))],
         purchase.FullPrice,
@@ -65,6 +74,7 @@ public sealed record PurchaseDto(
 /// <param name="LineId">The budget line it landed on, or <see langword="null"/> for none.</param>
 /// <param name="Discount">The discount on this item in rands, as a positive amount, or <see langword="null"/> when it has none.</param>
 /// <param name="Paid">What was paid for it in rands, the price less the discount, or <see langword="null"/> when the price wasn't read.</param>
+/// <param name="MatchOrigin">Where its match with a product comes from, or <see langword="null"/> while it is unsorted.</param>
 public sealed record PurchasedItemDto(
     int Position,
     string? Text,
@@ -72,7 +82,8 @@ public sealed record PurchasedItemDto(
     decimal? Price,
     Guid? LineId,
     decimal? Discount,
-    decimal? Paid);
+    decimal? Paid,
+    MatchOrigin? MatchOrigin = null);
 
 /// <summary>
 /// A discount on everything that was bought.

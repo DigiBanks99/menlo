@@ -17,7 +17,7 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231050556_AddProductSearchIndexes";
+    public override string LastMigrationId => "20261231083031_AddMeaningSearch";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1478,6 +1478,12 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("spelling_id");
 
+                b.Property<uint>("xmin")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
                 b.HasKey("PurchaseId", "Position")
                     .HasName("pk_item_matches");
 
@@ -1488,6 +1494,31 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_item_matches_spelling_id");
 
                 b.ToTable("item_matches", "purchases");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.MatchingRun", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<double>("MinSpellingScore")
+                    .HasColumnType("double precision")
+                    .HasColumnName("min_spelling_score");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("model");
+
+                b.Property<int>("RuleVersion")
+                    .HasColumnType("integer")
+                    .HasColumnName("rule_version");
+
+                b.HasKey("Id")
+                    .HasName("pk_matching_runs");
+
+                b.ToTable("matching_runs", "purchases");
             });
 
         modelBuilder.Entity("Menlo.Lib.Purchases.Entities.Product", b =>
@@ -1795,6 +1826,28 @@ partial class MenloDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_spellings_shop_key_text");
 
                 b.ToTable("spellings", "purchases");
+            });
+
+        modelBuilder.Entity("Menlo.Lib.Purchases.Entities.TextVector", b =>
+            {
+                b.Property<string>("Text")
+                    .HasColumnType("text")
+                    .HasColumnName("text");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("model");
+
+                b.Property<byte[]>("_numbers")
+                    .IsRequired()
+                    .HasColumnType("bytea")
+                    .HasColumnName("numbers");
+
+                b.HasKey("Text")
+                    .HasName("pk_text_vectors");
+
+                b.ToTable("text_vectors", "purchases");
             });
 
         modelBuilder.Entity("Menlo.Lib.Receipts.Entities.Receipt", b =>

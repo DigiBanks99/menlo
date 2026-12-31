@@ -65,6 +65,10 @@ public sealed class MenloDbContext(DbContextOptions<MenloDbContext> options)
 
     public DbSet<PutOffText> PutOffTexts => Set<PutOffText>();
 
+    public DbSet<TextVector> TextVectors => Set<TextVector>();
+
+    public DbSet<MatchingRun> MatchingRuns => Set<MatchingRun>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

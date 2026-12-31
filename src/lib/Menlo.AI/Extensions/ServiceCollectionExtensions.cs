@@ -106,6 +106,13 @@ public static class ServiceCollectionExtensions
                 return CreatePatientClient(sp, settings, settings.VisionTimeout).GetChatClient(settings.VisionModel).AsIChatClient().AsAIAgent();
             });
 
+            // Only asked for when there is an embedding model
+            builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(sp =>
+            {
+                AiSettings settings = sp.GetRequiredService<IOptions<AiSettings>>().Value;
+                return CreatePatientClient(sp, settings, Embedder.Timeout).GetEmbeddingClient(settings.EmbeddingModel).AsIEmbeddingGenerator();
+            });
+
             // Every model call goes through one gate: llama-server answers one request at a time
             builder.Services.AddSingleton<IModelGate, ModelGate>();
             builder.Services.AddHttpClient(nameof(ModelProbe));
@@ -115,6 +122,7 @@ public static class ServiceCollectionExtensions
             builder.Services.AddScoped<IReceiptReader, ReceiptReader>();
             builder.Services.AddScoped<IReceiptItemMapper, ReceiptItemMapper>();
             builder.Services.AddScoped<IMerchantMapper, MerchantMapper>();
+            builder.Services.AddScoped<IEmbedder, Embedder>();
             builder.Services.AddScoped<IStoryWriter, StoryWriter>();
             builder.Services.AddScoped<AnalysisAgent>();
             builder.Services.AddScoped<ProposalAgent>();

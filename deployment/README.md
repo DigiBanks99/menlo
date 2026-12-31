@@ -148,6 +148,7 @@ sudo chmod 440 /etc/sudoers.d/ghrunner-cloudflared
 | `CONTAINER_RUNTIME` | `docker` or `podman` | Container runtime on the host; unset auto-detects, preferring Podman | - |
 | `CLOUDFLARE_TUNNEL_ENABLED` | `true` | Enable Cloudflare tunnel restart | - |
 | `FRONTEND_URL` | `https://menlo.yourdomain.com` | Production URL (the API, which serves the UI); CD smoke-checks it after every deploy | ✅ |
+| `MENLO_AI_EMBEDDING_MODEL` | `embeddinggemma-300m` | Matches purchased items by meaning; unset leaves it off (see [Matching Purchased Items by Meaning](#matching-purchased-items-by-meaning)) | - |
 
 ### Step 4: Prepare the llama.cpp Server
 
@@ -156,7 +157,7 @@ Production does not start a model server. The API calls the `llama-server` the h
 - Turn `mmproj-auto` on for the `qwen3.5-4b` preset (vision needs it)
 - Raise `--models-max` only if loading the chat model next to the knowledge base's models needs it
 
-The endpoint and the model names (`MENLO_AI_ENDPOINT`, `MENLO_AI_CHAT_MODEL`, `MENLO_AI_VISION_MODEL`) are set once at the top of `cd.yml`; change the model there.
+The endpoint and the model names (`MENLO_AI_ENDPOINT`, `MENLO_AI_CHAT_MODEL`, `MENLO_AI_VISION_MODEL`) are set once at the top of `cd.yml`; change the model there. The embedding model is a repository variable, so it can be switched on and off without a commit.
 
 If `llama-server` is stopped the app still runs: `/api/ai/health` returns a problem response and the AI features fail, while budgets and planning keep working.
 
@@ -263,6 +264,45 @@ Models belong to the host's `llama-server` preset, not to the Menlo stack. Check
 ```bash
 curl -H "Authorization: Bearer $LLAMA_API_KEY" http://127.0.0.1:9931/v1/models
 ```
+
+### Matching Purchased Items by Meaning
+
+Menlo sorts a purchased item into a product by itself when a search by spelling and a search by meaning agree (see [purchases](../docs/reference/purchases.md#matching-by-the-searches)). The search by meaning needs an embedding model on the `llama-server`, and is off while the `MENLO_AI_EMBEDDING_MODEL` variable is unset. To switch it on:
+
+1. **Add the model to the server's preset file**, and restart `llama-server`. The model is a download of 334 MB, and it takes about 750 MB of memory with this preset:
+
+   ```ini
+   [embeddinggemma-300m]
+   hf-repo = ggml-org/embeddinggemma-300M-GGUF:Q8_0
+   embedding = true
+   pooling = mean
+   ctx-size = 2048
+   batch-size = 2048
+   ubatch-size = 2048
+   ```
+
+2. **Check that the server keeps both models loaded.** `--models-max` must have room for this model beside `qwen3.5-4b` and those of the knowledge base; otherwise each one pushes the other out, and reading a receipt first waits for its model to load. Ask both for something, then look at the list and the memory:
+
+   ```bash
+   AI=http://127.0.0.1:9931/v1
+   curl -s -H "Authorization: Bearer $LLAMA_API_KEY" -H "Content-Type: application/json" \
+     -d '{"model":"embeddinggemma-300m","input":["title: none | text: tomatoes"]}' "$AI/embeddings" | head -c 200; echo
+   curl -s -H "Authorization: Bearer $LLAMA_API_KEY" -H "Content-Type: application/json" \
+     -d '{"model":"qwen3.5-4b","max_tokens":5,"messages":[{"role":"user","content":"Hi"}]}' "$AI/chat/completions" | head -c 200; echo
+   curl -s -H "Authorization: Bearer $LLAMA_API_KEY" "$AI/models" | grep -o '"id":"[^"]*"\|"value":"[^"]*"'
+   free -h
+   ```
+
+   Both must say `loaded`, with memory to spare under `available`. Then read a receipt in Menlo, and check that it isn't noticeably slower than before.
+
+3. **Set the variable and redeploy:**
+
+   ```bash
+   gh variable set MENLO_AI_EMBEDDING_MODEL --body embeddinggemma-300m
+   gh workflow run cd.yml --ref main
+   ```
+
+When Menlo starts, it looks at every unsorted item in the background. To switch it off, delete the variable (`gh variable delete MENLO_AI_EMBEDDING_MODEL`) and redeploy: what was matched stays, and nothing new is matched by the searches.
 
 ## 🗄️ Database Backup & Restore
 

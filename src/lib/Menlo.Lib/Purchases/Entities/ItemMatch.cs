@@ -32,7 +32,7 @@ public sealed class ItemMatch
     /// <summary>Gets where it comes from.</summary>
     public MatchOrigin Origin { get; private set; }
 
-    /// <summary>Gets the spelling it follows, or <see langword="null"/> when it was set by hand.</summary>
+    /// <summary>Gets the spelling it follows, or <see langword="null"/> when it was set by hand or found by the searches.</summary>
     public SpellingId? SpellingId { get; private set; }
 
     /// <summary>
@@ -43,6 +43,37 @@ public sealed class ItemMatch
     /// <param name="origin">Whether the spelling was known already, or is a member's answer now.</param>
     public static ItemMatch Of(PurchasedItemId item, Spelling spelling, MatchOrigin origin) =>
         new(item.PurchaseId, item.Position, spelling.ProductId, origin, spelling.Id);
+
+    /// <summary>
+    /// Gives an item the product that both searches put first. No spelling comes of it, so a mistake doesn't spread.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="productId">The product.</param>
+    public static ItemMatch Found(PurchasedItemId item, ProductId productId) =>
+        new(item.PurchaseId, item.Position, productId, MatchOrigin.Searches, null);
+
+    /// <summary>
+    /// Gives an item that was found by the searches the answer of a spelling instead.
+    /// </summary>
+    /// <param name="spelling">The spelling.</param>
+    /// <param name="origin">Whether the spelling was known already, or is a member's answer now.</param>
+    public void Follow(Spelling spelling, MatchOrigin origin)
+    {
+        MustBeFound();
+        ProductId = spelling.ProductId;
+        Origin = origin;
+        SpellingId = spelling.Id;
+    }
+
+    /// <summary>
+    /// Gives an item that was found by the searches the product that they put first now.
+    /// </summary>
+    /// <param name="productId">The product.</param>
+    public void FindAgain(ProductId productId)
+    {
+        MustBeFound();
+        ProductId = productId;
+    }
 
     /// <summary>
     /// Moves only this item. It doesn't follow its spelling any more, so moving that leaves it where it is.
@@ -66,4 +97,13 @@ public sealed class ItemMatch
     /// <summary>Takes the item along to another product. Where its match comes from stays the same.</summary>
     /// <param name="productId">The product.</param>
     internal void GoAlongTo(ProductId productId) => ProductId = productId;
+
+    // Everything else comes from a member's answer
+    private void MustBeFound()
+    {
+        if (Origin != MatchOrigin.Searches)
+        {
+            throw new InvalidOperationException("Only a match that was found by the searches can be replaced.");
+        }
+    }
 }

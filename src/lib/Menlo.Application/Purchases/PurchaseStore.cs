@@ -51,10 +51,10 @@ internal sealed class PurchaseStore(IPurchaseContext context) : IPurchases
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<int, ItemAnswer>> AnswersOfAsync(PurchaseId purchaseId, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyDictionary<int, SortedItem>> AnswersOfAsync(PurchaseId purchaseId, CancellationToken cancellationToken) =>
         await context.ItemMatches
             .AsNoTracking()
             .Where(match => match.PurchaseId == purchaseId)
-            .LeftJoin(context.Products, match => match.ProductId, product => product.Id, (match, product) => new { match.Position, Product = product })
-            .ToDictionaryAsync(match => match.Position, match => ItemSorting.AnswerOf(match.Product), cancellationToken);
+            .LeftJoin(context.Products, match => match.ProductId, product => product.Id, (match, product) => new { match.Position, match.Origin, Product = product })
+            .ToDictionaryAsync(match => match.Position, match => new SortedItem(ItemSorting.AnswerOf(match.Product), match.Origin), cancellationToken);
 }

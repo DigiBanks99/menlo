@@ -478,11 +478,11 @@ public sealed class PurchasesPageTests(PostgresApiFixture fixture)
         await AnswerAsync(home, purchase, 2, ("answer", "not-a-product"));
 
         using IServiceScope scope = home.Services.CreateScope();
-        IReadOnlyDictionary<int, ItemAnswer> answers = await scope.ServiceProvider.GetRequiredService<IPurchases>().AnswersOfAsync(new PurchaseId(purchase), Cancellation);
+        IReadOnlyDictionary<int, SortedItem> answers = await scope.ServiceProvider.GetRequiredService<IPurchases>().AnswersOfAsync(new PurchaseId(purchase), Cancellation);
 
         answers.Count.ShouldBe(2);
-        (answers[1] is SortedProduct { Name: "Onions" }).ShouldBeTrue();
-        (answers[2] is NotAProduct).ShouldBeTrue();
+        (answers[1].Answer is SortedProduct { Name: "Onions" }).ShouldBeTrue();
+        (answers[2].Answer is NotAProduct).ShouldBeTrue();
     }
 
     private static Task<HttpResponseMessage> AnswerAsync(StatementHousehold home, Guid purchase, int position, params (string Name, string Value)[] fields) =>

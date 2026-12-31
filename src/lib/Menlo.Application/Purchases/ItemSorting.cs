@@ -32,7 +32,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
     /// <param name="cancellationToken">A token to cancel the read.</param>
     public async Task<IReadOnlyList<UnsortedItem>> ListAsync(CancellationToken cancellationToken)
     {
-        List<UnmatchedItem> items = await UnmatchedAsync(cancellationToken);
+        List<UnmatchedItem> items = await OpenAsync(andFound: false, cancellationToken);
         if (items.Count == 0)
         {
             return [];
@@ -48,7 +48,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 
     /// <summary>
     /// Saves what an item is, for every unsorted item with the same text at the same shop. The answer is remembered for the
-    /// items to come.
+    /// items to come. An item that the searches found counts as unsorted here, because a member knows better.
     /// </summary>
     /// <param name="id">The item.</param>
     /// <param name="given">The answer.</param>
@@ -59,8 +59,8 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
     {
         for (int attempt = 1; ; attempt++)
         {
-            List<UnmatchedItem> unmatched = await UnmatchedAsync(cancellationToken);
-            if (unmatched.Find(item => item.Id == id) is not { } asked)
+            List<UnmatchedItem> open = await OpenAsync(andFound: true, cancellationToken);
+            if (open.Find(item => item.Id == id) is not { } asked)
             {
                 return await AnswerOfAsync(id, cancellationToken) is { } answer ? new AlreadySortedError(answer) : new ItemChangedError();
             }
@@ -78,14 +78,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 
             Choice choice = chosen.Value;
             Spelling spelling = Spelling.Of(asked.Key, choice.Product?.Id, choice.AddsProduct, choice.NewGroup is not null);
-            ItemMatch[] matches =
-            [
-                .. unmatched
-                    .Where(item => item.Key == asked.Key)
-                    .Select(item => ItemMatch.Of(item.Id, spelling, MatchOrigin.Answer))
-            ];
-
-            List<object> added = [spelling, .. matches];
+            List<object> added = [spelling];
             if (choice is { AddsProduct: true, Product: { } product })
             {
                 added.Add(product);
@@ -101,12 +94,13 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
                 context.Entry(entity).State = EntityState.Added;
             }
 
-            if (await context.TrySaveAsync(added, attempt, cancellationToken))
+            IReadOnlyList<ItemMatch> matches = await FollowAsync(open.Where(item => item.Key == asked.Key), _ => spelling, MatchOrigin.Answer, cancellationToken);
+            if (await context.TrySaveAsync([.. added, .. matches], attempt, cancellationToken))
             {
                 return new SavedAnswer(
                     spelling.Id,
                     AnswerOf(choice.Product),
-                    matches.Length,
+                    matches.Count,
                     given is NewProduct && !choice.AddsProduct,
                     choice.KnownGroup);
             }
@@ -115,7 +109,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
 
     /// <summary>
     /// Takes an answer back: the items that follow it are unsorted again. A product or group that was added with it goes
-    /// too, when nothing else uses it.
+    /// too, when nothing else uses it. An item that only the searches gave that product is unsorted again as well.
     /// </summary>
     /// <param name="id">One of the items it sorted.</param>
     /// <param name="spellingId">The spelling that remembers the answer.</param>
@@ -185,7 +179,8 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
     }
 
     /// <summary>
-    /// Gives every unsorted item whose text is known at its shop the answer of that spelling, oldest first.
+    /// Gives every item whose text is known at its shop the answer of that spelling, oldest first, when it is unsorted or was
+    /// found by the searches.
     /// </summary>
     /// <param name="cancellationToken">A token to cancel it.</param>
     /// <returns>How many items were matched.</returns>
@@ -193,24 +188,16 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
     {
         for (int attempt = 1; ; attempt++)
         {
-            List<UnmatchedItem> items = await UnmatchedAsync(cancellationToken);
+            List<UnmatchedItem> items = await OpenAsync(andFound: true, cancellationToken);
             Dictionary<SpellingKey, Spelling> known = await KnownAsync(items, cancellationToken);
-            ItemMatch[] matches =
-            [
-                .. items
-                    .Where(item => known.ContainsKey(item.Key))
-                    .OrderBy(item => item.KeptAt)
-                    .Select(item => ItemMatch.Of(item.Id, known[item.Key], MatchOrigin.KnownSpelling))
-            ];
-            if (matches.Length == 0)
+            IReadOnlyList<ItemMatch> matches = await FollowAsync(
+                items.Where(item => known.ContainsKey(item.Key)).OrderBy(item => item.KeptAt),
+                item => known[item.Key],
+                MatchOrigin.KnownSpelling,
+                cancellationToken);
+            if (matches.Count == 0 || await context.TrySaveAsync(matches, attempt, cancellationToken))
             {
-                return 0;
-            }
-
-            context.ItemMatches.AddRange(matches);
-            if (await context.TrySaveAsync(matches, attempt, cancellationToken))
-            {
-                return matches.Length;
+                return matches.Count;
             }
         }
     }
@@ -220,11 +207,14 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
     internal static ItemAnswer AnswerOf(Product? product) =>
         product is null ? new NotAProduct() : new SortedProduct(product.Id, product.Name);
 
-    private Task<List<UnmatchedItem>> UnmatchedAsync(CancellationToken cancellationToken) =>
+    /// <summary>Reads the items that no member and no spelling sorted.</summary>
+    /// <param name="andFound">Whether the items that the searches found count too.</param>
+    /// <param name="cancellationToken">A token to cancel the read.</param>
+    internal Task<List<UnmatchedItem>> OpenAsync(bool andFound, CancellationToken cancellationToken) =>
     (
         from purchase in context.Purchases.AsNoTracking()
         from item in purchase.Items
-        where item.Text != null && !context.ItemMatches.Any(match => match.PurchaseId == item.PurchaseId && match.Position == item.Position)
+        where item.Text != null && !context.ItemMatches.Any(match => match.PurchaseId == item.PurchaseId && match.Position == item.Position && (!andFound || match.Origin != MatchOrigin.Searches))
         select new UnmatchedItem(
             new PurchasedItemId(item.PurchaseId, item.Position),
             purchase.Shop,
@@ -236,16 +226,52 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
             item.Price)
     ).ToListAsync(cancellationToken);
 
-    // The spellings of some items. Shops and texts are asked for apart, so a text of another shop can come along
-    private async Task<Dictionary<SpellingKey, Spelling>> KnownAsync(IReadOnlyCollection<UnmatchedItem> items, CancellationToken cancellationToken)
+    /// <summary>Reads the spellings of some items.</summary>
+    /// <param name="items">The items.</param>
+    /// <param name="cancellationToken">A token to cancel the read.</param>
+    internal async Task<Dictionary<SpellingKey, Spelling>> KnownAsync(IReadOnlyCollection<UnmatchedItem> items, CancellationToken cancellationToken)
     {
         MerchantKey[] shops = [.. items.Select(item => item.Key.Shop).Distinct()];
         SpellingText[] texts = [.. items.Select(item => item.Key.Text).Distinct()];
 
+        // Shops and texts are asked for apart, so a text of another shop can come along
         return await context.Spellings
             .AsNoTracking()
             .Where(spelling => shops.Contains(spelling.ShopKey) && texts.Contains(spelling.Text))
             .ToDictionaryAsync(spelling => spelling.Key, cancellationToken);
+    }
+
+    // Gives items the answer of their spelling, those that the searches found included. It isn't saved yet
+    private async Task<IReadOnlyList<ItemMatch>> FollowAsync(
+        IEnumerable<UnmatchedItem> items,
+        Func<UnmatchedItem, Spelling> spellingOf,
+        MatchOrigin origin,
+        CancellationToken cancellationToken)
+    {
+        UnmatchedItem[] followers = [.. items];
+        PurchaseId[] purchases = [.. followers.Select(item => item.Id.PurchaseId).Distinct()];
+        Dictionary<PurchasedItemId, ItemMatch> found = await context.ItemMatches
+            .Where(match => match.Origin == MatchOrigin.Searches && purchases.Contains(match.PurchaseId))
+            .ToDictionaryAsync(match => new PurchasedItemId(match.PurchaseId, match.Position), cancellationToken);
+
+        List<ItemMatch> matches = [];
+        foreach (UnmatchedItem item in followers)
+        {
+            if (found.Remove(item.Id, out ItemMatch? match))
+            {
+                match.Follow(spellingOf(item), origin);
+            }
+            else
+            {
+                match = ItemMatch.Of(item.Id, spellingOf(item), origin);
+                context.ItemMatches.Add(match);
+            }
+
+            matches.Add(match);
+        }
+
+        context.LetGo(found.Values);
+        return matches;
     }
 
     private async Task<ItemAnswer?> AnswerOfAsync(PurchasedItemId id, CancellationToken cancellationToken)
@@ -304,7 +330,7 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
             KnownGroup: known?.Name);
     }
 
-    // The product and group that came with an answer and that nothing else uses
+    // The product and group that came with an answer and that nothing else uses, and what the searches matched with it
     private async Task<IReadOnlyList<object>> AddedWithAsync(Spelling spelling, CancellationToken cancellationToken)
     {
         if (!spelling.AddedProduct || await ProductAsync(spelling.ProductId, cancellationToken) is not { } product)
@@ -313,20 +339,23 @@ public sealed class ItemSorting(IPurchaseContext context, TimeProvider time)
         }
 
         if (await context.Spellings.AnyAsync(other => other.ProductId == product.Id && other.Id != spelling.Id, cancellationToken)
-            || await context.ItemMatches.AnyAsync(match => match.ProductId == product.Id && match.SpellingId != spelling.Id, cancellationToken))
+            || await context.ItemMatches.AnyAsync(match => match.ProductId == product.Id && match.SpellingId != spelling.Id && match.Origin != MatchOrigin.Searches, cancellationToken))
         {
             return [];
         }
 
+        List<ItemMatch> found = await context.ItemMatches
+            .Where(match => match.ProductId == product.Id && match.Origin == MatchOrigin.Searches)
+            .ToListAsync(cancellationToken);
         if (!spelling.AddedGroup
             || product.GroupId is not { } groupId
             || await context.Products.AnyAsync(other => other.GroupId == groupId && other.Id != product.Id, cancellationToken)
             || await context.ProductGroups.AsNoTracking().SingleOrDefaultAsync(group => group.Id == groupId, cancellationToken) is not { } group)
         {
-            return [product];
+            return [.. found, product];
         }
 
-        return [product, group];
+        return [.. found, product, group];
     }
 
     /// <summary>The product an answer comes down to, and what has to be added for it.</summary>
