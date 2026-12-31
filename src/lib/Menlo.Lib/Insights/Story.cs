@@ -1,3 +1,6 @@
+using Menlo.Lib.Budget;
+using System.Text.Json.Serialization;
+
 namespace Menlo.Lib.Insights;
 
 /// <summary>
@@ -32,6 +35,10 @@ public sealed record Story(string Key, StoryTab Tab, decimal Effect, IReadOnlyLi
 
     /// <summary>Gets whether the model found it, by connecting what the rules found.</summary>
     public bool IsNoticed { get; init; }
+
+    /// <summary>Gets whether all there is to say is that it is on plan. The simple sentence says that already, so the model isn't asked.</summary>
+    [JsonIgnore]
+    public bool IsOnPlan => Findings.All(finding => finding.Kind == InsightKind.GoingWell && finding.Band != VarianceBand.Better);
 
     /// <summary>Gets the hash that the model's text is kept by, or <see langword="null"/> when it is told in simple sentences.</summary>
     public string? TextHash { get; init; }

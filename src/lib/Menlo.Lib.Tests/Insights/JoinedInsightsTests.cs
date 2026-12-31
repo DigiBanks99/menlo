@@ -438,6 +438,23 @@ public sealed class JoinedInsightsTests
 
         facts.Facts.Select(Plain).ShouldContain("So what is left after the costs is R 8 100 less than in the same months a year before.");
         facts.Moves.ShouldContain(move => Plain(move.Figure) == "R 8 100" && !move.IsUp);
+        facts.Facts.Select(Plain).ShouldContain("Compared with the same months a year before, these costs rose most: Rent by R 8 100.");
+        facts.Facts.Select(Plain).ShouldContain(fact => fact.StartsWith("The income still paid for all the costs, and R "));
+        facts.Names.ShouldContain("Rent");
+    }
+
+    [Test]
+    public void WhatIsSimplyOnPlanIsNotForTheModel()
+    {
+        Row bread = new("Bread", Every(1_000), Every(1_000), Every(1_300)) { Planned = Every(1_300) };
+        Row milk = new("Milk", Every(1_000), Every(1_000), Every(1_000));
+        Row fuel = new("Fuel", Every(1_000), Every(1_000), Every(500)) { Planned = Every(1_000) };
+        HouseholdHistory history = History([bread, milk, fuel]);
+        YearResult result = YearResult.Of(history, history.Years[^1], Prices);
+
+        result.Stories.Where(story => story.IsOnPlan).Select(story => story.Findings[0].About.Name).ShouldContain("Milk");
+        result.Stories.Where(story => !story.IsOnPlan).SelectMany(story => story.Findings).Select(finding => finding.About.Name).ShouldContain("Fuel");
+        new YearFacts(history, result).ToConnect().ShouldNotContain(fact => fact.Finding.About.Name == "Milk");
     }
 
     private static StoryFacts FactsOf(Func<Story, bool> which, params Row[] rows)
@@ -493,7 +510,7 @@ public sealed class JoinedInsightsTests
     {
         Row bread = new("Bread", Every(1_000), Every(1_000), Every(1_300)) { Category = "Food", CanBeCut = true };
         Row milk = new("Milk", Every(1_000), Every(1_000), Every(1_200)) { Category = "Food", CanBeCut = true };
-        Row rent = new("Rent", Every(5_000), Every(5_000), Every(5_000)) { Planned = Every(5_000) };
+        Row rent = new("Rent", Every(5_000), Every(5_000), Every(5_000)) { Planned = Every(5_290) };
         HouseholdHistory history = History([bread, milk, rent]);
         YearFacts year = new(history, YearResult.Of(history, history.Years[^1], Prices));
         IReadOnlyList<NoticedFact> offered = year.ToConnect();

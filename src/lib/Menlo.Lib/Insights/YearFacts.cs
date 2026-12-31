@@ -10,6 +10,9 @@ namespace Menlo.Lib.Insights;
 /// </summary>
 public sealed class YearFacts
 {
+    // How many of the costs behind costs that outgrow income are named
+    private const int LargestRises = 3;
+
     private readonly YearResult _result;
     private readonly YearInView _view;
     private readonly bool _isOver;
@@ -44,11 +47,12 @@ public sealed class YearFacts
     }
 
     /// <summary>
-    /// Writes down every finding of the year with a short key, for the model to connect.
+    /// Writes down every finding of the year that isn't simply on plan with a short key, for the model to connect.
     /// </summary>
     public IReadOnlyList<NoticedFact> ToConnect() =>
     [
         .. _result.Stories
+            .Where(story => !story.IsOnPlan)
             .SelectMany(story => story.Findings.Select(finding => (Story: story, Finding: finding)))
             .Select((found, index) => new NoticedFact($"F{(index + 1).ToString(CultureInfo.InvariantCulture)}", found.Story, found.Finding, Of(found.Finding)))
     ];
@@ -81,13 +85,13 @@ public sealed class YearFacts
         }
 
         names.AddRange((finding.Line?.KnownRises ?? []).Select(rise => rise.Trigger).OfType<string>());
-        Explain(finding, isJoined, facts, moves);
+        Explain(finding, isJoined, facts, names, moves);
 
         return new StoryFacts([.. facts.Select(OnOneLine)], [.. names.Select(OnOneLine).Distinct()], moves);
     }
 
     // What the simple sentences leave out, and which way each figure went
-    private void Explain(Finding finding, bool isJoined, List<string> facts, List<FigureMove> moves)
+    private void Explain(Finding finding, bool isJoined, List<string> facts, List<string> names, List<FigureMove> moves)
     {
         string when = _isOver ? $"in {Text(_view.Year)}" : $"so far in {Text(_view.Year)}";
         string effect = Wording.Rand(finding.Effect);
@@ -116,7 +120,7 @@ public sealed class YearFacts
                 Move(Wording.Percent(Math.Abs(income)), income);
                 Move(effect, -1m);
                 facts.Add($"So what is left after the costs is {effect} less than in the same months a year before.");
-                facts.Add("That doesn't say that more was spent than earned.");
+                ExplainCosts(facts, names, moves);
                 break;
             case InsightKind.CannotBeCutButHurts:
                 Up(effect);
@@ -202,6 +206,33 @@ public sealed class YearFacts
         if (finding[FactName.InflationAMonth] is { } inflation && finding[FactName.RestAMonth] is { } rest && Math.Round(rest) > 0m)
         {
             facts.Add($"Inflation explains {Wording.Rand(inflation)} a month of the rise in {name}, and doesn't explain the other {Wording.Rand(rest)}.");
+        }
+    }
+
+    // The household wants to know what is behind it, not only that it is so
+    private void ExplainCosts(List<string> facts, List<string> names, List<FigureMove> moves)
+    {
+        IReadOnlyList<(CostMonth Now, CostMonth Before)> months = _view.FollowAllCosts().Comparable(_view.Year);
+        decimal left = months.Sum(month => YearInView.IncomeIn(_view.Budget, _view.Budget.Recorded.Household, month.Now.Month.Month) - month.Now.Amount);
+        facts.Add(left >= 0m
+            ? $"The income still paid for all the costs, and {Wording.Rand(left)} was left."
+            : $"The costs were {Wording.Rand(-left)} more than the income.");
+
+        List<(string Name, string More)> rises =
+        [
+            .. _view.CostLines
+                .Select(line => (line.Name, More: _view.Follow(line).Costs.Comparable(_view.Year).Sum(month => month.Now.Amount - month.Before.Amount)))
+                .Where(line => line.More >= 0.5m)
+                .OrderByDescending(line => line.More)
+                .ThenBy(line => line.Name, StringComparer.Ordinal)
+                .Take(LargestRises)
+                .Select(line => (OnOneLine(line.Name), Wording.Rand(line.More)))
+        ];
+        if (rises.Count > 0)
+        {
+            names.AddRange(rises.Select(rise => rise.Name));
+            moves.AddRange(rises.Select(rise => new FigureMove(rise.More, IsUp: true)));
+            facts.Add($"Compared with the same months a year before, these costs rose most: {string.Join(", ", rises.Select(rise => $"{rise.Name} by {rise.More}"))}.");
         }
     }
 

@@ -99,7 +99,7 @@ public sealed class StoriesToFile(HouseholdHistoryQuery households, IInflationRa
         {
             YearResult result = YearResult.Of(history, year, await rates.OnAsync(history.LastCoveredDay(year.Year), cancellationToken));
             YearFacts facts = new(history, result);
-            foreach (Story story in result.Stories)
+            foreach (Story story in result.Stories.Where(story => !story.IsOnPlan))
             {
                 StoryFacts about = facts.Of(story);
                 asked.Add(new Asked(about.HashFor(writer.Author), year.Year, story.Key, about.Facts, stop => StoryAsync(about, stop)));

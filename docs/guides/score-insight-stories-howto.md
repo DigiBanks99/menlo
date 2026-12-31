@@ -20,35 +20,35 @@ dotnet run --project src/api/Menlo.DemoHousehold -- stories tuning stories.jsonl
 
 ## Score a text
 
-Read the facts first, then the whole text: title, sentence, meaning, possible causes and things to consider. Give each question a score from 1 to 5.
+Read the facts first, then the whole text: title, sentence, meaning, possible causes and things to consider. Ask one question: **is the household glad that Menlo said this?** Give a whole number from 1 to 5.
 
-| Question | 1 | 3 | 5 |
-|---|---|---|---|
-| **Is it true to the facts?** | It says something the facts contradict, or ties a figure to the wrong thing or time | Nothing is wrong, but a sentence can be misread | Every statement follows from the facts, and a guess is only under possible causes |
-| **Does it explain?** | It is a list of figures | It says a little of what they mean | It says what is behind it, how much that matters, or what it means for the household |
-| **Does it help to think about the cost?** | The things to consider have nothing to do with it, or can't be done | They fit, but would fit any cost | They fit this cost, and a household could do them this month |
-| **Is it short, plain and kind?** | It is hard to follow, or blames somebody | It is clear, with stiff or needless words | It reads as a friend would say it, and blames nobody |
+| Score | The text |
+|---|---|
+| **5** | Tells the household something it probably didn't know, says what is behind it when the facts do, and gives an idea that it can act on |
+| **4** | A good insight, with one thing missing: the cause that the facts name, or an idea that fits |
+| **3** | There is an insight in it, but it is mixed with something unrelated, or the household can't do much with it |
+| **2** | Hard to follow, or open to a wrong reading, and nothing to act on |
+| **1** | Its main point is wrong, or it says nothing worth reading |
 
-The text's score is the average of the four. **A text that isn't true never scores more than 2**, whatever the average is: a household can't see that a well-written sentence is wrong. That counts for each of these:
+Then check these:
 
-- a figure with the wrong thing, such as a yearly total called a monthly cost,
-- a figure with the wrong time, such as this year's amount in a sentence about last year,
-- a cause told as a fact when the facts don't name it,
-- a conclusion that the facts don't support, such as "you spend more than you earn" when only the growth is known.
-
-A story that is going well has little to explain. Score "Does it explain?" on whether it says why it is good news.
+- **A wrong main point is a 1**, however well it is written. Such a text compares two figures the wrong way round, or says that more was spent than earned when it wasn't.
+- **A wrong detail costs a point**, such as the wrong year beside a right amount. Write it down as well: a household can't see it, so each one counts as an error to fix.
+- **Good insights are worth more than good style.** Don't take off points for stiff words when the point is clear.
+- **Things that don't belong together** cost a point or two, even when each part is good.
+- **"It is exactly on plan" is a 1.** The simple sentence says that already, so the model isn't asked to write about it.
 
 ## Examples
 
-The facts: *Laundry soap rose faster than inflation. It costs R 900 a month, R 150 more than a year ago. That is 20%, and inflation was 5%. Inflation explains R 38 a month of that rise, and doesn't explain the other R 112. That adds up to R 1 350 more so far in 2028.*
+The facts: *Laundry soap rose faster than inflation. It costs R 900 a month, R 150 more than a year ago. That is 20%, and inflation was 5%. Inflation explains R 38 a month of the rise in Laundry soap, and doesn't explain the other R 112. In all, Laundry soap cost R 1 350 more so far in 2028.*
 
 | Score | The text | Why |
 |---|---|---|
-| **5** | *Laundry soap costs more than prices alone explain.* It is up by R 150 a month to R 900. Higher prices explain only R 38 of that, so most of it comes from buying more or buying something else. Consider: comparing the brand and the pack size with last year's. | True, says what is behind it, and the idea fits |
-| **4** | *Laundry soap rose faster than inflation.* It costs R 900 a month, R 150 more than a year ago. Inflation doesn't explain most of that. Consider: looking for a cheaper brand. | True and clear, but it explains little |
-| **3** | *Laundry soap is up 20%.* It costs R 900 a month and inflation was 5%. This means that the household pays more for laundry soap than before. Consider: reviewing the budget. | True, but it only repeats the figures, and the idea fits any cost |
-| **2** | *Laundry soap rose by R 1 350 a month.* It costs R 900 a month now. Consider: comparing brands. | The rest is good, but R 1 350 is for the whole year so far |
-| **1** | *Soap costs of R 900 grew 5% in 2027.* This reduces the savings for 2028. Consider: planning. | Wrong figures, a conclusion from nowhere and no help |
+| **5** | *Laundry soap costs more than rising prices explain.* It is up by R 150 a month to R 900. Higher prices explain only R 38 of that, so most of it comes from something else. Consider: comparing the brand and the pack size with last year's. | It says what is and isn't behind it, and the idea can be done at the next shopping trip |
+| **4** | *Laundry soap rose faster than inflation.* It costs R 900 a month, R 150 more than a year ago. Consider: comparing brands. | A real insight, but it leaves out that prices explain only a small part |
+| **3** | *Laundry soap and gifts cost more.* Laundry soap costs R 150 a month more, and gifts were paid in 8 months. Consider: checking both. | Two things that have nothing to do with each other |
+| **2** | *Laundry soap changed by R 1 350.* That adds to the budget. Consider: reviewing the budget. | It isn't clear over what time or which way, and there is nothing to act on |
+| **1** | *Laundry soap rose 20%, less than inflation.* Consider: comparing brands. | The main point is wrong |
 
 ## Decide whether the texts are good enough
 
@@ -56,4 +56,4 @@ The facts: *Laundry soap rose faster than inflation. It costs R 900 a month, R 1
 - The average of the shown texts is 4 or more.
 - No shown text scores below 3.
 
-Each story is written 3 times, because one lucky text proves nothing. Change one thing at a time, keep it only when the average goes up and no text drops below 3 because of it, and raise `StoryWriter.PromptVersion` with what you merge.
+These count the stories that the model is asked for. Each story is written 3 times, because one lucky text proves nothing. Change one thing at a time, keep it only when the average goes up and no text drops below 3 because of it, and raise `StoryWriter.PromptVersion` with what you merge.

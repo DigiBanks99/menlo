@@ -47,7 +47,7 @@ internal sealed class StoryWriter(
     private const string Parts =
         "- title: a short headline that says what happened, at most 80 characters, without a full stop.\n" +
         "- sentence: one sentence with the most important figures, at most 200 characters.\n" +
-        "- meaning: what it means for the household, in one or two sentences, at most 400 characters. Don't only repeat the figures. State a cause only when the facts name it.\n" +
+        "- meaning: what it means for the household, in one or two sentences, at most 400 characters. Don't only repeat the figures. When the facts name what is behind it, say so. Never state another cause.\n" +
         "- possible_causes: at most 3 guesses at what could be behind it that the facts don't say, each at most 120 characters. Never guess about anyone's work, health or family. Leave it empty when you have none.\n" +
         "- consider: at most 3 things the household could do about exactly this, such as comparing, asking, checking or planning something you name, each a short phrase that starts with a word such as \"Looking\" or \"Planning\", at most 120 characters.\n";
 

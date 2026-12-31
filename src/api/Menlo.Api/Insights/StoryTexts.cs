@@ -53,6 +53,12 @@ public sealed class StoryTexts(IStoryWriter writer, KeptTexts kept, IOptions<Ins
         List<Story> stories = [];
         foreach (Story story in result.Stories)
         {
+            if (story.IsOnPlan)
+            {
+                stories.Add(story);
+                continue;
+            }
+
             StoryFacts about = facts.Of(story);
             string hash = about.HashFor(author);
             WrittenText? text = await StoryAsync(about, hash, cancellationToken);
@@ -60,7 +66,7 @@ public sealed class StoryTexts(IStoryWriter writer, KeptTexts kept, IOptions<Ins
             stories.Add(text is null ? story : story with { Text = story.Text.With(text), TextHash = hash });
         }
 
-        if (result.Verdict.Year == history.CurrentMonth.Year && result.Stories.Count > 1)
+        if (result.Verdict.Year == history.CurrentMonth.Year && result.Stories.Count(story => !story.IsOnPlan) > 1)
         {
             stories.AddRange(await NoticedAsync(facts, author, cancellationToken));
         }
