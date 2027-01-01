@@ -2,6 +2,7 @@ using Menlo.AI.Configuration;
 using Menlo.AI.Services;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Menlo.AI.Tests.Services;
@@ -79,6 +80,7 @@ public sealed class ModelGateTests
                 return new ChatResponse();
             });
         VisionService vision = new(
+            NullLogger<VisionService>.Instance,
             hangingModel.AsAIAgent(),
             Options.Create(new AiSettings { Endpoint = new Uri("http://llama.test/v1"), VisionTimeout = Short }),
             gate);
@@ -131,7 +133,7 @@ public sealed class ModelGateTests
             });
         AiSettings settings = new() { Endpoint = new Uri("http://llama.test/v1") };
         ChatService chat = new(model.AsAIAgent(), Options.Create(settings), gate);
-        VisionService vision = new(model.AsAIAgent(), Options.Create(settings), gate);
+        VisionService vision = new(NullLogger<VisionService>.Instance, model.AsAIAgent(), Options.Create(settings), gate);
 
         await Task.WhenAll(
             chat.GetResponseAsync("one"),
