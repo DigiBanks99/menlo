@@ -2,6 +2,7 @@ using Menlo.AI.Interfaces;
 using Menlo.Lib.Common.ValueObjects;
 using Menlo.Lib.Receipts.ValueObjects;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.Text.Json;
 
@@ -11,28 +12,26 @@ namespace Menlo.AI.Services;
 /// Reads a receipt's photos with <see cref="IVisionService"/>, asking for JSON in <see cref="Schema"/>. The prompt and
 /// the schema are here, together, so they are easy to tune. Nothing is logged: photos and slips are private.
 /// </summary>
-internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
+internal sealed class ReceiptReader(
+    ILogger<ReceiptReader> logger,
+    IVisionService vision) : IReceiptReader
 {
     internal const string Currency = "ZAR";
     internal const string SchemaName = "receipt_reading";
 
     internal const string Prompt =
-        "These images are the pages of one till slip or payment slip, in order. Read it and reply with JSON only.\n" +
-        "- total: the amount paid, as a plain number in rand (for example 123.45). Use null if you cannot read it.\n" +
-        "- date: the date on the slip as yyyy-MM-dd, or null.\n" +
-        "- merchant: who was paid, as printed, or null.\n" +
-        "- isRefund: true if the slip is a refund or credit, false if it is a purchase, null if unsure.\n" +
-        "- lines: each line item you can read, in the slip's order, with its description and its amount as a plain " +
-        "positive number: the full price of the line, before any discount. Use null for a description or amount you " +
-        "cannot read. Do not add lines up to a total.\n" +
-        "  - discount: a discount or special printed under an item belongs to that item. Give it here as a plain positive " +
-        "number, not as a line of its own, or null if the item has none.\n" +
-        "- discounts: each discount on the whole slip, not on one item, with its text and its amount as a plain positive " +
-        "number. A summary such as \"You saved\" is not a discount. Use an empty list if there are none.\n" +
-        "- unreadLines: how many lines you can see but cannot read.\n" +
-        "- sawMoreThanOneTotal: true if the slip shows more than one total, for example a subtotal and a total, or " +
-        "two different amounts due. In that case give the amount that was paid as total, or null if you cannot tell.\n" +
-        "Never guess. Leave out what you cannot read: use null, not 0 and not an empty string.";
+    $"""
+        These images are the pages of one till slip or payment slip, in order.
+        Your goal is to extract the items, their quanitities and the item prices and charges and the total from the slip and output the result in structured JSON.
+        You can ignore Net totals, VAT, contact details, addresses, registration numbers and notices.
+        Focus on the Gross total that was paid.
+        Extract the line items verbatim.
+        Attempt to extract a date if available and the store name if available.
+        Read it and reply with JSON only.
+
+        Schema:
+        {Schema}
+    """;
 
     /// <summary>
     /// The JSON schema of the reply. Every field is required but may be null, so the model always answers every
@@ -94,6 +93,7 @@ internal sealed class ReceiptReader(IVisionService vision) : IReceiptReader
         }
 
         string reply = await vision.AnalyzeImagesAsync(photos, "image/jpeg", Prompt, Format, started, cancellationToken);
+        logger.ReceiptRead(photos.Count, reply.Length, reply);
         return Parse(reply);
     }
 

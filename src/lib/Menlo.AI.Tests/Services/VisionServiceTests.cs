@@ -7,6 +7,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using System.ClientModel;
 using System.ClientModel.Primitives;
@@ -235,11 +236,14 @@ public sealed class VisionServiceTests
         /// <summary>The cancellation token the model was called with.</summary>
         public CancellationToken? Token { get; private set; }
 
-        public VisionService CreateVisionService(TimeSpan timeout) => new(_chatClient.AsAIAgent(), Options.Create(new AiSettings
-        {
-            Endpoint = new Uri("http://llama.test/v1"),
-            VisionTimeout = timeout
-        }), Gate);
+        public VisionService CreateVisionService(TimeSpan timeout) => new(
+            NullLogger<VisionService>.Instance,
+            _chatClient.AsAIAgent(),
+            Options.Create(new AiSettings
+            {
+                Endpoint = new Uri("http://llama.test/v1"),
+                VisionTimeout = timeout
+            }), Gate);
     }
 
     private IHost BuildHost(Dictionary<string, string?> configuration)

@@ -3,6 +3,7 @@ using Menlo.AI.Interfaces;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Menlo.AI.Services;
@@ -11,6 +12,7 @@ namespace Menlo.AI.Services;
 /// Sends an image and a prompt to the vision model as one user message. Prompts and images are not logged.
 /// </summary>
 internal sealed class VisionService(
+    ILogger<VisionService> logger,
     [FromKeyedServices(VisionService.AgentKey)] AIAgent agent,
     IOptions<AiSettings> settings,
     IModelGate gate) : IVisionService
@@ -53,8 +55,13 @@ internal sealed class VisionService(
     public Task<string> ExtractTextAsync(byte[] imageData, string mediaType, CancellationToken cancellationToken = default) =>
         AskAsync([imageData], mediaType, TranscribePrompt, null, null, cancellationToken);
 
-    private async Task<string> AskAsync(IReadOnlyList<byte[]> images, string mediaType, string prompt,
-        ChatResponseFormat? responseFormat, Func<CancellationToken, Task>? started, CancellationToken cancellationToken)
+    private async Task<string> AskAsync(
+        IReadOnlyList<byte[]> images,
+        string mediaType,
+        string prompt,
+        ChatResponseFormat? responseFormat,
+        Func<CancellationToken, Task>? started,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mediaType);
         if (images.Any(image => image is null || image.Length == 0))
@@ -93,7 +100,9 @@ internal sealed class VisionService(
 
         try
         {
+            logger.VisionServiceCallStarted(images.Count, mediaType, prompt);
             AgentResponse response = await agent.RunAsync(message, options: runOptions, cancellationToken: timeout.Token);
+            logger.VisionServiceCallCompleted(images.Count, mediaType, prompt, response.Text ?? string.Empty);
             return response.Text ?? string.Empty;
         }
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
